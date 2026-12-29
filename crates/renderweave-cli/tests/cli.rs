@@ -173,6 +173,18 @@ fn scene_schema_exposes_the_machine_readable_contract() {
 }
 
 #[test]
+fn checked_in_scene_schema_matches_generated_contract() {
+    let generated = Command::new(binary()).arg("scene-schema").output().unwrap();
+    assert!(generated.status.success());
+    let generated: serde_json::Value = serde_json::from_slice(&generated.stdout).unwrap();
+    let checked_in_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/scene.schema.json");
+    let checked_in: serde_json::Value =
+        serde_json::from_slice(&fs::read(checked_in_path).unwrap()).unwrap();
+    assert_eq!(checked_in, generated);
+}
+
+#[test]
 fn import_html_emits_a_native_scene_that_can_be_rendered() {
     let destination = output_path("scene.json");
     let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/html/poster.html");
