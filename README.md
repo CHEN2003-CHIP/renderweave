@@ -1,0 +1,34 @@
+# RenderWeave
+
+RenderWeave is an agent-native, deterministic HTML-to-video renderer written in Rust.
+It compiles a supported HTML/CSS scene subset into a versioned scene graph, renders
+frames without a browser process, and exposes semantic edit, inspection and rendering
+operations to both humans and coding agents.
+
+> Status: early implementation. The public API and scene format are not stable yet.
+
+## Why another renderer?
+
+Chromium-based pipelines provide excellent compatibility, but repurpose a very large
+runtime for frame generation. RenderWeave keeps compatibility behind an explicit
+capability boundary and builds the deterministic, incremental path as the native engine.
+
+See [the architecture](docs/architecture.md) and [the implementation plan](docs/plans/0001-foundation.md).
+
+## Workspace
+
+- `renderweave-ir`: immutable scene model, deterministic timeline and content hashes.
+- `renderweave-render`: reference rasterizer and frame-level change analysis.
+- `renderweave-cli`: JSON inspection and rendering entry point.
+
+## Development
+
+```sh
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+```
+
+## License
+
+MIT.

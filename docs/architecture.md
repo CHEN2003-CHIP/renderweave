@@ -1,0 +1,75 @@
+# RenderWeave architecture
+
+## Problem statement
+
+Current agent-oriented HTML video tools solve compatibility by driving Chromium and
+encoding its screenshots. That is the correct first product, but it leaves four costs:
+
+1. Frame capture has multiple paths. Chrome `BeginFrame` is gated by platform, headless
+   shell and GPU mode; screenshot capture is the fallback. The renderer must optimize
+   and test several materially different paths.
+2. Screenshot data is transported, encoded, decoded and encoded again. Pixels cross
+   process and image-codec boundaries before reaching the video encoder.
+3. A browser can report damaged paint regions, but it does not know which frames and
+   media depend on an edited heading, colour token or animation track. Re-rendering
+   is therefore wider than the semantic change.
+4. Agents often manipulate low-level tools and inspect images. A small typed command
+   surface over a queryable scene returns cheaper, more reliable evidence.
+
+RenderWeave does not translate Chromium into Rust. It defines a native, deterministic
+subset and reports unsupported features. Chromium remains the compatibility backend.
+
+## Invariants
+
+- A frame is a pure function of `(scene revision, frame index, render profile)`.
+- Time is represented by integer microseconds and quantized to integer frame numbers.
+- Scene revisions are immutable once published and addressed by a canonical hash.
+- Every cache key contains the renderer ABI version, content hash and relevant profile.
+- Unsupported input is a typed diagnostic. Silent approximation is forbidden.
+- A render plan exposes the frames that may change before rendering starts.
+
+## Logical pipeline
+
+```text
+HTML/CSS -> imported Scene -> validated Scene -> resolved timeline
+                                             |
+                         frame dependency graph + dirty-frame planner
+                                             |
+                                  display list -> pixels
+                                             |
+                                encoder-neutral frame stream
+```
+
+The first implementation is a CPU reference path. GPU rasterization and direct encoder
+consumption are optimizations; conformance tests compare them with this reference.
+
+## Crate boundaries
+
+| Crate | Owns | Must not know about |
+|---|---|---|
+| `renderweave-ir` | IDs, immutable scene values, easing, frame planning, hashing | drawing APIs, files, encoders |
+| `renderweave-render` | pixel format, display lists, CPU rasterization, PNG output | HTML parsing, process spawning |
+| `renderweave-cli` | file input/output, commands, serialization | rasterization internals |
+
+This separation makes deterministic planning testable without a GPU or encoder.
+
+## Determinism boundary
+
+The logical scene and frame schedule are deterministic on every platform. CPU pixels are
+deterministic for a fixed RenderWeave build and profile. GPU pixels may vary between
+drivers; a GPU result is reproducible only for the recorded adapter/driver profile.
+Compressed bitstreams additionally depend on encoder settings, so visual equality and
+bitstream equality are distinct compatibility contracts.
+
+## Agent interface
+
+The native command layer is intentionally small: inspect, apply a checked patch,
+preview, render and verify. CLI and MCP are adapters. Results contain stable IDs,
+diagnostics, dependency information, predicted dirty frames and artifact hashes.
+
+## Compatibility strategy
+
+Capabilities are explicit, versioned and testable. A document is classified as
+`native`, `fallback-required` or `unsupported`. Native and Chromium frames are never
+mixed silently in one scene. The future fallback adapter is a separate backend pinned
+to a browser build and profile.
