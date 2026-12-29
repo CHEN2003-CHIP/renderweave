@@ -1,4 +1,5 @@
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use fontdue::{Font, FontSettings};
 use renderweave_ir::{SampledNode, Scene, SceneError};
@@ -198,7 +199,9 @@ fn paint_text(output: &mut RgbaFrame, node: &SampledNode) {
     let baseline = origin_y + i64::from(ascent.round() as i32);
     let mut cursor = 0.0_f32;
     for character in text.content.chars() {
-        let (metrics, bitmap) = font.rasterize(character, size);
+        let glyph = rasterized_glyph(character, size);
+        let metrics = glyph.0;
+        let bitmap = &glyph.1;
         #[allow(clippy::cast_possible_truncation)]
         let left = origin_x + i64::from(cursor.round() as i32) + i64::from(metrics.xmin);
         let top =
@@ -247,6 +250,30 @@ fn embedded_font() -> &'static Font {
         )
         .expect("embedded DejaVu Sans font is valid")
     })
+}
+
+type CachedGlyph = Arc<(fontdue::Metrics, Vec<u8>)>;
+
+fn rasterized_glyph(character: char, size: f32) -> CachedGlyph {
+    static GLYPHS: OnceLock<Mutex<HashMap<(char, u32), CachedGlyph>>> = OnceLock::new();
+    let cache = GLYPHS.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = (character, size.to_bits());
+    if let Some(glyph) = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&key)
+        .cloned()
+    {
+        return glyph;
+    }
+    let rendered = Arc::new(embedded_font().rasterize(character, size));
+    let mut guard = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if guard.len() >= 4096 {
+        guard.clear();
+    }
+    guard.entry(key).or_insert(rendered).clone()
 }
 
 fn quantize(value: f64) -> i64 {

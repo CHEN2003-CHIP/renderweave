@@ -47,8 +47,9 @@ Visible text is accepted only inside an element carrying `data-rw-id`. It is tri
 treated as one left-aligned line at the node origin, and rendered with the embedded
 DejaVu Sans 2.37 font. Text nodes require explicit `font-size` and `color`; a fill is
 optional and defaults to transparent. Missing glyphs use fontdue's fallback glyph.
-Automatic wrapping, alignment, mixed inline styles, kerning, font selection, rich text
-and a glyph cache are later work.
+Automatic wrapping, alignment, mixed inline styles, kerning, font selection and rich text
+are later work. Rasterized glyph coverage is cached in-process by character and font
+size, bounded to 4,096 entries.
 
 The command below compiles HTML to a native Scene, which can then be inspected, planned,
 rendered or cached by the existing commands:
