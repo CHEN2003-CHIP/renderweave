@@ -12,10 +12,11 @@ that ABI or provide a distinct cache namespace.
 
 Each `.rwf` file contains:
 
-1. ASCII magic `RWFRAME1` (8 bytes).
+1. ASCII magic `RWFRAME2` (8 bytes).
 2. Width and height as little-endian `u32` values (8 bytes).
 3. SHA-256 of the raw pixel payload (32 bytes).
-4. Tight row-major straight-alpha RGBA8 pixels.
+4. Uncompressed payload size as a little-endian `u32` (4 bytes).
+5. An LZ4 block containing tight row-major straight-alpha RGBA8 pixels.
 
 Cache reads verify structure, dimensions, payload length and checksum. Invalid entries
 are misses and are replaced after successful rendering. Writes go to a unique temporary
@@ -26,6 +27,7 @@ within one program, later frames with the same fingerprint as an earlier frame a
 counted as hits. A static ten-frame title can therefore report one miss and nine hits
 without any pre-existing disk entry.
 
-The current store writes uncompressed RGBA for correctness and inspectability. Lossless
-compression, tile-level reuse, encoded GOP reuse and bounded eviction are later layers;
-they must preserve the same fingerprint and ABI rules.
+The current store uses LZ4 to reduce disk traffic for flat UI graphics. Tile-level reuse,
+encoded GOP reuse and bounded eviction are later layers; they must preserve the same
+fingerprint and ABI rules. The checksum always covers the decompressed pixels, so it
+detects both damaged compressed bytes and incorrect decompression.

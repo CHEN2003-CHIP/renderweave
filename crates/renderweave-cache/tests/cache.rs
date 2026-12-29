@@ -110,6 +110,13 @@ fn cold_render_writes_frames_and_warm_render_hits_all_of_them() {
         }
     );
     assert_eq!(count_files(&temp.0), 10);
+    let raw_bytes = 12u64 * 8 * 4;
+    for entry in find_rwf(&temp.0) {
+        assert!(
+            fs::metadata(entry).unwrap().len() < raw_bytes,
+            "flat frames should be stored in a compressed representation"
+        );
+    }
     assert!(
         cold_frames
             .iter()

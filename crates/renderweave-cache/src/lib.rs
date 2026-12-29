@@ -10,8 +10,9 @@ use renderweave_render::{RENDERER_ABI, RenderError, RgbaFrame, render_frame};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-const MAGIC: &[u8; 8] = b"RWFRAME1";
-const HEADER_BYTES: usize = 8 + 4 + 4 + 32;
+const MAGIC: &[u8; 8] = b"RWFRAME2";
+const HEADER_BYTES: usize = 8 + 4 + 4 + 32 + 4;
+const MAX_CACHED_FRAME_BYTES: usize = 512 * 1024 * 1024;
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 /// Whether a requested frame was loaded or computed.
@@ -135,11 +136,36 @@ fn read_frame(path: &Path) -> Result<Option<RgbaFrame>, CacheError> {
     }
     let width = u32::from_le_bytes(bytes[8..12].try_into().expect("fixed header slice"));
     let height = u32::from_le_bytes(bytes[12..16].try_into().expect("fixed header slice"));
-    let expected = Sha256::digest(&bytes[HEADER_BYTES..]);
+    let raw_size = u32::from_le_bytes(bytes[48..52].try_into().expect("fixed header slice"));
+    let Some(expected_size) = usize::try_from(width)
+        .ok()
+        .and_then(|width| {
+            usize::try_from(height)
+                .ok()
+                .and_then(|height| width.checked_mul(height))
+        })
+        .and_then(|pixels| pixels.checked_mul(4))
+    else {
+        return Ok(None);
+    };
+    if expected_size > MAX_CACHED_FRAME_BYTES
+        || usize::try_from(raw_size).ok() != Some(expected_size)
+    {
+        return Ok(None);
+    }
+    let mut pixels = Vec::new();
+    if pixels.try_reserve_exact(expected_size).is_err() {
+        return Ok(None);
+    }
+    pixels.resize(expected_size, 0);
+    if lz4_flex::block::decompress_into(&bytes[HEADER_BYTES..], &mut pixels).is_err() {
+        return Ok(None);
+    }
+    let expected = Sha256::digest(&pixels);
     if expected.as_slice() != &bytes[16..48] {
         return Ok(None);
     }
-    match RgbaFrame::new(width, height, bytes[HEADER_BYTES..].to_vec()) {
+    match RgbaFrame::new(width, height, pixels) {
         Ok(frame) => Ok(Some(frame)),
         Err(RenderError::InvalidPixelLength { .. } | RenderError::AllocationOverflow) => Ok(None),
         Err(error) => Err(CacheError::Render(error)),
@@ -170,7 +196,11 @@ fn write_frame(path: &Path, frame: &RgbaFrame) -> Result<(), CacheError> {
         file.write_all(&frame.width().to_le_bytes())?;
         file.write_all(&frame.height().to_le_bytes())?;
         file.write_all(&Sha256::digest(frame.pixels()))?;
-        file.write_all(frame.pixels())?;
+        let raw_size = u32::try_from(frame.pixels().len())
+            .map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))?;
+        let compressed = lz4_flex::block::compress(frame.pixels());
+        file.write_all(&raw_size.to_le_bytes())?;
+        file.write_all(&compressed)?;
         file.flush()
     })();
     drop(file);

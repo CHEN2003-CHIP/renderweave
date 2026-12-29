@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 renderweave-ir = { path = "../renderweave-ir" }
 renderweave-render = { path = "../renderweave-render" }
+renderweave-cache = { path = "../renderweave-cache" }
 serde_json.workspace = true
 
 [lints]

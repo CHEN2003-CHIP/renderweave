@@ -14,7 +14,7 @@ Measured on 2026-12-29 with:
   "dirty_plan": {
     "fixture_frames": 10,
     "iterations_per_sample": 2000,
-    "median_ns_per_plan": 3790
+    "median_ns_per_plan": 4006
   },
   "environment": {
     "architecture": "x86_64",
@@ -24,14 +24,25 @@ Measured on 2026-12-29 with:
   },
   "parse_and_hash": {
     "iterations_per_sample": 2000,
-    "median_ns_per_scene": 3595
+    "median_ns_per_scene": 3898
   },
   "reference_raster": {
     "frames_per_sample": 30,
     "height": 1080,
-    "median_ms_per_frame": 9.485286666666667,
-    "median_ms_per_program": 284.5586,
+    "median_ms_per_frame": 9.20663,
+    "median_ms_per_program": 276.19890000000004,
     "width": 1920
+  },
+  "content_addressed_cache": {
+    "cold_misses": 30,
+    "cold_ms": 503.4426,
+    "filesystem_note": "Warm reads use the operating-system page cache; this is not a cold-disk benchmark.",
+    "program_frames": 30,
+    "single_node_edit_hits": 28,
+    "single_node_edit_misses": 2,
+    "single_node_edit_ms": 289.9267,
+    "warm_hits": 30,
+    "warm_ms": 270.8769
   },
   "scope": "Native validation, timeline sampling, allocation and CPU rectangle rasterization. This is not an MP4 or Chromium comparison."
 }
@@ -42,3 +53,12 @@ frame, allocates a complete RGBA frame, and composites 24 translucent rectangles
 CPU. It does not yet measure a complete production renderer and must not be presented as
 an MP4 speed-up over HyperFrames or Remotion. Those comparisons begin only after the
 native encoder and Chromium compatibility harness exist.
+
+The cache measurements show that semantic reuse is working: a one-node edit reused 28
+of 30 frames and recomputed only two. They also show why reuse counts alone are not a
+performance claim: reading, decompressing and checksumming uncompressed-resolution RGBA
+frames currently costs nearly as much as recomputing these simple rectangles. Compression
+reduces storage, but the warm path is still slightly faster than a cold render and not yet
+faster than the 276 ms raw reference program in this fixture. Tile reuse, avoiding
+per-frame validation and passing frames directly to an encoder are required before
+claiming an end-to-end speed-up.

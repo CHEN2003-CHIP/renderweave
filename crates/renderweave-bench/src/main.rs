@@ -1,9 +1,14 @@
 //! Dependency-free microbenchmarks for the deterministic reference path.
 
+use std::fs;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use renderweave_ir::{Canvas, FrameRate, Node, Rect, Scene, TimeUs};
+use renderweave_cache::FrameCache;
+use renderweave_ir::{
+    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
+};
 use renderweave_render::render_frame;
 use serde_json::json;
 
@@ -39,6 +44,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock after epoch")
+        .as_nanos();
+    let cache_path = std::env::temp_dir().join(format!(
+        "renderweave-bench-cache-{}-{nonce}",
+        std::process::id()
+    ));
+    let cache = FrameCache::open(&cache_path)?;
+    let cold_start = Instant::now();
+    let cold_summary = cache.render_program(&renderer_scene, |_, _, _| {})?;
+    let cache_cold = cold_start.elapsed();
+    let warm_summary = median_cached_summary(RENDER_ROUNDS, &cache, &renderer_scene)?;
+    let warm_duration = median_duration(RENDER_ROUNDS, || {
+        black_box(
+            cache
+                .render_program(&renderer_scene, |_, _, _| {})
+                .expect("cache works"),
+        );
+    });
+
+    let mut incremental = renderer_scene.clone();
+    incremental.nodes[0].opacity_track = Some(OpacityTrack {
+        from: 1.0,
+        to: 0.3,
+        start: TimeUs(900_000),
+        end: TimeUs(1_000_000),
+        easing: Easing::Linear,
+    });
+    let incremental_start = Instant::now();
+    let incremental_summary = cache.render_program(&incremental, |_, _, _| {})?;
+    let incremental_duration = incremental_start.elapsed();
+    fs::remove_dir_all(&cache_path)?;
+
     let frames = u64::from(renderer_scene.frame_count());
     let report = json!({
         "benchmark": "reference-path-v1",
@@ -64,6 +103,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "median_ms_per_program": duration_ms(render),
             "median_ms_per_frame": per_frame_ms(render, frames),
         },
+        "content_addressed_cache": {
+            "program_frames": cold_summary.total,
+            "cold_misses": cold_summary.misses,
+            "cold_ms": duration_ms(cache_cold),
+            "warm_hits": warm_summary.hits,
+            "warm_ms": duration_ms(warm_duration),
+            "single_node_edit_hits": incremental_summary.hits,
+            "single_node_edit_misses": incremental_summary.misses,
+            "single_node_edit_ms": duration_ms(incremental_duration),
+            "filesystem_note": "Warm reads use the operating-system page cache; this is not a cold-disk benchmark.",
+        },
         "scope": "Native validation, timeline sampling, allocation and CPU rectangle rasterization. This is not an MP4 or Chromium comparison.",
     });
     println!("{}", serde_json::to_string_pretty(&report)?);
@@ -83,8 +133,14 @@ fn raster_fixture() -> Scene {
                 height: 180.0,
             },
             fill: [30 + index * 7, 80 + index * 3, 200 - index * 5, 180],
-            opacity: 0.9,
-            translate: None,
+            opacity: if index == 0 { 1.0 } else { 0.9 },
+            translate: (index == 0).then_some(TranslateTrack {
+                from: [-160.0, 0.0],
+                to: [160.0, 0.0],
+                start: TimeUs(0),
+                end: TimeUs(1_000_000),
+                easing: Easing::Linear,
+            }),
             opacity_track: None,
         });
     }
@@ -99,6 +155,18 @@ fn raster_fixture() -> Scene {
         duration: TimeUs(1_000_000),
         nodes,
     }
+}
+
+fn median_cached_summary(
+    rounds: usize,
+    cache: &FrameCache,
+    scene: &Scene,
+) -> Result<renderweave_cache::RenderSummary, renderweave_cache::CacheError> {
+    let mut samples = Vec::with_capacity(rounds);
+    for _ in 0..rounds {
+        samples.push(cache.render_program(scene, |_, _, _| {})?);
+    }
+    Ok(samples[rounds / 2])
 }
 
 fn median_duration(rounds: usize, mut operation: impl FnMut()) -> Duration {
