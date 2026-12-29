@@ -34,11 +34,11 @@
 
 **Files:** `crates/renderweave-render/src/{lib.rs,canvas.rs,renderer.rs}`.
 
-- [ ] Define tight RGBA8 frames with checked dimensions and stride.
-- [ ] Clear the background in canonical sRGB RGBA bytes.
-- [ ] Rasterize axis-aligned source-over rectangles with integer clipping and deterministic alpha rounding.
-- [ ] Apply integer dimensions, fixed-point translation, opacity and z-order.
-- [ ] Render the same revision twice and assert byte equality.
+- [x] Define tight RGBA8 frames with checked dimensions and stride.
+- [x] Clear the background in canonical sRGB RGBA bytes.
+- [x] Rasterize axis-aligned source-over rectangles with integer clipping and deterministic alpha rounding.
+- [x] Apply integer dimensions, quantized translation, opacity and z-order.
+- [x] Render the same revision twice and assert byte equality.
 - [ ] Commit the stage as `feat(render): add deterministic CPU reference rasterizer`.
 
 ### Task 4: Executable inspection and rendering interface

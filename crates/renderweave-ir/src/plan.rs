@@ -41,7 +41,9 @@ impl Scene {
             (0..frame_count).collect()
         } else {
             (0..frame_count)
-                .filter(|frame| self.sample_nodes(*frame) != previous.sample_nodes(*frame))
+                .filter(|frame| {
+                    self.sample_nodes_unchecked(*frame) != previous.sample_nodes_unchecked(*frame)
+                })
                 .collect()
         };
         let ranges = compress_ranges(&frames);

@@ -1,0 +1,14 @@
+[package]
+name = "renderweave-render"
+description = "Native reference rasterizer for RenderWeave"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+renderweave-ir = { path = "../renderweave-ir" }
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -231,6 +231,7 @@ name = "renderweave-render"
 version = "0.1.0"
 dependencies = [
  "renderweave-ir",
+ "thiserror",
 ]
 
 [[package]]

@@ -11,7 +11,7 @@ pub const MAX_FRAMES: u32 = 1_000_000;
 pub const SCENE_SCHEMA_VERSION: u32 = 1;
 
 /// Failures produced while parsing, validating or executing scene operations.
-#[derive(Debug, Error, PartialEq)]
+#[derive(Clone, Debug, Error, PartialEq)]
 pub enum SceneError {
     /// A frame rate had a zero numerator or denominator.
     #[error("frame rate numerator and denominator must be positive")]
@@ -122,6 +122,36 @@ pub struct Scene {
     pub nodes: Vec<Node>,
 }
 
+/// Fully evaluated paint properties for one node at a frame timestamp.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SampledNode {
+    /// Stable source node identifier.
+    pub id: String,
+    /// Rounded-independent horizontal position including translation.
+    pub x: f64,
+    /// Vertical position including translation.
+    pub y: f64,
+    /// Width in logical pixels.
+    pub width: f64,
+    /// Height in logical pixels.
+    pub height: f64,
+    /// Straight-alpha source colour.
+    pub fill: [u8; 4],
+    /// Evaluated combined opacity.
+    pub opacity: f64,
+}
+
+/// Evaluated scene state at one scheduled frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SampledFrame {
+    /// Zero-based frame index.
+    pub index: u32,
+    /// Quantized timestamp used to evaluate every track.
+    pub time: TimeUs,
+    /// Nodes in paint order.
+    pub nodes: Vec<SampledNode>,
+}
+
 impl Scene {
     /// Validates structural, numeric and bounded-resource invariants.
     pub fn validate(&self) -> Result<(), SceneError> {
@@ -176,7 +206,21 @@ impl Scene {
         Ok(crate::hash::sha256_hex(&bytes))
     }
 
-    pub(crate) fn sample_nodes(&self, frame: u32) -> Vec<(f64, f64, f64, f64, [u8; 4], f64)> {
+    /// Evaluates all animated properties at a scheduled frame.
+    pub fn sample_frame(&self, frame: u32) -> Result<SampledFrame, SceneError> {
+        self.validate()?;
+        let frame_count = self.frame_count();
+        if frame >= frame_count {
+            return Err(SceneError::FrameOutOfRange { frame, frame_count });
+        }
+        Ok(SampledFrame {
+            index: frame,
+            time: self.rate.time_of(frame),
+            nodes: self.sample_nodes_unchecked(frame),
+        })
+    }
+
+    pub(crate) fn sample_nodes_unchecked(&self, frame: u32) -> Vec<SampledNode> {
         let time = self.rate.time_of(frame);
         self.nodes
             .iter()
@@ -189,14 +233,15 @@ impl Scene {
                     .opacity_track
                     .as_ref()
                     .map_or(node.opacity, |track| track.sample(time));
-                (
-                    node.rect.x + translation[0],
-                    node.rect.y + translation[1],
-                    node.rect.width,
-                    node.rect.height,
-                    node.fill,
+                SampledNode {
+                    id: node.id.clone(),
+                    x: node.rect.x + translation[0],
+                    y: node.rect.y + translation[1],
+                    width: node.rect.width,
+                    height: node.rect.height,
+                    fill: node.fill,
                     opacity,
-                )
+                }
             })
             .collect()
     }
