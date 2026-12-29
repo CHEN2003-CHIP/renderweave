@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// One semantic node edit. Omitted fields remain unchanged.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NodePatch {
     /// Stable identifier of the target node.
@@ -24,6 +24,12 @@ pub struct NodePatch {
     pub width: Option<f64>,
     /// New logical height.
     pub height: Option<f64>,
+    /// Replacement translation track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate: Option<renderweave_ir::TranslateTrack>,
+    /// Replacement opacity track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity_track: Option<renderweave_ir::OpacityTrack>,
 }
 
 /// Successful immutable edit result and compact evidence for the agent.
@@ -66,6 +72,8 @@ pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, Age
         && patch.y.is_none()
         && patch.width.is_none()
         && patch.height.is_none()
+        && patch.translate.is_none()
+        && patch.opacity_track.is_none()
     {
         return Err(AgentError::EmptyPatch);
     }
@@ -96,6 +104,14 @@ pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, Age
             *target = value;
             changed_fields.push(name);
         }
+    }
+    if let Some(track) = patch.translate.clone() {
+        node.translate = Some(track);
+        changed_fields.push("translate");
+    }
+    if let Some(track) = patch.opacity_track.clone() {
+        node.opacity_track = Some(track);
+        changed_fields.push("opacity_track");
     }
     next.validate()?;
     let after_revision = next.revision_id()?;

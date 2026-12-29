@@ -2,7 +2,9 @@
 #![allow(clippy::float_cmp)]
 
 use renderweave_agent::{AgentError, NodePatch, apply_patch};
-use renderweave_ir::{Canvas, FrameRate, Node, Rect, Scene, TimeUs};
+use renderweave_ir::{
+    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
+};
 
 fn scene() -> Scene {
     Scene {
@@ -43,6 +45,7 @@ fn semantic_patch_changes_only_the_target_and_reports_dirty_frames() {
             y: None,
             width: None,
             height: None,
+            ..NodePatch::default()
         },
     )
     .unwrap();
@@ -66,6 +69,7 @@ fn invalid_or_missing_targets_do_not_produce_a_scene() {
             y: None,
             width: None,
             height: None,
+            ..NodePatch::default()
         },
     )
     .unwrap_err();
@@ -80,6 +84,7 @@ fn invalid_or_missing_targets_do_not_produce_a_scene() {
             y: None,
             width: None,
             height: None,
+            ..NodePatch::default()
         },
     )
     .unwrap_err();
@@ -94,6 +99,7 @@ fn invalid_or_missing_targets_do_not_produce_a_scene() {
             y: None,
             width: None,
             height: None,
+            ..NodePatch::default()
         },
     )
     .unwrap_err();
@@ -113,6 +119,7 @@ fn geometry_patch_updates_multiple_fields_atomically() {
             y: None,
             width: Some(20.0),
             height: None,
+            ..NodePatch::default()
         },
     )
     .unwrap();
@@ -132,6 +139,55 @@ fn geometry_patch_updates_multiple_fields_atomically() {
             y: None,
             width: Some(-1.0),
             height: None,
+            ..NodePatch::default()
+        },
+    );
+    assert!(matches!(invalid, Err(AgentError::InvalidResult(_))));
+}
+
+#[test]
+fn animation_tracks_replace_validated_node_tracks() {
+    let original = scene();
+    let receipt = apply_patch(
+        &original,
+        &NodePatch {
+            id: "hero".to_owned(),
+            translate: Some(TranslateTrack {
+                from: [-4.0, 0.0],
+                to: [12.0, 2.0],
+                start: TimeUs(0),
+                end: TimeUs(1_000_000),
+                easing: Easing::CubicOut,
+            }),
+            opacity_track: Some(OpacityTrack {
+                from: 0.2,
+                to: 1.0,
+                start: TimeUs(0),
+                end: TimeUs(1_000_000),
+                easing: Easing::Linear,
+            }),
+            ..NodePatch::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(receipt.changed_fields, ["translate", "opacity_track"]);
+    assert!(receipt.scene.nodes[0].translate.is_some());
+    assert!(receipt.scene.nodes[0].opacity_track.is_some());
+    assert!(original.nodes[0].translate.is_none());
+    assert_eq!(receipt.dirty.frames.len(), 10);
+
+    let invalid = apply_patch(
+        &original,
+        &NodePatch {
+            id: "hero".to_owned(),
+            translate: Some(TranslateTrack {
+                from: [0.0, 0.0],
+                to: [1.0, 0.0],
+                start: TimeUs(500_000),
+                end: TimeUs(2_000_000),
+                easing: Easing::Linear,
+            }),
+            ..NodePatch::default()
         },
     );
     assert!(matches!(invalid, Err(AgentError::InvalidResult(_))));

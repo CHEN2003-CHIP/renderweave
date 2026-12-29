@@ -26,6 +26,8 @@ system prompts, hidden reasoning, tool-call wrappers and retries, and is not a g
 claim across all edits or models. Full model evaluation still requires repeated trials
 through the same models while counting input, output and reasoning tokens.
 
-Current patch fields are `fill`, base `opacity`, `x`, `y`, `width` and `height`; multiple
-fields on one node apply atomically. Timeline/keyframe edits, transactions spanning
-multiple nodes, disk rollback after a publish failure and richer MCP schemas are later layers.
+Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`
+and `opacity_track`; multiple fields on one node apply atomically. Animation track
+intervals, endpoints, easing and duration are validated by the native IR. Transactions
+spanning multiple nodes, disk rollback after a publish failure and detailed nested MCP
+animation schemas are later layers.
