@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use renderweave_cache::FrameCache;
 use renderweave_ir::Scene;
 use renderweave_render::render_frame;
 use serde_json::{Value, json};
@@ -42,6 +43,13 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Render through the persistent content-addressed frame cache.
+    RenderCached {
+        #[arg(long)]
+        scene: PathBuf,
+        #[arg(long)]
+        cache_dir: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -71,6 +79,19 @@ fn run(cli: Cli) -> Result<(), String> {
         Command::RenderRaw { scene, output } => {
             let scene = load_scene(&scene)?;
             render_raw(&scene, &output)
+        }
+        Command::RenderCached { scene, cache_dir } => {
+            let scene = load_scene(&scene)?;
+            let cache = FrameCache::open(&cache_dir).map_err(|error| error.to_string())?;
+            let summary = cache
+                .render_program(&scene, |_, _, _| {})
+                .map_err(|error| error.to_string())?;
+            print_json(&json!({
+                "total": summary.total,
+                "hits": summary.hits,
+                "misses": summary.misses,
+                "cache_dir": cache_dir,
+            }))
         }
     }
 }

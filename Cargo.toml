@@ -5,6 +5,7 @@ members = [
   "crates/renderweave-render",
   "crates/renderweave-cli",
   "crates/renderweave-bench",
+  "crates/renderweave-cache",
 ]
 
 [workspace.package]

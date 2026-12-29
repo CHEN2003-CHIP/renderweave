@@ -184,3 +184,36 @@ fn canvas_changes_invalidate_the_entire_program() {
     assert!(plan.all_frames);
     assert_eq!(plan.frames.len(), 10);
 }
+
+#[test]
+fn frame_fingerprints_are_stable_and_sensitive_only_to_sampled_visual_state() {
+    let original = scene(vec![node("title")]);
+    let pretty: Scene =
+        serde_json::from_str(&serde_json::to_string_pretty(&original).unwrap()).unwrap();
+    let first = original.frame_fingerprint(0).unwrap();
+    assert_eq!(first.len(), 64);
+    assert_eq!(first, pretty.frame_fingerprint(0).unwrap());
+    assert_eq!(first, original.frame_fingerprint(9).unwrap());
+
+    let mut animated = original.clone();
+    animated.nodes[0].translate = Some(TranslateTrack {
+        from: [0.0, 0.0],
+        to: [10.0, 0.0],
+        start: TimeUs(0),
+        end: TimeUs(1_000_000),
+        easing: Easing::Linear,
+    });
+    assert_ne!(
+        animated.frame_fingerprint(0).unwrap(),
+        animated.frame_fingerprint(5).unwrap()
+    );
+    assert_eq!(
+        animated.frame_fingerprint(5).unwrap(),
+        animated.frame_fingerprint(5).unwrap()
+    );
+
+    let mut recoloured = original;
+    recoloured.canvas.background = [1, 2, 3, 255];
+    assert_ne!(first, recoloured.frame_fingerprint(0).unwrap());
+    assert!(recoloured.frame_fingerprint(10).is_err());
+}

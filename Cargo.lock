@@ -216,10 +216,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "renderweave-cache"
+version = "0.1.0"
+dependencies = [
+ "renderweave-ir",
+ "renderweave-render",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
 name = "renderweave-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "renderweave-cache",
  "renderweave-ir",
  "renderweave-render",
  "serde_json",

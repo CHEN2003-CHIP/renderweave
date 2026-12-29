@@ -123,7 +123,7 @@ pub struct Scene {
 }
 
 /// Fully evaluated paint properties for one node at a frame timestamp.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SampledNode {
     /// Stable source node identifier.
     pub id: String,
@@ -202,6 +202,31 @@ impl Scene {
     pub fn revision_id(&self) -> Result<String, SceneError> {
         self.validate()?;
         let bytes = serde_json::to_vec(self)
+            .map_err(|error| SceneError::Serialization(error.to_string()))?;
+        Ok(crate::hash::sha256_hex(&bytes))
+    }
+
+    /// Returns a content hash of the visual inputs consumed by the rasterizer at a frame.
+    ///
+    /// The fingerprint intentionally excludes the frame number and timestamp: identical
+    /// sampled paint state at two timestamps is safe to reuse on the same renderer ABI.
+    pub fn frame_fingerprint(&self, frame: u32) -> Result<String, SceneError> {
+        #[derive(Serialize)]
+        struct Fingerprint<'a> {
+            width: u32,
+            height: u32,
+            background: &'a [u8; 4],
+            nodes: &'a [SampledNode],
+        }
+
+        let sampled = self.sample_frame(frame)?;
+        let input = Fingerprint {
+            width: self.canvas.width,
+            height: self.canvas.height,
+            background: &self.canvas.background,
+            nodes: &sampled.nodes,
+        };
+        let bytes = serde_json::to_vec(&input)
             .map_err(|error| SceneError::Serialization(error.to_string()))?;
         Ok(crate::hash::sha256_hex(&bytes))
     }

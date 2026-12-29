@@ -1,0 +1,200 @@
+//! Content-addressed frame cache.
+
+use std::fs::{self, OpenOptions};
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use renderweave_ir::{Scene, SceneError};
+use renderweave_render::{RENDERER_ABI, RenderError, RgbaFrame, render_frame};
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+
+const MAGIC: &[u8; 8] = b"RWFRAME1";
+const HEADER_BYTES: usize = 8 + 4 + 4 + 32;
+static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+
+/// Whether a requested frame was loaded or computed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CacheStatus {
+    /// A verified cached frame was reused.
+    Hit,
+    /// The frame was rendered and stored.
+    Miss,
+}
+
+/// Deterministic counts for a cached program render.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RenderSummary {
+    /// Frames scheduled by the scene.
+    pub total: u32,
+    /// Frames loaded from verified cache entries.
+    pub hits: u32,
+    /// Frames recomputed because no valid entry existed.
+    pub misses: u32,
+}
+
+/// Cache I/O, validation or render failure.
+#[derive(Debug, Error)]
+pub enum CacheError {
+    /// A filesystem operation failed.
+    #[error("{action} at {path}: {source}")]
+    Io {
+        /// Operation being attempted.
+        action: &'static str,
+        /// Path involved in the operation.
+        path: PathBuf,
+        /// Underlying operating-system error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The scene could not be sampled.
+    #[error(transparent)]
+    Scene(#[from] SceneError),
+    /// The reference renderer failed.
+    #[error(transparent)]
+    Render(#[from] RenderError),
+}
+
+/// Persistent cache partitioned by renderer ABI and sampled frame fingerprint.
+#[derive(Clone, Debug)]
+pub struct FrameCache {
+    root: PathBuf,
+}
+
+impl FrameCache {
+    /// Opens or creates a cache directory for the current renderer ABI.
+    pub fn open(root: &Path) -> Result<Self, CacheError> {
+        let root = root.join(RENDERER_ABI);
+        fs::create_dir_all(&root).map_err(|source| CacheError::Io {
+            action: "create cache directory",
+            path: root.clone(),
+            source,
+        })?;
+        Ok(Self { root })
+    }
+
+    /// Renders every frame in order, reusing verified cache entries when available.
+    ///
+    /// `sink` receives each frame and whether it was a hit. A corrupt entry is treated
+    /// as a miss and atomically replaced with a freshly rendered frame.
+    pub fn render_program(
+        &self,
+        scene: &Scene,
+        mut sink: impl FnMut(u32, &RgbaFrame, CacheStatus),
+    ) -> Result<RenderSummary, CacheError> {
+        let total = scene.frame_count();
+        let mut hits = 0;
+        for index in 0..total {
+            let (frame, status) = self.frame(scene, index)?;
+            if status == CacheStatus::Hit {
+                hits += 1;
+            }
+            sink(index, &frame, status);
+        }
+        Ok(RenderSummary {
+            total,
+            hits,
+            misses: total - hits,
+        })
+    }
+
+    /// Resolves one frame from verified disk cache or renders and stores it.
+    pub fn frame(&self, scene: &Scene, index: u32) -> Result<(RgbaFrame, CacheStatus), CacheError> {
+        let fingerprint = scene.frame_fingerprint(index)?;
+        let path = self.entry_path(&fingerprint);
+        if let Some(frame) = read_frame(&path)? {
+            return Ok((frame, CacheStatus::Hit));
+        }
+        let frame = render_frame(scene, index)?;
+        write_frame(&path, &frame)?;
+        Ok((frame, CacheStatus::Miss))
+    }
+
+    fn entry_path(&self, fingerprint: &str) -> PathBuf {
+        self.root
+            .join(&fingerprint[..2])
+            .join(format!("{fingerprint}.rwf"))
+    }
+}
+
+fn read_frame(path: &Path) -> Result<Option<RgbaFrame>, CacheError> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(source) if source.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(CacheError::Io {
+                action: "read cached frame",
+                path: path.to_owned(),
+                source,
+            });
+        }
+    };
+    if bytes.len() < HEADER_BYTES || &bytes[..8] != MAGIC {
+        return Ok(None);
+    }
+    let width = u32::from_le_bytes(bytes[8..12].try_into().expect("fixed header slice"));
+    let height = u32::from_le_bytes(bytes[12..16].try_into().expect("fixed header slice"));
+    let expected = Sha256::digest(&bytes[HEADER_BYTES..]);
+    if expected.as_slice() != &bytes[16..48] {
+        return Ok(None);
+    }
+    match RgbaFrame::new(width, height, bytes[HEADER_BYTES..].to_vec()) {
+        Ok(frame) => Ok(Some(frame)),
+        Err(RenderError::InvalidPixelLength { .. } | RenderError::AllocationOverflow) => Ok(None),
+        Err(error) => Err(CacheError::Render(error)),
+    }
+}
+
+fn write_frame(path: &Path, frame: &RgbaFrame) -> Result<(), CacheError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|source| CacheError::Io {
+            action: "create cache shard",
+            path: parent.to_owned(),
+            source,
+        })?;
+    }
+    let unique = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
+    let temporary = path.with_extension(format!("rwf.{}.{unique}.tmp", std::process::id()));
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temporary)
+        .map_err(|source| CacheError::Io {
+            action: "create temporary frame",
+            path: temporary.clone(),
+            source,
+        })?;
+    let result = (|| -> Result<(), std::io::Error> {
+        file.write_all(MAGIC)?;
+        file.write_all(&frame.width().to_le_bytes())?;
+        file.write_all(&frame.height().to_le_bytes())?;
+        file.write_all(&Sha256::digest(frame.pixels()))?;
+        file.write_all(frame.pixels())?;
+        file.flush()
+    })();
+    drop(file);
+    if let Err(source) = result {
+        let _ = fs::remove_file(&temporary);
+        return Err(CacheError::Io {
+            action: "write temporary frame",
+            path: temporary,
+            source,
+        });
+    }
+    if path.exists() {
+        fs::remove_file(path).map_err(|source| CacheError::Io {
+            action: "replace corrupt frame",
+            path: path.to_owned(),
+            source,
+        })?;
+    }
+    fs::rename(&temporary, path).map_err(|source| {
+        let _ = fs::remove_file(&temporary);
+        CacheError::Io {
+            action: "publish cached frame",
+            path: path.to_owned(),
+            source,
+        }
+    })
+}

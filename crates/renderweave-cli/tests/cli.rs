@@ -122,3 +122,36 @@ fn invalid_input_is_reported_without_a_backtrace_or_panic() {
     assert!(stderr.contains("error:"), "{stderr}");
     assert!(!stderr.contains("panicked"), "{stderr}");
 }
+
+#[test]
+fn render_cached_reports_cold_misses_then_complete_hits() {
+    let cache = output_path("cache-dir");
+    let run = || {
+        Command::new(binary())
+            .args([
+                "render-cached",
+                "--scene",
+                fixture("scene.json").to_str().unwrap(),
+                "--cache-dir",
+                cache.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap()
+    };
+    let cold = run();
+    assert!(
+        cold.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cold.stderr)
+    );
+    let cold: serde_json::Value = serde_json::from_slice(&cold.stdout).unwrap();
+    assert_eq!(cold["total"], 10);
+    assert!(cold["misses"].as_u64().unwrap() > 0);
+
+    let warm = run();
+    assert!(warm.status.success());
+    let warm: serde_json::Value = serde_json::from_slice(&warm.stdout).unwrap();
+    assert_eq!(warm["hits"], 10);
+    assert_eq!(warm["misses"], 0);
+    let _ = fs::remove_dir_all(&cache);
+}
