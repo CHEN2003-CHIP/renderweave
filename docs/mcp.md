@@ -24,7 +24,7 @@ Example client configuration when `rweave-mcp` is on `PATH`:
 ```
 
 Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
-`tools/list` and `tools/call`. The adapter currently advertises three tools:
+`tools/list` and `tools/call`. The adapter currently advertises four tools:
 
 - `inspect_scene`: validates `scene_path` and returns compact revision, dimensions,
   frame/node counts and native animation capabilities.
@@ -32,6 +32,8 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
   stable ID plus `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate` and/or
   `opacity_track`; it writes the next scene and returns the
   compact transactional receipt with revisions and dirty frames.
+- `patch_nodes`: accepts an atomic `patches` array and returns a batch receipt with
+  per-node fields and combined dirty frames; one failure discards the whole edit.
 - `render_scene`: accepts `scene_path`, `output_path` and optional `ffmpeg`, `preset`
   and `crf`; it streams native frames to FFmpeg and returns frame count, output bytes
   and elapsed encode milliseconds.

@@ -1,7 +1,7 @@
 #![allow(missing_docs)]
 #![allow(clippy::float_cmp)]
 
-use renderweave_agent::{AgentError, NodePatch, apply_patch};
+use renderweave_agent::{AgentError, NodePatch, apply_patch, apply_patches};
 use renderweave_ir::{
     Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
 };
@@ -191,4 +191,45 @@ fn animation_tracks_replace_validated_node_tracks() {
         },
     );
     assert!(matches!(invalid, Err(AgentError::InvalidResult(_))));
+}
+
+#[test]
+fn batch_patch_is_atomic_and_reports_each_node_once() {
+    let mut original = scene();
+    let mut second = original.nodes[0].clone();
+    second.id = "caption".to_owned();
+    second.rect.width = 8.0;
+    original.nodes.push(second);
+    let patches = vec![
+        NodePatch {
+            id: "hero".to_owned(),
+            fill: Some([0, 200, 255, 255]),
+            ..NodePatch::default()
+        },
+        NodePatch {
+            id: "caption".to_owned(),
+            width: Some(20.0),
+            opacity: Some(0.75),
+            ..NodePatch::default()
+        },
+    ];
+    let receipt = apply_patches(&original, &patches).unwrap();
+    assert_eq!(receipt.applied, 2);
+    assert_eq!(receipt.changes[0].changed_fields, ["fill"]);
+    assert_eq!(receipt.changes[1].changed_fields, ["opacity", "width"]);
+    assert_eq!(receipt.scene.nodes[0].fill, [0, 200, 255, 255]);
+    assert_eq!(receipt.scene.nodes[1].rect.width, 20.0);
+    assert_eq!(original.nodes[1].rect.width, 8.0);
+
+    let mut invalid = patches;
+    invalid.push(NodePatch {
+        id: "missing".to_owned(),
+        fill: Some([0, 0, 0, 255]),
+        ..NodePatch::default()
+    });
+    assert!(matches!(
+        apply_patches(&original, &invalid),
+        Err(AgentError::NodeNotFound(_))
+    ));
+    assert_eq!(original.nodes[0].fill, [255, 0, 0, 255]);
 }

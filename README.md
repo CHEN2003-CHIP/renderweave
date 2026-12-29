@@ -42,6 +42,7 @@ cargo run --release -q -p renderweave-cli -- render-cached --scene fixtures/basi
 cargo run --release -q -p renderweave-cli -- import-html --input fixtures/html/poster.html --output poster.scene.json --fps 10 --duration-us 1000000
 cargo run --release -q -p renderweave-cli -- encode --scene poster.scene.json --output poster.mp4
 cargo run --release -q -p renderweave-cli -- patch --scene fixtures/basic/scene.json --patch fixtures/basic/patch.json --output next.scene.json
+cargo run --release -q -p renderweave-cli -- patch-batch --scene fixtures/basic/scene.json --patches batch.json --output next.scene.json
 cargo run --release -q -p renderweave-mcp --bin rweave-mcp
 ```
 

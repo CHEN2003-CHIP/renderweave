@@ -62,6 +62,65 @@ pub enum AgentError {
     InvalidResult(#[from] SceneError),
 }
 
+/// Per-node summary inside a successful multi-node transaction.
+#[derive(Clone, Debug, Serialize)]
+pub struct NodeChange {
+    /// Stable target node identifier.
+    pub id: String,
+    /// Fields changed by this node's patch.
+    pub changed_fields: Vec<&'static str>,
+}
+
+/// Compact evidence for an atomic multi-node edit.
+#[derive(Clone, Debug, Serialize)]
+pub struct BatchReceipt {
+    /// Revision before the transaction.
+    pub before_revision: String,
+    /// Revision after all patches validate.
+    pub after_revision: String,
+    /// Number of patches applied.
+    pub applied: u32,
+    /// Per-node change summary.
+    pub changes: Vec<NodeChange>,
+    /// Combined affected frames relative to the original revision.
+    pub dirty: DirtyPlan,
+    /// Complete resulting scene, ready for atomic persistence.
+    #[serde(skip)]
+    pub scene: Scene,
+}
+
+/// Applies patches in memory as one transaction and validates the final scene.
+///
+/// Any failure discards the working copy. Intermediate states are validated as well,
+/// so a patch cannot temporarily violate invariants and rely on a later patch to repair it.
+pub fn apply_patches(scene: &Scene, patches: &[NodePatch]) -> Result<BatchReceipt, AgentError> {
+    if patches.is_empty() {
+        return Err(AgentError::EmptyPatch);
+    }
+    let before_revision = scene.revision_id()?;
+    let mut current = scene.clone();
+    let mut changes = Vec::with_capacity(patches.len());
+    for patch in patches {
+        let receipt = apply_patch(&current, patch)?;
+        changes.push(NodeChange {
+            id: patch.id.clone(),
+            changed_fields: receipt.changed_fields,
+        });
+        current = receipt.scene;
+    }
+    current.validate()?;
+    let after_revision = current.revision_id()?;
+    let dirty = current.plan_dirty(scene)?;
+    Ok(BatchReceipt {
+        before_revision,
+        after_revision,
+        applied: u32::try_from(changes.len()).map_err(|_| AgentError::EmptyPatch)?,
+        changes,
+        dirty,
+        scene: current,
+    })
+}
+
 /// Applies a patch to a clone, validates it and computes semantic frame impact.
 ///
 /// The input scene is never mutated, so a failed call leaves the caller's revision intact.

@@ -28,6 +28,9 @@ through the same models while counting input, output and reasoning tokens.
 
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`
 and `opacity_track`; multiple fields on one node apply atomically. Animation track
-intervals, endpoints, easing and duration are validated by the native IR. Transactions
-spanning multiple nodes, disk rollback after a publish failure and detailed nested MCP
-animation schemas are later layers.
+intervals, endpoints, easing and duration are validated by the native IR. `apply_patches`
+accepts an array and runs it as one transaction: every node change succeeds or the
+original scene remains untouched. `rweave patch-batch` writes the resulting revision and
+emits one compact receipt with per-node fields and combined dirty frames. Disk rollback
+after a process crash between file operations and detailed nested MCP animation schemas
+remain later layers.

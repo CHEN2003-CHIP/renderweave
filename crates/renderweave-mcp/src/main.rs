@@ -3,7 +3,7 @@
 use std::fs;
 use std::io::{self, BufRead, Write};
 
-use renderweave_agent::{NodePatch, apply_patch};
+use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_ir::Scene;
 use serde_json::{Value, json};
@@ -83,6 +83,11 @@ fn tools_list() -> Value {
                 "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"patch":{"type":"object","properties":{"id":{"type":"string"},"fill":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":4,"maxItems":4},"opacity":{"type":"number","minimum":0,"maximum":1},"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number","minimum":0},"height":{"type":"number","minimum":0},"translate":{"type":"object"},"opacity_track":{"type":"object"}},"required":["id"],"additionalProperties":false}},"required":["scene_path","output_path","patch"],"additionalProperties":false}
             },
             {
+                "name":"patch_nodes",
+                "description":"Apply an atomic array of node patches. Any invalid patch discards the whole transaction.",
+                "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"patches":{"type":"array","items":{"type":"object"},"minItems":1}},"required":["scene_path","output_path","patches"],"additionalProperties":false}
+            },
+            {
                 "name":"render_scene",
                 "description":"Stream a validated scene into FFmpeg and publish an H.264 MP4. Returns frames, bytes and elapsed milliseconds.",
                 "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51}},"required":["scene_path","output_path"],"additionalProperties":false}
@@ -103,6 +108,7 @@ fn call_tool(params: &Value) -> Value {
     let result = match name {
         "inspect_scene" => inspect_scene(&arguments),
         "patch_scene" => patch_scene(&arguments),
+        "patch_nodes" => patch_nodes(&arguments),
         "render_scene" => render_scene(&arguments),
         other => Err(format!("unknown tool: {other}")),
     };
@@ -137,6 +143,23 @@ fn patch_scene(arguments: &Value) -> Result<String, String> {
     let patch: NodePatch =
         serde_json::from_value(patch_value).map_err(|error| format!("invalid patch: {error}"))?;
     let receipt = apply_patch(&scene, &patch).map_err(|error| error.to_string())?;
+    let next = serde_json::to_string_pretty(&receipt.scene).map_err(|error| error.to_string())?;
+    fs::write(output_path, format!("{next}\n"))
+        .map_err(|error| format!("cannot write {output_path}: {error}"))?;
+    serde_json::to_string(&receipt).map_err(|error| error.to_string())
+}
+
+fn patch_nodes(arguments: &Value) -> Result<String, String> {
+    let scene_path = required_string(arguments, "scene_path")?;
+    let output_path = required_string(arguments, "output_path")?;
+    let scene = load_scene(scene_path)?;
+    let patches_value = arguments
+        .get("patches")
+        .cloned()
+        .ok_or_else(|| "missing patches".to_owned())?;
+    let patches: Vec<NodePatch> = serde_json::from_value(patches_value)
+        .map_err(|error| format!("invalid patches: {error}"))?;
+    let receipt = apply_patches(&scene, &patches).map_err(|error| error.to_string())?;
     let next = serde_json::to_string_pretty(&receipt.scene).map_err(|error| error.to_string())?;
     fs::write(output_path, format!("{next}\n"))
         .map_err(|error| format!("cannot write {output_path}: {error}"))?;

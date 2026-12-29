@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use renderweave_agent::{NodePatch, apply_patch};
+use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_cache::FrameCache;
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html};
@@ -87,6 +87,15 @@ enum Command {
         scene: PathBuf,
         #[arg(long)]
         patch: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// Apply an atomic array of semantic node patches.
+    PatchBatch {
+        #[arg(long)]
+        scene: PathBuf,
+        #[arg(long)]
+        patches: PathBuf,
         #[arg(long)]
         output: PathBuf,
     },
@@ -197,6 +206,25 @@ fn run(cli: Cli) -> Result<(), String> {
             let patch: NodePatch = serde_json::from_str(&patch_source)
                 .map_err(|error| format!("cannot parse {}: {error}", patch.display()))?;
             let receipt = apply_patch(&scene, &patch).map_err(|error| error.to_string())?;
+            let json =
+                serde_json::to_string_pretty(&receipt.scene).map_err(|error| error.to_string())?;
+            fs::write(&output, format!("{json}\n"))
+                .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+            let receipt = serde_json::to_string(&receipt).map_err(|error| error.to_string())?;
+            println!("{receipt}");
+            Ok(())
+        }
+        Command::PatchBatch {
+            scene,
+            patches,
+            output,
+        } => {
+            let scene = load_scene(&scene)?;
+            let source = fs::read_to_string(&patches)
+                .map_err(|error| format!("cannot read {}: {error}", patches.display()))?;
+            let patches: Vec<NodePatch> = serde_json::from_str(&source)
+                .map_err(|error| format!("cannot parse {}: {error}", patches.display()))?;
+            let receipt = apply_patches(&scene, &patches).map_err(|error| error.to_string())?;
             let json =
                 serde_json::to_string_pretty(&receipt.scene).map_err(|error| error.to_string())?;
             fs::write(&output, format!("{json}\n"))
