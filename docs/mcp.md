@@ -29,7 +29,7 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
 - `inspect_scene`: validates `scene_path` and returns compact revision, dimensions,
   frame/node counts and native animation capabilities.
 - `patch_scene`: accepts `scene_path`, `output_path` and an inline `patch` object with
-  stable ID plus `fill` and/or base `opacity`; it writes the next scene and returns the
+  stable ID plus `fill`, base `opacity`, `x`, `y`, `width` and/or `height`; it writes the next scene and returns the
   compact transactional receipt with revisions and dirty frames.
 - `render_scene`: accepts `scene_path`, `output_path` and optional `ffmpeg`, `preset`
   and `crf`; it streams native frames to FFmpeg and returns frame count, output bytes

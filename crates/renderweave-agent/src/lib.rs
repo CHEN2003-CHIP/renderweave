@@ -16,6 +16,14 @@ pub struct NodePatch {
     /// New base opacity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opacity: Option<f64>,
+    /// New logical x coordinate.
+    pub x: Option<f64>,
+    /// New logical y coordinate.
+    pub y: Option<f64>,
+    /// New logical width.
+    pub width: Option<f64>,
+    /// New logical height.
+    pub height: Option<f64>,
 }
 
 /// Successful immutable edit result and compact evidence for the agent.
@@ -52,7 +60,13 @@ pub enum AgentError {
 ///
 /// The input scene is never mutated, so a failed call leaves the caller's revision intact.
 pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, AgentError> {
-    if patch.fill.is_none() && patch.opacity.is_none() {
+    if patch.fill.is_none()
+        && patch.opacity.is_none()
+        && patch.x.is_none()
+        && patch.y.is_none()
+        && patch.width.is_none()
+        && patch.height.is_none()
+    {
         return Err(AgentError::EmptyPatch);
     }
     scene.validate()?;
@@ -71,6 +85,17 @@ pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, Age
     if let Some(opacity) = patch.opacity {
         node.opacity = opacity;
         changed_fields.push("opacity");
+    }
+    for (name, value, target) in [
+        ("x", patch.x, &mut node.rect.x),
+        ("y", patch.y, &mut node.rect.y),
+        ("width", patch.width, &mut node.rect.width),
+        ("height", patch.height, &mut node.rect.height),
+    ] {
+        if let Some(value) = value {
+            *target = value;
+            changed_fields.push(name);
+        }
     }
     next.validate()?;
     let after_revision = next.revision_id()?;

@@ -26,5 +26,6 @@ system prompts, hidden reasoning, tool-call wrappers and retries, and is not a g
 claim across all edits or models. Full model evaluation still requires repeated trials
 through the same models while counting input, output and reasoning tokens.
 
-Current patch fields are `fill` and base `opacity`. Geometry, timeline/keyframe edits,
-transactions spanning multiple nodes, disk rollback and MCP transport are later layers.
+Current patch fields are `fill`, base `opacity`, `x`, `y`, `width` and `height`; multiple
+fields on one node apply atomically. Timeline/keyframe edits, transactions spanning
+multiple nodes, disk rollback after a publish failure and richer MCP schemas are later layers.

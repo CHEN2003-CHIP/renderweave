@@ -79,8 +79,8 @@ fn tools_list() -> Value {
             },
             {
                 "name":"patch_scene",
-                "description":"Atomically change fill or base opacity of one stable node ID, write the next scene, and return compact revision and dirty-frame evidence.",
-                "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"patch":{"type":"object","properties":{"id":{"type":"string"},"fill":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":4,"maxItems":4},"opacity":{"type":"number","minimum":0,"maximum":1}},"required":["id"],"additionalProperties":false}},"required":["scene_path","output_path","patch"],"additionalProperties":false}
+                "description":"Atomically change paint or geometry of one stable node ID, write the next scene, and return compact revision and dirty-frame evidence.",
+                "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"patch":{"type":"object","properties":{"id":{"type":"string"},"fill":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":4,"maxItems":4},"opacity":{"type":"number","minimum":0,"maximum":1},"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number","minimum":0},"height":{"type":"number","minimum":0}},"required":["id"],"additionalProperties":false}},"required":["scene_path","output_path","patch"],"additionalProperties":false}
             },
             {
                 "name":"render_scene",
