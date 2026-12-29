@@ -1,9 +1,11 @@
 //! Content-addressed frame cache.
 
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use renderweave_ir::{Scene, SceneError};
 use renderweave_render::{RENDERER_ABI, RenderError, RgbaFrame, render_frame};
@@ -13,6 +15,7 @@ use thiserror::Error;
 const MAGIC: &[u8; 8] = b"RWFRAME2";
 const HEADER_BYTES: usize = 8 + 4 + 4 + 32 + 4;
 const MAX_CACHED_FRAME_BYTES: usize = 512 * 1024 * 1024;
+const MAX_MEMORY_CACHE_BYTES: usize = 256 * 1024 * 1024;
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 /// Whether a requested frame was loaded or computed.
@@ -61,6 +64,13 @@ pub enum CacheError {
 #[derive(Clone, Debug)]
 pub struct FrameCache {
     root: PathBuf,
+    memory: Arc<Mutex<MemoryFrames>>,
+}
+
+#[derive(Debug, Default)]
+struct MemoryFrames {
+    frames: HashMap<String, RgbaFrame>,
+    bytes: usize,
 }
 
 impl FrameCache {
@@ -72,7 +82,10 @@ impl FrameCache {
             path: root.clone(),
             source,
         })?;
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            memory: Arc::new(Mutex::new(MemoryFrames::default())),
+        })
     }
 
     /// Renders every frame in order, reusing verified cache entries when available.
@@ -103,13 +116,40 @@ impl FrameCache {
     /// Resolves one frame from verified disk cache or renders and stores it.
     pub fn frame(&self, scene: &Scene, index: u32) -> Result<(RgbaFrame, CacheStatus), CacheError> {
         let fingerprint = scene.frame_fingerprint(index)?;
+        if let Some(frame) = self
+            .memory
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .frames
+            .get(&fingerprint)
+            .cloned()
+        {
+            return Ok((frame, CacheStatus::Hit));
+        }
         let path = self.entry_path(&fingerprint);
         if let Some(frame) = read_frame(&path)? {
+            self.remember(&fingerprint, &frame);
             return Ok((frame, CacheStatus::Hit));
         }
         let frame = render_frame(scene, index)?;
         write_frame(&path, &frame)?;
+        self.remember(&fingerprint, &frame);
         Ok((frame, CacheStatus::Miss))
+    }
+
+    fn remember(&self, fingerprint: &str, frame: &RgbaFrame) {
+        let frame_bytes = frame.pixels().len();
+        let mut memory = self
+            .memory
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if memory.frames.contains_key(fingerprint)
+            || memory.bytes.saturating_add(frame_bytes) > MAX_MEMORY_CACHE_BYTES
+        {
+            return;
+        }
+        memory.frames.insert(fingerprint.to_owned(), frame.clone());
+        memory.bytes += frame_bytes;
     }
 
     fn entry_path(&self, fingerprint: &str) -> PathBuf {

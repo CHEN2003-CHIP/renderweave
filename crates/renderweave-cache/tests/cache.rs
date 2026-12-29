@@ -191,8 +191,9 @@ fn corrupt_frames_are_recomputed_and_repaired() {
     bytes[last] ^= 0xff;
     fs::write(&cached, bytes).unwrap();
 
+    let reopened = FrameCache::open(&temp.0).unwrap();
     let mut repaired = None;
-    cache
+    reopened
         .render_program(&scene, |index, frame, status| {
             if index == 0 {
                 repaired = Some((frame.clone(), status));
@@ -203,7 +204,7 @@ fn corrupt_frames_are_recomputed_and_repaired() {
     assert_eq!(repaired_status, CacheStatus::Miss);
     assert_eq!(repaired_frame, expected);
 
-    let (summary, _) = render(&cache, &scene);
+    let (summary, _) = render(&reopened, &scene);
     assert_eq!(summary.hits, 10);
 }
 

@@ -72,14 +72,26 @@ an MP4 speed-up over HyperFrames or Remotion. Those comparisons begin only after
 native encoder and Chromium compatibility harness exist.
 
 The cache measurements show that semantic reuse is working: a one-node edit reused 28
-of 30 frames and recomputed only two. They also show why reuse counts alone are not a
-performance claim: reading, decompressing and checksumming uncompressed-resolution RGBA
-frames currently costs nearly as much as recomputing these simple rectangles. Compression
-reduces storage, but a cached warm render at 272.0 ms is currently slower than the
-261.8 ms owning render path, and the incremental path at 284.1 ms is slower still.
-Reusing one output allocation across the program takes 213.1 ms, 18.6% less than
-allocating a frame each time. Tile reuse, avoiding
-per-frame validation and passing frames directly to an encoder are required before
-claiming an end-to-end speed-up.
+of 30 frames and recomputed only two. Before the live decoded-frame layer, reading,
+decompressing and checksumming full RGBA frames made the warm path slower than these
+simple rectangle renders. Compression reduced storage, but cross-process disk reads at
+roughly 272 ms were not a speed-up by themselves. The in-process layer below addresses
+that bottleneck; tile reuse and passing frames directly to an encoder remain later work.
+
+## In-process cache follow-up
+
+After adding the bounded live decoded-frame layer, the same release benchmark measured:
+
+| 1080p, 30 frames | ms/program |
+|---|---:|
+| Raw owning render | 304.80 |
+| Reused output buffer | 260.54 |
+| Live cache, 30/30 hits | **44.80** |
+| Live cache, 28 hits + 2 rerendered | **88.63** |
+
+The warm live-cache path is about 5.8x faster than the reused-buffer render and the
+incremental edit path about 2.9x faster on this fixture. Cold population is slower at
+567.22 ms because it renders, compresses, hashes and writes every frame. Cross-process
+CLI invocations do not share this memory layer.
 
 See [the initial same-fixture HyperFrames measurement](hyperframes-baseline.md). It is a small-task wall-time comparison with explicit quality and authoring differences, not a general quality-normalized speed-up claim.

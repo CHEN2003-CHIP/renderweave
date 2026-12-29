@@ -27,6 +27,19 @@ within one program, later frames with the same fingerprint as an earlier frame a
 counted as hits. A static ten-frame title can therefore report one miss and nine hits
 without any pre-existing disk entry.
 
+## In-process decoded frame layer
+
+Each live `FrameCache` also owns a bounded decoded-frame map shared across clones. It is
+limited to 256 MiB; new entries are skipped once that budget would be exceeded. A memory
+hit avoids file reads, LZ4 decompression, checksum work and renderer validation while
+still returning an owned `RgbaFrame`. Disk remains the cross-process source of truth, and
+the corrupt-entry repair test reopens the cache to exercise that path.
+
+On the 1080p/30-frame reference fixture, adding this layer reduced warm-cache rendering
+from about 265 ms to 44.8 ms and a 28-hit/2-miss single-node edit from about 286 ms to
+88.6 ms. These are in-process results for a long-lived worker/daemon; separate CLI
+invocations only benefit after loading frames from disk.
+
 The current store uses LZ4 to reduce disk traffic for flat UI graphics. Tile-level reuse,
 encoded GOP reuse and bounded eviction are later layers; they must preserve the same
 fingerprint and ABI rules. The checksum always covers the decompressed pixels, so it
