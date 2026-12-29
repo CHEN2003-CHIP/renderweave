@@ -121,7 +121,7 @@ pub fn render_into(scene: &Scene, frame: u32, output: &mut RgbaFrame) -> Result<
         });
     }
     let sampled = scene.sample_frame(frame)?;
-    for pixel in output.pixels.chunks_exact_mut(4) {
+    for pixel in output.pixels.as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&scene.canvas.background);
     }
     for node in &sampled.nodes {
