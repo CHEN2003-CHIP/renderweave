@@ -36,6 +36,12 @@ pub struct NodePatch {
     /// Remove existing text from the node.
     #[serde(default)]
     pub clear_text: bool,
+    /// Remove existing translation animation.
+    #[serde(default)]
+    pub clear_translate: bool,
+    /// Remove existing opacity animation.
+    #[serde(default)]
+    pub clear_opacity_track: bool,
 }
 
 /// Successful immutable edit result and compact evidence for the agent.
@@ -66,6 +72,12 @@ pub enum AgentError {
     /// A patch attempted to set and clear text simultaneously.
     #[error("patch cannot set text and clear_text together")]
     ConflictingTextPatch,
+    /// A patch attempted to set and clear translation animation simultaneously.
+    #[error("patch cannot set translate and clear_translate together")]
+    ConflictingTranslatePatch,
+    /// A patch attempted to set and clear opacity animation simultaneously.
+    #[error("patch cannot set opacity_track and clear_opacity_track together")]
+    ConflictingOpacityPatch,
     /// The modified scene violates native invariants.
     #[error(transparent)]
     InvalidResult(#[from] SceneError),
@@ -144,6 +156,8 @@ pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, Age
         && patch.opacity_track.is_none()
         && patch.text.is_none()
         && !patch.clear_text
+        && !patch.clear_translate
+        && !patch.clear_opacity_track
     {
         return Err(AgentError::EmptyPatch);
     }
@@ -176,11 +190,23 @@ pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, Age
         }
     }
     if let Some(track) = patch.translate.clone() {
+        if patch.clear_translate {
+            return Err(AgentError::ConflictingTranslatePatch);
+        }
         node.translate = Some(track);
+        changed_fields.push("translate");
+    } else if patch.clear_translate {
+        node.translate = None;
         changed_fields.push("translate");
     }
     if let Some(track) = patch.opacity_track.clone() {
+        if patch.clear_opacity_track {
+            return Err(AgentError::ConflictingOpacityPatch);
+        }
         node.opacity_track = Some(track);
+        changed_fields.push("opacity_track");
+    } else if patch.clear_opacity_track {
+        node.opacity_track = None;
         changed_fields.push("opacity_track");
     }
     if let Some(text) = patch.text.clone() {

@@ -320,3 +320,52 @@ fn text_can_be_cleared_but_conflicting_set_and_clear_is_rejected() {
     );
     assert!(matches!(conflict, Err(AgentError::ConflictingTextPatch)));
 }
+
+#[test]
+fn animation_tracks_can_be_cleared_without_changing_other_properties() {
+    let original = scene();
+    let mut animated = original.clone();
+    animated.nodes[0].translate = Some(TranslateTrack {
+        from: [0.0, 0.0],
+        to: [10.0, 0.0],
+        start: TimeUs(0),
+        end: TimeUs(1_000_000),
+        easing: Easing::Linear,
+    });
+    animated.nodes[0].opacity_track = Some(OpacityTrack {
+        from: 0.25,
+        to: 1.0,
+        start: TimeUs(0),
+        end: TimeUs(1_000_000),
+        easing: Easing::Linear,
+    });
+    let receipt = apply_patch(
+        &animated,
+        &NodePatch {
+            id: "hero".to_owned(),
+            clear_translate: true,
+            clear_opacity_track: true,
+            ..NodePatch::default()
+        },
+    )
+    .unwrap();
+    assert!(receipt.scene.nodes[0].translate.is_none());
+    assert!(receipt.scene.nodes[0].opacity_track.is_none());
+    assert!(animated.nodes[0].translate.is_some());
+    assert_eq!(receipt.scene.nodes[0].fill, original.nodes[0].fill);
+    assert_eq!(receipt.changed_fields, ["translate", "opacity_track"]);
+
+    let conflict = apply_patch(
+        &animated,
+        &NodePatch {
+            id: "hero".to_owned(),
+            translate: animated.nodes[0].translate.clone(),
+            clear_translate: true,
+            ..NodePatch::default()
+        },
+    );
+    assert!(matches!(
+        conflict,
+        Err(AgentError::ConflictingTranslatePatch)
+    ));
+}
