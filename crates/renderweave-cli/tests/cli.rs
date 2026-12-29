@@ -1,0 +1,124 @@
+#![allow(missing_docs)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn binary() -> &'static str {
+    env!("CARGO_BIN_EXE_rweave")
+}
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/basic")
+        .join(name)
+}
+
+fn output_path(label: &str) -> PathBuf {
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    std::env::temp_dir().join(format!(
+        "renderweave-{label}-{}-{nonce}.bin",
+        std::process::id()
+    ))
+}
+
+#[test]
+fn inspect_reports_a_content_addressed_program() {
+    let output = Command::new(binary())
+        .args(["inspect", fixture("scene.json").to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["canvas"]["width"], 160);
+    assert_eq!(report["frame_count"], 10);
+    assert_eq!(report["revision"].as_str().unwrap().len(), 64);
+    assert_eq!(report["node_count"], 3);
+    assert_eq!(report["capabilities"][0], "solid_fills");
+    assert_eq!(report["capabilities"][2], "translation_animations");
+}
+
+#[test]
+fn plan_edit_returns_a_stable_dirty_frame_contract() {
+    let output = Command::new(binary())
+        .args([
+            "plan-edit",
+            "--previous",
+            fixture("scene.json").to_str().unwrap(),
+            "--next",
+            fixture("scene.edited.json").to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["all_frames"], false);
+    assert_eq!(
+        report["frames"],
+        serde_json::json!([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    );
+    assert_eq!(
+        report["ranges"],
+        serde_json::json!([{"start": 0, "end": 10}])
+    );
+}
+
+#[test]
+fn render_raw_writes_versioned_frames_and_exact_bytes() {
+    let destination = output_path("frames");
+    let output = Command::new(binary())
+        .args([
+            "render-raw",
+            "--scene",
+            fixture("scene.json").to_str().unwrap(),
+            "--output",
+            destination.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let bytes = fs::read(&destination).unwrap();
+    let _ = fs::remove_file(&destination);
+    assert_eq!(&bytes[..8], b"RWFRAW01");
+    assert_eq!(u32::from_le_bytes(bytes[8..12].try_into().unwrap()), 160);
+    assert_eq!(u32::from_le_bytes(bytes[12..16].try_into().unwrap()), 100);
+    assert_eq!(u32::from_le_bytes(bytes[16..20].try_into().unwrap()), 10);
+    assert_eq!(u32::from_le_bytes(bytes[20..24].try_into().unwrap()), 1);
+    assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 10);
+    assert_eq!(u32::from_le_bytes(bytes[28..32].try_into().unwrap()), 1);
+    assert_eq!(bytes.len(), 32 + 160 * 100 * 4 * 10);
+    assert_eq!(&bytes[32..36], &[8, 12, 24, 255]);
+    assert!(!destination.exists());
+}
+
+#[test]
+fn invalid_input_is_reported_without_a_backtrace_or_panic() {
+    let invalid = output_path("invalid");
+    fs::write(&invalid, r#"{"schema_version":99}"#).unwrap();
+    let output = Command::new(binary())
+        .args(["inspect", invalid.to_str().unwrap()])
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&invalid);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("error:"), "{stderr}");
+    assert!(!stderr.contains("panicked"), "{stderr}");
+}

@@ -1,0 +1,167 @@
+#![allow(missing_docs)]
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufWriter, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use renderweave_ir::Scene;
+use renderweave_render::render_frame;
+use serde_json::{Value, json};
+
+const RAW_MAGIC: &[u8; 8] = b"RWFRAW01";
+const PIXEL_FORMAT_RGBA8: u32 = 1;
+
+#[derive(Parser)]
+#[command(
+    name = "rweave",
+    version,
+    about = "Deterministic HTML video rendering kernel"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Validate a scene and report its revision and native capabilities.
+    Inspect { scene: PathBuf },
+    /// Predict frames whose sampled scene state changes after an edit.
+    PlanEdit {
+        #[arg(long)]
+        previous: PathBuf,
+        #[arg(long)]
+        next: PathBuf,
+    },
+    /// Render every frame to a versioned raw RGBA stream.
+    RenderRaw {
+        #[arg(long)]
+        scene: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
+}
+
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<(), String> {
+    match cli.command {
+        Command::Inspect { scene } => {
+            let scene = load_scene(&scene)?;
+            print_json(&inspect_report(&scene)?)
+        }
+        Command::PlanEdit { previous, next } => {
+            let previous = load_scene(&previous)?;
+            let next = load_scene(&next)?;
+            let plan = next
+                .plan_dirty(&previous)
+                .map_err(|error| error.to_string())?;
+            print_json(&serde_json::to_value(plan).map_err(|error| error.to_string())?)
+        }
+        Command::RenderRaw { scene, output } => {
+            let scene = load_scene(&scene)?;
+            render_raw(&scene, &output)
+        }
+    }
+}
+
+fn load_scene(path: &Path) -> Result<Scene, String> {
+    let source = fs::read_to_string(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let scene: Scene = serde_json::from_str(&source)
+        .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
+    scene
+        .validate()
+        .map_err(|error| format!("invalid scene {}: {error}", path.display()))?;
+    Ok(scene)
+}
+
+fn inspect_report(scene: &Scene) -> Result<Value, String> {
+    let revision = scene.revision_id().map_err(|error| error.to_string())?;
+    let mut capabilities = vec!["solid_fills"];
+    if scene.nodes.iter().any(|node| node.opacity_track.is_some()) {
+        capabilities.push("opacity_animations");
+    }
+    if scene.nodes.iter().any(|node| node.translate.is_some()) {
+        capabilities.push("translation_animations");
+    }
+    let raw_bytes = u64::from(scene.canvas.width)
+        .checked_mul(u64::from(scene.canvas.height))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .and_then(|bytes| bytes.checked_mul(u64::from(scene.frame_count())))
+        .ok_or_else(|| "raw program size overflows u64".to_owned())?;
+    Ok(json!({
+        "schema_version": scene.schema_version,
+        "revision": revision,
+        "canvas": scene.canvas,
+        "rate": scene.rate,
+        "duration_us": scene.duration.0,
+        "frame_count": scene.frame_count(),
+        "node_count": scene.nodes.len(),
+        "estimated_raw_bytes": raw_bytes,
+        "capabilities": capabilities,
+    }))
+}
+
+fn render_raw(scene: &Scene, output: &Path) -> Result<(), String> {
+    let file_name = output
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| format!("output path has no file name: {}", output.display()))?;
+    let temporary = output.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
+    let file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temporary)
+        .map_err(|error| format!("cannot create {}: {error}", temporary.display()))?;
+    let result = write_raw(scene, file);
+    if let Err(error) = result {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    fs::rename(&temporary, output).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        format!("cannot publish {}: {error}", output.display())
+    })
+}
+
+fn write_raw(scene: &Scene, file: File) -> Result<(), String> {
+    let mut writer = BufWriter::new(file);
+    writer.write_all(RAW_MAGIC).map_err(io_error)?;
+    for value in [
+        scene.canvas.width,
+        scene.canvas.height,
+        scene.rate.numerator,
+        scene.rate.denominator,
+        scene.frame_count(),
+        PIXEL_FORMAT_RGBA8,
+    ] {
+        writer.write_all(&value.to_le_bytes()).map_err(io_error)?;
+    }
+    for index in 0..scene.frame_count() {
+        let frame = render_frame(scene, index).map_err(|error| error.to_string())?;
+        writer.write_all(frame.pixels()).map_err(io_error)?;
+    }
+    writer.flush().map_err(io_error)
+}
+
+#[allow(clippy::needless_pass_by_value)]
+fn io_error(error: std::io::Error) -> String {
+    format!("I/O error: {error}")
+}
+
+fn print_json(value: &Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
+    println!("{text}");
+    Ok(())
+}

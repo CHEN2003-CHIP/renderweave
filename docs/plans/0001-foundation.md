@@ -45,10 +45,10 @@
 
 **Files:** `crates/renderweave-cli/src/main.rs`, `fixtures/basic/scene.json`, `tests/cli.rs`.
 
-- [ ] Provide `inspect` returning revision, frame count and native capabilities as JSON.
-- [ ] Provide `plan-edit` returning affected frame ranges without rendering.
-- [ ] Provide `render-raw` emitting a deterministic binary frame stream with a documented header.
-- [ ] Test commands through the compiled binary on the checked-in fixture.
+- [x] Provide `inspect` returning revision, frame count and native capabilities as JSON.
+- [x] Provide `plan-edit` returning affected frame ranges without rendering.
+- [x] Provide `render-raw` emitting a deterministic binary frame stream with a documented header.
+- [x] Test commands through the compiled binary on the checked-in fixture.
 - [ ] Commit the stage as `feat(cli): expose inspection planning and raw rendering`.
 
 ### Task 5: Performance evidence

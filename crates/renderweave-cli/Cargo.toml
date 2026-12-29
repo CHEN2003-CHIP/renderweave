@@ -1,0 +1,23 @@
+[package]
+name = "renderweave-cli"
+description = "Command-line interface for RenderWeave"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rweave"
+path = "src/main.rs"
+
+[dependencies]
+renderweave-ir = { path = "../renderweave-ir" }
+renderweave-render = { path = "../renderweave-render" }
+clap.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
