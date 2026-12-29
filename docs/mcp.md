@@ -23,13 +23,13 @@ Example client configuration when `rweave-mcp` is on `PATH`:
 }
 ```
 
-Pass `--root /absolute/workspace` to confine scene inputs, patch outputs, render outputs
-and external audio inputs. Paths are canonicalized and paths outside the root are rejected
+Pass `--root /absolute/workspace` to confine scene or HTML inputs, patch outputs,
+render outputs and external audio inputs. Paths are canonicalized and paths outside the root are rejected
 with MCP tool error content. Without `--root`, the adapter retains the original local
 single-user behaviour for backward compatibility.
 
 Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
-`tools/list` and `tools/call`. The adapter currently advertises four tools:
+`tools/list` and `tools/call`. The adapter currently advertises five tools:
 
 - `inspect_scene`: validates `scene_path` and returns compact revision, dimensions,
   frame/node counts and native animation capabilities.
@@ -42,6 +42,9 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
 - `render_scene`: accepts `scene_path`, `output_path` and optional `ffmpeg`, `preset`
   and `crf`; it streams native frames to FFmpeg and returns frame count, output bytes
   and elapsed encode milliseconds.
+- `render_html`: accepts `input_path`, `output_path` and optional dimensions, frame
+  rate, duration, FFmpeg, preset, CRF and audio; supported HTML is compiled and encoded
+  in one tool call without writing an intermediate scene.
 
 Protocol integration test starts the actual binary and verifies initialization, tool
 discovery and a real patch call. A manual stdio smoke test called `render_scene` on the

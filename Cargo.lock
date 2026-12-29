@@ -736,6 +736,7 @@ version = "0.1.0"
 dependencies = [
  "renderweave-agent",
  "renderweave-encode",
+ "renderweave-html",
  "renderweave-ir",
  "serde_json",
 ]

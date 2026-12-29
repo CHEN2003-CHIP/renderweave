@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
+use renderweave_html::{ImportOptions, import_html};
 use renderweave_ir::Scene;
 use serde_json::{Value, json};
 
@@ -145,6 +146,11 @@ fn tools_list() -> Value {
                 "name":"render_scene",
                 "description":"Stream a validated scene into FFmpeg and publish an H.264 MP4. Returns frames, bytes and elapsed milliseconds.",
                 "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51},"audio":{"type":"string"}},"required":["scene_path","output_path"],"additionalProperties":false}
+            },
+            {
+                "name":"render_html",
+                "description":"Compile supported HTML/CSS in memory and encode directly to H.264 MP4 without an intermediate scene file.",
+                "inputSchema":{"type":"object","properties":{"input_path":{"type":"string"},"output_path":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"},"fps":{"type":"integer"},"duration_us":{"type":"integer"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51},"audio":{"type":"string"}},"required":["input_path","output_path"],"additionalProperties":false}
             }
         ]
     })
@@ -164,6 +170,7 @@ fn call_tool(params: &Value) -> Value {
         "patch_scene" => patch_scene(&arguments),
         "patch_nodes" => patch_nodes(&arguments),
         "render_scene" => render_scene(&arguments),
+        "render_html" => render_html(&arguments),
         other => Err(format!("unknown tool: {other}")),
     };
     match result {
@@ -256,6 +263,80 @@ fn render_scene(arguments: &Value) -> Result<String, String> {
     let report = encode_scene(
         &scene,
         &checked_output(output_path)?,
+        &EncodeOptions {
+            ffmpeg: ffmpeg.into(),
+            preset,
+            crf,
+            audio,
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(
+        json!({"frames":report.frames,"bytes":report.bytes,"elapsed_ms":report.elapsed_ms})
+            .to_string(),
+    )
+}
+
+fn render_html(arguments: &Value) -> Result<String, String> {
+    let input = checked_input(required_string(arguments, "input_path")?)?;
+    let output = checked_output(required_string(arguments, "output_path")?)?;
+    let source = fs::read_to_string(&input)
+        .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+    let width = arguments
+        .get("width")
+        .and_then(Value::as_u64)
+        .unwrap_or(1920);
+    let height = arguments
+        .get("height")
+        .and_then(Value::as_u64)
+        .unwrap_or(1080);
+    let fps = arguments.get("fps").and_then(Value::as_u64).unwrap_or(30);
+    let duration_us = arguments
+        .get("duration_us")
+        .and_then(Value::as_u64)
+        .unwrap_or(5_000_000);
+    let scene = import_html(
+        &source,
+        &ImportOptions {
+            width: u32::try_from(width).map_err(|_| "width is too large".to_owned())?,
+            height: u32::try_from(height).map_err(|_| "height is too large".to_owned())?,
+            background: [8, 12, 24, 255],
+            fps_numerator: u32::try_from(fps).map_err(|_| "fps is too large".to_owned())?,
+            fps_denominator: 1,
+            duration_us,
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    let preset = match arguments
+        .get("preset")
+        .and_then(Value::as_str)
+        .unwrap_or("medium")
+    {
+        "ultrafast" => Preset::UltraFast,
+        "superfast" => Preset::SuperFast,
+        "veryfast" => Preset::VeryFast,
+        "faster" => Preset::Faster,
+        "fast" => Preset::Fast,
+        "medium" => Preset::Medium,
+        "slow" => Preset::Slow,
+        "slower" => Preset::Slower,
+        "veryslow" => Preset::VerySlow,
+        other => return Err(format!("unknown preset: {other}")),
+    };
+    let crf = u8::try_from(arguments.get("crf").and_then(Value::as_u64).unwrap_or(18))
+        .map_err(|_| "CRF must be within 0..=51".to_owned())?;
+    let ffmpeg = arguments
+        .get("ffmpeg")
+        .and_then(Value::as_str)
+        .unwrap_or("ffmpeg");
+    let audio = arguments
+        .get("audio")
+        .and_then(Value::as_str)
+        .map(checked_input)
+        .transpose()?;
+    let report = encode_scene(
+        &scene,
+        &output,
         &EncodeOptions {
             ffmpeg: ffmpeg.into(),
             preset,

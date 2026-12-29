@@ -52,7 +52,7 @@ fn stdio_server_initializes_lists_tools_and_applies_a_patch() {
         .collect();
     assert_eq!(responses.len(), 3);
     assert_eq!(responses[0]["result"]["serverInfo"]["name"], "renderweave");
-    assert_eq!(responses[1]["result"]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(responses[1]["result"]["tools"].as_array().unwrap().len(), 5);
     assert_eq!(responses[2]["result"]["isError"], false);
     let receipt: serde_json::Value = serde_json::from_str(
         responses[2]["result"]["content"][0]["text"]
