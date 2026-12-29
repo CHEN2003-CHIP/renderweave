@@ -143,8 +143,8 @@ fn dirty_plan_is_empty_for_an_unchanged_scene() {
     let current = scene(vec![node("title")]);
     let plan = current.plan_dirty(&current).unwrap();
     assert!(!plan.all_frames);
-    assert!(plan.frames.is_empty());
-    assert!(plan.ranges.is_empty());
+    assert_eq!(plan.frames, []);
+    assert_eq!(plan.ranges, []);
 }
 
 #[test]
