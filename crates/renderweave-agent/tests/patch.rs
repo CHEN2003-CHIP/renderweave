@@ -278,3 +278,45 @@ fn batch_patch_is_atomic_and_reports_each_node_once() {
     ));
     assert_eq!(original.nodes[0].fill, [255, 0, 0, 255]);
 }
+
+#[test]
+fn text_can_be_cleared_but_conflicting_set_and_clear_is_rejected() {
+    let original = scene();
+    let mut with_text = original.clone();
+    with_text.nodes[0].text = Some(Text {
+        content: "old".to_owned(),
+        size: 12.0,
+        color: [255, 255, 255, 255],
+        align: TextAlign::Left,
+        line_height: 1.2,
+    });
+    let receipt = apply_patch(
+        &with_text,
+        &NodePatch {
+            id: "hero".to_owned(),
+            clear_text: true,
+            ..NodePatch::default()
+        },
+    )
+    .unwrap();
+    assert!(receipt.scene.nodes[0].text.is_none());
+    assert_eq!(receipt.changed_fields, ["text"]);
+    assert!(with_text.nodes[0].text.is_some());
+
+    let conflict = apply_patch(
+        &with_text,
+        &NodePatch {
+            id: "hero".to_owned(),
+            text: Some(Text {
+                content: "new".to_owned(),
+                size: 12.0,
+                color: [255, 255, 255, 255],
+                align: TextAlign::Left,
+                line_height: 1.2,
+            }),
+            clear_text: true,
+            ..NodePatch::default()
+        },
+    );
+    assert!(matches!(conflict, Err(AgentError::ConflictingTextPatch)));
+}

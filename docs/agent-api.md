@@ -29,6 +29,8 @@ through the same models while counting input, output and reasoning tokens.
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
 `opacity_track` and `text`; multiple fields on one node apply atomically. Text content,
 font size, colour, alignment and line height are validated by the native IR. Animation track
+Setting `text` and `clear_text: true` in the same patch is rejected. `clear_text` removes
+existing text without replacing other node properties.
 intervals, endpoints, easing and duration are validated by the native IR. `apply_patches`
 accepts an array and runs it as one transaction: every node change succeeds or the
 original scene remains untouched. `rweave patch-batch` writes the resulting revision and

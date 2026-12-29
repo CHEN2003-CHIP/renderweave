@@ -33,6 +33,9 @@ pub struct NodePatch {
     /// Replacement text content and typography.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<renderweave_ir::Text>,
+    /// Remove existing text from the node.
+    #[serde(default)]
+    pub clear_text: bool,
 }
 
 /// Successful immutable edit result and compact evidence for the agent.
@@ -60,6 +63,9 @@ pub enum AgentError {
     /// At least one mutable property must be supplied.
     #[error("patch contains no changes")]
     EmptyPatch,
+    /// A patch attempted to set and clear text simultaneously.
+    #[error("patch cannot set text and clear_text together")]
+    ConflictingTextPatch,
     /// The modified scene violates native invariants.
     #[error(transparent)]
     InvalidResult(#[from] SceneError),
@@ -137,6 +143,7 @@ pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, Age
         && patch.translate.is_none()
         && patch.opacity_track.is_none()
         && patch.text.is_none()
+        && !patch.clear_text
     {
         return Err(AgentError::EmptyPatch);
     }
@@ -177,7 +184,13 @@ pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, Age
         changed_fields.push("opacity_track");
     }
     if let Some(text) = patch.text.clone() {
+        if patch.clear_text {
+            return Err(AgentError::ConflictingTextPatch);
+        }
         node.text = Some(text);
+        changed_fields.push("text");
+    } else if patch.clear_text {
+        node.text = None;
         changed_fields.push("text");
     }
     next.validate()?;
