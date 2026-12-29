@@ -155,3 +155,42 @@ fn render_cached_reports_cold_misses_then_complete_hits() {
     assert_eq!(warm["misses"], 0);
     let _ = fs::remove_dir_all(&cache);
 }
+
+#[test]
+fn import_html_emits_a_native_scene_that_can_be_rendered() {
+    let destination = output_path("scene.json");
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/html/poster.html");
+    let output = Command::new(binary())
+        .args([
+            "import-html",
+            "--input",
+            input.to_str().unwrap(),
+            "--output",
+            destination.to_str().unwrap(),
+            "--width",
+            "160",
+            "--height",
+            "100",
+            "--fps",
+            "10",
+            "--duration-us",
+            "1000000",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let scene: serde_json::Value =
+        serde_json::from_slice(&fs::read(&destination).unwrap()).unwrap();
+    let _ = fs::remove_file(&destination);
+    assert_eq!(scene["canvas"]["width"], 160);
+    assert_eq!(scene["nodes"][0]["id"], "card");
+    assert_eq!(
+        scene["nodes"][1]["fill"],
+        serde_json::json!([255, 180, 60, 255])
+    );
+    assert_eq!(scene["nodes"][1]["rect"]["x"], 30.0);
+}

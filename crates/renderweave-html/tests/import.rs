@@ -1,0 +1,91 @@
+#![allow(missing_docs)]
+#![allow(clippy::float_cmp)]
+
+use renderweave_html::{HtmlImportError, ImportOptions, import_html};
+use renderweave_render::render_frame;
+
+fn options() -> ImportOptions {
+    ImportOptions {
+        width: 40,
+        height: 24,
+        background: [0, 0, 0, 255],
+        fps_numerator: 10,
+        fps_denominator: 1,
+        duration_us: 1_000_000,
+    }
+}
+
+#[test]
+fn inline_absolute_boxes_become_the_native_scene() {
+    let html = r#"<!doctype html><html><body>
+      <div data-rw-id="card" style="position:absolute;left:10px;top:5px;width:20px;height:10px;background-color:#ff0000;opacity:0.5"></div>
+    </body></html>"#;
+    let scene = import_html(html, &options()).unwrap();
+    assert_eq!(scene.canvas.width, 40);
+    assert_eq!(scene.frame_count(), 10);
+    assert_eq!(scene.nodes.len(), 1);
+    assert_eq!(scene.nodes[0].id, "card");
+    assert_eq!(scene.nodes[0].rect.x, 10.0);
+    assert_eq!(scene.nodes[0].fill, [255, 0, 0, 255]);
+    assert_eq!(scene.nodes[0].opacity, 0.5);
+
+    let frame = render_frame(&scene, 0).unwrap();
+    assert_eq!(frame.pixel(0, 0), Some([0, 0, 0, 255]));
+    assert_eq!(frame.pixel(11, 6), Some([128, 0, 0, 255]));
+}
+
+#[test]
+fn document_order_defines_paint_order_and_colour_forms_are_explicit() {
+    let html = r#"<html><body>
+      <div data-rw-id="back" style="position:absolute;left:0;top:0;width:4px;height:4px;background:#00ff00"></div>
+      <div data-rw-id="front" style="position:absolute;left:0;top:0;width:2px;height:2px;background:rgba(0, 0, 255, 0.5)"></div>
+      <div data-rw-id="hidden" style="display:none;position:static"></div>
+    </body></html>"#;
+    let scene = import_html(html, &options()).unwrap();
+    let ids: Vec<_> = scene.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert_eq!(ids, ["back", "front"]);
+    assert_eq!(scene.nodes[0].rect.x, 0.0);
+    assert_eq!(scene.nodes[1].fill, [0, 0, 255, 128]);
+    assert_eq!(scene.nodes[1].opacity, 1.0);
+    let pixel = render_frame(&scene, 0).unwrap().pixel(1, 1).unwrap();
+    assert_eq!(pixel, [0, 127, 128, 255]);
+}
+
+#[test]
+fn unsupported_features_are_errors_instead_of_silent_approximations() {
+    let cases = [
+        (
+            r#"<div data-rw-id="x" style="position:relative;left:0;top:0;width:1px;height:1px;background:red"></div>"#,
+            "position",
+        ),
+        (
+            r#"<div data-rw-id="x" style="position:absolute;left:0;top:0;width:1px;height:1px;background:linear-gradient(red,blue)"></div>"#,
+            "background",
+        ),
+        (
+            r#"<div data-rw-id="x" style="position:absolute;left:5%;top:0;width:1px;height:1px;background:red"></div>"#,
+            "left",
+        ),
+        (
+            r#"<div style="position:absolute;left:0;top:0;width:1px;height:1px;background:red"></div>"#,
+            "data-rw-id",
+        ),
+        (
+            r#"<div data-rw-id="x" style="position:absolute;left:0;top:0;width:1px;height:1px;background:red">text</div>"#,
+            "text",
+        ),
+        (
+            r#"<style>.x { color: red; }</style><div data-rw-id="x" style="position:absolute;left:0;top:0;width:1px;height:1px;background:red"></div>"#,
+            "stylesheet",
+        ),
+    ];
+    for (html, expected) in cases {
+        let error = import_html(html, &options()).unwrap_err();
+        let message = error.to_string();
+        assert!(message.to_lowercase().contains(expected), "{message}");
+        assert!(matches!(
+            error,
+            HtmlImportError::Unsupported { .. } | HtmlImportError::InvalidStyle { .. }
+        ));
+    }
+}

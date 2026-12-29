@@ -14,7 +14,7 @@ Measured on 2026-12-29 with:
   "dirty_plan": {
     "fixture_frames": 10,
     "iterations_per_sample": 2000,
-    "median_ns_per_plan": 4006
+    "median_ns_per_plan": 3573
   },
   "environment": {
     "architecture": "x86_64",
@@ -24,25 +24,30 @@ Measured on 2026-12-29 with:
   },
   "parse_and_hash": {
     "iterations_per_sample": 2000,
-    "median_ns_per_scene": 3898
+    "median_ns_per_scene": 3723
   },
   "reference_raster": {
     "frames_per_sample": 30,
     "height": 1080,
-    "median_ms_per_frame": 9.20663,
-    "median_ms_per_program": 276.19890000000004,
+    "median_ms_per_frame": 9.192193333333334,
+    "median_ms_per_program": 275.7658,
     "width": 1920
   },
   "content_addressed_cache": {
     "cold_misses": 30,
-    "cold_ms": 503.4426,
+    "cold_ms": 500.88500000000005,
     "filesystem_note": "Warm reads use the operating-system page cache; this is not a cold-disk benchmark.",
     "program_frames": 30,
     "single_node_edit_hits": 28,
     "single_node_edit_misses": 2,
-    "single_node_edit_ms": 289.9267,
+    "single_node_edit_ms": 279.68330000000003,
     "warm_hits": 30,
-    "warm_ms": 270.8769
+    "warm_ms": 265.0517
+  },
+  "html_import": {
+    "fixture_nodes": 2,
+    "iterations_per_sample": 2000,
+    "median_ns_per_document_and_revision": 9787
   },
   "scope": "Native validation, timeline sampling, allocation and CPU rectangle rasterization. This is not an MP4 or Chromium comparison."
 }
@@ -58,7 +63,7 @@ The cache measurements show that semantic reuse is working: a one-node edit reus
 of 30 frames and recomputed only two. They also show why reuse counts alone are not a
 performance claim: reading, decompressing and checksumming uncompressed-resolution RGBA
 frames currently costs nearly as much as recomputing these simple rectangles. Compression
-reduces storage, but the warm path is still slightly faster than a cold render and not yet
-faster than the 276 ms raw reference program in this fixture. Tile reuse, avoiding
+reduces storage, but the warm path is only about 4% faster than the 275.8 ms raw
+reference program, while the incremental edit path at 279.7 ms is not faster yet. Tile reuse, avoiding
 per-frame validation and passing frames directly to an encoder are required before
 claiming an end-to-end speed-up.

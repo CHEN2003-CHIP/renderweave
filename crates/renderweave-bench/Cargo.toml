@@ -11,6 +11,7 @@ publish = false
 renderweave-ir = { path = "../renderweave-ir" }
 renderweave-render = { path = "../renderweave-render" }
 renderweave-cache = { path = "../renderweave-cache" }
+renderweave-html = { path = "../renderweave-html" }
 serde_json.workspace = true
 
 [lints]

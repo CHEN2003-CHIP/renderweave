@@ -1,0 +1,18 @@
+[package]
+name = "renderweave-html"
+description = "Explicit-subset HTML and inline CSS importer for RenderWeave"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+renderweave-ir = { path = "../renderweave-ir" }
+scraper.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+renderweave-render = { path = "../renderweave-render" }
+
+[lints]
+workspace = true

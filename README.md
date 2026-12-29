@@ -21,6 +21,7 @@ and [the implementation plan](docs/plans/0001-foundation.md).
 - `renderweave-ir`: immutable scene model, deterministic timeline and content hashes.
 - `renderweave-render`: reference rasterizer and frame-level change analysis.
 - `renderweave-cache`: verified content-addressed frame reuse and self-repair.
+- `renderweave-html`: HTML5 parsing and explicit inline-CSS subset compilation.
 - `renderweave-cli`: JSON inspection and rendering entry point.
 
 ## Development
@@ -35,6 +36,7 @@ cargo fmt --all --check
 cargo run --release -q -p renderweave-cli -- inspect fixtures/basic/scene.json
 cargo run --release -q -p renderweave-cli -- render-raw --scene fixtures/basic/scene.json --output frames.rgba
 cargo run --release -q -p renderweave-cli -- render-cached --scene fixtures/basic/scene.json --cache-dir .renderweave-cache
+cargo run --release -q -p renderweave-cli -- import-html --input fixtures/html/poster.html --output poster.scene.json --fps 10 --duration-us 1000000
 ```
 
 ## License

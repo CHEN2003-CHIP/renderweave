@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use renderweave_cache::FrameCache;
+use renderweave_html::{ImportOptions, import_html};
 use renderweave_ir::Scene;
 use renderweave_render::render_frame;
 use serde_json::{Value, json};
@@ -50,6 +51,21 @@ enum Command {
         #[arg(long)]
         cache_dir: PathBuf,
     },
+    /// Compile the supported HTML/inline-CSS subset into a native scene JSON file.
+    ImportHtml {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+        #[arg(long, default_value_t = 1920)]
+        width: u32,
+        #[arg(long, default_value_t = 1080)]
+        height: u32,
+        #[arg(long, default_value_t = 30)]
+        fps: u32,
+        #[arg(long, default_value_t = 5_000_000)]
+        duration_us: u64,
+    },
 }
 
 fn main() -> ExitCode {
@@ -92,6 +108,32 @@ fn run(cli: Cli) -> Result<(), String> {
                 "misses": summary.misses,
                 "cache_dir": cache_dir,
             }))
+        }
+        Command::ImportHtml {
+            input,
+            output,
+            width,
+            height,
+            fps,
+            duration_us,
+        } => {
+            let source = fs::read_to_string(&input)
+                .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+            let scene = import_html(
+                &source,
+                &ImportOptions {
+                    width,
+                    height,
+                    background: [8, 12, 24, 255],
+                    fps_numerator: fps,
+                    fps_denominator: 1,
+                    duration_us,
+                },
+            )
+            .map_err(|error| format!("cannot import {}: {error}", input.display()))?;
+            let json = serde_json::to_string_pretty(&scene).map_err(|error| error.to_string())?;
+            fs::write(&output, format!("{json}\n"))
+                .map_err(|error| format!("cannot write {}: {error}", output.display()))
         }
     }
 }

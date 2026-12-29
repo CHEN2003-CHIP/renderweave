@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use renderweave_cache::FrameCache;
+use renderweave_html::{ImportOptions, import_html};
 use renderweave_ir::{
     Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
 };
@@ -16,7 +17,9 @@ const FIXTURE: &str = include_str!("../../../fixtures/basic/scene.json");
 const HASH_ITERATIONS: u32 = 2_000;
 const PLAN_ITERATIONS: u32 = 2_000;
 const RENDER_ROUNDS: usize = 7;
+const IMPORT_ITERATIONS: u32 = 2_000;
 
+#[allow(clippy::too_many_lines)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let original: Scene = serde_json::from_str(FIXTURE)?;
     let edited: Scene =
@@ -36,6 +39,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .plan_dirty(black_box(&original))
                     .expect("scenes are valid"),
             );
+        }
+    });
+    let import_options = ImportOptions {
+        width: 160,
+        height: 100,
+        background: [8, 12, 24, 255],
+        fps_numerator: 10,
+        fps_denominator: 1,
+        duration_us: 1_000_000,
+    };
+    let html_import = median_duration(5, || {
+        for _ in 0..IMPORT_ITERATIONS {
+            let scene = import_html(
+                black_box(include_str!("../../../fixtures/html/poster.html")),
+                &import_options,
+            )
+            .expect("fixture imports");
+            black_box(scene.revision_id().expect("imported scene is valid"));
         }
     });
     let render = median_duration(RENDER_ROUNDS, || {
@@ -95,6 +116,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "iterations_per_sample": PLAN_ITERATIONS,
             "median_ns_per_plan": dirty_plan.as_nanos() / u128::from(PLAN_ITERATIONS),
             "fixture_frames": original.frame_count(),
+        },
+        "html_import": {
+            "iterations_per_sample": IMPORT_ITERATIONS,
+            "median_ns_per_document_and_revision": html_import.as_nanos() / u128::from(IMPORT_ITERATIONS),
+            "fixture_nodes": 2,
         },
         "reference_raster": {
             "width": renderer_scene.canvas.width,
