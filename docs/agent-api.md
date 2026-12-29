@@ -26,8 +26,9 @@ system prompts, hidden reasoning, tool-call wrappers and retries, and is not a g
 claim across all edits or models. Full model evaluation still requires repeated trials
 through the same models while counting input, output and reasoning tokens.
 
-Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`
-and `opacity_track`; multiple fields on one node apply atomically. Animation track
+Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
+`opacity_track` and `text`; multiple fields on one node apply atomically. Text content,
+font size, colour, alignment and line height are validated by the native IR. Animation track
 intervals, endpoints, easing and duration are validated by the native IR. `apply_patches`
 accepts an array and runs it as one transaction: every node change succeeds or the
 original scene remains untouched. `rweave patch-batch` writes the resulting revision and

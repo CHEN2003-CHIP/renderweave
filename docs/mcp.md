@@ -30,7 +30,7 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
   frame/node counts and native animation capabilities.
 - `patch_scene`: accepts `scene_path`, `output_path` and an inline `patch` object with
   stable ID plus `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate` and/or
-  `opacity_track`; it writes the next scene and returns the
+  `opacity_track` or `text`; it writes the next scene and returns the
   compact transactional receipt with revisions and dirty frames.
 - `patch_nodes`: accepts an atomic `patches` array and returns a batch receipt with
   per-node fields and combined dirty frames; one failure discards the whole edit.

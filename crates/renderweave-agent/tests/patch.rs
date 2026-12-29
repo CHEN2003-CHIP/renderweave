@@ -3,7 +3,8 @@
 
 use renderweave_agent::{AgentError, NodePatch, apply_patch, apply_patches};
 use renderweave_ir::{
-    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
+    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, Text, TextAlign, TimeUs,
+    TranslateTrack,
 };
 
 fn scene() -> Scene {
@@ -187,6 +188,49 @@ fn animation_tracks_replace_validated_node_tracks() {
                 start: TimeUs(500_000),
                 end: TimeUs(2_000_000),
                 easing: Easing::Linear,
+            }),
+            ..NodePatch::default()
+        },
+    );
+    assert!(matches!(invalid, Err(AgentError::InvalidResult(_))));
+}
+
+#[test]
+fn text_patch_replaces_typography_and_validates_limits() {
+    let original = scene();
+    let receipt = apply_patch(
+        &original,
+        &NodePatch {
+            id: "hero".to_owned(),
+            text: Some(Text {
+                content: "Edited title".to_owned(),
+                size: 20.0,
+                color: [255, 255, 255, 255],
+                align: TextAlign::Center,
+                line_height: 1.3,
+            }),
+            ..NodePatch::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(receipt.changed_fields, ["text"]);
+    assert_eq!(
+        receipt.scene.nodes[0].text.as_ref().unwrap().content,
+        "Edited title"
+    );
+    assert!(original.nodes[0].text.is_none());
+    assert_eq!(receipt.dirty.frames.len(), 10);
+
+    let invalid = apply_patch(
+        &original,
+        &NodePatch {
+            id: "hero".to_owned(),
+            text: Some(Text {
+                content: "bad".to_owned(),
+                size: 5000.0,
+                color: [255, 255, 255, 255],
+                align: TextAlign::Left,
+                line_height: 1.2,
             }),
             ..NodePatch::default()
         },

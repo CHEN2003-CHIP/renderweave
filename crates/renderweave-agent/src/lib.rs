@@ -30,6 +30,9 @@ pub struct NodePatch {
     /// Replacement opacity track.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opacity_track: Option<renderweave_ir::OpacityTrack>,
+    /// Replacement text content and typography.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<renderweave_ir::Text>,
 }
 
 /// Successful immutable edit result and compact evidence for the agent.
@@ -133,6 +136,7 @@ pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, Age
         && patch.height.is_none()
         && patch.translate.is_none()
         && patch.opacity_track.is_none()
+        && patch.text.is_none()
     {
         return Err(AgentError::EmptyPatch);
     }
@@ -171,6 +175,10 @@ pub fn apply_patch(scene: &Scene, patch: &NodePatch) -> Result<PatchReceipt, Age
     if let Some(track) = patch.opacity_track.clone() {
         node.opacity_track = Some(track);
         changed_fields.push("opacity_track");
+    }
+    if let Some(text) = patch.text.clone() {
+        node.text = Some(text);
+        changed_fields.push("text");
     }
     next.validate()?;
     let after_revision = next.revision_id()?;
