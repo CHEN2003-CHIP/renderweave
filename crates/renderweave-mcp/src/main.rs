@@ -2,6 +2,8 @@
 
 use std::fs;
 use std::io::{self, BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
@@ -9,6 +11,14 @@ use renderweave_ir::Scene;
 use serde_json::{Value, json};
 
 fn main() -> io::Result<()> {
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    if let Some(position) = arguments.iter().position(|argument| argument == "--root") {
+        let root = arguments
+            .get(position + 1)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--root requires a path"))?;
+        let canonical = fs::canonicalize(root)?;
+        let _ = WORKSPACE_ROOT.set(canonical);
+    }
     let stdin = io::stdin();
     let mut stdout = io::stdout().lock();
     for line in stdin.lock().lines() {
@@ -38,6 +48,50 @@ fn main() -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+static WORKSPACE_ROOT: OnceLock<PathBuf> = OnceLock::new();
+
+fn checked_input(path: &str) -> Result<PathBuf, String> {
+    let canonical =
+        fs::canonicalize(path).map_err(|error| format!("cannot resolve {path}: {error}"))?;
+    if let Some(root) = WORKSPACE_ROOT.get()
+        && !canonical.starts_with(root)
+    {
+        return Err(format!(
+            "{path} is outside MCP workspace root {}",
+            root.display()
+        ));
+    }
+    Ok(canonical)
+}
+
+fn checked_output(path: &str) -> Result<PathBuf, String> {
+    let candidate = Path::new(path);
+    let resolved = if candidate.exists() {
+        fs::canonicalize(candidate).map_err(|error| format!("cannot resolve {path}: {error}"))?
+    } else {
+        let parent = candidate
+            .parent()
+            .filter(|value| !value.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let parent = fs::canonicalize(parent)
+            .map_err(|error| format!("cannot resolve output directory for {path}: {error}"))?;
+        parent.join(
+            candidate
+                .file_name()
+                .ok_or_else(|| format!("output has no file name: {path}"))?,
+        )
+    };
+    if let Some(root) = WORKSPACE_ROOT.get()
+        && !resolved.starts_with(root)
+    {
+        return Err(format!(
+            "{path} is outside MCP workspace root {}",
+            root.display()
+        ));
+    }
+    Ok(resolved)
 }
 
 fn handle(request: &Value) -> Option<Value> {
@@ -144,8 +198,9 @@ fn patch_scene(arguments: &Value) -> Result<String, String> {
         serde_json::from_value(patch_value).map_err(|error| format!("invalid patch: {error}"))?;
     let receipt = apply_patch(&scene, &patch).map_err(|error| error.to_string())?;
     let next = serde_json::to_string_pretty(&receipt.scene).map_err(|error| error.to_string())?;
-    fs::write(output_path, format!("{next}\n"))
-        .map_err(|error| format!("cannot write {output_path}: {error}"))?;
+    let output = checked_output(output_path)?;
+    fs::write(&output, format!("{next}\n"))
+        .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
     serde_json::to_string(&receipt).map_err(|error| error.to_string())
 }
 
@@ -161,8 +216,9 @@ fn patch_nodes(arguments: &Value) -> Result<String, String> {
         .map_err(|error| format!("invalid patches: {error}"))?;
     let receipt = apply_patches(&scene, &patches).map_err(|error| error.to_string())?;
     let next = serde_json::to_string_pretty(&receipt.scene).map_err(|error| error.to_string())?;
-    fs::write(output_path, format!("{next}\n"))
-        .map_err(|error| format!("cannot write {output_path}: {error}"))?;
+    let output = checked_output(output_path)?;
+    fs::write(&output, format!("{next}\n"))
+        .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
     serde_json::to_string(&receipt).map_err(|error| error.to_string())
 }
 
@@ -195,10 +251,11 @@ fn render_scene(arguments: &Value) -> Result<String, String> {
     let audio = arguments
         .get("audio")
         .and_then(Value::as_str)
-        .map(Into::into);
+        .map(checked_input)
+        .transpose()?;
     let report = encode_scene(
         &scene,
-        std::path::Path::new(output_path),
+        &checked_output(output_path)?,
         &EncodeOptions {
             ffmpeg: ffmpeg.into(),
             preset,
@@ -214,10 +271,11 @@ fn render_scene(arguments: &Value) -> Result<String, String> {
 }
 
 fn load_scene(path: &str) -> Result<Scene, String> {
-    let source =
-        fs::read_to_string(path).map_err(|error| format!("cannot read {path}: {error}"))?;
-    let scene: Scene =
-        serde_json::from_str(&source).map_err(|error| format!("cannot parse {path}: {error}"))?;
+    let path = checked_input(path)?;
+    let source = fs::read_to_string(&path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let scene: Scene = serde_json::from_str(&source)
+        .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
     scene.validate().map_err(|error| error.to_string())?;
     Ok(scene)
 }

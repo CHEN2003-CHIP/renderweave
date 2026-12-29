@@ -64,3 +64,38 @@ fn stdio_server_initializes_lists_tools_and_applies_a_patch() {
     assert!(output.exists());
     let _ = fs::remove_file(output);
 }
+
+#[test]
+fn root_boundary_rejects_paths_outside_workspace() {
+    let root = fixture("scene.json").parent().unwrap().to_owned();
+    let outside = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_rweave-mcp"))
+        .args(["--root", root.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        for (id, path) in [(1, fixture("scene.json")), (2, outside)] {
+            let message = serde_json::json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"inspect_scene","arguments":{"scene_path":path}}});
+            writeln!(stdin, "{}", serde_json::to_string(&message).unwrap()).unwrap();
+        }
+    }
+    drop(child.stdin.take());
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success());
+    let responses: Vec<serde_json::Value> = String::from_utf8(result.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(responses[0]["result"]["isError"], false);
+    assert_eq!(responses[1]["result"]["isError"], true);
+    assert!(
+        responses[1]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("outside MCP workspace root")
+    );
+}

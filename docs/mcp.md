@@ -23,6 +23,11 @@ Example client configuration when `rweave-mcp` is on `PATH`:
 }
 ```
 
+Pass `--root /absolute/workspace` to confine scene inputs, patch outputs, render outputs
+and external audio inputs. Paths are canonicalized and paths outside the root are rejected
+with MCP tool error content. Without `--root`, the adapter retains the original local
+single-user behaviour for backward compatibility.
+
 Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
 `tools/list` and `tools/call`. The adapter currently advertises four tools:
 
@@ -41,7 +46,6 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
 Protocol integration test starts the actual binary and verifies initialization, tool
 discovery and a real patch call. A manual stdio smoke test called `render_scene` on the
 animated HTML fixture with FFmpeg 9.1; it returned `{"bytes":2519,"elapsed_ms":73,"frames":10}`
-and `ffprobe` confirmed `h264,160,100,10`. The server currently runs with the user's local file
-permissions and is intended for local trusted clients. Workspace-root enforcement,
-render/encode tools, cancellation and authentication are later work; do not expose the
+and `ffprobe` confirmed `h264,160,100,10`. The server is intended for local stdio clients;
+cancellation, request deadlines and authentication are later work. Do not expose the
 stdio process as a network service.
