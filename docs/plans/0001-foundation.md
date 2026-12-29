@@ -15,19 +15,19 @@
 **Files:** `Cargo.toml`, `rust-toolchain.toml`, `LICENSE`, `.gitignore`, `deny.toml`, `README.md`, `docs/architecture.md`.
 
 - [x] Record the original-system failure modes and explicit determinism boundary.
-- [x] Add a pinned Rust toolchain and workspace-wide lint policy.
+- [x] Add a reproducible Rust toolchain and workspace-wide lint policy.
 - [x] Commit the stage as `docs: establish renderer architecture`.
 
 ### Task 2: Deterministic scene IR and timeline
 
 **Files:** `crates/renderweave-ir/src/{lib.rs,scene.rs,timeline.rs,plan.rs,hash.rs}`.
 
-- [ ] Define stable node IDs, colours, rectangles, opacity and transform tracks.
-- [ ] Convert seconds to integer microseconds and reject non-finite or negative times.
-- [ ] Evaluate linear, quad-in/out, cubic-in/out and out-bounce easing using a frame-relative normalized clock.
-- [ ] Canonically serialize version 1 scenes and calculate SHA-256 revision IDs.
-- [ ] Track per-node animation intervals; report exact affected frame ranges for node edits, additions and removals.
-- [ ] Prove boundary behaviour and determinism with unit/property-style table tests.
+- [x] Define stable node IDs, colours, rectangles, opacity and transform tracks.
+- [x] Convert seconds to integer microseconds and reject non-finite or negative times.
+- [x] Evaluate linear, quad-in/out, cubic-in/out and out-bounce easing using a frame-relative normalized clock.
+- [x] Canonically serialize version 1 scenes and calculate SHA-256 revision IDs.
+- [x] Track per-node animation intervals; report exact affected frame ranges for node edits, additions and removals.
+- [x] Prove boundary behaviour and determinism with unit/property-style table tests.
 - [ ] Commit the stage as `feat(ir): add deterministic scene and dirty-frame planning`.
 
 ### Task 3: Native CPU reference renderer

@@ -1,0 +1,279 @@
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::{FrameRate, OpacityTrack, TimeUs, TranslateTrack};
+
+/// Largest canvas edge accepted by the reference implementation.
+pub const MAX_CANVAS_EDGE: u32 = 16_384;
+/// Upper bound protecting planning from accidental multi-hour frame explosions.
+pub const MAX_FRAMES: u32 = 1_000_000;
+/// Format version understood by this crate.
+pub const SCENE_SCHEMA_VERSION: u32 = 1;
+
+/// Failures produced while parsing, validating or executing scene operations.
+#[derive(Debug, Error, PartialEq)]
+pub enum SceneError {
+    /// A frame rate had a zero numerator or denominator.
+    #[error("frame rate numerator and denominator must be positive")]
+    InvalidRate,
+    /// A scene or track contained a non-finite value.
+    #[error("non-finite value in {0}")]
+    NonFinite(&'static str),
+    /// A timestamp or duration was negative or outside the supported range.
+    #[error("invalid timestamp or duration")]
+    InvalidTime,
+    /// The schema version is not supported.
+    #[error("unsupported scene schema version {0}")]
+    UnsupportedSchema(u32),
+    /// The canvas is empty or exceeds implementation limits.
+    #[error("invalid canvas: {0}")]
+    InvalidCanvas(String),
+    /// A duration was zero or produced no frames.
+    #[error("scene duration must produce at least one frame")]
+    InvalidDuration,
+    /// A node identifier is empty, too long or uses unsupported characters.
+    #[error("invalid node id: {0}")]
+    InvalidNodeId(String),
+    /// Two nodes used the same stable identifier.
+    #[error("duplicate node id: {0}")]
+    DuplicateNode(String),
+    /// A node property failed validation.
+    #[error("invalid node {id}: {reason}")]
+    InvalidNode {
+        /// Identifier of the invalid node.
+        id: String,
+        /// Human-readable reason for rejection.
+        reason: &'static str,
+    },
+    /// An animation interval was empty, reversed or outside the scene.
+    #[error("invalid animation interval on node {0}")]
+    InvalidInterval(String),
+    /// The program exceeds the bounded frame limit.
+    #[error("scene requires too many frames: {0}")]
+    TooManyFrames(u32),
+    /// A requested frame is outside the program.
+    #[error("frame {frame} is outside the scene's {frame_count}-frame program")]
+    FrameOutOfRange {
+        /// Requested frame index.
+        frame: u32,
+        /// Number of frames available in the program.
+        frame_count: u32,
+    },
+    /// Canonical serialization failed.
+    #[error("failed to serialize scene: {0}")]
+    Serialization(String),
+}
+
+/// Output surface dimensions and background colour.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Canvas {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Straight-alpha sRGB background colour.
+    pub background: [u8; 4],
+}
+
+/// Axis-aligned rectangle in logical pixels.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Rect {
+    /// Left edge before translation.
+    pub x: f64,
+    /// Top edge before translation.
+    pub y: f64,
+    /// Width in logical pixels.
+    pub width: f64,
+    /// Height in logical pixels.
+    pub height: f64,
+}
+
+/// A painted rectangle and its optional animation tracks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Node {
+    /// Stable semantic identifier used by agents and diff planning.
+    pub id: String,
+    /// Untransformed geometry.
+    pub rect: Rect,
+    /// Straight-alpha sRGB fill colour.
+    pub fill: [u8; 4],
+    /// Base opacity applied when no opacity track is active.
+    pub opacity: f64,
+    /// Optional translation track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate: Option<TranslateTrack>,
+    /// Optional opacity track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity_track: Option<OpacityTrack>,
+}
+
+/// Versioned, immutable input to the native renderer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Scene {
+    /// Scene schema version.
+    pub schema_version: u32,
+    /// Output surface.
+    pub canvas: Canvas,
+    /// Exact output frame rate.
+    pub rate: FrameRate,
+    /// Program duration in integer microseconds.
+    pub duration: TimeUs,
+    /// Paint order from back to front.
+    pub nodes: Vec<Node>,
+}
+
+impl Scene {
+    /// Validates structural, numeric and bounded-resource invariants.
+    pub fn validate(&self) -> Result<(), SceneError> {
+        if self.schema_version != SCENE_SCHEMA_VERSION {
+            return Err(SceneError::UnsupportedSchema(self.schema_version));
+        }
+        if self.canvas.width == 0
+            || self.canvas.height == 0
+            || self.canvas.width > MAX_CANVAS_EDGE
+            || self.canvas.height > MAX_CANVAS_EDGE
+        {
+            return Err(SceneError::InvalidCanvas(format!(
+                "{}x{} is outside 1..={MAX_CANVAS_EDGE}",
+                self.canvas.width, self.canvas.height
+            )));
+        }
+        if self.rate.numerator == 0 || self.rate.denominator == 0 {
+            return Err(SceneError::InvalidRate);
+        }
+        if self.duration.0 == 0 {
+            return Err(SceneError::InvalidDuration);
+        }
+        let frame_count = self.frame_count();
+        if frame_count == 0 {
+            return Err(SceneError::InvalidDuration);
+        }
+        if frame_count > MAX_FRAMES {
+            return Err(SceneError::TooManyFrames(frame_count));
+        }
+
+        let mut ids = std::collections::HashSet::with_capacity(self.nodes.len());
+        for node in &self.nodes {
+            validate_node_id(&node.id)?;
+            if !ids.insert(node.id.as_str()) {
+                return Err(SceneError::DuplicateNode(node.id.clone()));
+            }
+            validate_node(node, self.duration)?;
+        }
+        Ok(())
+    }
+
+    /// Returns the exact number of scheduled frames.
+    pub fn frame_count(&self) -> u32 {
+        self.rate.frame_count(self.duration)
+    }
+
+    /// Returns the canonical content-addressed revision identifier.
+    pub fn revision_id(&self) -> Result<String, SceneError> {
+        self.validate()?;
+        let bytes = serde_json::to_vec(self)
+            .map_err(|error| SceneError::Serialization(error.to_string()))?;
+        Ok(crate::hash::sha256_hex(&bytes))
+    }
+
+    pub(crate) fn sample_nodes(&self, frame: u32) -> Vec<(f64, f64, f64, f64, [u8; 4], f64)> {
+        let time = self.rate.time_of(frame);
+        self.nodes
+            .iter()
+            .map(|node| {
+                let translation = node
+                    .translate
+                    .as_ref()
+                    .map_or([0.0, 0.0], |track| track.sample(time));
+                let opacity = node
+                    .opacity_track
+                    .as_ref()
+                    .map_or(node.opacity, |track| track.sample(time));
+                (
+                    node.rect.x + translation[0],
+                    node.rect.y + translation[1],
+                    node.rect.width,
+                    node.rect.height,
+                    node.fill,
+                    opacity,
+                )
+            })
+            .collect()
+    }
+}
+
+fn validate_node_id(id: &str) -> Result<(), SceneError> {
+    let valid = !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'));
+    if valid {
+        Ok(())
+    } else {
+        Err(SceneError::InvalidNodeId(id.to_owned()))
+    }
+}
+
+fn validate_node(node: &Node, duration: TimeUs) -> Result<(), SceneError> {
+    for value in [
+        node.rect.x,
+        node.rect.y,
+        node.rect.width,
+        node.rect.height,
+        node.opacity,
+    ] {
+        if !value.is_finite() {
+            return Err(SceneError::NonFinite("node property"));
+        }
+    }
+    if node.rect.width < 0.0 || node.rect.height < 0.0 {
+        return Err(SceneError::InvalidNode {
+            id: node.id.clone(),
+            reason: "rectangle dimensions must be non-negative",
+        });
+    }
+    if !(0.0..=1.0).contains(&node.opacity) {
+        return Err(SceneError::InvalidNode {
+            id: node.id.clone(),
+            reason: "base opacity must be within 0..=1",
+        });
+    }
+    if let Some(track) = &node.translate {
+        if !track
+            .from
+            .iter()
+            .chain(&track.to)
+            .all(|value| value.is_finite())
+        {
+            return Err(SceneError::NonFinite("translation track"));
+        }
+        validate_interval(&node.id, track.start, track.end, duration)?;
+    }
+    if let Some(track) = &node.opacity_track {
+        if !track.from.is_finite() || !track.to.is_finite() {
+            return Err(SceneError::NonFinite("opacity track"));
+        }
+        if !(0.0..=1.0).contains(&track.from) || !(0.0..=1.0).contains(&track.to) {
+            return Err(SceneError::InvalidNode {
+                id: node.id.clone(),
+                reason: "opacity track endpoints must be within 0..=1",
+            });
+        }
+        validate_interval(&node.id, track.start, track.end, duration)?;
+    }
+    Ok(())
+}
+
+fn validate_interval(
+    id: &str,
+    start: TimeUs,
+    end: TimeUs,
+    duration: TimeUs,
+) -> Result<(), SceneError> {
+    if start >= end || end > duration {
+        Err(SceneError::InvalidInterval(id.to_owned()))
+    } else {
+        Ok(())
+    }
+}
