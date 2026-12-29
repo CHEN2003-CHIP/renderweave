@@ -13,7 +13,8 @@ Chromium-based pipelines provide excellent compatibility, but repurpose a very l
 runtime for frame generation. RenderWeave keeps compatibility behind an explicit
 capability boundary and builds the deterministic, incremental path as the native engine.
 
-See [the architecture](docs/architecture.md) and [the implementation plan](docs/plans/0001-foundation.md).
+See [the architecture](docs/architecture.md), [the raw frame contract](docs/raw-format.md),
+and [the implementation plan](docs/plans/0001-foundation.md).
 
 ## Workspace
 
@@ -27,6 +28,11 @@ See [the architecture](docs/architecture.md) and [the implementation plan](docs/
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
+```
+
+```sh
+cargo run --release -q -p renderweave-cli -- inspect fixtures/basic/scene.json
+cargo run --release -q -p renderweave-cli -- render-raw --scene fixtures/basic/scene.json --output frames.rgba
 ```
 
 ## License

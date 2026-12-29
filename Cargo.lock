@@ -207,6 +207,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "renderweave-bench"
+version = "0.1.0"
+dependencies = [
+ "renderweave-ir",
+ "renderweave-render",
+ "serde_json",
+]
+
+[[package]]
 name = "renderweave-cli"
 version = "0.1.0"
 dependencies = [

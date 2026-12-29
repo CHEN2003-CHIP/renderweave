@@ -55,8 +55,8 @@
 
 **Files:** `crates/renderweave-bench/src/main.rs`, `docs/results/0001-foundation.md`.
 
-- [ ] Measure cold scene parse/hash, timeline planning and steady-state frame rasterization.
-- [ ] Record machine, toolchain, fixture dimensions/frame count and exact commands.
+- [x] Measure cold scene parse/hash, timeline planning and frame rasterization.
+- [x] Record machine, toolchain, fixture dimensions/frame count and exact commands.
 - [ ] Add a reference Chromium/HyperFrames comparison harness in a later encoder phase; do not call raw RGBA production performance an MP4 comparison.
 - [ ] Commit the stage as `bench: establish reference renderer baseline`.
 

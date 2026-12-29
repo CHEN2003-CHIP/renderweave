@@ -1,0 +1,16 @@
+[package]
+name = "renderweave-bench"
+description = "Reproducible microbenchmarks for the RenderWeave reference path"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+renderweave-ir = { path = "../renderweave-ir" }
+renderweave-render = { path = "../renderweave-render" }
+serde_json.workspace = true
+
+[lints]
+workspace = true
