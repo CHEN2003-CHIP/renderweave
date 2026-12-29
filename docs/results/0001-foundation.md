@@ -81,3 +81,5 @@ Reusing one output allocation across the program takes 213.1 ms, 18.6% less than
 allocating a frame each time. Tile reuse, avoiding
 per-frame validation and passing frames directly to an encoder are required before
 claiming an end-to-end speed-up.
+
+See [the initial same-fixture HyperFrames measurement](hyperframes-baseline.md). It is a small-task wall-time comparison with explicit quality and authoring differences, not a general quality-normalized speed-up claim.

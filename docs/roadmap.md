@@ -29,7 +29,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 4. Image and video layers with alpha, clipping, audio mixing and audio muxing.
 5. Parallel workers, cancellation, crash-safe resume and bounded cache eviction.
 6. Chromium compatibility backend with pinned fonts/renderer and conformance corpus.
-7. Same-fixture, same-quality end-to-end comparisons against HyperFrames and Chromium.
+7. Repeat the initial same-size HyperFrames comparison across larger fixtures and matched
+   visual/codec quality, then add the pinned Chromium backend itself.
 8. Repeated model trials measuring task success, wall time, tool calls and total tokens.
 
 ## Quality contract
