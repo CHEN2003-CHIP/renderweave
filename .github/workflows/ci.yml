@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-${{ matrix.os }}
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: Clippy
+        if: runner.os == 'Linux'
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Lockfile is current
+        if: runner.os == 'Linux'
+        run: cargo metadata --locked --format-version 1 > /dev/null
+
+  encode:
+    name: Real FFmpeg encode
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: encode-linux
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+          ffmpeg -version
+      - name: Encode and decode H.264
+        run: cargo test --locked -p renderweave-encode --test encode -- --nocapture
+      - name: End-to-end HTML with CSS animation
+        run: |
+          cargo run --locked --release -q -p renderweave-cli -- import-html \
+            --input fixtures/html/poster.html --output /tmp/poster.scene.json \
+            --width 160 --height 100 --fps 10 --duration-us 1000000
+          cargo run --locked --release -q -p renderweave-cli -- encode \
+            --scene /tmp/poster.scene.json --output /tmp/poster.mp4
+          ffprobe -v error -select_streams v:0 \
+            -show_entries stream=codec_name,width,height,nb_frames -of json /tmp/poster.mp4
