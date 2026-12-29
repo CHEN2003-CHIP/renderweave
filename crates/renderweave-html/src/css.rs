@@ -95,7 +95,7 @@ pub(crate) fn parse_stylesheets(
                         }
                     }
                     "transform" => {
-                        let translation = parse_translate_x(value.trim())?;
+                        let translation = parse_translate(value.trim())?;
                         if is_from {
                             frames.translate_from = Some(translation);
                         } else {
@@ -142,23 +142,36 @@ fn strip_comments(source: &str) -> Result<String, HtmlImportError> {
     }
 }
 
-fn parse_translate_x(value: &str) -> Result<[f64; 2], HtmlImportError> {
+fn parse_translate(value: &str) -> Result<[f64; 2], HtmlImportError> {
     let lower = value.to_ascii_lowercase();
-    lower
-        .strip_prefix("translatex(")
-        .and_then(|value| value.strip_suffix(')'))
-        .ok_or_else(|| stylesheet_error("only transform:translateX() is supported in keyframes"))?;
-    let inner = &value[11..value.len() - 1];
-    let pixels = inner
+    if lower.starts_with("translatex(") && lower.ends_with(')') {
+        return Ok([parse_px(&value[11..value.len() - 1])?, 0.0]);
+    }
+    if lower.starts_with("translatey(") && lower.ends_with(')') {
+        return Ok([0.0, parse_px(&value[11..value.len() - 1])?]);
+    }
+    if lower.starts_with("translate(") && lower.ends_with(')') {
+        let inner = &value[10..value.len() - 1];
+        let parts: Vec<_> = inner.split(',').map(str::trim).collect();
+        if parts.len() == 2 {
+            return Ok([parse_px(parts[0])?, parse_px(parts[1])?]);
+        }
+    }
+    Err(stylesheet_error(
+        "keyframes support transform translateX(), translateY() or translate()",
+    ))
+}
+
+fn parse_px(value: &str) -> Result<f64, HtmlImportError> {
+    let pixels = value
         .trim()
         .strip_suffix("px")
-        .ok_or_else(|| stylesheet_error("keyframe translateX requires a px length"))?;
-    let x = pixels
+        .ok_or_else(|| stylesheet_error("keyframe translate requires px lengths"))?;
+    pixels
         .parse::<f64>()
         .ok()
         .filter(|value| value.is_finite())
-        .ok_or_else(|| stylesheet_error("invalid translateX length"))?;
-    Ok([x, 0.0])
+        .ok_or_else(|| stylesheet_error("invalid translate length"))
 }
 
 pub(crate) fn apply_animations(

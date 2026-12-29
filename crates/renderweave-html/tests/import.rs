@@ -117,6 +117,21 @@ fn css_keyframes_compile_to_deterministic_native_tracks() {
 }
 
 #[test]
+fn css_translate_y_and_two_axis_translate_compile_to_two_dimensional_tracks() {
+    let html = r#"<style>
+      @keyframes rise { from { transform: translateY(8px); } to { transform: translateY(-2px); } }
+      @keyframes diagonal { from { transform: translate(1px, 2px); } to { transform: translate(5px, 9px); } }
+    </style>
+    <div data-rw-id="rise" style="position:absolute;left:0;top:0;width:2px;height:2px;background:red;animation: rise 1s linear 0s both"></div>
+    <div data-rw-id="diagonal" style="position:absolute;left:0;top:0;width:2px;height:2px;background:blue;animation: diagonal 1s linear 0s both"></div>"#;
+    let scene = import_html(html, &options()).unwrap();
+    assert_eq!(scene.nodes[0].translate.as_ref().unwrap().from, [0.0, 8.0]);
+    assert_eq!(scene.nodes[0].translate.as_ref().unwrap().to, [0.0, -2.0]);
+    assert_eq!(scene.nodes[1].translate.as_ref().unwrap().from, [1.0, 2.0]);
+    assert_eq!(scene.nodes[1].translate.as_ref().unwrap().to, [5.0, 9.0]);
+}
+
+#[test]
 fn owned_html_text_compiles_to_embedded_font_node() {
     let html = r#"<div data-rw-id="title" style="position:absolute;left:4px;top:2px;width:80px;height:24px;font-size:16px;color:#ffffff">Hello</div>"#;
     let scene = import_html(html, &options()).unwrap();

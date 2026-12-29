@@ -30,7 +30,8 @@ backend rather than approximated.
 
 ## CSS keyframe subset
 
-`@keyframes name { from { ... } to { ... } }` supports `transform: translateX(px)` and
+`@keyframes name { from { ... } to { ... } }` supports `transform: translateX()`, `translateY()`,
+two-axis `translate(x, y)` and
 `opacity`. Both endpoints must be present for each animated property. Durations use `s`
 or `ms`; delays must keep the complete animation inside the program duration. The only
 supported timing function is explicit `linear`, and the only fill behaviour is `both`,
