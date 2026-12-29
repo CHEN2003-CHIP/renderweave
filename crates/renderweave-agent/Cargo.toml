@@ -1,0 +1,15 @@
+[package]
+name = "renderweave-agent"
+description = "Transactional semantic edits for agent-facing RenderWeave workflows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+renderweave-ir = { path = "../renderweave-ir" }
+serde = { workspace = true }
+thiserror.workspace = true
+
+[lints]
+workspace = true

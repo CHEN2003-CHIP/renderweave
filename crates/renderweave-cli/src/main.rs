@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use renderweave_agent::{NodePatch, apply_patch};
 use renderweave_cache::FrameCache;
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html};
@@ -80,6 +81,15 @@ enum Command {
         #[arg(long, default_value_t = 18)]
         crf: u8,
     },
+    /// Apply a transactional semantic node patch and emit compact evidence JSON.
+    Patch {
+        #[arg(long)]
+        scene: PathBuf,
+        #[arg(long)]
+        patch: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -92,6 +102,7 @@ fn main() -> ExitCode {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
         Command::Inspect { scene } => {
@@ -174,6 +185,25 @@ fn run(cli: Cli) -> Result<(), String> {
                 "elapsed_ms": report.elapsed_ms,
                 "output": output,
             }))
+        }
+        Command::Patch {
+            scene,
+            patch,
+            output,
+        } => {
+            let scene = load_scene(&scene)?;
+            let patch_source = fs::read_to_string(&patch)
+                .map_err(|error| format!("cannot read {}: {error}", patch.display()))?;
+            let patch: NodePatch = serde_json::from_str(&patch_source)
+                .map_err(|error| format!("cannot parse {}: {error}", patch.display()))?;
+            let receipt = apply_patch(&scene, &patch).map_err(|error| error.to_string())?;
+            let json =
+                serde_json::to_string_pretty(&receipt.scene).map_err(|error| error.to_string())?;
+            fs::write(&output, format!("{json}\n"))
+                .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+            let receipt = serde_json::to_string(&receipt).map_err(|error| error.to_string())?;
+            println!("{receipt}");
+            Ok(())
         }
     }
 }

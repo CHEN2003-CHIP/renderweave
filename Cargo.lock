@@ -486,6 +486,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "renderweave-agent"
+version = "0.1.0"
+dependencies = [
+ "renderweave-ir",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "renderweave-bench"
 version = "0.1.0"
 dependencies = [
@@ -512,6 +521,7 @@ name = "renderweave-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "renderweave-agent",
  "renderweave-cache",
  "renderweave-encode",
  "renderweave-html",
