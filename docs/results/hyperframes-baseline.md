@@ -40,5 +40,24 @@ RenderWeave output SHA-256:
 
 The small clip magnifies Node/npm/Chromium startup costs; longer compositions, video
 layers, complex CSS and GPU effects are expected to narrow this ratio. Repeated trials,
-matched visual/codec quality metrics and larger fixtures remain required before broad
-claims.
+larger fixtures and multiple operating systems remain required before broad claims.
+
+## Repeated CRF-16 run
+
+A second run matched both encoders at CRF 16: HyperFrames used `looks` quality, while
+RenderWeave used `--preset medium --crf 16`. Chrome/npm and FFmpeg caches were warm, and
+RenderWeave was rebuilt from the measured commit. Process wall times in milliseconds:
+
+| Trial | HyperFrames | RenderWeave |
+|---:|---:|---:|
+| 1 | 6,320 | 122 |
+| 2 | 6,196 | 99 |
+| 3 | 6,179 | 106 |
+| Median | **6,196** | **106** |
+
+The median wall-time ratio is 58.5x on this 10-frame startup-dominated fixture. Output
+sizes were 3,003 bytes for HyperFrames and 2,565 bytes for RenderWeave. Decoding both with
+FFmpeg `ssim`/`psnr` produced All SSIM 0.9870 and average PSNR 36.18 dB. That confirms a
+visually close result but not pixel identity; GSAP/browser antialiasing and the native
+integer rasterizer differ. These are three small trials on one warm machine, not a claim
+about longer or GPU-heavy compositions.
