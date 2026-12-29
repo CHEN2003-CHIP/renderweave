@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use renderweave_cache::FrameCache;
+use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html};
 use renderweave_ir::Scene;
 use renderweave_render::render_frame;
@@ -65,6 +66,19 @@ enum Command {
         fps: u32,
         #[arg(long, default_value_t = 5_000_000)]
         duration_us: u64,
+    },
+    /// Stream native frames to `FFmpeg` and publish an H.264 MP4.
+    Encode {
+        #[arg(long)]
+        scene: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+        #[arg(long, default_value = "ffmpeg")]
+        ffmpeg: PathBuf,
+        #[arg(long, default_value = "medium")]
+        preset: String,
+        #[arg(long, default_value_t = 18)]
+        crf: u8,
     },
 }
 
@@ -134,6 +148,32 @@ fn run(cli: Cli) -> Result<(), String> {
             let json = serde_json::to_string_pretty(&scene).map_err(|error| error.to_string())?;
             fs::write(&output, format!("{json}\n"))
                 .map_err(|error| format!("cannot write {}: {error}", output.display()))
+        }
+        Command::Encode {
+            scene,
+            output,
+            ffmpeg,
+            preset,
+            crf,
+        } => {
+            let scene = load_scene(&scene)?;
+            let preset = parse_preset(&preset)?;
+            let report = encode_scene(
+                &scene,
+                &output,
+                &EncodeOptions {
+                    ffmpeg,
+                    preset,
+                    crf,
+                },
+            )
+            .map_err(|error| error.to_string())?;
+            print_json(&json!({
+                "frames": report.frames,
+                "bytes": report.bytes,
+                "elapsed_ms": report.elapsed_ms,
+                "output": output,
+            }))
         }
     }
 }
@@ -227,4 +267,19 @@ fn print_json(value: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
     println!("{text}");
     Ok(())
+}
+
+fn parse_preset(value: &str) -> Result<Preset, String> {
+    match value {
+        "ultrafast" => Ok(Preset::UltraFast),
+        "superfast" => Ok(Preset::SuperFast),
+        "veryfast" => Ok(Preset::VeryFast),
+        "faster" => Ok(Preset::Faster),
+        "fast" => Ok(Preset::Fast),
+        "medium" => Ok(Preset::Medium),
+        "slow" => Ok(Preset::Slow),
+        "slower" => Ok(Preset::Slower),
+        "veryslow" => Ok(Preset::VerySlow),
+        _ => Err(format!("unknown preset: {value}")),
+    }
 }

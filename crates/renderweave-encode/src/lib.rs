@@ -1,0 +1,294 @@
+//! Streaming video encoder boundary.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use renderweave_ir::{Scene, SceneError};
+use renderweave_render::{RenderError, RgbaFrame, render_into};
+use thiserror::Error;
+
+/// H.264 speed/compression preset.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Preset {
+    /// Fastest preset.
+    UltraFast,
+    /// Very fast preset.
+    SuperFast,
+    /// Fast preset with moderate size.
+    VeryFast,
+    /// Faster preset.
+    Faster,
+    /// Fast preset.
+    Fast,
+    /// Balanced default.
+    #[default]
+    Medium,
+    /// Slower, smaller output.
+    Slow,
+    /// Much slower, smaller output.
+    Slower,
+    /// Slowest preset.
+    VerySlow,
+}
+
+impl Preset {
+    fn name(self) -> &'static str {
+        match self {
+            Self::UltraFast => "ultrafast",
+            Self::SuperFast => "superfast",
+            Self::VeryFast => "veryfast",
+            Self::Faster => "faster",
+            Self::Fast => "fast",
+            Self::Medium => "medium",
+            Self::Slow => "slow",
+            Self::Slower => "slower",
+            Self::VerySlow => "veryslow",
+        }
+    }
+}
+
+/// Encoding backend and quality settings.
+#[derive(Clone, Debug)]
+pub struct EncodeOptions {
+    /// `FFmpeg` executable name or absolute path.
+    pub ffmpeg: PathBuf,
+    /// H.264 speed/compression preset.
+    pub preset: Preset,
+    /// Constant rate factor from 0 (lossless) through 51 (smallest).
+    pub crf: u8,
+}
+
+impl Default for EncodeOptions {
+    fn default() -> Self {
+        Self {
+            ffmpeg: PathBuf::from("ffmpeg"),
+            preset: Preset::Medium,
+            crf: 18,
+        }
+    }
+}
+
+/// Successful encoding evidence.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EncodeReport {
+    /// Frames streamed to the encoder.
+    pub frames: u32,
+    /// Final MP4 size in bytes.
+    pub bytes: u64,
+    /// Wall-clock duration of the complete encode.
+    pub elapsed_ms: u64,
+}
+
+/// Encoder validation, process or filesystem failure.
+#[derive(Debug, Error)]
+pub enum EncodeError {
+    /// Output path must use the `.mp4` extension.
+    #[error("output path must end in .mp4: {0}")]
+    InvalidOutput(PathBuf),
+    /// H.264 yuv420p requires even canvas edges.
+    #[error("H.264 yuv420p requires even dimensions, got {width}x{height}")]
+    OddDimensions {
+        /// Scene canvas width.
+        width: u32,
+        /// Scene canvas height.
+        height: u32,
+    },
+    /// CRF was outside the H.264 range.
+    #[error("CRF must be within 0..=51, got {0}")]
+    InvalidCrf(u8),
+    /// The `FFmpeg` process could not be started.
+    #[error("cannot start FFmpeg at {program}: {source}")]
+    Spawn {
+        /// Executable that was attempted.
+        program: PathBuf,
+        /// Operating-system launch error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// Writing raw frames to `FFmpeg` failed.
+    #[error("cannot write frames to FFmpeg: {0}")]
+    FramePipe(#[source] std::io::Error),
+    /// `FFmpeg` exited unsuccessfully.
+    #[error("FFmpeg failed ({status}): {stderr}")]
+    FfmpegFailed {
+        /// Process exit status.
+        status: std::process::ExitStatus,
+        /// Captured standard error.
+        stderr: String,
+    },
+    /// Waiting for `FFmpeg` failed.
+    #[error("cannot wait for FFmpeg: {0}")]
+    Wait(#[source] std::io::Error),
+    /// Publishing or inspecting the encoded file failed.
+    #[error("{action} {path}: {source}")]
+    OutputIo {
+        /// Operation being attempted.
+        action: &'static str,
+        /// File involved.
+        path: PathBuf,
+        /// Operating-system error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The scene could not be sampled.
+    #[error(transparent)]
+    Scene(#[from] SceneError),
+    /// A frame could not be rendered.
+    #[error(transparent)]
+    Render(#[from] RenderError),
+}
+
+/// Streams native frames directly into an `FFmpeg` process and atomically publishes MP4.
+#[allow(clippy::too_many_lines)]
+pub fn encode_scene(
+    scene: &Scene,
+    destination: &Path,
+    options: &EncodeOptions,
+) -> Result<EncodeReport, EncodeError> {
+    scene.validate()?;
+    if destination
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_none_or(|value| !value.eq_ignore_ascii_case("mp4"))
+    {
+        return Err(EncodeError::InvalidOutput(destination.to_owned()));
+    }
+    if !scene.canvas.width.is_multiple_of(2) || !scene.canvas.height.is_multiple_of(2) {
+        return Err(EncodeError::OddDimensions {
+            width: scene.canvas.width,
+            height: scene.canvas.height,
+        });
+    }
+    if options.crf > 51 {
+        return Err(EncodeError::InvalidCrf(options.crf));
+    }
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = destination
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| EncodeError::InvalidOutput(destination.to_owned()))?;
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temporary = parent.join(format!(".{name}.{}.{nonce}.tmp.mp4", std::process::id()));
+    let started = Instant::now();
+    let mut command = Command::new(&options.ffmpeg);
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(["-f", "rawvideo", "-pix_fmt", "rgba"])
+        .args([
+            "-video_size",
+            &format!("{}x{}", scene.canvas.width, scene.canvas.height),
+        ])
+        .args([
+            "-framerate",
+            &format!("{}/{}", scene.rate.numerator, scene.rate.denominator),
+        ])
+        .args(["-i", "pipe:0", "-an", "-c:v", "libx264"])
+        .args([
+            "-preset",
+            options.preset.name(),
+            "-crf",
+            &options.crf.to_string(),
+        ])
+        .args([
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            "-f",
+            "mp4",
+        ])
+        .arg(&temporary)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|source| EncodeError::Spawn {
+        program: options.ffmpeg.clone(),
+        source,
+    })?;
+    let byte_count =
+        usize::try_from(scene.canvas.width * scene.canvas.height * 4).map_err(|_| {
+            EncodeError::OddDimensions {
+                width: scene.canvas.width,
+                height: scene.canvas.height,
+            }
+        })?;
+    let mut frame = RgbaFrame::new(scene.canvas.width, scene.canvas.height, vec![0; byte_count])?;
+    let mut pipe_error = None;
+    let mut render_error = None;
+    {
+        let Some(stdin) = child.stdin.as_mut() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_file(&temporary);
+            return Err(EncodeError::FramePipe(std::io::Error::other(
+                "FFmpeg stdin pipe was unavailable",
+            )));
+        };
+        for index in 0..scene.frame_count() {
+            if let Err(error) = render_into(scene, index, &mut frame) {
+                render_error = Some(error);
+                break;
+            }
+            if let Err(error) = stdin.write_all(frame.pixels()) {
+                pipe_error = Some(error);
+                break;
+            }
+        }
+    }
+    drop(child.stdin.take());
+    let output = child.wait_with_output().map_err(|source| {
+        let _ = fs::remove_file(&temporary);
+        EncodeError::Wait(source)
+    })?;
+    if let Some(source) = pipe_error {
+        let _ = fs::remove_file(&temporary);
+        return Err(EncodeError::FramePipe(source));
+    }
+    if let Some(error) = render_error {
+        let _ = fs::remove_file(&temporary);
+        return Err(EncodeError::Render(error));
+    }
+    if !output.status.success() {
+        let _ = fs::remove_file(&temporary);
+        return Err(EncodeError::FfmpegFailed {
+            status: output.status,
+            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        });
+    }
+    let bytes = fs::metadata(&temporary)
+        .map_err(|source| EncodeError::OutputIo {
+            action: "inspect",
+            path: temporary.clone(),
+            source,
+        })?
+        .len();
+    if destination.exists() {
+        fs::remove_file(destination).map_err(|source| EncodeError::OutputIo {
+            action: "replace",
+            path: destination.to_owned(),
+            source,
+        })?;
+    }
+    fs::rename(&temporary, destination).map_err(|source| {
+        let _ = fs::remove_file(&temporary);
+        EncodeError::OutputIo {
+            action: "publish",
+            path: destination.to_owned(),
+            source,
+        }
+    })?;
+    Ok(EncodeReport {
+        frames: scene.frame_count(),
+        bytes,
+        elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+    })
+}

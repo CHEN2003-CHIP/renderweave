@@ -513,10 +513,20 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "renderweave-cache",
+ "renderweave-encode",
  "renderweave-html",
  "renderweave-ir",
  "renderweave-render",
  "serde_json",
+]
+
+[[package]]
+name = "renderweave-encode"
+version = "0.1.0"
+dependencies = [
+ "renderweave-ir",
+ "renderweave-render",
+ "thiserror",
 ]
 
 [[package]]
