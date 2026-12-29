@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 renderweave-agent = { path = "../renderweave-agent" }
 renderweave-ir = { path = "../renderweave-ir" }
+renderweave-encode = { path = "../renderweave-encode" }
 serde_json.workspace = true
 
 [dev-dependencies]

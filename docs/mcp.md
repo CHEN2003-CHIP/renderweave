@@ -24,16 +24,21 @@ Example client configuration when `rweave-mcp` is on `PATH`:
 ```
 
 Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
-`tools/list` and `tools/call`. The adapter currently advertises two tools:
+`tools/list` and `tools/call`. The adapter currently advertises three tools:
 
 - `inspect_scene`: validates `scene_path` and returns compact revision, dimensions,
   frame/node counts and native animation capabilities.
 - `patch_scene`: accepts `scene_path`, `output_path` and an inline `patch` object with
   stable ID plus `fill` and/or base `opacity`; it writes the next scene and returns the
   compact transactional receipt with revisions and dirty frames.
+- `render_scene`: accepts `scene_path`, `output_path` and optional `ffmpeg`, `preset`
+  and `crf`; it streams native frames to FFmpeg and returns frame count, output bytes
+  and elapsed encode milliseconds.
 
 Protocol integration test starts the actual binary and verifies initialization, tool
-discovery and a real patch call. The server currently runs with the user's local file
+discovery and a real patch call. A manual stdio smoke test called `render_scene` on the
+animated HTML fixture with FFmpeg 9.1; it returned `{"bytes":2519,"elapsed_ms":73,"frames":10}`
+and `ffprobe` confirmed `h264,160,100,10`. The server currently runs with the user's local file
 permissions and is intended for local trusted clients. Workspace-root enforcement,
 render/encode tools, cancellation and authentication are later work; do not expose the
 stdio process as a network service.
