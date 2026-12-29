@@ -364,7 +364,9 @@ fn parse_hex(hex: &str) -> Result<[u8; 4], &'static str> {
             .collect(),
         6 | 8 => hex
             .as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| nibble(pair[0]) * 16 + nibble(pair[1]))
             .collect(),
         _ => return Err("hex colour must contain 3, 4, 6 or 8 digits"),
