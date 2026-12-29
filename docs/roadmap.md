@@ -1,0 +1,40 @@
+# Delivery roadmap
+
+This page separates implemented, verified capabilities from planned work. The project is
+still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
+
+## Verified now
+
+- Versioned immutable Scene IR with canonical SHA-256 revisions.
+- Integer-microsecond rational frame scheduling and dirty-frame plans.
+- Deterministic CPU rectangle rendering with source-over alpha and reusable buffers.
+- Embedded DejaVu Sans text: wrapping, alignment, line height and bounded glyph cache.
+- Explicit HTML5 inline-CSS subset and keyframes with two-dimensional translation,
+  opacity and standard cubic-bezier timing.
+- Content-addressed LZ4 frame cache with checksums and corrupt-entry repair.
+- Streaming FFmpeg H.264 MP4 encoding and real decode verification.
+- Transactional single-node and multi-node semantic patches, including geometry and
+  animation tracks.
+- Local stdio MCP inspection, patch and render tools.
+- Protocol payload token comparison using `cl100k_base`.
+- Ubuntu, Windows and macOS CI plus a dedicated real-FFmpeg job.
+
+## Next engineering gates
+
+1. Scene schema evolution tests, migration policy and published JSON Schema.
+2. Tile-level cache and encoded-GOP reuse that beat empty native recomputation, not only
+   improve cache hit counts.
+3. CSS selectors, classes, variables, percentage layout, gradients, borders and richer
+   transform composition.
+4. Image and video layers with alpha, clipping, audio mixing and audio muxing.
+5. Parallel workers, cancellation, crash-safe resume and bounded cache eviction.
+6. Chromium compatibility backend with pinned fonts/renderer and conformance corpus.
+7. Same-fixture, same-quality end-to-end comparisons against HyperFrames and Chromium.
+8. Repeated model trials measuring task success, wall time, tool calls and total tokens.
+
+## Quality contract
+
+Performance claims must name the command, fixture, resolution, frame count, hardware,
+toolchain and renderer/encoder versions. RGBA kernels, raw frame caches and complete MP4
+pipelines are reported separately. Token counts based on a tokenizer are labelled as
+payload counts; model reasoning and retry costs require model trials.

@@ -1,5 +1,9 @@
 # RenderWeave
 
+[![CI](https://github.com/CHEN2003-CHIP/renderweave/actions/workflows/ci.yml/badge.svg)](https://github.com/CHEN2003-CHIP/renderweave/actions/workflows/ci.yml)
+[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-orange.svg)](rust-toolchain.toml)
+
 RenderWeave is an agent-native, deterministic HTML-to-video renderer written in Rust.
 It compiles a supported HTML/CSS scene subset into a versioned scene graph, renders
 frames without a browser process, and exposes semantic edit, inspection and rendering
@@ -17,7 +21,7 @@ runtime for frame generation. RenderWeave keeps compatibility behind an explicit
 capability boundary and builds the deterministic, incremental path as the native engine.
 
 See [the architecture](docs/architecture.md), [the raw frame contract](docs/raw-format.md),
-and [the implementation plan](docs/plans/0001-foundation.md).
+[the implementation plan](docs/plans/0001-foundation.md), and [the delivery roadmap](docs/roadmap.md).
 
 ## Workspace
 
