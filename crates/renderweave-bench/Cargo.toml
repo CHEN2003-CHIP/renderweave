@@ -12,6 +12,8 @@ renderweave-ir = { path = "../renderweave-ir" }
 renderweave-render = { path = "../renderweave-render" }
 renderweave-cache = { path = "../renderweave-cache" }
 renderweave-html = { path = "../renderweave-html" }
+renderweave-agent = { path = "../renderweave-agent" }
+tiktoken-rs.workspace = true
 serde_json.workspace = true
 
 [lints]

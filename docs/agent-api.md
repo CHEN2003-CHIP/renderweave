@@ -17,12 +17,14 @@ error. The written scene is the complete next immutable revision; stdout is one 
 receipt containing before/after revisions, changed fields, dirty frames/ranges and
 all-frame invalidation status.
 
-On the checked-in 1,007-byte fixture, the patch request is 39 bytes and compact receipt
-is 290 bytes. Rewriting old and new pretty scene JSON requires 2,337 bytes. This measured
-payload round trip is 329 bytes, 85.9% less data, for this specific one-node colour edit.
-It is a payload-size result, not yet a model token measurement or a general claim across
-all edits. Exact tokenizer-based evaluation requires running both protocols through the
-same models with repeated trials and counting input, output and hidden reasoning tokens.
+On the checked-in fixture, rewriting old and new pretty scene JSON requires 2,336 bytes,
+encoded as 888 `cl100k_base` tokens. The 39-byte semantic request plus compact receipt
+takes 326 bytes and 142 tokens. For this one-node colour edit, payload tokens fall 84.0%.
+
+This is a deterministic tokenizer measurement of protocol payload only. It excludes
+system prompts, hidden reasoning, tool-call wrappers and retries, and is not a general
+claim across all edits or models. Full model evaluation still requires repeated trials
+through the same models while counting input, output and reasoning tokens.
 
 Current patch fields are `fill` and base `opacity`. Geometry, timeline/keyframe edits,
 transactions spanning multiple nodes, disk rollback and MCP transport are later layers.

@@ -55,6 +55,11 @@ Measured on 2026-12-29 with:
 }
 ```
 
+The same benchmark now measures one real semantic edit with `tiktoken-rs 0.12.1` and
+`cl100k_base`: full-scene rewrite uses 888 payload tokens (2,336 bytes); semantic patch
+plus receipt uses 142 tokens (326 bytes), an 84.0% reduction. This counts serialized
+protocol payloads only, not hidden model reasoning or tool-call wrappers.
+
 This is a deliberately honest baseline: the current path validates the scene for every
 frame, allocates a complete RGBA frame, and composites 24 translucent rectangles on one
 CPU. It does not yet measure a complete production renderer and must not be presented as

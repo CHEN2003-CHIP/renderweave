@@ -5,6 +5,7 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use renderweave_agent::{NodePatch, apply_patch};
 use renderweave_cache::FrameCache;
 use renderweave_html::{ImportOptions, import_html};
 use renderweave_ir::{
@@ -59,6 +60,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             black_box(scene.revision_id().expect("imported scene is valid"));
         }
     });
+    let patch: NodePatch =
+        serde_json::from_str(include_str!("../../../fixtures/basic/patch.json"))?;
+    let receipt = apply_patch(&original, &patch)?;
+    let rewritten = serde_json::to_string_pretty(&receipt.scene)?;
+    let receipt_json = serde_json::to_string(&receipt)?;
+    let patch_json = include_str!("../../../fixtures/basic/patch.json").trim();
+    let tokenizer = tiktoken_rs::cl100k_base()?;
+    let full_tokens = tokenizer.encode_with_special_tokens(FIXTURE).len()
+        + tokenizer.encode_with_special_tokens(&rewritten).len();
+    let semantic_tokens = tokenizer.encode_with_special_tokens(patch_json).len()
+        + tokenizer.encode_with_special_tokens(&receipt_json).len();
     let render = median_duration(RENDER_ROUNDS, || {
         for frame in 0..renderer_scene.frame_count() {
             black_box(render_frame(black_box(&renderer_scene), frame).expect("frame is valid"));
@@ -132,6 +144,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "iterations_per_sample": IMPORT_ITERATIONS,
             "median_ns_per_document_and_revision": html_import.as_nanos() / u128::from(IMPORT_ITERATIONS),
             "fixture_nodes": 2,
+        },
+        "agent_payload": {
+            "tokenizer": "cl100k_base",
+            "full_rewrite_tokens": full_tokens,
+            "semantic_patch_tokens": semantic_tokens,
+            "token_reduction_percent": percent_reduction(full_tokens, semantic_tokens),
+            "full_rewrite_bytes": FIXTURE.len() + rewritten.len(),
+            "semantic_patch_bytes": patch_json.len() + receipt_json.len(),
         },
         "reference_raster": {
             "width": renderer_scene.canvas.width,
@@ -229,4 +249,9 @@ fn duration_ms(duration: Duration) -> f64 {
 #[allow(clippy::cast_precision_loss)]
 fn per_frame_ms(duration: Duration, frames: u64) -> f64 {
     duration_ms(duration) / frames as f64
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn percent_reduction(before: usize, after: usize) -> f64 {
+    (1.0 - after as f64 / before as f64) * 100.0
 }
