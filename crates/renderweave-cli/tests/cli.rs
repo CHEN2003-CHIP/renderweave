@@ -157,6 +157,22 @@ fn render_cached_reports_cold_misses_then_complete_hits() {
 }
 
 #[test]
+fn scene_schema_exposes_the_machine_readable_contract() {
+    let output = Command::new(binary()).arg("scene-schema").output().unwrap();
+    assert!(output.status.success());
+    let schema: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(schema["title"], "Scene");
+    assert!(schema["properties"].get("nodes").is_some());
+    assert!(schema["properties"].get("duration").is_some());
+    assert!(
+        schema["required"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("canvas"))
+    );
+}
+
+#[test]
 fn import_html_emits_a_native_scene_that_can_be_rendered() {
     let destination = output_path("scene.json");
     let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/html/poster.html");

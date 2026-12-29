@@ -51,7 +51,11 @@ cargo run --release -q -p renderweave-cli -- encode --scene poster.scene.json --
 cargo run --release -q -p renderweave-cli -- patch --scene fixtures/basic/scene.json --patch fixtures/basic/patch.json --output next.scene.json
 cargo run --release -q -p renderweave-cli -- patch-batch --scene fixtures/basic/scene.json --patches batch.json --output next.scene.json
 cargo run --release -q -p renderweave-mcp --bin rweave-mcp
+cargo run --release -q -p renderweave-cli -- scene-schema > docs/scene.schema.json
 ```
+
+The checked-in [Scene JSON Schema](docs/scene.schema.json) describes the serialized IR.
+Semantic constraints remain enforced by `Scene::validate` before hashing or rendering.
 
 ## License
 

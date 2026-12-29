@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -65,7 +66,7 @@ pub enum SceneError {
 }
 
 /// Output surface dimensions and background colour.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Canvas {
     /// Width in pixels.
     pub width: u32,
@@ -76,7 +77,7 @@ pub struct Canvas {
 }
 
 /// Axis-aligned rectangle in logical pixels.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Rect {
     /// Left edge before translation.
     pub x: f64,
@@ -89,7 +90,7 @@ pub struct Rect {
 }
 
 /// Single-line, left-aligned text drawn inside a node.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Text {
     /// Unicode content shaped with the embedded `DejaVu Sans` font.
     pub content: String,
@@ -106,7 +107,7 @@ pub struct Text {
 }
 
 /// Horizontal text alignment inside the node rectangle.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TextAlign {
     /// Align to the node's left edge.
@@ -123,7 +124,7 @@ const fn default_line_height() -> f64 {
 }
 
 /// A painted rectangle and its optional animation tracks.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Node {
     /// Stable semantic identifier used by agents and diff planning.
     pub id: String,
@@ -145,7 +146,7 @@ pub struct Node {
 }
 
 /// Versioned, immutable input to the native renderer.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Scene {
     /// Scene schema version.
     pub schema_version: u32,

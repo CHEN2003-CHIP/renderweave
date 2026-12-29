@@ -30,6 +30,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Print the machine-readable JSON Schema for native Scene revisions.
+    SceneSchema,
     /// Validate a scene and report its revision and native capabilities.
     Inspect { scene: PathBuf },
     /// Predict frames whose sampled scene state changes after an edit.
@@ -117,6 +119,11 @@ fn main() -> ExitCode {
 #[allow(clippy::too_many_lines)]
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
+        Command::SceneSchema => {
+            let schema = schemars::schema_for!(Scene);
+            let value = serde_json::to_value(schema).map_err(|error| error.to_string())?;
+            print_json(&value)
+        }
         Command::Inspect { scene } => {
             let scene = load_scene(&scene)?;
             print_json(&inspect_report(&scene)?)

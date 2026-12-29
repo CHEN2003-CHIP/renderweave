@@ -1,9 +1,12 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::SceneError;
 
 /// Integer microseconds used for every scene and animation timestamp.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 pub struct TimeUs(pub u64);
 
@@ -27,7 +30,7 @@ impl TimeUs {
 }
 
 /// Exact rational frame rate measured in frames per second.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FrameRate {
     /// Frames per second numerator.
     pub numerator: u32,
@@ -72,7 +75,7 @@ impl FrameRate {
 }
 
 /// Curve applied to normalized animation progress.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Easing {
     /// Constant velocity.
@@ -183,7 +186,7 @@ fn bounce_out(t: f64) -> f64 {
 }
 
 /// Two-dimensional translation animated between two values.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TranslateTrack {
     /// Translation at and before `start`, in logical pixels.
     pub from: [f64; 2],
@@ -211,7 +214,7 @@ impl TranslateTrack {
 }
 
 /// Opacity animated between two scalar values.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct OpacityTrack {
     /// Opacity at and before `start`.
     pub from: f64,

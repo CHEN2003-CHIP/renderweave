@@ -1,0 +1,404 @@
+{
+  "$defs": {
+    "Canvas": {
+      "description": "Output surface dimensions and background colour.",
+      "properties": {
+        "background": {
+          "description": "Straight-alpha sRGB background colour.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "height": {
+          "description": "Height in pixels.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "width": {
+          "description": "Width in pixels.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "background"
+      ],
+      "type": "object"
+    },
+    "Easing": {
+      "description": "Curve applied to normalized animation progress.",
+      "oneOf": [
+        {
+          "const": "linear",
+          "description": "Constant velocity.",
+          "type": "string"
+        },
+        {
+          "const": "quad_in",
+          "description": "Accelerating quadratic curve.",
+          "type": "string"
+        },
+        {
+          "const": "quad_out",
+          "description": "Decelerating quadratic curve.",
+          "type": "string"
+        },
+        {
+          "const": "cubic_in",
+          "description": "Accelerating cubic curve.",
+          "type": "string"
+        },
+        {
+          "const": "cubic_out",
+          "description": "Decelerating cubic curve.",
+          "type": "string"
+        },
+        {
+          "const": "out_bounce",
+          "description": "Piecewise decelerating bounce.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "CSS cubic-bezier control points `[x1, y1, x2, y2]`.",
+          "properties": {
+            "cubic_bezier": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "cubic_bezier"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "FrameRate": {
+      "description": "Exact rational frame rate measured in frames per second.",
+      "properties": {
+        "denominator": {
+          "description": "Frames per second denominator.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "numerator": {
+          "description": "Frames per second numerator.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "numerator",
+        "denominator"
+      ],
+      "type": "object"
+    },
+    "Node": {
+      "description": "A painted rectangle and its optional animation tracks.",
+      "properties": {
+        "fill": {
+          "description": "Straight-alpha sRGB fill colour.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "id": {
+          "description": "Stable semantic identifier used by agents and diff planning.",
+          "type": "string"
+        },
+        "opacity": {
+          "description": "Base opacity applied when no opacity track is active.",
+          "format": "double",
+          "type": "number"
+        },
+        "opacity_track": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpacityTrack"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional opacity track."
+        },
+        "rect": {
+          "$ref": "#/$defs/Rect",
+          "description": "Untransformed geometry."
+        },
+        "text": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional single-line text painted above the node fill."
+        },
+        "translate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TranslateTrack"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional translation track."
+        }
+      },
+      "required": [
+        "id",
+        "rect",
+        "fill",
+        "opacity"
+      ],
+      "type": "object"
+    },
+    "OpacityTrack": {
+      "description": "Opacity animated between two scalar values.",
+      "properties": {
+        "easing": {
+          "$ref": "#/$defs/Easing",
+          "description": "Curve applied between start and end."
+        },
+        "end": {
+          "$ref": "#/$defs/TimeUs",
+          "description": "Inclusive end timestamp."
+        },
+        "from": {
+          "description": "Opacity at and before `start`.",
+          "format": "double",
+          "type": "number"
+        },
+        "start": {
+          "$ref": "#/$defs/TimeUs",
+          "description": "Inclusive start timestamp."
+        },
+        "to": {
+          "description": "Opacity at and after `end`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "start",
+        "end",
+        "easing"
+      ],
+      "type": "object"
+    },
+    "Rect": {
+      "description": "Axis-aligned rectangle in logical pixels.",
+      "properties": {
+        "height": {
+          "description": "Height in logical pixels.",
+          "format": "double",
+          "type": "number"
+        },
+        "width": {
+          "description": "Width in logical pixels.",
+          "format": "double",
+          "type": "number"
+        },
+        "x": {
+          "description": "Left edge before translation.",
+          "format": "double",
+          "type": "number"
+        },
+        "y": {
+          "description": "Top edge before translation.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "Text": {
+      "description": "Single-line, left-aligned text drawn inside a node.",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/TextAlign",
+          "default": "left",
+          "description": "Horizontal alignment within the node width."
+        },
+        "color": {
+          "description": "Straight-alpha sRGB colour.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "content": {
+          "description": "Unicode content shaped with the embedded `DejaVu Sans` font.",
+          "type": "string"
+        },
+        "line_height": {
+          "default": 1.2,
+          "description": "Line height as a multiple of font size.",
+          "format": "double",
+          "type": "number"
+        },
+        "size": {
+          "description": "Font size in logical pixels.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "content",
+        "size",
+        "color"
+      ],
+      "type": "object"
+    },
+    "TextAlign": {
+      "description": "Horizontal text alignment inside the node rectangle.",
+      "oneOf": [
+        {
+          "const": "left",
+          "description": "Align to the node's left edge.",
+          "type": "string"
+        },
+        {
+          "const": "center",
+          "description": "Center within the node width.",
+          "type": "string"
+        },
+        {
+          "const": "right",
+          "description": "Align to the node's right edge.",
+          "type": "string"
+        }
+      ]
+    },
+    "TimeUs": {
+      "description": "Integer microseconds used for every scene and animation timestamp.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "TranslateTrack": {
+      "description": "Two-dimensional translation animated between two values.",
+      "properties": {
+        "easing": {
+          "$ref": "#/$defs/Easing",
+          "description": "Curve applied between start and end."
+        },
+        "end": {
+          "$ref": "#/$defs/TimeUs",
+          "description": "Inclusive end timestamp."
+        },
+        "from": {
+          "description": "Translation at and before `start`, in logical pixels.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "start": {
+          "$ref": "#/$defs/TimeUs",
+          "description": "Inclusive start timestamp."
+        },
+        "to": {
+          "description": "Translation at and after `end`, in logical pixels.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "start",
+        "end",
+        "easing"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Versioned, immutable input to the native renderer.",
+  "properties": {
+    "canvas": {
+      "$ref": "#/$defs/Canvas",
+      "description": "Output surface."
+    },
+    "duration": {
+      "$ref": "#/$defs/TimeUs",
+      "description": "Program duration in integer microseconds."
+    },
+    "nodes": {
+      "description": "Paint order from back to front.",
+      "items": {
+        "$ref": "#/$defs/Node"
+      },
+      "type": "array"
+    },
+    "rate": {
+      "$ref": "#/$defs/FrameRate",
+      "description": "Exact output frame rate."
+    },
+    "schema_version": {
+      "description": "Scene schema version.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema_version",
+    "canvas",
+    "rate",
+    "duration",
+    "nodes"
+  ],
+  "title": "Scene",
+  "type": "object"
+}
