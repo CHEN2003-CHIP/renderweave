@@ -2,6 +2,7 @@
 #![allow(clippy::float_cmp)]
 
 use renderweave_html::{HtmlImportError, ImportOptions, import_html};
+use renderweave_ir::TimeUs;
 use renderweave_render::render_frame;
 
 fn options() -> ImportOptions {
@@ -85,7 +86,32 @@ fn unsupported_features_are_errors_instead_of_silent_approximations() {
         assert!(message.to_lowercase().contains(expected), "{message}");
         assert!(matches!(
             error,
-            HtmlImportError::Unsupported { .. } | HtmlImportError::InvalidStyle { .. }
+            HtmlImportError::Unsupported { .. }
+                | HtmlImportError::InvalidStyle { .. }
+                | HtmlImportError::InvalidStylesheet { .. }
         ));
     }
+}
+
+#[test]
+fn css_keyframes_compile_to_deterministic_native_tracks() {
+    let html = r#"<html><head><style>
+      @keyframes slide { from { transform: translateX(-4px); } to { transform: translateX(6px); } }
+      @keyframes fade { from { opacity: 0.2; } to { opacity: 1; } }
+    </style></head><body>
+      <div data-rw-id="hero" style="position:absolute;left:10px;top:4px;width:8px;height:6px;background:#ff0000;animation: slide 1s linear 0s both, fade 1s linear 0s both"></div>
+    </body></html>"#;
+    let scene = import_html(html, &options()).unwrap();
+    let node = &scene.nodes[0];
+    let translate = node.translate.as_ref().unwrap();
+    assert_eq!(translate.from, [-4.0, 0.0]);
+    assert_eq!(translate.to, [6.0, 0.0]);
+    assert_eq!(translate.start, TimeUs(0));
+    assert_eq!(translate.end, TimeUs(1_000_000));
+    let opacity = node.opacity_track.as_ref().unwrap();
+    assert_eq!(opacity.from, 0.2);
+    assert_eq!(opacity.to, 1.0);
+    assert_eq!(scene.frame_count(), 10);
+    let frame = render_frame(&scene, 0).unwrap();
+    assert_eq!(frame.pixel(6, 5), Some([51, 0, 0, 255]));
 }

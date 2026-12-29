@@ -27,6 +27,6 @@ are separate contracts: a fixed FFmpeg build and arguments should be recorded wh
 reproducing encoded bytes.
 
 On 2026-12-29, a real FFmpeg 9.1 end-to-end verification imported
-`fixtures/html/poster.html` to a 160x100, 10 fps scene and produced a 10-frame H.264 MP4.
-`ffprobe` confirmed `h264`, `160x100`, `10/1` and `nb_frames=10`; the CLI reported 2,174
+`fixtures/html/poster.html` (including its CSS keyframe animation) to a 160x100, 10 fps scene and produced a 10-frame H.264 MP4.
+`ffprobe` confirmed `h264`, `160x100`, `10/1` and `nb_frames=10`; the CLI reported 2,519
 bytes and 74 ms. This small fixture proves the pipeline and is not a speed comparison.

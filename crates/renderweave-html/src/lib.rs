@@ -1,7 +1,10 @@
 //! Explicit-subset HTML and inline CSS importer.
 
+mod css;
+
 use std::collections::HashMap;
 
+use css::{Keyframes, apply_animations, parse_stylesheets};
 use renderweave_ir::{Canvas, FrameRate, Node, Rect, Scene, SceneError, TimeUs};
 use scraper::Html;
 use scraper::node::Node as HtmlNode;
@@ -45,6 +48,12 @@ pub enum HtmlImportError {
         /// Why the declaration was rejected.
         reason: String,
     },
+    /// A stylesheet contained syntax or at-rules outside the native keyframe subset.
+    #[error("invalid stylesheet: {message}")]
+    InvalidStylesheet {
+        /// Parser explanation.
+        message: String,
+    },
     /// Import options or the resulting scene failed native validation.
     #[error(transparent)]
     Scene(#[from] SceneError),
@@ -57,14 +66,17 @@ pub enum HtmlImportError {
 /// errors so a fallback engine can be selected without silently changing the picture.
 pub fn import_html(source: &str, options: &ImportOptions) -> Result<Scene, HtmlImportError> {
     let document = Html::parse_document(source);
+    let mut keyframes = HashMap::new();
 
     for node in document.tree.nodes() {
         match node.value() {
             HtmlNode::Element(element) if element.name() == "style" => {
-                return Err(HtmlImportError::Unsupported {
-                    feature: "stylesheet".to_owned(),
-                    context: "<style>".to_owned(),
-                });
+                let source: String = node
+                    .descendants()
+                    .filter_map(|child| child.value().as_text())
+                    .map(|text| text.text.as_ref())
+                    .collect();
+                parse_stylesheets(&source, &mut keyframes)?;
             }
             HtmlNode::Element(element) if element.name() == "script" => {
                 return Err(HtmlImportError::Unsupported {
@@ -73,7 +85,7 @@ pub fn import_html(source: &str, options: &ImportOptions) -> Result<Scene, HtmlI
                 });
             }
             HtmlNode::Text(text) if !text.trim().is_empty() => {
-                let ignored = node.ancestors().skip(1).any(|ancestor| {
+                let ignored = node.ancestors().any(|ancestor| {
                     matches!(ancestor.value(), HtmlNode::Element(element)
                         if matches!(element.name(), "style" | "script" | "title"))
                 });
@@ -94,7 +106,10 @@ pub fn import_html(source: &str, options: &ImportOptions) -> Result<Scene, HtmlI
             continue;
         };
         let tag = element.name();
-        if matches!(tag, "html" | "head" | "body" | "title" | "meta" | "link") {
+        if matches!(
+            tag,
+            "html" | "head" | "body" | "title" | "meta" | "link" | "style"
+        ) {
             continue;
         }
         if node.ancestors().skip(1).any(|ancestor| {
@@ -114,7 +129,7 @@ pub fn import_html(source: &str, options: &ImportOptions) -> Result<Scene, HtmlI
                 feature: "element without inline style".to_owned(),
                 context: format!("element {id}"),
             })?;
-        if let Some(node) = compile_box(id, style)? {
+        if let Some(node) = compile_box(id, style, &keyframes, options.duration_us)? {
             nodes.push(node);
         }
     }
@@ -134,7 +149,12 @@ pub fn import_html(source: &str, options: &ImportOptions) -> Result<Scene, HtmlI
     Ok(scene)
 }
 
-fn compile_box(id: &str, style: &str) -> Result<Option<Node>, HtmlImportError> {
+fn compile_box(
+    id: &str,
+    style: &str,
+    keyframes: &HashMap<String, Keyframes>,
+    duration_us: u64,
+) -> Result<Option<Node>, HtmlImportError> {
     let declarations = parse_declarations(id, style)?;
     if declarations
         .get("display")
@@ -172,7 +192,7 @@ fn compile_box(id: &str, style: &str) -> Result<Option<Node>, HtmlImportError> {
             .ok_or_else(|| style_error(id, "opacity", "expected a number from 0 to 1"))?,
         None => 1.0,
     };
-    Ok(Some(Node {
+    let mut node = Node {
         id: id.to_owned(),
         rect: Rect {
             x,
@@ -184,7 +204,11 @@ fn compile_box(id: &str, style: &str) -> Result<Option<Node>, HtmlImportError> {
         opacity,
         translate: None,
         opacity_track: None,
-    }))
+    };
+    if let Some(animation) = declarations.get("animation") {
+        apply_animations(&mut node, animation, keyframes, duration_us)?;
+    }
+    Ok(Some(node))
 }
 
 fn parse_declarations(id: &str, style: &str) -> Result<HashMap<String, String>, HtmlImportError> {
@@ -214,6 +238,7 @@ fn parse_declarations(id: &str, style: &str) -> Result<HashMap<String, String>, 
                 | "background"
                 | "background-color"
                 | "opacity"
+                | "animation"
         ) {
             return Err(style_error(
                 id,

@@ -9,8 +9,8 @@ backend rather than approximated.
 
 - `html`, `head`, `body`, `title`, `meta` and `link` provide document structure.
 - Paintable elements require a unique `data-rw-id` attribute and an inline `style`.
-- Empty stylesheets, scripts, visible text and body elements without `data-rw-id` are
-  rejected. Comments and whitespace are ignored.
+- `<style>` blocks may contain `@keyframes`; scripts, visible text and body elements
+  without `data-rw-id` are rejected. Comments and whitespace are ignored.
 - Paint order follows document order.
 
 ## Accepted inline declarations
@@ -22,11 +22,22 @@ backend rather than approximated.
 | `left`, `top`, `width`, `height` | pixel values such as `12.5px`; unitless zero is accepted |
 | `background`, `background-color` | named `black`, `white`, `red`, `green`, `blue`, `transparent`; 3/4/6/8-digit hex; comma-form `rgb()`/`rgba()` |
 | `opacity` | finite number from 0 through 1 |
+| `animation` | comma-separated `name duration linear delay both`; one translate animation and one opacity animation per node |
+
+## CSS keyframe subset
+
+`@keyframes name { from { ... } to { ... } }` supports `transform: translateX(px)` and
+`opacity`. Both endpoints must be present for each animated property. Durations use `s`
+or `ms`; delays must keep the complete animation inside the program duration. The only
+supported timing function is explicit `linear`, and the only fill behaviour is `both`,
+matching the native tracks' hold-before and hold-after semantics. CSS comments are
+accepted. Other keyframe positions, transforms, properties, timing functions, iteration
+counts and directions fail with a typed error.
 
 `width` and `height` must be non-negative. Negative `left` and `top` allow clipped entry
 animations. `background` is always a solid colour; gradients and images are rejected.
-`!important`, CSS variables, percentages and cascade selectors are not yet part of the
-native path.
+`!important`, CSS variables, percentages, cascade selectors and keyframe rules inside
+external stylesheets are not yet part of the native path.
 
 The command below compiles HTML to a native Scene, which can then be inspected, planned,
 rendered or cached by the existing commands:
