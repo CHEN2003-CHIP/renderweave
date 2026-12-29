@@ -9,7 +9,7 @@ use renderweave_agent::{NodePatch, apply_patch};
 use renderweave_cache::FrameCache;
 use renderweave_html::{ImportOptions, import_html};
 use renderweave_ir::{
-    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
+    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, Text, TimeUs, TranslateTrack,
 };
 use renderweave_render::{RgbaFrame, render_frame, render_into};
 use serde_json::json;
@@ -87,6 +87,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .expect("frame is valid");
         }
     });
+    let mut text_scene = renderer_scene.clone();
+    text_scene.nodes.push(Node {
+        id: "benchmark-text".to_owned(),
+        rect: Rect {
+            x: 80.0,
+            y: 80.0,
+            width: 1600.0,
+            height: 80.0,
+        },
+        fill: [0, 0, 0, 0],
+        opacity: 1.0,
+        translate: None,
+        opacity_track: None,
+        text: Some(Text {
+            content: "RenderWeave deterministic text 0123456789".to_owned(),
+            size: 48.0,
+            color: [255, 255, 255, 255],
+            align: renderweave_ir::TextAlign::Center,
+            line_height: 1.2,
+        }),
+    });
+    let mut text_target = RgbaFrame::new(
+        text_scene.canvas.width,
+        text_scene.canvas.height,
+        vec![0; usize::try_from(text_scene.canvas.width * text_scene.canvas.height * 4)?],
+    )?;
+    let text_cold_start = Instant::now();
+    for frame in 0..text_scene.frame_count() {
+        render_into(&text_scene, frame, &mut text_target)?;
+    }
+    let text_cold = text_cold_start.elapsed();
+    let text_warm = median_duration(RENDER_ROUNDS, || {
+        for frame in 0..text_scene.frame_count() {
+            render_into(&text_scene, frame, &mut text_target).expect("text frame is valid");
+        }
+    });
 
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -161,6 +197,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "median_ms_per_frame": per_frame_ms(render, frames),
             "reused_target_ms_per_program": duration_ms(render_reused),
             "reused_target_ms_per_frame": per_frame_ms(render_reused, frames),
+        },
+        "text_raster": {
+            "width": text_scene.canvas.width,
+            "height": text_scene.canvas.height,
+            "frames_per_sample": text_scene.frame_count(),
+            "font_size": 48,
+            "characters_per_frame": 43,
+            "cold_cache_ms_per_program": duration_ms(text_cold),
+            "warm_cache_ms_per_program": duration_ms(text_warm),
+            "warm_cache_ms_per_frame": per_frame_ms(text_warm, u64::from(text_scene.frame_count())),
         },
         "content_addressed_cache": {
             "program_frames": cold_summary.total,

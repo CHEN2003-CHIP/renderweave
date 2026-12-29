@@ -60,6 +60,11 @@ The same benchmark now measures one real semantic edit with `tiktoken-rs 0.12.1`
 plus receipt uses 142 tokens (326 bytes), an 84.0% reduction. This counts serialized
 protocol payloads only, not hidden model reasoning or tool-call wrappers.
 
+A separate 1080p, 30-frame, 48 px mixed-text run measured 297.11 ms when populating the
+glyph cache and a median 267.38 ms with a warm cache (8.91 ms/frame). The warm run also
+paints the 24 translucent benchmark rectangles, so this is an end-to-end text-path
+measurement rather than an isolated glyph benchmark. It is not an MP4 comparison.
+
 This is a deliberately honest baseline: the current path validates the scene for every
 frame, allocates a complete RGBA frame, and composites 24 translucent rectangles on one
 CPU. It does not yet measure a complete production renderer and must not be presented as
