@@ -99,7 +99,7 @@ fn css_keyframes_compile_to_deterministic_native_tracks() {
       @keyframes slide { from { transform: translateX(-4px); } to { transform: translateX(6px); } }
       @keyframes fade { from { opacity: 0.2; } to { opacity: 1; } }
     </style></head><body>
-      <div data-rw-id="hero" style="position:absolute;left:10px;top:4px;width:8px;height:6px;background:#ff0000;animation: slide 1s linear 0s both, fade 1s linear 0s both"></div>
+      <div data-rw-id="hero" style="position:absolute;left:10px;top:4px;width:8px;height:6px;background:#ff0000;animation: slide 1s linear 0s both, fade 1s ease-out 0s both"></div>
     </body></html>"#;
     let scene = import_html(html, &options()).unwrap();
     let node = &scene.nodes[0];
@@ -111,6 +111,10 @@ fn css_keyframes_compile_to_deterministic_native_tracks() {
     let opacity = node.opacity_track.as_ref().unwrap();
     assert_eq!(opacity.from, 0.2);
     assert_eq!(opacity.to, 1.0);
+    assert_eq!(
+        opacity.easing,
+        renderweave_ir::Easing::CubicBezier([0.0, 0.0, 0.58, 1.0])
+    );
     assert_eq!(scene.frame_count(), 10);
     let frame = render_frame(&scene, 0).unwrap();
     assert_eq!(frame.pixel(6, 5), Some([51, 0, 0, 255]));

@@ -72,7 +72,7 @@ impl FrameRate {
 }
 
 /// Curve applied to normalized animation progress.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Easing {
     /// Constant velocity.
@@ -88,9 +88,23 @@ pub enum Easing {
     CubicOut,
     /// Piecewise decelerating bounce.
     OutBounce,
+    /// CSS cubic-bezier control points `[x1, y1, x2, y2]`.
+    CubicBezier([f64; 4]),
 }
 
 impl Easing {
+    /// Returns whether control points satisfy finite-value and CSS x-domain rules.
+    pub fn is_valid(self) -> bool {
+        match self {
+            Self::CubicBezier([x1, y1, x2, y2]) => {
+                [x1, y1, x2, y2].iter().all(|value| value.is_finite())
+                    && (0.0..=1.0).contains(&x1)
+                    && (0.0..=1.0).contains(&x2)
+            }
+            _ => true,
+        }
+    }
+
     /// Samples the easing curve at normalized progress in `[0, 1]`.
     pub fn sample(self, progress: f64) -> f64 {
         let t = progress.clamp(0.0, 1.0);
@@ -101,8 +115,54 @@ impl Easing {
             Self::CubicIn => t * t * t,
             Self::CubicOut => 1.0 - (1.0 - t).powi(3),
             Self::OutBounce => bounce_out(t),
+            Self::CubicBezier([x1, y1, x2, y2]) => cubic_bezier(t, x1, y1, x2, y2),
         }
     }
+}
+
+fn cubic_bezier(t: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    let mut low = 0.0_f64;
+    let mut high = 1.0_f64;
+    let mut parameter = t;
+    for _ in 0..24 {
+        let x = bezier_component(parameter, x1, x2);
+        let error = x - t;
+        if error.abs() < 1e-9 {
+            break;
+        }
+        if error > 0.0 {
+            high = parameter;
+        } else {
+            low = parameter;
+        }
+        let derivative = 3.0 * (1.0 - parameter).powi(2) * x1
+            + 6.0 * (1.0 - parameter) * parameter * (x2 - x1)
+            + 3.0 * parameter.powi(2) * (1.0 - x2);
+        let next = if derivative.abs() > 1e-8 {
+            parameter - error / derivative
+        } else {
+            low.midpoint(high)
+        };
+        parameter = if (low..=high).contains(&next) {
+            next
+        } else {
+            low.midpoint(high)
+        };
+    }
+    bezier_component(parameter, y1, y2)
+}
+
+fn bezier_component(parameter: f64, first: f64, second: f64) -> f64 {
+    let inverse = 1.0 - parameter;
+    3.0 * inverse.powi(2) * parameter * first
+        + 3.0 * inverse * parameter.powi(2) * second
+        + parameter.powi(3)
 }
 
 fn bounce_out(t: f64) -> f64 {

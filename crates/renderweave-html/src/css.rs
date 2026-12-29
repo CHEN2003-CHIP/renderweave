@@ -186,7 +186,7 @@ pub(crate) fn apply_animations(
         .filter(|item| !item.is_empty())
     {
         let tokens: Vec<_> = animation.split_whitespace().collect();
-        if tokens.len() != 5 || tokens[2] != "linear" || tokens[4] != "both" {
+        if tokens.len() != 5 || tokens[4] != "both" {
             return Err(animation_error(
                 node,
                 "expected: name duration linear delay both",
@@ -195,6 +195,8 @@ pub(crate) fn apply_animations(
         let frames = keyframes
             .get(tokens[0])
             .ok_or_else(|| animation_error(node, "unknown keyframes name"))?;
+        let easing = parse_easing(tokens[2])
+            .ok_or_else(|| animation_error(node, "unsupported animation timing function"))?;
         let duration = parse_time(tokens[1])
             .ok_or_else(|| animation_error(node, "duration requires s or ms units"))?;
         let delay = parse_time(tokens[3])
@@ -214,7 +216,7 @@ pub(crate) fn apply_animations(
                     to,
                     start: TimeUs(delay),
                     end: TimeUs(end),
-                    easing: Easing::Linear,
+                    easing,
                 })
                 .is_some()
         {
@@ -233,7 +235,7 @@ pub(crate) fn apply_animations(
                     to,
                     start: TimeUs(delay),
                     end: TimeUs(end),
-                    easing: Easing::Linear,
+                    easing,
                 })
                 .is_some()
         {
@@ -254,6 +256,30 @@ fn animation_error(node: &Node, reason: &str) -> HtmlImportError {
         property: "animation".to_owned(),
         reason: reason.to_owned(),
     }
+}
+
+fn parse_easing(value: &str) -> Option<Easing> {
+    let standard = match value {
+        "linear" => return Some(Easing::Linear),
+        "ease" => [0.25, 0.1, 0.25, 1.0],
+        "ease-in" => [0.42, 0.0, 1.0, 1.0],
+        "ease-out" => [0.0, 0.0, 0.58, 1.0],
+        "ease-in-out" => [0.42, 0.0, 0.58, 1.0],
+        _ => {
+            let inner = value.strip_prefix("cubic-bezier(")?.strip_suffix(')')?;
+            let parts: Vec<_> = inner.split(',').map(str::trim).collect();
+            if parts.len() != 4 {
+                return None;
+            }
+            let mut points = [0.0; 4];
+            for (slot, part) in points.iter_mut().zip(parts) {
+                *slot = part.parse::<f64>().ok()?;
+            }
+            let easing = Easing::CubicBezier(points);
+            return easing.is_valid().then_some(easing);
+        }
+    };
+    Some(Easing::CubicBezier(standard))
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

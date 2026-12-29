@@ -22,7 +22,7 @@ backend rather than approximated.
 | `left`, `top`, `width`, `height` | pixel values such as `12.5px`; unitless zero is accepted |
 | `background`, `background-color` | named `black`, `white`, `red`, `green`, `blue`, `transparent`; 3/4/6/8-digit hex; comma-form `rgb()`/`rgba()`; optional for text-only nodes |
 | `opacity` | finite number from 0 through 1 |
-| `animation` | comma-separated `name duration linear delay both`; one translate animation and one opacity animation per node |
+| `animation` | comma-separated `name duration timing delay both`; one translate animation and one opacity animation per node |
 | `font-size` | explicit px size from 1 through 4096 when the node owns text |
 | `color` | explicit solid text colour using the supported colour forms |
 | `text-align` | `left`, `center` or `right`; defaults to `left` |
@@ -33,10 +33,11 @@ backend rather than approximated.
 `@keyframes name { from { ... } to { ... } }` supports `transform: translateX()`, `translateY()`,
 two-axis `translate(x, y)` and
 `opacity`. Both endpoints must be present for each animated property. Durations use `s`
-or `ms`; delays must keep the complete animation inside the program duration. The only
-supported timing function is explicit `linear`, and the only fill behaviour is `both`,
+or `ms`; delays must keep the complete animation inside the program duration. Timing
+supports `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out` and explicit
+`cubic-bezier(x1,y1,x2,y2)` with CSS x-domain validation. The only fill behaviour is `both`,
 matching the native tracks' hold-before and hold-after semantics. CSS comments are
-accepted. Other keyframe positions, transforms, properties, timing functions, iteration
+accepted. Other keyframe positions, transforms, properties, iteration
 counts and directions fail with a typed error.
 
 `width` and `height` must be non-negative. Negative `left` and `top` allow clipped entry

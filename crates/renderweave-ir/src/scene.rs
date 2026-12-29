@@ -359,6 +359,12 @@ fn validate_node(node: &Node, duration: TimeUs) -> Result<(), SceneError> {
             return Err(SceneError::NonFinite("translation track"));
         }
         validate_interval(&node.id, track.start, track.end, duration)?;
+        if !track.easing.is_valid() {
+            return Err(SceneError::InvalidNode {
+                id: node.id.clone(),
+                reason: "translation easing control points are invalid",
+            });
+        }
     }
     if let Some(track) = &node.opacity_track {
         if !track.from.is_finite() || !track.to.is_finite() {
@@ -371,6 +377,12 @@ fn validate_node(node: &Node, duration: TimeUs) -> Result<(), SceneError> {
             });
         }
         validate_interval(&node.id, track.start, track.end, duration)?;
+        if !track.easing.is_valid() {
+            return Err(SceneError::InvalidNode {
+                id: node.id.clone(),
+                reason: "opacity easing control points are invalid",
+            });
+        }
     }
     if let Some(text) = &node.text {
         if text.content.is_empty() || text.content.len() > 1_000_000 {

@@ -77,6 +77,14 @@ fn easings_have_stable_endpoint_and_midpoint_contracts() {
 }
 
 #[test]
+fn css_cubic_bezier_is_solved_deterministically() {
+    let ease = Easing::CubicBezier([0.25, 0.1, 0.25, 1.0]);
+    assert!((ease.sample(0.5) - 0.8024).abs() < 0.001);
+    assert_eq!(ease.sample(0.5), ease.sample(0.5));
+    assert!(!Easing::CubicBezier([-0.1, 0.0, 0.25, 1.0]).is_valid());
+}
+
+#[test]
 fn tracks_hold_outside_their_interval() {
     let track = TranslateTrack {
         from: [0.0, 10.0],
