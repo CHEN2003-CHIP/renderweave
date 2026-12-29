@@ -61,3 +61,19 @@ FFmpeg `ssim`/`psnr` produced All SSIM 0.9870 and average PSNR 36.18 dB. That co
 visually close result but not pixel identity; GSAP/browser antialiasing and the native
 integer rasterizer differ. These are three small trials on one warm machine, not a claim
 about longer or GPU-heavy compositions.
+
+## 1080p scaling check
+
+The same two-rectangle composition was scaled 12x by area to 1920x1080, duration 2 s,
+10 fps (20 frames), keeping CRF 16 and warm caches. One process-wall-time observation:
+
+| Metric | HyperFrames looks | RenderWeave medium/CRF16 |
+|---|---:|---:|
+| Wall time | 7,118 ms | **284 ms** (221 ms encode) |
+| MP4 bytes | 6,429 | 5,831 |
+| Relative wall speed | 1x | **25.1x** |
+
+Decoded SSIM All was 0.9927 and average PSNR 37.26 dB. The lower ratio versus the
+160x100 fixture is consistent with fixed npm/Chromium startup being amortized over more
+pixels and frames. This is one trial with simple GPU-friendly CSS; complex pages, video
+layers and high-resolution text can produce a different result.
