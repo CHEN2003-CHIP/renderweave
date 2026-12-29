@@ -90,7 +90,7 @@ fn tools_list() -> Value {
             {
                 "name":"render_scene",
                 "description":"Stream a validated scene into FFmpeg and publish an H.264 MP4. Returns frames, bytes and elapsed milliseconds.",
-                "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51}},"required":["scene_path","output_path"],"additionalProperties":false}
+                "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51},"audio":{"type":"string"}},"required":["scene_path","output_path"],"additionalProperties":false}
             }
         ]
     })
@@ -192,6 +192,10 @@ fn render_scene(arguments: &Value) -> Result<String, String> {
     };
     let crf = arguments.get("crf").and_then(Value::as_u64).unwrap_or(18);
     let crf = u8::try_from(crf).map_err(|_| "CRF must be within 0..=51".to_owned())?;
+    let audio = arguments
+        .get("audio")
+        .and_then(Value::as_str)
+        .map(Into::into);
     let report = encode_scene(
         &scene,
         std::path::Path::new(output_path),
@@ -199,6 +203,7 @@ fn render_scene(arguments: &Value) -> Result<String, String> {
             ffmpeg: ffmpeg.into(),
             preset,
             crf,
+            audio,
         },
     )
     .map_err(|error| error.to_string())?;

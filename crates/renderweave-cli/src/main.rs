@@ -80,6 +80,9 @@ enum Command {
         preset: String,
         #[arg(long, default_value_t = 18)]
         crf: u8,
+        /// Optional external audio input muxed as AAC.
+        #[arg(long)]
+        audio: Option<PathBuf>,
     },
     /// Apply a transactional semantic node patch and emit compact evidence JSON.
     Patch {
@@ -175,6 +178,7 @@ fn run(cli: Cli) -> Result<(), String> {
             ffmpeg,
             preset,
             crf,
+            audio,
         } => {
             let scene = load_scene(&scene)?;
             let preset = parse_preset(&preset)?;
@@ -185,6 +189,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     ffmpeg,
                     preset,
                     crf,
+                    audio,
                 },
             )
             .map_err(|error| error.to_string())?;

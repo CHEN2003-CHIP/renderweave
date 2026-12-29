@@ -59,6 +59,8 @@ pub struct EncodeOptions {
     pub preset: Preset,
     /// Constant rate factor from 0 (lossless) through 51 (smallest).
     pub crf: u8,
+    /// Optional external audio file muxed as AAC and trimmed to the video duration.
+    pub audio: Option<PathBuf>,
 }
 
 impl Default for EncodeOptions {
@@ -67,6 +69,7 @@ impl Default for EncodeOptions {
             ffmpeg: PathBuf::from("ffmpeg"),
             preset: Preset::Medium,
             crf: 18,
+            audio: None,
         }
     }
 }
@@ -191,7 +194,22 @@ pub fn encode_scene(
             "-framerate",
             &format!("{}/{}", scene.rate.numerator, scene.rate.denominator),
         ])
-        .args(["-i", "pipe:0", "-an", "-c:v", "libx264"])
+        .args(["-i", "pipe:0"]);
+    if let Some(audio) = &options.audio {
+        command.arg("-i").arg(audio).args([
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:a",
+            "aac",
+            "-shortest",
+        ]);
+    } else {
+        command.arg("-an");
+    }
+    command
+        .args(["-c:v", "libx264"])
         .args([
             "-preset",
             options.preset.name(),

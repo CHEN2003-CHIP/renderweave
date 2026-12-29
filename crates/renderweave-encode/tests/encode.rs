@@ -96,3 +96,58 @@ fn streams_frames_into_a_decodable_h264_mp4() {
         String::from_utf8_lossy(&decode.stderr)
     );
 }
+
+#[test]
+fn optional_external_audio_is_muxed_as_aac() {
+    if Command::new("ffmpeg").arg("-version").output().is_err() {
+        eprintln!("ffmpeg is not installed; audio mux assertion skipped");
+        return;
+    }
+    let destination = output("audio");
+    let wav = destination.with_extension("wav");
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1",
+        ])
+        .arg(&wav)
+        .status()
+        .unwrap();
+    assert!(generated.success());
+    encode_scene(
+        &scene(),
+        &destination,
+        &EncodeOptions {
+            audio: Some(wav.clone()),
+            ..EncodeOptions::default()
+        },
+    )
+    .unwrap();
+    let probe = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=codec_name",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(&destination)
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&destination);
+    let _ = fs::remove_file(&wav);
+    assert!(
+        probe.status.success(),
+        "{}",
+        String::from_utf8_lossy(&probe.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "aac");
+}
