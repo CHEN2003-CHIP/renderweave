@@ -13,6 +13,10 @@ Requirements:
 - CRF from 0 through 51; the default is 18 with the `medium` preset.
 - Optional `--audio input.wav` is muxed as AAC and trimmed to the video duration.
 
+Run `rweave doctor [--ffmpeg PATH]` to inspect executable availability, the FFmpeg
+version line and whether the build exposes `libx264`. Missing dependencies are reported
+as JSON diagnostics with a successful doctor exit, suitable for agent preflight checks.
+
 ```sh
 rweave encode --scene poster.scene.json --output poster.mp4 \
   --preset medium --crf 18

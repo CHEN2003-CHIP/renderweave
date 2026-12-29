@@ -210,6 +210,18 @@ fn render_html_rejects_unsupported_markup_before_starting_encoder() {
 }
 
 #[test]
+fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
+    let output = Command::new(binary())
+        .args(["doctor", "--ffmpeg", "renderweave-no-such-ffmpeg"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ffmpeg_available"], false);
+    assert!(report["ffmpeg_version"].is_null());
+}
+
+#[test]
 fn import_html_emits_a_native_scene_that_can_be_rendered() {
     let destination = output_path("scene.json");
     let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/html/poster.html");

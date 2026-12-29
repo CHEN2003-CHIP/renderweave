@@ -30,6 +30,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Inspect local encoder availability without failing on a missing dependency.
+    Doctor {
+        #[arg(long, default_value = "ffmpeg")]
+        ffmpeg: PathBuf,
+    },
     /// Print the machine-readable JSON Schema for native Scene revisions.
     SceneSchema,
     /// Validate a scene and report its revision and native capabilities.
@@ -143,6 +148,29 @@ fn main() -> ExitCode {
 #[allow(clippy::too_many_lines)]
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
+        Command::Doctor { ffmpeg } => {
+            let version_output = std::process::Command::new(&ffmpeg).arg("-version").output();
+            let (available, version, libx264) = match version_output {
+                Ok(output) if output.status.success() => {
+                    let text = String::from_utf8_lossy(&output.stdout);
+                    let version = text.lines().next().map(str::to_owned);
+                    let encoders = std::process::Command::new(&ffmpeg)
+                        .args(["-hide_banner", "-encoders"])
+                        .output()
+                        .is_ok_and(|encoders| {
+                            String::from_utf8_lossy(&encoders.stdout).contains("libx264")
+                        });
+                    (true, version, encoders)
+                }
+                _ => (false, None, false),
+            };
+            print_json(&json!({
+                "ffmpeg_available": available,
+                "ffmpeg_version": version,
+                "libx264_available": libx264,
+                "ffmpeg": ffmpeg,
+            }))
+        }
         Command::SceneSchema => {
             let schema = schemars::schema_for!(Scene);
             let value = serde_json::to_value(schema).map_err(|error| error.to_string())?;
