@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
-use renderweave_html::{ImportOptions, import_html};
+use renderweave_html::{ImportOptions, import_html, parse_color};
 use renderweave_ir::Scene;
 use serde_json::{Value, json};
 
@@ -150,7 +150,7 @@ fn tools_list() -> Value {
             {
                 "name":"render_html",
                 "description":"Compile supported HTML/CSS in memory and encode directly to H.264 MP4 without an intermediate scene file.",
-                "inputSchema":{"type":"object","properties":{"input_path":{"type":"string"},"output_path":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"},"fps":{"type":"integer"},"duration_us":{"type":"integer"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51},"audio":{"type":"string"}},"required":["input_path","output_path"],"additionalProperties":false}
+                "inputSchema":{"type":"object","properties":{"input_path":{"type":"string"},"output_path":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"},"fps":{"type":"integer"},"duration_us":{"type":"integer"},"background":{"type":"string"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51},"audio":{"type":"string"}},"required":["input_path","output_path"],"additionalProperties":false}
             }
         ]
     })
@@ -295,12 +295,19 @@ fn render_html(arguments: &Value) -> Result<String, String> {
         .get("duration_us")
         .and_then(Value::as_u64)
         .unwrap_or(5_000_000);
+    let background = parse_color(
+        arguments
+            .get("background")
+            .and_then(Value::as_str)
+            .unwrap_or("#080c18"),
+    )
+    .map_err(|error| format!("invalid background: {error}"))?;
     let scene = import_html(
         &source,
         &ImportOptions {
             width: u32::try_from(width).map_err(|_| "width is too large".to_owned())?,
             height: u32::try_from(height).map_err(|_| "height is too large".to_owned())?,
-            background: [8, 12, 24, 255],
+            background,
             fps_numerator: u32::try_from(fps).map_err(|_| "fps is too large".to_owned())?,
             fps_denominator: 1,
             duration_us,

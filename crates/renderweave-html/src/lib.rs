@@ -360,7 +360,8 @@ fn style_error(id: &str, property: &str, reason: &str) -> HtmlImportError {
     }
 }
 
-fn parse_color(value: &str) -> Result<[u8; 4], &'static str> {
+/// Parses one of the native subset's solid CSS colour forms into straight-alpha RGBA.
+pub fn parse_color(value: &str) -> Result<[u8; 4], &'static str> {
     let named = match value {
         "transparent" => Some([0, 0, 0, 0]),
         "black" => Some([0, 0, 0, 255]),

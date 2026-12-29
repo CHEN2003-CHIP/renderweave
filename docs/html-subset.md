@@ -63,7 +63,12 @@ rendered or cached by the existing commands:
 ```sh
 cargo run --release -p renderweave-cli -- import-html \
   --input fixtures/html/poster.html --output poster.scene.json \
-  --width 1920 --height 1080 --fps 30 --duration-us 5000000
+  --width 1920 --height 1080 --fps 30 --duration-us 5000000 --background '#080c18'
 cargo run --release -p renderweave-cli -- render-cached \
   --scene poster.scene.json --cache-dir .renderweave-cache
 ```
+
+`--background` accepts the same named, hex and rgb/rgba solid colour forms as node
+declarations. It controls the Scene canvas rather than the HTML `body` declaration,
+because the native subset does not implement the CSS cascade. MCP `render_html` accepts
+the same option as `background`.

@@ -9,7 +9,7 @@ use clap::{Parser, Subcommand};
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_cache::FrameCache;
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
-use renderweave_html::{ImportOptions, import_html};
+use renderweave_html::{ImportOptions, import_html, parse_color};
 use renderweave_ir::Scene;
 use renderweave_render::render_frame;
 use serde_json::{Value, json};
@@ -74,6 +74,8 @@ enum Command {
         fps: u32,
         #[arg(long, default_value_t = 5_000_000)]
         duration_us: u64,
+        #[arg(long, default_value = "#080c18")]
+        background: String,
     },
     /// Compile supported HTML in memory and encode it directly to an MP4.
     RenderHtml {
@@ -89,6 +91,8 @@ enum Command {
         fps: u32,
         #[arg(long, default_value_t = 5_000_000)]
         duration_us: u64,
+        #[arg(long, default_value = "#080c18")]
+        background: String,
         #[arg(long, default_value = "ffmpeg")]
         ffmpeg: PathBuf,
         #[arg(long, default_value = "medium")]
@@ -212,6 +216,7 @@ fn run(cli: Cli) -> Result<(), String> {
             height,
             fps,
             duration_us,
+            background,
         } => {
             let source = fs::read_to_string(&input)
                 .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
@@ -220,7 +225,8 @@ fn run(cli: Cli) -> Result<(), String> {
                 &ImportOptions {
                     width,
                     height,
-                    background: [8, 12, 24, 255],
+                    background: parse_color(&background)
+                        .map_err(|error| format!("invalid background: {error}"))?,
                     fps_numerator: fps,
                     fps_denominator: 1,
                     duration_us,
@@ -238,6 +244,7 @@ fn run(cli: Cli) -> Result<(), String> {
             height,
             fps,
             duration_us,
+            background,
             ffmpeg,
             preset,
             crf,
@@ -250,7 +257,8 @@ fn run(cli: Cli) -> Result<(), String> {
                 &ImportOptions {
                     width,
                     height,
-                    background: [8, 12, 24, 255],
+                    background: parse_color(&background)
+                        .map_err(|error| format!("invalid background: {error}"))?,
                     fps_numerator: fps,
                     fps_denominator: 1,
                     duration_us,
