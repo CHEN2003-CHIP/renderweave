@@ -3,7 +3,7 @@
 use renderweave_ir::{
     Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
 };
-use renderweave_render::{RenderError, RgbaFrame, render_frame};
+use renderweave_render::{RenderError, RgbaFrame, render_frame, render_into};
 
 fn scene(width: u32, height: u32, background: [u8; 4], nodes: Vec<Node>) -> Scene {
     Scene {
@@ -127,4 +127,29 @@ fn rgba_frame_constructor_enforces_tight_dimensions() {
     assert_eq!(frame.pixel(1, 1), Some([0, 0, 0, 0]));
     assert!(RgbaFrame::new(2, 2, vec![0; 15]).is_err());
     assert!(RgbaFrame::new(u32::MAX, u32::MAX, vec![]).is_err());
+}
+
+#[test]
+fn reusable_target_overwrites_every_pixel_and_matches_owned_frames() {
+    let mut scene = scene(
+        4,
+        2,
+        [10, 20, 30, 255],
+        vec![rect("a", 0.0, 0.0, 1.0, 1.0, [255, 0, 0, 255])],
+    );
+    let mut target = RgbaFrame::new(4, 2, vec![99; 4 * 2 * 4]).unwrap();
+    render_into(&scene, 0, &mut target).unwrap();
+    assert_eq!(target, render_frame(&scene, 0).unwrap());
+
+    scene.canvas.background = [1, 2, 3, 255];
+    scene.nodes[0].rect.x = 3.0;
+    render_into(&scene, 0, &mut target).unwrap();
+    assert_eq!(target, render_frame(&scene, 0).unwrap());
+    assert_eq!(target.pixel(0, 0), Some([1, 2, 3, 255]));
+
+    let mut wrong = RgbaFrame::new(1, 1, vec![0; 4]).unwrap();
+    assert!(matches!(
+        render_into(&scene, 0, &mut wrong),
+        Err(RenderError::OutputDimensions { .. })
+    ));
 }

@@ -2,7 +2,7 @@
 
 mod renderer;
 
-pub use renderer::{RenderError, RgbaFrame, render_frame};
+pub use renderer::{RenderError, RgbaFrame, render_frame, render_into};
 
 /// Version of the deterministic CPU rendering contract used in cache keys.
 ///

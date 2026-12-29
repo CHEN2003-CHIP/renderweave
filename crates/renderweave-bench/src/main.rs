@@ -10,7 +10,7 @@ use renderweave_html::{ImportOptions, import_html};
 use renderweave_ir::{
     Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
 };
-use renderweave_render::render_frame;
+use renderweave_render::{RgbaFrame, render_frame, render_into};
 use serde_json::json;
 
 const FIXTURE: &str = include_str!("../../../fixtures/basic/scene.json");
@@ -62,6 +62,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let render = median_duration(RENDER_ROUNDS, || {
         for frame in 0..renderer_scene.frame_count() {
             black_box(render_frame(black_box(&renderer_scene), frame).expect("frame is valid"));
+        }
+    });
+    let mut target = RgbaFrame::new(
+        renderer_scene.canvas.width,
+        renderer_scene.canvas.height,
+        vec![0; usize::try_from(renderer_scene.canvas.width * renderer_scene.canvas.height * 4)?],
+    )?;
+    let render_reused = median_duration(RENDER_ROUNDS, || {
+        for frame in 0..renderer_scene.frame_count() {
+            render_into(black_box(&renderer_scene), frame, black_box(&mut target))
+                .expect("frame is valid");
         }
     });
 
@@ -128,6 +139,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "frames_per_sample": frames,
             "median_ms_per_program": duration_ms(render),
             "median_ms_per_frame": per_frame_ms(render, frames),
+            "reused_target_ms_per_program": duration_ms(render_reused),
+            "reused_target_ms_per_frame": per_frame_ms(render_reused, frames),
         },
         "content_addressed_cache": {
             "program_frames": cold_summary.total,

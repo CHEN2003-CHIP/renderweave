@@ -17,6 +17,20 @@ pub enum RenderError {
         /// Number of bytes actually supplied.
         actual: usize,
     },
+    /// A reusable output frame does not match the scene canvas.
+    #[error(
+        "output is {actual_width}x{actual_height}, scene requires {expected_width}x{expected_height}"
+    )]
+    OutputDimensions {
+        /// Scene canvas width.
+        expected_width: u32,
+        /// Scene canvas height.
+        expected_height: u32,
+        /// Supplied frame width.
+        actual_width: u32,
+        /// Supplied frame height.
+        actual_height: u32,
+    },
 }
 
 /// Tightly packed, straight-alpha sRGB pixels in row-major order.
@@ -81,23 +95,39 @@ impl RgbaFrame {
 
 /// Rasterizes a scheduled frame on the deterministic CPU reference path.
 pub fn render_frame(scene: &Scene, frame: u32) -> Result<RgbaFrame, RenderError> {
-    let sampled = scene.sample_frame(frame)?;
     let width = scene.canvas.width;
     let height = scene.canvas.height;
     let byte_count = pixel_bytes(width, height)?;
-    let mut pixels = Vec::with_capacity(byte_count);
-    for _ in 0..usize::try_from(width * height).map_err(|_| RenderError::AllocationOverflow)? {
-        pixels.extend_from_slice(&scene.canvas.background);
-    }
     let mut output = RgbaFrame {
         width,
         height,
-        pixels,
+        pixels: vec![0; byte_count],
     };
-    for node in &sampled.nodes {
-        paint_rectangle(&mut output, node);
-    }
+    render_into(scene, frame, &mut output)?;
     Ok(output)
+}
+
+/// Renders a scheduled frame into an existing allocation of matching dimensions.
+///
+/// Every output pixel is overwritten, so the buffer may safely be reused across frames
+/// and revisions without clearing it first.
+pub fn render_into(scene: &Scene, frame: u32, output: &mut RgbaFrame) -> Result<(), RenderError> {
+    if output.width != scene.canvas.width || output.height != scene.canvas.height {
+        return Err(RenderError::OutputDimensions {
+            expected_width: scene.canvas.width,
+            expected_height: scene.canvas.height,
+            actual_width: output.width,
+            actual_height: output.height,
+        });
+    }
+    let sampled = scene.sample_frame(frame)?;
+    for pixel in output.pixels.chunks_exact_mut(4) {
+        pixel.copy_from_slice(&scene.canvas.background);
+    }
+    for node in &sampled.nodes {
+        paint_rectangle(output, node);
+    }
+    Ok(())
 }
 
 fn pixel_bytes(width: u32, height: u32) -> Result<usize, RenderError> {
