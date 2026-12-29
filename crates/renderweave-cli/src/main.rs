@@ -70,6 +70,30 @@ enum Command {
         #[arg(long, default_value_t = 5_000_000)]
         duration_us: u64,
     },
+    /// Compile supported HTML in memory and encode it directly to an MP4.
+    RenderHtml {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+        #[arg(long, default_value_t = 1920)]
+        width: u32,
+        #[arg(long, default_value_t = 1080)]
+        height: u32,
+        #[arg(long, default_value_t = 30)]
+        fps: u32,
+        #[arg(long, default_value_t = 5_000_000)]
+        duration_us: u64,
+        #[arg(long, default_value = "ffmpeg")]
+        ffmpeg: PathBuf,
+        #[arg(long, default_value = "medium")]
+        preset: String,
+        #[arg(long, default_value_t = 18)]
+        crf: u8,
+        /// Optional external audio input muxed as AAC.
+        #[arg(long)]
+        audio: Option<PathBuf>,
+    },
     /// Stream native frames to `FFmpeg` and publish an H.264 MP4.
     Encode {
         #[arg(long)]
@@ -178,6 +202,51 @@ fn run(cli: Cli) -> Result<(), String> {
             let json = serde_json::to_string_pretty(&scene).map_err(|error| error.to_string())?;
             fs::write(&output, format!("{json}\n"))
                 .map_err(|error| format!("cannot write {}: {error}", output.display()))
+        }
+        Command::RenderHtml {
+            input,
+            output,
+            width,
+            height,
+            fps,
+            duration_us,
+            ffmpeg,
+            preset,
+            crf,
+            audio,
+        } => {
+            let source = fs::read_to_string(&input)
+                .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+            let scene = import_html(
+                &source,
+                &ImportOptions {
+                    width,
+                    height,
+                    background: [8, 12, 24, 255],
+                    fps_numerator: fps,
+                    fps_denominator: 1,
+                    duration_us,
+                },
+            )
+            .map_err(|error| format!("cannot import {}: {error}", input.display()))?;
+            let report = encode_scene(
+                &scene,
+                &output,
+                &EncodeOptions {
+                    ffmpeg,
+                    preset: parse_preset(&preset)?,
+                    crf,
+                    audio,
+                },
+            )
+            .map_err(|error| error.to_string())?;
+            print_json(&json!({
+                "frames": report.frames,
+                "bytes": report.bytes,
+                "elapsed_ms": report.elapsed_ms,
+                "input": input,
+                "output": output,
+            }))
         }
         Command::Encode {
             scene,

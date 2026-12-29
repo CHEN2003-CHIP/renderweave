@@ -18,6 +18,14 @@ rweave encode --scene poster.scene.json --output poster.mp4 \
   --preset medium --crf 18
 ```
 
+For the native HTML subset, `render-html` performs import, capability validation,
+rasterization and encoding in one command without writing an intermediate Scene:
+
+```sh
+rweave render-html --input poster.html --output poster.mp4 \
+  --width 1920 --height 1080 --fps 30 --duration-us 5000000
+```
+
 The command reports frames, output bytes and wall-clock encode time. Starting failure,
 frame-pipe failure, FFmpeg failure and publication failure are typed separately. Partial
 temporary files are removed on failure.
@@ -32,3 +40,5 @@ On 2026-12-29, a real FFmpeg 9.1 end-to-end verification imported
 `fixtures/html/poster.html` (including its CSS keyframe animation) to a 160x100, 10 fps scene and produced a 10-frame H.264 MP4.
 `ffprobe` confirmed `h264`, `160x100`, `10/1` and `nb_frames=10`; the CLI reported 2,519
 bytes and 74 ms. This small fixture proves the pipeline and is not a speed comparison.
+The unified `render-html` path on the same fixture produced 2,519 bytes and reported 68 ms
+for the encoder phase.

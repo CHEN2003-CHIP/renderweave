@@ -185,6 +185,31 @@ fn checked_in_scene_schema_matches_generated_contract() {
 }
 
 #[test]
+fn render_html_rejects_unsupported_markup_before_starting_encoder() {
+    let source = output_path("unsupported.html");
+    fs::write(
+        &source,
+        "<style>.x{color:red}</style><div class=\"x\">x</div>",
+    )
+    .unwrap();
+    let destination = output_path("unsupported.mp4");
+    let output = Command::new(binary())
+        .args([
+            "render-html",
+            "--input",
+            source.to_str().unwrap(),
+            "--output",
+            destination.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&source);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot import"));
+    assert!(!destination.exists());
+}
+
+#[test]
 fn import_html_emits_a_native_scene_that_can_be_rendered() {
     let destination = output_path("scene.json");
     let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/html/poster.html");
