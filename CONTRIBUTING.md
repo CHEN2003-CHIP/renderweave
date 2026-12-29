@@ -18,7 +18,8 @@ cargo test -p renderweave-encode --test encode -- --nocapture
 ```
 
 The test prints a skip message only when FFmpeg is unavailable; CI's encode job installs
-FFmpeg and must execute the real encode/decode path.
+FFmpeg and must execute the real encode/decode path. It also uploads the rendered demo
+MP4 as a short-lived workflow artifact for inspection.
 
 New rendering features need a failing test first, deterministic image assertions where
 possible and documentation of unsupported inputs. Performance changes must update a
