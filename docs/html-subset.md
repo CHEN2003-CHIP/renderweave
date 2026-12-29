@@ -20,9 +20,11 @@ backend rather than approximated.
 | `display` | `none` skips the node |
 | `position` | `absolute` |
 | `left`, `top`, `width`, `height` | pixel values such as `12.5px`; unitless zero is accepted |
-| `background`, `background-color` | named `black`, `white`, `red`, `green`, `blue`, `transparent`; 3/4/6/8-digit hex; comma-form `rgb()`/`rgba()` |
+| `background`, `background-color` | named `black`, `white`, `red`, `green`, `blue`, `transparent`; 3/4/6/8-digit hex; comma-form `rgb()`/`rgba()`; optional for text-only nodes |
 | `opacity` | finite number from 0 through 1 |
 | `animation` | comma-separated `name duration linear delay both`; one translate animation and one opacity animation per node |
+| `font-size` | explicit px size from 1 through 4096 when the node owns text |
+| `color` | explicit solid text colour using the supported colour forms |
 
 ## CSS keyframe subset
 
@@ -38,6 +40,15 @@ counts and directions fail with a typed error.
 animations. `background` is always a solid colour; gradients and images are rejected.
 `!important`, CSS variables, percentages, cascade selectors and keyframe rules inside
 external stylesheets are not yet part of the native path.
+
+## Text subset
+
+Visible text is accepted only inside an element carrying `data-rw-id`. It is trimmed,
+treated as one left-aligned line at the node origin, and rendered with the embedded
+DejaVu Sans 2.37 font. Text nodes require explicit `font-size` and `color`; a fill is
+optional and defaults to transparent. Missing glyphs use fontdue's fallback glyph.
+Automatic wrapping, alignment, mixed inline styles, kerning, font selection, rich text
+and a glyph cache are later work.
 
 The command below compiles HTML to a native Scene, which can then be inspected, planned,
 rendered or cached by the existing commands:

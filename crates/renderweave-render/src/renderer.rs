@@ -1,3 +1,6 @@
+use std::sync::OnceLock;
+
+use fontdue::{Font, FontSettings};
 use renderweave_ir::{SampledNode, Scene, SceneError};
 
 /// Failures produced while materializing a frame.
@@ -126,6 +129,7 @@ pub fn render_into(scene: &Scene, frame: u32, output: &mut RgbaFrame) -> Result<
     }
     for node in &sampled.nodes {
         paint_rectangle(output, node);
+        paint_text(output, node);
     }
     Ok(())
 }
@@ -172,6 +176,77 @@ fn paint_rectangle(output: &mut RgbaFrame, node: &SampledNode) {
             output.set_pixel(x, y, source_over(source, destination));
         }
     }
+}
+
+fn paint_text(output: &mut RgbaFrame, node: &SampledNode) {
+    let Some(text) = &node.text else {
+        return;
+    };
+    let base_alpha = quantize_alpha(text.color[3], node.opacity);
+    if base_alpha == 0 {
+        return;
+    }
+    let font = embedded_font();
+    #[allow(clippy::cast_possible_truncation)]
+    let size = text.size as f32;
+    let origin_x = quantize(node.x);
+    let origin_y = quantize(node.y);
+    let ascent = font
+        .horizontal_line_metrics(size)
+        .map_or(size * 0.8, |metrics| metrics.ascent);
+    #[allow(clippy::cast_possible_truncation)]
+    let baseline = origin_y + i64::from(ascent.round() as i32);
+    let mut cursor = 0.0_f32;
+    for character in text.content.chars() {
+        let (metrics, bitmap) = font.rasterize(character, size);
+        #[allow(clippy::cast_possible_truncation)]
+        let left = origin_x + i64::from(cursor.round() as i32) + i64::from(metrics.xmin);
+        let top =
+            baseline - i64::try_from(metrics.height).unwrap_or(i64::MAX) - i64::from(metrics.ymin);
+        cursor += metrics.advance_width;
+        for row in 0..metrics.height {
+            for column in 0..metrics.width {
+                let coverage = bitmap[row * metrics.width + column];
+                if coverage == 0 {
+                    continue;
+                }
+                let x = left + i64::try_from(column).unwrap_or(i64::MAX);
+                let y = top + i64::try_from(row).unwrap_or(i64::MAX);
+                if x < 0 || y < 0 || x >= i64::from(output.width) || y >= i64::from(output.height) {
+                    continue;
+                }
+                let x = usize::try_from(x).expect("canvas x is non-negative");
+                let y = usize::try_from(y).expect("canvas y is non-negative");
+                #[allow(clippy::cast_possible_truncation)]
+                let alpha = ((u16::from(coverage) * u16::from(base_alpha) + 127) / 255) as u8;
+                let destination = output
+                    .pixel(
+                        u32::try_from(x).expect("clipped x fits canvas"),
+                        u32::try_from(y).expect("clipped y fits canvas"),
+                    )
+                    .expect("clipped pixel exists");
+                output.set_pixel(
+                    x,
+                    y,
+                    source_over(
+                        [text.color[0], text.color[1], text.color[2], alpha],
+                        destination,
+                    ),
+                );
+            }
+        }
+    }
+}
+
+fn embedded_font() -> &'static Font {
+    static FONT: OnceLock<Font> = OnceLock::new();
+    FONT.get_or_init(|| {
+        Font::from_bytes(
+            include_bytes!("../../../assets/fonts/DejaVuSans.ttf").as_slice(),
+            FontSettings::default(),
+        )
+        .expect("embedded DejaVu Sans font is valid")
+    })
 }
 
 fn quantize(value: f64) -> i64 {

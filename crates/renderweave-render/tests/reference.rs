@@ -1,7 +1,7 @@
 #![allow(missing_docs)]
 
 use renderweave_ir::{
-    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
+    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, Text, TimeUs, TranslateTrack,
 };
 use renderweave_render::{RenderError, RgbaFrame, render_frame, render_into};
 
@@ -32,6 +32,7 @@ fn rect(id: &str, x: f64, y: f64, width: f64, height: f64, fill: [u8; 4]) -> Nod
         opacity: 1.0,
         translate: None,
         opacity_track: None,
+        text: None,
     }
 }
 
@@ -152,4 +153,40 @@ fn reusable_target_overwrites_every_pixel_and_matches_owned_frames() {
         render_into(&scene, 0, &mut wrong),
         Err(RenderError::OutputDimensions { .. })
     ));
+}
+
+#[test]
+fn embedded_font_renders_deterministic_antialiased_text() {
+    let mut label = rect("label", 2.0, 2.0, 40.0, 24.0, [0, 0, 0, 0]);
+    label.text = Some(Text {
+        content: "Hello, 世界".to_owned(),
+        size: 16.0,
+        color: [255, 255, 255, 255],
+    });
+    let scene = scene(100, 32, [0, 0, 0, 255], vec![label]);
+    let first = render_frame(&scene, 0).unwrap();
+    let lit = first
+        .pixels()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| pixel[0] > 0)
+        .count();
+    assert!(
+        lit > 20,
+        "expected visible glyph coverage, got {lit} pixels"
+    );
+    assert_eq!(first, render_frame(&scene, 0).unwrap());
+
+    let mut missing = scene;
+    missing.nodes[0].text.as_mut().unwrap().content = "   ".to_owned();
+    let blank = render_frame(&missing, 0).unwrap();
+    assert!(
+        blank
+            .pixels()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[0] == 0)
+    );
 }

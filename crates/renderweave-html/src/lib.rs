@@ -5,7 +5,7 @@ mod css;
 use std::collections::HashMap;
 
 use css::{Keyframes, apply_animations, parse_stylesheets};
-use renderweave_ir::{Canvas, FrameRate, Node, Rect, Scene, SceneError, TimeUs};
+use renderweave_ir::{Canvas, FrameRate, Node, Rect, Scene, SceneError, Text, TimeUs};
 use scraper::Html;
 use scraper::node::Node as HtmlNode;
 use thiserror::Error;
@@ -89,7 +89,11 @@ pub fn import_html(source: &str, options: &ImportOptions) -> Result<Scene, HtmlI
                     matches!(ancestor.value(), HtmlNode::Element(element)
                         if matches!(element.name(), "style" | "script" | "title"))
                 });
-                if !ignored {
+                let owned_by_node = node.ancestors().any(|ancestor| {
+                    matches!(ancestor.value(), HtmlNode::Element(element)
+                        if element.attr("data-rw-id").is_some())
+                });
+                if !ignored && !owned_by_node {
                     return Err(HtmlImportError::Unsupported {
                         feature: format!("text content {:?}", text.trim()),
                         context: "visible document text".to_owned(),
@@ -129,7 +133,20 @@ pub fn import_html(source: &str, options: &ImportOptions) -> Result<Scene, HtmlI
                 feature: "element without inline style".to_owned(),
                 context: format!("element {id}"),
             })?;
-        if let Some(node) = compile_box(id, style, &keyframes, options.duration_us)? {
+        let content: String = node
+            .descendants()
+            .skip(1)
+            .filter_map(|child| child.value().as_text())
+            .map(|text| text.text.as_ref())
+            .collect();
+        let content = (!content.trim().is_empty()).then(|| content.trim().to_owned());
+        if let Some(node) = compile_box(
+            id,
+            style,
+            content.as_deref(),
+            &keyframes,
+            options.duration_us,
+        )? {
             nodes.push(node);
         }
     }
@@ -152,6 +169,7 @@ pub fn import_html(source: &str, options: &ImportOptions) -> Result<Scene, HtmlI
 fn compile_box(
     id: &str,
     style: &str,
+    content: Option<&str>,
     keyframes: &HashMap<String, Keyframes>,
     duration_us: u64,
 ) -> Result<Option<Node>, HtmlImportError> {
@@ -181,9 +199,14 @@ fn compile_box(
     let height = length(&declarations, id, "height", false)?;
     let background = declarations
         .get("background-color")
-        .or_else(|| declarations.get("background"))
-        .ok_or_else(|| style_error(id, "background", "a solid colour is required"))?;
-    let fill = parse_color(background).map_err(|reason| style_error(id, "background", reason))?;
+        .or_else(|| declarations.get("background"));
+    let fill = match background {
+        Some(background) => {
+            parse_color(background).map_err(|reason| style_error(id, "background", reason))?
+        }
+        None if content.is_some() => [0, 0, 0, 0],
+        None => return Err(style_error(id, "background", "a solid colour is required")),
+    };
     let opacity = match declarations.get("opacity") {
         Some(value) => value
             .parse::<f64>()
@@ -191,6 +214,20 @@ fn compile_box(
             .filter(|value| value.is_finite() && (0.0..=1.0).contains(value))
             .ok_or_else(|| style_error(id, "opacity", "expected a number from 0 to 1"))?,
         None => 1.0,
+    };
+    let text = if let Some(content) = content {
+        let size = length(&declarations, id, "font-size", false)?;
+        let color = declarations
+            .get("color")
+            .ok_or_else(|| style_error(id, "color", "an explicit solid colour is required"))?;
+        let color = parse_color(color).map_err(|reason| style_error(id, "color", reason))?;
+        Some(Text {
+            content: content.to_owned(),
+            size,
+            color,
+        })
+    } else {
+        None
     };
     let mut node = Node {
         id: id.to_owned(),
@@ -204,6 +241,7 @@ fn compile_box(
         opacity,
         translate: None,
         opacity_track: None,
+        text,
     };
     if let Some(animation) = declarations.get("animation") {
         apply_animations(&mut node, animation, keyframes, duration_us)?;
@@ -239,6 +277,8 @@ fn parse_declarations(id: &str, style: &str) -> Result<HashMap<String, String>, 
                 | "background-color"
                 | "opacity"
                 | "animation"
+                | "font-size"
+                | "color"
         ) {
             return Err(style_error(
                 id,

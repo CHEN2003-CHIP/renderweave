@@ -38,6 +38,7 @@ fn scene() -> Scene {
             easing: Easing::Linear,
         }),
         opacity_track: None,
+        text: None,
     };
     box_node.opacity = 1.0;
     Scene {

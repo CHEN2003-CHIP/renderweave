@@ -201,6 +201,7 @@ fn raster_fixture() -> Scene {
                 easing: Easing::Linear,
             }),
             opacity_track: None,
+            text: None,
         });
     }
     Scene {

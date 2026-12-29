@@ -88,6 +88,17 @@ pub struct Rect {
     pub height: f64,
 }
 
+/// Single-line, left-aligned text drawn inside a node.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Text {
+    /// Unicode content shaped with the embedded `DejaVu Sans` font.
+    pub content: String,
+    /// Font size in logical pixels.
+    pub size: f64,
+    /// Straight-alpha sRGB colour.
+    pub color: [u8; 4],
+}
+
 /// A painted rectangle and its optional animation tracks.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Node {
@@ -105,6 +116,9 @@ pub struct Node {
     /// Optional opacity track.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opacity_track: Option<OpacityTrack>,
+    /// Optional single-line text painted above the node fill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<Text>,
 }
 
 /// Versioned, immutable input to the native renderer.
@@ -139,6 +153,8 @@ pub struct SampledNode {
     pub fill: [u8; 4],
     /// Evaluated combined opacity.
     pub opacity: f64,
+    /// Optional text painted at the sampled node origin.
+    pub text: Option<Text>,
 }
 
 /// Evaluated scene state at one scheduled frame.
@@ -266,6 +282,7 @@ impl Scene {
                     height: node.rect.height,
                     fill: node.fill,
                     opacity,
+                    text: node.text.clone(),
                 }
             })
             .collect()
@@ -331,6 +348,20 @@ fn validate_node(node: &Node, duration: TimeUs) -> Result<(), SceneError> {
             });
         }
         validate_interval(&node.id, track.start, track.end, duration)?;
+    }
+    if let Some(text) = &node.text {
+        if text.content.is_empty() || text.content.len() > 1_000_000 {
+            return Err(SceneError::InvalidNode {
+                id: node.id.clone(),
+                reason: "text content must contain 1..=1000000 bytes",
+            });
+        }
+        if !text.size.is_finite() || !(1.0..=4096.0).contains(&text.size) {
+            return Err(SceneError::InvalidNode {
+                id: node.id.clone(),
+                reason: "text size must be finite and within 1..=4096",
+            });
+        }
     }
     Ok(())
 }

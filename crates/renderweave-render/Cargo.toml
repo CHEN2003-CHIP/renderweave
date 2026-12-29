@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 renderweave-ir = { path = "../renderweave-ir" }
 thiserror.workspace = true
+fontdue = "0.9.3"
 
 [lints]
 workspace = true

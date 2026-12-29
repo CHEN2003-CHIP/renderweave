@@ -7,6 +7,9 @@ operations to both humans and coding agents.
 
 > Status: early implementation. The public API and scene format are not stable yet.
 
+The native reference renderer includes deterministic rectangular painting, animated
+translation/opacity and single-line text rasterized with embedded DejaVu Sans.
+
 ## Why another renderer?
 
 Chromium-based pipelines provide excellent compatibility, but repurpose a very large

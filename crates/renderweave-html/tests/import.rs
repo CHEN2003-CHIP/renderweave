@@ -72,7 +72,7 @@ fn unsupported_features_are_errors_instead_of_silent_approximations() {
             "data-rw-id",
         ),
         (
-            r#"<div data-rw-id="x" style="position:absolute;left:0;top:0;width:1px;height:1px;background:red">text</div>"#,
+            r#"<span>loose text</span><div data-rw-id="x" style="position:absolute;left:0;top:0;width:1px;height:1px;background:red"></div>"#,
             "text",
         ),
         (
@@ -114,4 +114,25 @@ fn css_keyframes_compile_to_deterministic_native_tracks() {
     assert_eq!(scene.frame_count(), 10);
     let frame = render_frame(&scene, 0).unwrap();
     assert_eq!(frame.pixel(6, 5), Some([51, 0, 0, 255]));
+}
+
+#[test]
+fn owned_html_text_compiles_to_embedded_font_node() {
+    let html = r#"<div data-rw-id="title" style="position:absolute;left:4px;top:2px;width:80px;height:24px;font-size:16px;color:#ffffff">Hello</div>"#;
+    let scene = import_html(html, &options()).unwrap();
+    let node = &scene.nodes[0];
+    assert_eq!(node.fill[3], 0);
+    let text = node.text.as_ref().unwrap();
+    assert_eq!(text.content, "Hello");
+    assert_eq!(text.size, 16.0);
+    assert_eq!(text.color, [255, 255, 255, 255]);
+    let frame = render_frame(&scene, 0).unwrap();
+    assert!(
+        frame
+            .pixels()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|pixel| pixel[0] > 0)
+    );
 }

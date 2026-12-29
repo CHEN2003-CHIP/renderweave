@@ -19,6 +19,7 @@ fn node(id: &str) -> Node {
         opacity: 1.0,
         translate: None,
         opacity_track: None,
+        text: None,
     }
 }
 
