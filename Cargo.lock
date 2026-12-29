@@ -649,6 +649,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "renderweave-mcp"
+version = "0.1.0"
+dependencies = [
+ "renderweave-agent",
+ "renderweave-ir",
+ "serde_json",
+]
+
+[[package]]
 name = "renderweave-render"
 version = "0.1.0"
 dependencies = [

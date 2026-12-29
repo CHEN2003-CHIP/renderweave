@@ -1,0 +1,157 @@
+#![allow(missing_docs)]
+
+use std::fs;
+use std::io::{self, BufRead, Write};
+
+use renderweave_agent::{NodePatch, apply_patch};
+use renderweave_ir::Scene;
+use serde_json::{Value, json};
+
+fn main() -> io::Result<()> {
+    let stdin = io::stdin();
+    let mut stdout = io::stdout().lock();
+    for line in stdin.lock().lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let request: Value = match serde_json::from_str(&line) {
+            Ok(value) => value,
+            Err(error) => {
+                writeln!(
+                    stdout,
+                    "{}",
+                    error_response(&Value::Null, -32700, error.to_string())
+                )?;
+                stdout.flush()?;
+                continue;
+            }
+        };
+        if let Some(response) = handle(&request) {
+            writeln!(
+                stdout,
+                "{}",
+                serde_json::to_string(&response).expect("JSON serializes")
+            )?;
+            stdout.flush()?;
+        }
+    }
+    Ok(())
+}
+
+fn handle(request: &Value) -> Option<Value> {
+    let id = request.get("id").cloned();
+    let method = request
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
+    let is_initialize = method == "initialize";
+    let result: Result<Value, (i64, String)> = match method {
+        "notifications/initialized" => return None,
+        "initialize" | "ping" => Ok(json!({})),
+        "tools/list" => Ok(tools_list()),
+        "tools/call" => Ok(call_tool(&params)),
+        _ => Err((-32601, format!("method not found: {method}"))),
+    };
+    let id = id?;
+    Some(match result {
+        Ok(_) if is_initialize => json!({
+            "jsonrpc":"2.0","id":id,"result":{
+                "protocolVersion":"2024-11-05",
+                "capabilities":{"tools":{"listChanged":false}},
+                "serverInfo":{"name":"renderweave","version":env!("CARGO_PKG_VERSION")}
+            }
+        }),
+        Ok(value) => json!({"jsonrpc":"2.0","id":id,"result":value}),
+        Err((code, message)) => error_response(&id, code, message),
+    })
+}
+
+fn tools_list() -> Value {
+    json!({
+        "tools":[
+            {
+                "name":"inspect_scene",
+                "description":"Validate a RenderWeave scene and return revision, program shape, capabilities and estimated raw bytes.",
+                "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"}},"required":["scene_path"],"additionalProperties":false}
+            },
+            {
+                "name":"patch_scene",
+                "description":"Atomically change fill or base opacity of one stable node ID, write the next scene, and return compact revision and dirty-frame evidence.",
+                "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"patch":{"type":"object","properties":{"id":{"type":"string"},"fill":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":4,"maxItems":4},"opacity":{"type":"number","minimum":0,"maximum":1}},"required":["id"],"additionalProperties":false}},"required":["scene_path","output_path","patch"],"additionalProperties":false}
+            }
+        ]
+    })
+}
+
+fn call_tool(params: &Value) -> Value {
+    let name = params
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let arguments = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let result = match name {
+        "inspect_scene" => inspect_scene(&arguments),
+        "patch_scene" => patch_scene(&arguments),
+        other => Err(format!("unknown tool: {other}")),
+    };
+    match result {
+        Ok(text) => json!({"content":[{"type":"text","text":text}],"isError":false}),
+        Err(error) => json!({"content":[{"type":"text","text":error}],"isError":true}),
+    }
+}
+
+fn inspect_scene(arguments: &Value) -> Result<String, String> {
+    let scene_path = required_string(arguments, "scene_path")?;
+    let scene = load_scene(scene_path)?;
+    let revision = scene.revision_id().map_err(|error| error.to_string())?;
+    let mut capabilities = vec!["solid_fills"];
+    if scene.nodes.iter().any(|node| node.translate.is_some()) {
+        capabilities.push("translation_animations");
+    }
+    if scene.nodes.iter().any(|node| node.opacity_track.is_some()) {
+        capabilities.push("opacity_animations");
+    }
+    Ok(json!({"schema_version":scene.schema_version,"revision":revision,"width":scene.canvas.width,"height":scene.canvas.height,"frame_count":scene.frame_count(),"node_count":scene.nodes.len(),"capabilities":capabilities}).to_string())
+}
+
+fn patch_scene(arguments: &Value) -> Result<String, String> {
+    let scene_path = required_string(arguments, "scene_path")?;
+    let output_path = required_string(arguments, "output_path")?;
+    let scene = load_scene(scene_path)?;
+    let patch_value = arguments
+        .get("patch")
+        .cloned()
+        .ok_or_else(|| "missing patch".to_owned())?;
+    let patch: NodePatch =
+        serde_json::from_value(patch_value).map_err(|error| format!("invalid patch: {error}"))?;
+    let receipt = apply_patch(&scene, &patch).map_err(|error| error.to_string())?;
+    let next = serde_json::to_string_pretty(&receipt.scene).map_err(|error| error.to_string())?;
+    fs::write(output_path, format!("{next}\n"))
+        .map_err(|error| format!("cannot write {output_path}: {error}"))?;
+    serde_json::to_string(&receipt).map_err(|error| error.to_string())
+}
+
+fn load_scene(path: &str) -> Result<Scene, String> {
+    let source =
+        fs::read_to_string(path).map_err(|error| format!("cannot read {path}: {error}"))?;
+    let scene: Scene =
+        serde_json::from_str(&source).map_err(|error| format!("cannot parse {path}: {error}"))?;
+    scene.validate().map_err(|error| error.to_string())?;
+    Ok(scene)
+}
+
+fn required_string<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("missing or invalid {key}"))
+}
+
+fn error_response(id: &Value, code: i64, message: impl Into<String>) -> Value {
+    json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message.into()}})
+}

@@ -1,0 +1,22 @@
+[package]
+name = "renderweave-mcp"
+description = "Local stdio MCP adapter for RenderWeave"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rweave-mcp"
+path = "src/main.rs"
+
+[dependencies]
+renderweave-agent = { path = "../renderweave-agent" }
+renderweave-ir = { path = "../renderweave-ir" }
+serde_json.workspace = true
+
+[dev-dependencies]
+renderweave-agent = { path = "../renderweave-agent" }
+
+[lints]
+workspace = true

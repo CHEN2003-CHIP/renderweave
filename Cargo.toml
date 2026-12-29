@@ -9,6 +9,7 @@ members = [
   "crates/renderweave-html",
   "crates/renderweave-encode",
   "crates/renderweave-agent",
+  "crates/renderweave-mcp",
 ]
 
 [workspace.package]

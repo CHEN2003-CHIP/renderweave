@@ -24,6 +24,7 @@ and [the implementation plan](docs/plans/0001-foundation.md).
 - `renderweave-html`: HTML5 parsing and explicit inline-CSS subset compilation.
 - `renderweave-encode`: reusable RGBA buffers streamed directly to FFmpeg.
 - `renderweave-agent`: transactional node patches and compact edit receipts.
+- `renderweave-mcp`: local stdio MCP adapter with inspection and semantic patching.
 - `renderweave-cli`: JSON inspection and rendering entry point.
 
 ## Development
@@ -41,6 +42,7 @@ cargo run --release -q -p renderweave-cli -- render-cached --scene fixtures/basi
 cargo run --release -q -p renderweave-cli -- import-html --input fixtures/html/poster.html --output poster.scene.json --fps 10 --duration-us 1000000
 cargo run --release -q -p renderweave-cli -- encode --scene poster.scene.json --output poster.mp4
 cargo run --release -q -p renderweave-cli -- patch --scene fixtures/basic/scene.json --patch fixtures/basic/patch.json --output next.scene.json
+cargo run --release -q -p renderweave-mcp --bin rweave-mcp
 ```
 
 ## License
