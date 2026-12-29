@@ -25,6 +25,8 @@ backend rather than approximated.
 | `animation` | comma-separated `name duration linear delay both`; one translate animation and one opacity animation per node |
 | `font-size` | explicit px size from 1 through 4096 when the node owns text |
 | `color` | explicit solid text colour using the supported colour forms |
+| `text-align` | `left`, `center` or `right`; defaults to `left` |
+| `line-height` | unitless multiple from 0.25 through 16; defaults to 1.2 |
 
 ## CSS keyframe subset
 
@@ -44,11 +46,13 @@ external stylesheets are not yet part of the native path.
 ## Text subset
 
 Visible text is accepted only inside an element carrying `data-rw-id`. It is trimmed,
-treated as one left-aligned line at the node origin, and rendered with the embedded
+wrapped to the node width at word boundaries (long words split by character), and aligned
+within the node using the embedded
 DejaVu Sans 2.37 font. Text nodes require explicit `font-size` and `color`; a fill is
 optional and defaults to transparent. Missing glyphs use fontdue's fallback glyph.
-Automatic wrapping, alignment, mixed inline styles, kerning, font selection and rich text
-are later work. Rasterized glyph coverage is cached in-process by character and font
+Mixed inline styles, kerning, font selection, bidirectional shaping and rich text are
+later work. Whitespace is normalized to one space between words and explicit newlines
+start new paragraphs. Rasterized glyph coverage is cached in-process by character and font
 size, bounded to 4,096 entries.
 
 The command below compiles HTML to a native Scene, which can then be inspected, planned,

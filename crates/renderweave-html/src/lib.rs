@@ -5,7 +5,7 @@ mod css;
 use std::collections::HashMap;
 
 use css::{Keyframes, apply_animations, parse_stylesheets};
-use renderweave_ir::{Canvas, FrameRate, Node, Rect, Scene, SceneError, Text, TimeUs};
+use renderweave_ir::{Canvas, FrameRate, Node, Rect, Scene, SceneError, Text, TextAlign, TimeUs};
 use scraper::Html;
 use scraper::node::Node as HtmlNode;
 use thiserror::Error;
@@ -225,6 +225,32 @@ fn compile_box(
             content: content.to_owned(),
             size,
             color,
+            align: match declarations.get("text-align").map(String::as_str) {
+                None | Some("left") => TextAlign::Left,
+                Some("center") => TextAlign::Center,
+                Some("right") => TextAlign::Right,
+                Some(_) => {
+                    return Err(style_error(
+                        id,
+                        "text-align",
+                        "expected left, center or right",
+                    ));
+                }
+            },
+            line_height: match declarations.get("line-height") {
+                None => 1.2,
+                Some(value) => value
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|value| value.is_finite() && (0.25..=16.0).contains(value))
+                    .ok_or_else(|| {
+                        style_error(
+                            id,
+                            "line-height",
+                            "expected unitless number within 0.25..=16",
+                        )
+                    })?,
+            },
         })
     } else {
         None
@@ -279,6 +305,8 @@ fn parse_declarations(id: &str, style: &str) -> Result<HashMap<String, String>, 
                 | "animation"
                 | "font-size"
                 | "color"
+                | "text-align"
+                | "line-height"
         ) {
             return Err(style_error(
                 id,

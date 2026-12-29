@@ -97,6 +97,29 @@ pub struct Text {
     pub size: f64,
     /// Straight-alpha sRGB colour.
     pub color: [u8; 4],
+    /// Horizontal alignment within the node width.
+    #[serde(default)]
+    pub align: TextAlign,
+    /// Line height as a multiple of font size.
+    #[serde(default = "default_line_height")]
+    pub line_height: f64,
+}
+
+/// Horizontal text alignment inside the node rectangle.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAlign {
+    /// Align to the node's left edge.
+    #[default]
+    Left,
+    /// Center within the node width.
+    Center,
+    /// Align to the node's right edge.
+    Right,
+}
+
+const fn default_line_height() -> f64 {
+    1.2
 }
 
 /// A painted rectangle and its optional animation tracks.
@@ -360,6 +383,12 @@ fn validate_node(node: &Node, duration: TimeUs) -> Result<(), SceneError> {
             return Err(SceneError::InvalidNode {
                 id: node.id.clone(),
                 reason: "text size must be finite and within 1..=4096",
+            });
+        }
+        if !text.line_height.is_finite() || !(0.25..=16.0).contains(&text.line_height) {
+            return Err(SceneError::InvalidNode {
+                id: node.id.clone(),
+                reason: "text line height must be finite and within 0.25..=16",
             });
         }
     }

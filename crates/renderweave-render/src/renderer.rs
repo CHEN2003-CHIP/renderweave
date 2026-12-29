@@ -190,55 +190,139 @@ fn paint_text(output: &mut RgbaFrame, node: &SampledNode) {
     let font = embedded_font();
     #[allow(clippy::cast_possible_truncation)]
     let size = text.size as f32;
-    let origin_x = quantize(node.x);
     let origin_y = quantize(node.y);
     let ascent = font
         .horizontal_line_metrics(size)
         .map_or(size * 0.8, |metrics| metrics.ascent);
     #[allow(clippy::cast_possible_truncation)]
-    let baseline = origin_y + i64::from(ascent.round() as i32);
-    let mut cursor = 0.0_f32;
-    for character in text.content.chars() {
-        let glyph = rasterized_glyph(character, size);
-        let metrics = glyph.0;
-        let bitmap = &glyph.1;
-        #[allow(clippy::cast_possible_truncation)]
-        let left = origin_x + i64::from(cursor.round() as i32) + i64::from(metrics.xmin);
-        let top =
-            baseline - i64::try_from(metrics.height).unwrap_or(i64::MAX) - i64::from(metrics.ymin);
-        cursor += metrics.advance_width;
-        for row in 0..metrics.height {
-            for column in 0..metrics.width {
-                let coverage = bitmap[row * metrics.width + column];
-                if coverage == 0 {
-                    continue;
-                }
-                let x = left + i64::try_from(column).unwrap_or(i64::MAX);
-                let y = top + i64::try_from(row).unwrap_or(i64::MAX);
-                if x < 0 || y < 0 || x >= i64::from(output.width) || y >= i64::from(output.height) {
-                    continue;
-                }
-                let x = usize::try_from(x).expect("canvas x is non-negative");
-                let y = usize::try_from(y).expect("canvas y is non-negative");
-                #[allow(clippy::cast_possible_truncation)]
-                let alpha = ((u16::from(coverage) * u16::from(base_alpha) + 127) / 255) as u8;
-                let destination = output
-                    .pixel(
-                        u32::try_from(x).expect("clipped x fits canvas"),
-                        u32::try_from(y).expect("clipped y fits canvas"),
-                    )
-                    .expect("clipped pixel exists");
-                output.set_pixel(
-                    x,
-                    y,
-                    source_over(
-                        [text.color[0], text.color[1], text.color[2], alpha],
-                        destination,
-                    ),
-                );
-            }
+    let max_width = node.width as f32;
+    #[allow(clippy::cast_possible_truncation)]
+    let line_step = size * text.line_height as f32;
+    for (line_index, line) in wrap_text(font, &text.content, size, max_width)
+        .iter()
+        .enumerate()
+    {
+        let line_width = measure_text(font, line, size);
+        let remaining = (max_width - line_width).max(0.0);
+        let alignment_offset = match text.align {
+            renderweave_ir::TextAlign::Left => 0.0,
+            renderweave_ir::TextAlign::Center => remaining / 2.0,
+            renderweave_ir::TextAlign::Right => remaining,
+        };
+        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+        let baseline = origin_y + (ascent + line_index as f32 * line_step).round() as i64;
+        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+        let mut cursor = (node.x as f32 + alignment_offset).round() as i64;
+        for character in line.chars() {
+            let glyph = rasterized_glyph(character, size);
+            let metrics = glyph.0;
+            let left = cursor + i64::from(metrics.xmin);
+            #[allow(clippy::cast_possible_truncation)]
+            let advance = metrics.advance_width.round() as i64;
+            let top = baseline
+                - i64::try_from(metrics.height).unwrap_or(i64::MAX)
+                - i64::from(metrics.ymin);
+            draw_bitmap(
+                output, &glyph.1, &metrics, left, top, text.color, base_alpha,
+            );
+            cursor += advance;
         }
     }
+}
+
+fn draw_bitmap(
+    output: &mut RgbaFrame,
+    bitmap: &[u8],
+    metrics: &fontdue::Metrics,
+    left: i64,
+    top: i64,
+    color: [u8; 4],
+    base_alpha: u8,
+) {
+    for row in 0..metrics.height {
+        for column in 0..metrics.width {
+            let coverage = bitmap[row * metrics.width + column];
+            if coverage == 0 {
+                continue;
+            }
+            let x = left + i64::try_from(column).unwrap_or(i64::MAX);
+            let y = top + i64::try_from(row).unwrap_or(i64::MAX);
+            if x < 0 || y < 0 || x >= i64::from(output.width) || y >= i64::from(output.height) {
+                continue;
+            }
+            let x = usize::try_from(x).expect("canvas x is non-negative");
+            let y = usize::try_from(y).expect("canvas y is non-negative");
+            #[allow(clippy::cast_possible_truncation)]
+            let alpha = ((u16::from(coverage) * u16::from(base_alpha) + 127) / 255) as u8;
+            let destination = output
+                .pixel(
+                    u32::try_from(x).expect("clipped x fits canvas"),
+                    u32::try_from(y).expect("clipped y fits canvas"),
+                )
+                .expect("clipped pixel exists");
+            output.set_pixel(
+                x,
+                y,
+                source_over([color[0], color[1], color[2], alpha], destination),
+            );
+        }
+    }
+}
+
+fn measure_text(font: &Font, text: &str, size: f32) -> f32 {
+    text.chars()
+        .map(|character| fast_glyph_metrics(font, character, size).advance_width)
+        .sum()
+}
+
+fn wrap_text(font: &Font, text: &str, size: f32, max_width: f32) -> Vec<String> {
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            let separator = if line.is_empty() {
+                0.0
+            } else {
+                measure_text(font, " ", size)
+            };
+            let candidate = separator + measure_text(font, word, size);
+            if !line.is_empty() && measure_text(font, &line, size) + candidate > max_width {
+                lines.push(std::mem::take(&mut line));
+            }
+            if line.is_empty() && measure_text(font, word, size) > max_width {
+                let mut chunk = String::new();
+                for character in word.chars() {
+                    let next_width = measure_text(font, &chunk, size)
+                        + fast_glyph_metrics(font, character, size).advance_width;
+                    if !chunk.is_empty() && next_width > max_width {
+                        lines.push(std::mem::take(&mut chunk));
+                    }
+                    chunk.push(character);
+                }
+                line = chunk;
+                continue;
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        lines.push(line);
+    }
+    lines
+}
+
+fn fast_glyph_metrics(font: &Font, character: char, size: f32) -> fontdue::Metrics {
+    let cache = glyph_cache();
+    let key = (character, size.to_bits());
+    if let Some(glyph) = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&key)
+    {
+        return glyph.0;
+    }
+    font.metrics(character, size)
 }
 
 fn embedded_font() -> &'static Font {
@@ -254,9 +338,13 @@ fn embedded_font() -> &'static Font {
 
 type CachedGlyph = Arc<(fontdue::Metrics, Vec<u8>)>;
 
-fn rasterized_glyph(character: char, size: f32) -> CachedGlyph {
+fn glyph_cache() -> &'static Mutex<HashMap<(char, u32), CachedGlyph>> {
     static GLYPHS: OnceLock<Mutex<HashMap<(char, u32), CachedGlyph>>> = OnceLock::new();
-    let cache = GLYPHS.get_or_init(|| Mutex::new(HashMap::new()));
+    GLYPHS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn rasterized_glyph(character: char, size: f32) -> CachedGlyph {
+    let cache = glyph_cache();
     let key = (character, size.to_bits());
     if let Some(glyph) = cache
         .lock()

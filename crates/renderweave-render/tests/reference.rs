@@ -1,7 +1,8 @@
 #![allow(missing_docs)]
 
 use renderweave_ir::{
-    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, Text, TimeUs, TranslateTrack,
+    Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, Text, TextAlign, TimeUs,
+    TranslateTrack,
 };
 use renderweave_render::{RenderError, RgbaFrame, render_frame, render_into};
 
@@ -162,6 +163,8 @@ fn embedded_font_renders_deterministic_antialiased_text() {
         content: "Hello, 世界".to_owned(),
         size: 16.0,
         color: [255, 255, 255, 255],
+        align: TextAlign::Left,
+        line_height: 1.2,
     });
     let scene = scene(100, 32, [0, 0, 0, 255], vec![label]);
     let first = render_frame(&scene, 0).unwrap();
@@ -189,4 +192,29 @@ fn embedded_font_renders_deterministic_antialiased_text() {
             .iter()
             .all(|pixel| pixel[0] == 0)
     );
+}
+
+#[test]
+fn text_wraps_and_alignment_changes_horizontal_placement() {
+    let mut label = rect("label", 5.0, 2.0, 30.0, 46.0, [0, 0, 0, 0]);
+    label.text = Some(Text {
+        content: "one two three four".to_owned(),
+        size: 12.0,
+        color: [255, 255, 255, 255],
+        align: TextAlign::Center,
+        line_height: 1.5,
+    });
+    let scene = scene(48, 48, [0, 0, 0, 255], vec![label]);
+    let centered = render_frame(&scene, 0).unwrap();
+    let lit_rows: Vec<u32> = (0..48)
+        .filter(|y| (0..48).any(|x| centered.pixel(x, *y).unwrap()[0] > 0))
+        .collect();
+    assert!(
+        lit_rows.iter().any(|row| *row > 18),
+        "expected a second wrapped line"
+    );
+
+    let mut right = scene;
+    right.nodes[0].text.as_mut().unwrap().align = TextAlign::Right;
+    assert_ne!(centered, render_frame(&right, 0).unwrap());
 }
