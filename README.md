@@ -90,11 +90,15 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
 - 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **714 ms**，
   Chrome 捕获 **1554 ms**；峰值工作集 **130.8 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。
+- 160×90、30 帧的真实 Three.js 纹理页三组试验中，Rust 初始化快 **8.13×**、峰值内存
+  低 **25.60×**，但通用逐片元解释器总耗时比 Chrome SwiftShader 慢 **2.70×**。这是
+  当前 shader 后端需要 JIT/GPU 加速的实测依据，不外推为性能优势。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap、光照阴影、
 深度/模板、Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
-[Web Runtime 基准](docs/results/web-gsap-benchmark.md) 和
-[Three.js Rust 着色器门槛](docs/results/three-rust-gate.md) 以及
+[Web Runtime 基准](docs/results/web-gsap-benchmark.md)、
+[Three.js Rust 着色器门槛](docs/results/three-rust-gate.md)、
+[Three.js 纹理性能对照](docs/results/three-webgl-benchmark.md) 与
 [实施计划](docs/plans/0002-rust-web-runtime.md)。
 
 [架构设计](docs/architecture.md) · [HTML/CSS 支持范围](docs/html-subset.md) ·
@@ -153,11 +157,16 @@ profiles or unrelated Chromium services:
   init + render versus **1554 ms** for Chrome warm CDP capture, **130.8 MB** versus
   **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing
   excludes video encoding and PPM writes; Chrome timing includes PNG capture.
+- On a 160x90, 30-frame Three.js `DataTexture` fixture, Rust initialized **8.13x faster**
+  and used **25.60x less** sampled peak memory, but its general per-pixel interpreter was
+  **2.70x slower** overall than Chrome SwiftShader. This is measured evidence for the next
+  bytecode/JIT and GPU-backend work, not a speed claim for arbitrary Three.js pages.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the
-[Three.js Rust shader gate](docs/results/three-rust-gate.md), plus the
+[Three.js Rust shader gate](docs/results/three-rust-gate.md),
+[Three.js textured benchmark](docs/results/three-webgl-benchmark.md), plus the
 [runtime plan](docs/plans/0002-rust-web-runtime.md) for open gates.
 
 ### At a glance
