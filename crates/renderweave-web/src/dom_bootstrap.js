@@ -706,6 +706,7 @@ class __RWWebGLRenderingContext {
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
             VALIDATE_STATUS: 0x8B83,
             MAX_VERTEX_ATTRIBS: 0x8869, MAX_VIEWPORT_DIMS: 0x0D3A, SCISSOR_BOX: 0x0C10,
+            IMPLEMENTATION_COLOR_READ_FORMAT: 0x8B9B, IMPLEMENTATION_COLOR_READ_TYPE: 0x8B9A,
             FLOAT_VEC2: 0x8B50, FLOAT_VEC3: 0x8B51, FLOAT_VEC4: 0x8B52, FLOAT_MAT4: 0x8B5A,
         });
         return new Proxy(this, {
@@ -751,6 +752,8 @@ class __RWWebGLRenderingContext {
         if (parameter === this.SCISSOR_BOX) return this.__scissorBox.slice();
         if (parameter === this.MAX_VERTEX_ATTRIBS) return 16;
         if (parameter === this.MAX_VIEWPORT_DIMS) return [16384, 16384];
+        if (parameter === this.IMPLEMENTATION_COLOR_READ_FORMAT) return this.RGBA;
+        if (parameter === this.IMPLEMENTATION_COLOR_READ_TYPE) return this.UNSIGNED_BYTE;
         return null;
     }
     getExtension() { return null; }

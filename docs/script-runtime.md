@@ -258,6 +258,8 @@ unsupported and fail compile or explicit WebGL error paths. Three.js remains uns
 masks preserve disabled RGBA channels and re-premultiply the resulting pixel.
 `getParameter` reports the current `SCISSOR_BOX` and `VIEWPORT`, plus truthful configured
 limits `MAX_VERTEX_ATTRIBS=16` and `MAX_VIEWPORT_DIMS=[16384,16384]`.
+`IMPLEMENTATION_COLOR_READ_FORMAT` and `IMPLEMENTATION_COLOR_READ_TYPE` report the actual
+`readPixels` pair `RGBA` / `UNSIGNED_BYTE`.
 `viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
 the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
 triangle into a right-side viewport and verifies its final yellow pixels.
