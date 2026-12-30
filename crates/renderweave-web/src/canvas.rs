@@ -274,13 +274,19 @@ impl CanvasSurface {
     }
 
     pub(crate) fn webgl_clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) -> bool {
-        if [red, green, blue, alpha]
-            .iter()
-            .any(|value| !value.is_finite())
-        {
-            return false;
-        }
-        self.lock().webgl.clear_color = [red, green, blue, alpha];
+        let normalize = |value: f32| {
+            if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+        self.lock().webgl.clear_color = [
+            normalize(red),
+            normalize(green),
+            normalize(blue),
+            normalize(alpha),
+        ];
         true
     }
 

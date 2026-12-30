@@ -1271,6 +1271,15 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
     );
     document
         .execute(
+            "gl.clearColor(NaN, 2, -1, Infinity); gl.clear(gl.COLOR_BUFFER_BIT); if (gl.getError() !== gl.NO_ERROR) throw new Error('clearColor normalization failed');",
+        )
+        .unwrap();
+    assert_eq!(
+        document.render_at_time(11.0).unwrap().pixel(8, 6),
+        Some([0, 0, 0, 255])
+    );
+    document
+        .execute(
             "gl.detachShader(program, vertex); if (gl.getAttachedShaders(program).length !== 1 || gl.getProgramParameter(program, gl.LINK_STATUS) !== false) throw new Error('detachShader did not invalidate program'); gl.useProgram(program); if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('detached program became current');",
         )
         .unwrap();
