@@ -982,6 +982,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.shaderSource(unsupported, 'attribute vec3 position; void main(){ gl_Position = vec4(position, 1.0); }');
             gl.compileShader(unsupported);
             if (gl.getShaderParameter(unsupported, gl.COMPILE_STATUS) !== false) throw new Error('unsupported GLSL compiled silently');
+            if (gl.getShaderParameter(unsupported, 0x1234) !== null || gl.getError() !== gl.INVALID_ENUM) throw new Error('invalid shader pname was accepted');
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('drawArrays without a program did not fail');
             ",
@@ -1072,6 +1073,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             if (gl.getAttachedShaders(program).join(',') !== [vertex, fragment].join(',')) throw new Error('getAttachedShaders failed');
             if (!gl.isProgram(program) || !gl.isShader(vertex)) throw new Error('program/shader predicates failed');
             gl.bindAttribLocation(program, 0, 'a_position'); gl.linkProgram(program);
+            if (gl.getProgramParameter(program, 0x1234) !== null || gl.getError() !== gl.INVALID_ENUM) throw new Error('invalid program pname was accepted');
             if (!gl.getProgramParameter(program, gl.LINK_STATUS) || gl.getAttribLocation(program, 'a_position') !== 0) throw new Error('shader link failed');
             if (gl.getActiveAttrib(program, 0).name !== 'a_position' || gl.getActiveAttrib(program, 0).type !== gl.FLOAT_VEC2) throw new Error('active attribute reflection failed');
             if (gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) !== 3) throw new Error('wrong active uniform count');

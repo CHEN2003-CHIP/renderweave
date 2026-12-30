@@ -241,6 +241,7 @@ supported and reflected as `FLOAT_VEC3`. `getProgramParameter` handles `LINK_STA
 attribute/uniform counts, while `getActiveAttrib`/`getActiveUniform` expose names, sizes
 and types for the supported vec2, vec4 and mat4 declarations. `createShader` accepts only
 vertex/fragment shader enums; other types return null and set `INVALID_ENUM`.
+Unknown shader/program parameter enums likewise return null with `INVALID_ENUM`.
 `getShaderSource` returns
 stored GLSL source and `getAttachedShaders` enumerates the
 vertex/fragment shaders attached to a program. `detachShader` removes an attached stage

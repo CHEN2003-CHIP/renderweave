@@ -854,7 +854,10 @@ class __RWWebGLRenderingContext {
         shader.__descriptor = descriptor;
         shader.__log = descriptor ? '' : 'RenderWeave supports only pass-through vec2 attributes, optional vec2 offset uniform and unary vec4 color uniform';
     }
-    getShaderParameter(shader, parameter) { return parameter === this.COMPILE_STATUS ? !!shader?.__compiled : null; }
+    getShaderParameter(shader, parameter) {
+        if (parameter !== this.COMPILE_STATUS) { this.__error = this.INVALID_ENUM; return null; }
+        return !!shader?.__compiled;
+    }
     getShaderInfoLog(shader) { return shader?.__log || ''; }
     getShaderSource(shader) { return shader instanceof __RWWebGLShader ? shader.__source : null; }
     deleteShader(shader) { if (shader instanceof __RWWebGLShader) { shader.__compiled = false; shader.__deleted = true; shader.__source = ''; } }
@@ -879,6 +882,7 @@ class __RWWebGLRenderingContext {
         if (parameter === this.ACTIVE_ATTRIBUTES) return program?.__linked ? 1 : 0;
         if (parameter === this.ACTIVE_UNIFORMS) return program?.__linked ? (program.__offset ? 1 : 0) + (program.__matrix ? 1 : 0) + (program.__color ? 1 : 0) : 0;
         if (parameter === this.VALIDATE_STATUS) return !!program?.__validated;
+        this.__error = this.INVALID_ENUM;
         return null;
     }
     getProgramInfoLog(program) { return program?.__log || ''; }
