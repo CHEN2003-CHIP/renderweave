@@ -1,6 +1,6 @@
 //! Deterministic script boundary backed initially by QuickJS-NG.
 
-use rquickjs::{Context, Runtime};
+use rquickjs::{Context, Ctx, Runtime};
 use serde_json::Value;
 use thiserror::Error;
 
@@ -66,6 +66,14 @@ impl ScriptRuntime {
     pub fn execute(&self, source: &str) -> Result<(), ScriptError> {
         self.context.with(|context| context.eval::<(), _>(source))?;
         Ok(())
+    }
+
+    /// Runs a closure with the underlying `QuickJS` context for host API registration.
+    pub fn with_context<R>(
+        &self,
+        callback: impl for<'js> FnOnce(Ctx<'js>) -> Result<R, rquickjs::Error>,
+    ) -> Result<R, ScriptError> {
+        self.context.with(callback).map_err(ScriptError::from)
     }
 
     /// Runs queued timers and animation-frame callbacks through `target_ms`.

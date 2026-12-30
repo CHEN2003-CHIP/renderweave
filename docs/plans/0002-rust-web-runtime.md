@@ -129,6 +129,12 @@ deterministic due-time ordering, cancellation and a bounded callback count. DOM 
 microtask draining and GSAP remain next; the adapter boundary allows later V8 evaluation
 without coupling scripts to the renderer.
 
+An initial Blitz DOM bridge is now live: QuickJS can resolve selectors and IDs and mutate
+inline styles through Blitz's document mutator. A virtual 50 ms timer changes element
+state between renders; the integration test confirms the resulting Vello pixels differ.
+The bridge is intentionally narrow and is not yet a `Node`/`HTMLElement` or GSAP
+compatibility layer.
+
 `WebDocument` now retains parsing, styled/layout DOM, font state and the Vello CPU
 renderer across explicit timestamp samples. A 1280x720, 30-frame CSS animation probe
 measured 5.9 ms initialization and about 16.4 ms warm render time per frame (excluding

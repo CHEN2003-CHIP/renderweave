@@ -1,6 +1,8 @@
 #![allow(missing_docs)]
 
-use renderweave_web::{WebDocument, WebRenderOptions, render_html_at_time, render_static_html};
+use renderweave_web::{
+    ScriptedWebDocument, WebDocument, WebRenderOptions, render_html_at_time, render_static_html,
+};
 
 #[test]
 fn ordinary_classes_variables_and_flex_render_without_a_window() {
@@ -101,4 +103,36 @@ fn warm_document_reuses_layout_and_renderer_across_timestamps() {
     assert_ne!(first, middle);
     assert_eq!(first, again);
     assert_eq!(document.options(), options);
+}
+
+#[test]
+fn javascript_mutates_blitz_dom_and_changes_rendered_pixels() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      .box { position: absolute; left: 10px; top: 10px; width: 30px; height: 20px; background: #0ea5e9; }
+    </style></head><body><div class="box"></div></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 120,
+            height: 50,
+        },
+    )
+    .unwrap();
+    let initial = document.render_at_time(0.0).unwrap();
+    document
+        .execute(
+            r"
+            const box = document.querySelector('.box');
+            if (!box) throw new Error('missing .box');
+            box.style.setProperty('transform', 'translateX(60px)');
+            setTimeout(() => box.style.setProperty('background', '#ef4444'), 50);
+            ",
+        )
+        .unwrap();
+    let moved = document.render_at_time(0.0).unwrap();
+    assert_ne!(initial, moved);
+    assert_eq!(document.advance_to_ms(50).unwrap(), 1);
+    let recolored = document.render_at_time(0.05).unwrap();
+    assert_ne!(moved, recolored);
 }

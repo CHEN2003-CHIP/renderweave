@@ -1,12 +1,16 @@
 //! Experimental headless HTML/CSS rendering through the Rust Web Runtime stack.
 
+use std::cell::RefCell;
 use std::fmt;
+use std::rc::Rc;
 
 use anyrender::ImageRenderer;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::DocumentConfig;
 use blitz_html::HtmlDocument;
 use blitz_traits::shell::{ColorScheme, Viewport};
+use renderweave_script::{ScriptError, ScriptRuntime};
+use rquickjs::Function;
 use thiserror::Error;
 
 /// Requested offscreen surface dimensions.
@@ -76,6 +80,12 @@ pub enum WebRenderError {
     /// Animation sample time was negative or non-finite.
     #[error("invalid animation sample time: {0}")]
     InvalidTime(f64),
+    /// A CSS selector passed by script could not be parsed.
+    #[error("invalid CSS selector: {0}")]
+    InvalidSelector(String),
+    /// JavaScript execution or scheduling failed.
+    #[error(transparent)]
+    Script(#[from] ScriptError),
 }
 
 /// Reusable headless Web document with warm CSS, layout, fonts and CPU renderer state.
@@ -147,6 +157,131 @@ impl WebDocument {
     /// Surface dimensions used by this document.
     pub const fn options(&self) -> WebRenderOptions {
         self.options
+    }
+
+    /// Resolves the first DOM element matching a CSS selector to an opaque handle.
+    pub fn query_selector(&self, selector: &str) -> Result<Option<u64>, WebRenderError> {
+        self.document
+            .query_selector(selector)
+            .map(|node| node.map(blitz_dom::NodeId::as_u64))
+            .map_err(|_| WebRenderError::InvalidSelector(selector.to_owned()))
+    }
+
+    /// Resolves an element ID to an opaque handle.
+    pub fn element_by_id(&self, id: &str) -> Option<u64> {
+        self.document
+            .get_element_by_id(id)
+            .map(blitz_dom::NodeId::as_u64)
+    }
+
+    /// Sets an inline CSS property on a handle returned by this document.
+    pub fn set_style_property(&mut self, handle: u64, property: &str, value: &str) -> bool {
+        let node_id = blitz_dom::NodeId::from_u64(handle);
+        if self.document.get_node(node_id).is_none() {
+            return false;
+        }
+        self.document.set_style_property(node_id, property, value);
+        true
+    }
+}
+
+/// Experimental JavaScript-enabled document bridging `QuickJS` to Blitz DOM.
+///
+/// Only the currently installed DOM methods are available; this is not a complete
+/// browser binding layer. CSS selectors and element IDs return wrapper objects with a
+/// `style.setProperty(name, value)` method. All mutations go through Blitz's native
+/// document mutator and become visible on the next render.
+pub struct ScriptedWebDocument {
+    web: Rc<RefCell<WebDocument>>,
+    script: ScriptRuntime,
+}
+
+impl ScriptedWebDocument {
+    /// Creates a Web document plus an isolated `QuickJS` context and DOM bridge.
+    pub fn new(source: &str, options: WebRenderOptions) -> Result<Self, WebRenderError> {
+        let web = Rc::new(RefCell::new(WebDocument::new(source, options)?));
+        let script = ScriptRuntime::new()?;
+        let query_web = Rc::clone(&web);
+        let id_web = Rc::clone(&web);
+        let style_web = Rc::clone(&web);
+        script.with_context(|context| {
+            let query = Function::new(context.clone(), move |selector: String| -> i64 {
+                query_web
+                    .borrow()
+                    .query_selector(&selector)
+                    .ok()
+                    .flatten()
+                    .and_then(|handle| i64::try_from(handle).ok())
+                    .unwrap_or(-1)
+            })?;
+            let by_id = Function::new(context.clone(), move |id: String| -> i64 {
+                id_web
+                    .borrow()
+                    .element_by_id(&id)
+                    .and_then(|handle| i64::try_from(handle).ok())
+                    .unwrap_or(-1)
+            })?;
+            let set_style = Function::new(
+                context.clone(),
+                move |handle: i64, property: String, value: String| -> bool {
+                    if handle < 0 {
+                        return false;
+                    }
+                    style_web.borrow_mut().set_style_property(
+                        handle.cast_unsigned(),
+                        &property,
+                        &value,
+                    )
+                },
+            )?;
+            let globals = context.globals();
+            globals.set("__rw_query_selector", query)?;
+            globals.set("__rw_get_element_by_id", by_id)?;
+            globals.set("__rw_set_style_property", set_style)?;
+            Ok(())
+        })?;
+        script.execute(
+            r"
+            class __RWStyle {
+                constructor(handle) { this.__handle = handle; }
+                setProperty(name, value) {
+                    return __rw_set_style_property(this.__handle, String(name), String(value));
+                }
+            }
+            class __RWElement {
+                constructor(handle) {
+                    this.__handle = handle;
+                    this.style = new __RWStyle(handle);
+                }
+            }
+            globalThis.document = {
+                querySelector(selector) {
+                    const handle = __rw_query_selector(String(selector));
+                    return handle < 0 ? null : new __RWElement(handle);
+                },
+                getElementById(id) {
+                    const handle = __rw_get_element_by_id(String(id));
+                    return handle < 0 ? null : new __RWElement(handle);
+                }
+            };
+            ",
+        )?;
+        Ok(Self { web, script })
+    }
+
+    /// Executes script immediately in the document context.
+    pub fn execute(&self, source: &str) -> Result<(), WebRenderError> {
+        Ok(self.script.execute(source)?)
+    }
+
+    /// Advances virtual timers without rendering intermediate frames.
+    pub fn advance_to_ms(&self, target_ms: u64) -> Result<u32, WebRenderError> {
+        Ok(self.script.advance_to_ms(target_ms)?)
+    }
+
+    /// Resolves updated DOM/CSS and paints at an explicit animation time.
+    pub fn render_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
+        self.web.borrow_mut().render_at_time(time_seconds)
     }
 }
 
