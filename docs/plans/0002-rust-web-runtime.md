@@ -115,3 +115,8 @@ CSS animations are sampled at an explicit seconds value without real-time playba
 Tests assert different pixels at 0, 0.5 and 1 second and byte-identical re-rendering at
 the same timestamp. Memory figures remain provisional until process-tree and GPU
 accounting are compared against a pinned Chromium oracle.
+
+The first single-frame oracle is recorded in `docs/results/web-runtime-oracle.md`.
+On the 1280x720 ordinary Flex/Grid page the Rust probe peaked at 17.2 MB working set
+versus 518–565 MB for Chromium's sampled process tree; SSIM was 0.9807. These CPU
+single-frame results do not yet establish video throughput or JavaScript compatibility.

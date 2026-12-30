@@ -36,5 +36,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         frame.pixels().len(),
         time_seconds
     );
+    if let Ok(hold_ms) = env::var("RW_WEB_PROBE_HOLD_MS") {
+        if let Ok(hold_ms) = hold_ms.parse::<u64>() {
+            std::thread::sleep(std::time::Duration::from_millis(hold_ms));
+        }
+    }
     Ok(())
 }
