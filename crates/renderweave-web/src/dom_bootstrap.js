@@ -734,8 +734,18 @@ class __RWWebGLRenderingContext {
         if (!__rw_webgl_viewport(this.__handle, ...values)) { this.__error = this.INVALID_VALUE; return; }
         this.__viewport = values;
     }
-    enable(capability) { this.__enabled.add(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true); if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, true); }
-    disable(capability) { this.__enabled.delete(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false); if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, false); }
+    enable(capability) {
+        if (capability !== this.SCISSOR_TEST && capability !== this.BLEND) { this.__error = this.INVALID_ENUM; return; }
+        this.__enabled.add(capability);
+        if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true);
+        if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, true);
+    }
+    disable(capability) {
+        if (capability !== this.SCISSOR_TEST && capability !== this.BLEND) { this.__error = this.INVALID_ENUM; return; }
+        this.__enabled.delete(capability);
+        if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false);
+        if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, false);
+    }
     isEnabled(capability) { return this.__enabled.has(capability); }
     blendFunc(source, destination) {
         if (!__rw_webgl_blend_func(this.__handle, source >>> 0, destination >>> 0)) this.__error = this.INVALID_ENUM;

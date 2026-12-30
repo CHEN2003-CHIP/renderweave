@@ -994,6 +994,8 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             r"
             gl.enable(gl.SCISSOR_TEST);
             gl.scissor(4, 2, 6, 5);
+            gl.enable(gl.DEPTH_TEST);
+            if (gl.getError() !== gl.INVALID_ENUM || gl.isEnabled(gl.DEPTH_TEST)) throw new Error('unimplemented capability was silently enabled');
             if (gl.getParameter(gl.SCISSOR_BOX).join(',') !== '4,2,6,5' || gl.getParameter(gl.MAX_VERTEX_ATTRIBS) !== 16 || gl.getParameter(gl.MAX_VIEWPORT_DIMS).join(',') !== '16384,16384') throw new Error('WebGL state/max parameter query failed');
             if (gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) !== gl.RGBA || gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) !== gl.UNSIGNED_BYTE) throw new Error('readPixels format discovery failed');
             gl.clearColor(1, 0, 0, 0.5);

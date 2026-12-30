@@ -280,6 +280,8 @@ use `SourceOver` for `blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` and additive `P
 SourceOver and additive pixels; unsupported factor pairs enter `INVALID_ENUM`.
 `blendEquation(FUNC_ADD)` is accepted; subtract/reverse-subtract equations remain
 unsupported and enter `INVALID_ENUM`.
+Only `SCISSOR_TEST` and `BLEND` are accepted by `enable`/`disable`; unimplemented caps such
+as `DEPTH_TEST` and `CULL_FACE` report `INVALID_ENUM` and never enter the enabled set.
 
 ## Real GSAP probe
 
