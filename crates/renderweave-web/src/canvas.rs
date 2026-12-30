@@ -13,6 +13,7 @@ use blitz_dom::{IntrinsicSizes, Widget};
 use fontdue::{Font as FontdueFont, FontSettings};
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
+use renderweave_glsl::{Program as GlslProgram, Shader as GlslShader, ShaderStage, UniformValue};
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, GradientStop, IntSize, LineCap, LineJoin,
     LinearGradient, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point,
@@ -106,7 +107,6 @@ struct DrawState {
     line_dash_offset: f32,
 }
 
-#[derive(Clone, Debug)]
 struct WebGlState {
     clear_color: [f32; 4],
     color_mask: [bool; 4],
@@ -115,6 +115,12 @@ struct WebGlState {
     buffers: HashMap<u32, Vec<u8>>,
     next_buffer_id: u32,
     attributes: [WebGlAttribute; 16],
+    textures: HashMap<u32, WebGlTexture>,
+    next_texture_id: u32,
+    shaders: HashMap<u32, WebGlShaderObject>,
+    next_shader_id: u32,
+    programs: HashMap<u32, GlslProgram>,
+    next_program_id: u32,
     uniforms: HashMap<i32, [f32; 4]>,
     matrices: HashMap<i32, [f32; 16]>,
     viewport: [i32; 4],
@@ -132,6 +138,30 @@ struct WebGlAttribute {
     stride: usize,
     offset: usize,
     constant: [f32; 4],
+}
+
+#[derive(Clone, Debug)]
+struct WebGlTexture {
+    min_filter: u32,
+    mag_filter: u32,
+    wrap_s: u32,
+    wrap_t: u32,
+    /// Uploaded levels indexed by face target (or `TEXTURE_2D`) and mip level.
+    levels: HashMap<(u32, i32), WebGlTextureLevel>,
+}
+
+#[derive(Clone, Debug)]
+struct WebGlTextureLevel {
+    width: u32,
+    height: u32,
+    internal_format: u32,
+    format: u32,
+    kind: u32,
+    pixels: Vec<u8>,
+}
+
+struct WebGlShaderObject {
+    compiled: Option<GlslShader>,
 }
 
 impl Default for WebGlAttribute {
@@ -164,6 +194,12 @@ impl WebGlState {
             buffers: HashMap::new(),
             next_buffer_id: 1,
             attributes: std::array::from_fn(|_| WebGlAttribute::default()),
+            textures: HashMap::new(),
+            next_texture_id: 1,
+            shaders: HashMap::new(),
+            next_shader_id: 1,
+            programs: HashMap::new(),
+            next_program_id: 1,
             uniforms: HashMap::new(),
             matrices: HashMap::new(),
             viewport: [
@@ -418,6 +454,396 @@ impl CanvasSurface {
             }
         }
         inner.touch();
+    }
+
+    pub(crate) fn webgl_create_texture(&self) -> u32 {
+        let mut inner = self.lock();
+        let id = inner.webgl.next_texture_id;
+        inner.webgl.next_texture_id = inner.webgl.next_texture_id.wrapping_add(1).max(1);
+        inner.webgl.textures.insert(
+            id,
+            WebGlTexture {
+                min_filter: 0x2703, // LINEAR_MIPMAP_LINEAR
+                mag_filter: 0x2601, // LINEAR
+                wrap_s: 0x2901,     // REPEAT
+                wrap_t: 0x2901,
+                levels: HashMap::new(),
+            },
+        );
+        id
+    }
+
+    pub(crate) fn webgl_delete_texture(&self, id: u32) -> bool {
+        self.lock().webgl.textures.remove(&id).is_some()
+    }
+
+    pub(crate) fn webgl_tex_parameter(&self, id: u32, name: u32, value: i32) -> bool {
+        const TEXTURE_MIN_FILTER: u32 = 0x2801;
+        const TEXTURE_MAG_FILTER: u32 = 0x2800;
+        const TEXTURE_WRAP_S: u32 = 0x2802;
+        const TEXTURE_WRAP_T: u32 = 0x2803;
+        let value = u32::try_from(value).unwrap_or(u32::MAX);
+        let valid_filter = matches!(value, 0x2600 | 0x2601 | 0x2700 | 0x2701 | 0x2702 | 0x2703);
+        let valid_wrap = matches!(value, 0x2901 | 0x812F | 0x8370);
+        let mut inner = self.lock();
+        let Some(texture) = inner.webgl.textures.get_mut(&id) else {
+            return false;
+        };
+        match name {
+            TEXTURE_MIN_FILTER | TEXTURE_MAG_FILTER if valid_filter => {
+                if name == TEXTURE_MIN_FILTER {
+                    texture.min_filter = value;
+                } else {
+                    texture.mag_filter = value;
+                }
+                true
+            }
+            TEXTURE_WRAP_S | TEXTURE_WRAP_T if valid_wrap => {
+                if name == TEXTURE_WRAP_S {
+                    texture.wrap_s = value;
+                } else {
+                    texture.wrap_t = value;
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Uploads one WebGL 1 `RGBA/UNSIGNED_BYTE` texture level into Rust-owned storage.
+    /// Null pixel pointers arrive as an empty vector and produce a zero-filled allocation.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn webgl_tex_image_2d(
+        &self,
+        id: u32,
+        target: u32,
+        level: i32,
+        internal_format: u32,
+        width: i32,
+        height: i32,
+        border: i32,
+        format: u32,
+        kind: u32,
+        pixels: Vec<u8>,
+    ) -> bool {
+        const TEXTURE_2D: u32 = 0x0DE1;
+        let cube_face = (0x8515..=0x851A).contains(&target);
+        if target != TEXTURE_2D && !cube_face {
+            return false;
+        }
+        if level < 0
+            || border != 0
+            || internal_format != 0x1908
+            || format != 0x1908
+            || kind != 0x1401
+        {
+            return false;
+        }
+        let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
+            return false;
+        };
+        // A single upload is bounded to 64 MiB. This is also the largest target supported by
+        // the current software color surface.
+        if width == 0 || height == 0 || width > 4096 || height > 4096 {
+            return false;
+        }
+        let Some(expected) = width
+            .checked_mul(height)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .and_then(|bytes| usize::try_from(bytes).ok())
+        else {
+            return false;
+        };
+        if expected > 64 * 1024 * 1024 {
+            return false;
+        }
+        let pixels = if pixels.is_empty() {
+            vec![0; expected]
+        } else if pixels.len() == expected {
+            pixels
+        } else {
+            return false;
+        };
+        let mut inner = self.lock();
+        let Some(texture) = inner.webgl.textures.get_mut(&id) else {
+            return false;
+        };
+        texture.levels.insert(
+            (target, level),
+            WebGlTextureLevel {
+                width,
+                height,
+                internal_format,
+                format,
+                kind,
+                pixels,
+            },
+        );
+        true
+    }
+
+    pub(crate) fn webgl_texture_level_info(
+        &self,
+        id: u32,
+        target: u32,
+        level: i32,
+    ) -> Option<Vec<i64>> {
+        let inner = self.lock();
+        let texture = inner.webgl.textures.get(&id)?;
+        let level = texture.levels.get(&(target, level))?;
+        Some(vec![
+            i64::from(level.width),
+            i64::from(level.height),
+            i64::from(level.internal_format),
+            i64::from(level.format),
+            i64::from(level.kind),
+            i64::try_from(level.pixels.len()).ok()?,
+        ])
+    }
+
+    pub(crate) fn webgl_glsl_compile(
+        &self,
+        existing_id: u32,
+        shader_type: u32,
+        source: &str,
+    ) -> (u32, bool, String) {
+        let Some(stage) = (match shader_type {
+            0x8B31 => Some(ShaderStage::Vertex),
+            0x8B30 => Some(ShaderStage::Fragment),
+            _ => None,
+        }) else {
+            return (existing_id, false, "invalid shader type".to_owned());
+        };
+        let id = if existing_id == 0 {
+            let mut inner = self.lock();
+            let id = inner.webgl.next_shader_id;
+            inner.webgl.next_shader_id = inner.webgl.next_shader_id.wrapping_add(1).max(1);
+            id
+        } else {
+            existing_id
+        };
+        match GlslShader::compile(stage, source) {
+            Ok(shader) => {
+                self.lock().webgl.shaders.insert(
+                    id,
+                    WebGlShaderObject {
+                        compiled: Some(shader),
+                    },
+                );
+                (id, true, String::new())
+            }
+            Err(error) => {
+                let log = error.to_string();
+                self.lock()
+                    .webgl
+                    .shaders
+                    .insert(id, WebGlShaderObject { compiled: None });
+                (id, false, log)
+            }
+        }
+    }
+
+    pub(crate) fn webgl_glsl_delete_shader(&self, id: u32) -> bool {
+        self.lock().webgl.shaders.remove(&id).is_some()
+    }
+
+    pub(crate) fn webgl_glsl_link(
+        &self,
+        vertex_id: u32,
+        fragment_id: u32,
+        names: &[String],
+        locations: &[u32],
+    ) -> (bool, u32, String, String) {
+        let bindings = names
+            .iter()
+            .cloned()
+            .zip(locations.iter().copied())
+            .collect::<Vec<_>>();
+        let linked = {
+            let inner = self.lock();
+            let vertex = inner
+                .webgl
+                .shaders
+                .get(&vertex_id)
+                .and_then(|shader| shader.compiled.as_ref());
+            let fragment = inner
+                .webgl
+                .shaders
+                .get(&fragment_id)
+                .and_then(|shader| shader.compiled.as_ref());
+            match (vertex, fragment) {
+                (Some(vertex), Some(fragment)) => GlslProgram::link(vertex, fragment, &bindings),
+                _ => Err(renderweave_glsl::ShaderError::Link(
+                    "vertex and fragment shaders must both compile before link".to_owned(),
+                )),
+            }
+        };
+        let program = match linked {
+            Ok(program) => program,
+            Err(error) => return (false, 0, error.to_string(), String::new()),
+        };
+        let reflection = serde_json::json!({
+            "attributes": program.attributes().iter().map(|attribute| serde_json::json!({
+                "name": attribute.name,
+                "location": attribute.location,
+                "type": attribute.kind.code(),
+            })).collect::<Vec<_>>(),
+            "uniforms": program.uniforms().iter().map(|uniform| serde_json::json!({
+                "name": uniform.name,
+                "type": uniform.kind.code(),
+            })).collect::<Vec<_>>(),
+        })
+        .to_string();
+        let mut inner = self.lock();
+        let id = inner.webgl.next_program_id;
+        inner.webgl.next_program_id = inner.webgl.next_program_id.wrapping_add(1).max(1);
+        inner.webgl.programs.insert(id, program);
+        (true, id, String::new(), reflection)
+    }
+
+    pub(crate) fn webgl_glsl_delete_program(&self, id: u32) -> bool {
+        self.lock().webgl.programs.remove(&id).is_some()
+    }
+
+    pub(crate) fn webgl_glsl_uniform(
+        &self,
+        program_id: u32,
+        location: i32,
+        kind: u32,
+        values: &[f32],
+    ) -> bool {
+        let Ok(location) = usize::try_from(location) else {
+            return false;
+        };
+        let Some(value) = glsl_uniform_value(kind, values) else {
+            return false;
+        };
+        let mut inner = self.lock();
+        let Some(program) = inner.webgl.programs.get_mut(&program_id) else {
+            return false;
+        };
+        program.set_uniform(location, value).is_ok()
+    }
+
+    /// Executes a linked Rust GLSL program and rasterizes `GL_TRIANGLES`, strips or fans.
+    /// Arguments are `[mode, first, count, index_type, index_offset, index_buffer_id]`.
+    #[allow(clippy::too_many_lines, clippy::cast_precision_loss)]
+    pub(crate) fn webgl_glsl_draw(&self, program_id: u32, arguments: &[i64]) -> bool {
+        if arguments.len() != 6 {
+            return false;
+        }
+        let Ok(mode) = u32::try_from(arguments[0]) else {
+            return false;
+        };
+        let Ok(first) = usize::try_from(arguments[1]) else {
+            return false;
+        };
+        let Ok(count) = usize::try_from(arguments[2]) else {
+            return false;
+        };
+        let Ok(index_type) = u32::try_from(arguments[3]) else {
+            return false;
+        };
+        let Ok(index_offset) = usize::try_from(arguments[4]) else {
+            return false;
+        };
+        let Ok(index_buffer_id) = u32::try_from(arguments[5]) else {
+            return false;
+        };
+        let mut inner = self.lock();
+        let vertex_indices = if index_type == 0 {
+            match mode {
+                0x0004 => (first..first.saturating_add(count)).collect::<Vec<_>>(),
+                0x0005 if count >= 3 => (0..count - 2)
+                    .flat_map(|step| [first + step, first + step + 1, first + step + 2])
+                    .collect(),
+                0x0006 if count >= 3 => (0..count - 2)
+                    .flat_map(|step| [first, first + step + 1, first + step + 2])
+                    .collect(),
+                _ => return false,
+            }
+        } else {
+            if mode != 0x0004 || count < 3 {
+                return false;
+            }
+            let element_size = match index_type {
+                0x1401 => 1,
+                0x1403 => 2,
+                _ => return false,
+            };
+            let Some(indices) = inner.webgl.buffers.get(&index_buffer_id) else {
+                return false;
+            };
+            if count
+                .checked_mul(element_size)
+                .and_then(|bytes| index_offset.checked_add(bytes))
+                .is_none_or(|end| end > indices.len())
+            {
+                return false;
+            }
+            let mut result = Vec::with_capacity(count);
+            for item in 0..count {
+                let byte = index_offset + item * element_size;
+                result.push(if element_size == 2 {
+                    usize::from(u16::from_le_bytes([indices[byte], indices[byte + 1]]))
+                } else {
+                    usize::from(indices[byte])
+                });
+            }
+            result
+        };
+        if vertex_indices.is_empty() {
+            return true;
+        }
+        let (positions, fragment_color) = {
+            let state = &inner.webgl;
+            let Some(program) = state.programs.get(&program_id) else {
+                return false;
+            };
+            let mut positions = Vec::with_capacity(vertex_indices.len());
+            for vertex in vertex_indices {
+                let mut attributes = HashMap::new();
+                for attribute in program.attributes() {
+                    let Some(slot) = state.attributes.get(attribute.location as usize) else {
+                        return false;
+                    };
+                    let expected = attribute.kind.component_count();
+                    let Some(values) = read_webgl_attribute(slot, state, vertex, expected) else {
+                        return false;
+                    };
+                    attributes.insert(attribute.name.clone(), values);
+                }
+                let Ok(clip) = program.execute_vertex(&attributes) else {
+                    return false;
+                };
+                if !clip.iter().all(|value| value.is_finite()) || clip[3].abs() < f32::EPSILON {
+                    return false;
+                }
+                positions.push(webgl_viewport_position(
+                    state.viewport,
+                    inner.height,
+                    clip[0] / clip[3],
+                    clip[1] / clip[3],
+                ));
+            }
+            let Ok(color) = program.execute_fragment([0.0; 4]) else {
+                return false;
+            };
+            let color = color.map(|color| {
+                [
+                    color[0].clamp(0.0, 1.0),
+                    color[1].clamp(0.0, 1.0),
+                    color[2].clamp(0.0, 1.0),
+                    color[3].clamp(0.0, 1.0),
+                ]
+            });
+            (positions, color)
+        };
+        let Some(color) = fragment_color else {
+            return true;
+        };
+        rasterize_webgl_triangles(&mut inner, &positions, color);
+        true
     }
 
     pub(crate) fn webgl_create_buffer(&self) -> u32 {
@@ -2056,6 +2482,151 @@ const fn webgl_component_size(kind: u32) -> usize {
         0x1402 | 0x1403 => 2,
         _ => 4,
     }
+}
+
+#[allow(clippy::cast_possible_truncation)]
+fn glsl_uniform_value(kind: u32, values: &[f32]) -> Option<UniformValue> {
+    let vector = |length: usize| (values.len() >= length).then(|| values[..length].to_vec());
+    Some(match kind {
+        0 => UniformValue::Float(values.first().copied()?),
+        1..=3 => {
+            let length = usize::try_from(kind + 1).ok()?;
+            UniformValue::FloatVector(vector(length)?)
+        }
+        4 | 8 | 12 | 19 => UniformValue::Int(values.first().copied()? as i32),
+        5..=7 => {
+            let length = usize::try_from(kind - 3).ok()?;
+            UniformValue::IntVector(
+                vector(length)?
+                    .into_iter()
+                    .map(|value| value as i32)
+                    .collect(),
+            )
+        }
+        9..=11 => {
+            let length = usize::try_from(kind - 7).ok()?;
+            UniformValue::IntVector(
+                vector(length)?
+                    .into_iter()
+                    .map(|value| value as i32)
+                    .collect(),
+            )
+        }
+        13..=15 => {
+            let length = usize::try_from(kind - 11).ok()?;
+            UniformValue::IntVector(
+                vector(length)?
+                    .into_iter()
+                    .map(|value| value as i32)
+                    .collect(),
+            )
+        }
+        16..=18 => {
+            let side = usize::try_from(kind - 14).ok()?;
+            UniformValue::Matrix {
+                columns: side,
+                rows: side,
+                values: vector(side * side)?,
+            }
+        }
+        _ => return None,
+    })
+}
+
+fn read_webgl_attribute(
+    attribute: &WebGlAttribute,
+    state: &WebGlState,
+    vertex: usize,
+    expected: usize,
+) -> Option<Vec<f32>> {
+    if !attribute.enabled {
+        return Some(
+            (0..expected)
+                .map(|component| {
+                    attribute
+                        .constant
+                        .get(component)
+                        .copied()
+                        .unwrap_or(if component == 3 { 1.0 } else { 0.0 })
+                })
+                .collect(),
+        );
+    }
+    let buffer = state.buffers.get(&attribute.buffer?)?;
+    let component_size = webgl_component_size(attribute.kind);
+    let stride = if attribute.stride == 0 {
+        component_size * usize::from(attribute.size)
+    } else {
+        attribute.stride
+    };
+    let base = vertex.checked_mul(stride)?.checked_add(attribute.offset)?;
+    let mut result = Vec::with_capacity(expected);
+    for component in 0..expected {
+        if component < usize::from(attribute.size) {
+            let offset = base.checked_add(component.checked_mul(component_size)?)?;
+            result.push(webgl_read_component(
+                buffer,
+                offset,
+                attribute.kind,
+                attribute.normalized,
+            )?);
+        } else {
+            result.push(if component == 3 { 1.0 } else { 0.0 });
+        }
+    }
+    Some(result)
+}
+
+fn rasterize_webgl_triangles(
+    inner: &mut CanvasInner,
+    positions: &[(f32, f32)],
+    color: [f32; 4],
+) -> bool {
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(
+        channel_from_unit(color[0]),
+        channel_from_unit(color[1]),
+        channel_from_unit(color[2]),
+        channel_from_unit(color[3]),
+    );
+    paint.blend_mode = if inner.webgl.blend_enabled {
+        if inner.webgl.blend_additive {
+            BlendMode::Plus
+        } else {
+            BlendMode::SourceOver
+        }
+    } else {
+        BlendMode::Source
+    };
+    paint.anti_alias = true;
+    let scissor = inner.webgl_scissor_mask();
+    let original = (inner.webgl.color_mask != [true; 4]).then(|| inner.pixmap.clone());
+    let mut changed = false;
+    for triangle in positions.chunks_exact(3) {
+        let mut builder = PathBuilder::new();
+        builder.move_to(triangle[0].0, triangle[0].1);
+        builder.line_to(triangle[1].0, triangle[1].1);
+        builder.line_to(triangle[2].0, triangle[2].1);
+        builder.close();
+        let Some(path) = builder.finish() else {
+            continue;
+        };
+        inner.pixmap.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            scissor.as_ref(),
+        );
+        changed = true;
+    }
+    if changed {
+        if let Some(original) = original.as_ref() {
+            inner.apply_webgl_color_mask(original);
+        }
+        inner.touch();
+    }
+    changed
 }
 
 #[allow(clippy::cast_precision_loss)]

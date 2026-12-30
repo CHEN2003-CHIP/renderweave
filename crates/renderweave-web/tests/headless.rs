@@ -984,9 +984,9 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.readPixels(-1, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
             if (gl.getError() !== gl.INVALID_ENUM || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL error queue did not preserve first error');
             const unsupported = gl.createShader(gl.VERTEX_SHADER);
-            gl.shaderSource(unsupported, 'attribute vec3 position; void main(){ gl_Position = vec4(position, 1.0); }');
+            gl.shaderSource(unsupported, 'attribute vec3 position; void main( { gl_Position = vec4(position, 1.0); }');
             gl.compileShader(unsupported);
-            if (gl.getShaderParameter(unsupported, gl.COMPILE_STATUS) !== false) throw new Error('unsupported GLSL compiled silently');
+            if (gl.getShaderParameter(unsupported, gl.COMPILE_STATUS) !== false || gl.getShaderInfoLog(unsupported).length === 0) throw new Error('invalid GLSL compiled silently');
             if (gl.getShaderParameter(unsupported, 0x1234) !== null || gl.getError() !== gl.INVALID_ENUM) throw new Error('invalid shader pname was accepted');
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('drawArrays without a program did not fail');
@@ -1002,11 +1002,13 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.enable(gl.SCISSOR_TEST);
             gl.scissor(4, 2, 6, 5);
             gl.enable(gl.DEPTH_TEST);
-            if (gl.getError() !== gl.INVALID_ENUM || gl.isEnabled(gl.DEPTH_TEST)) throw new Error('unimplemented capability was silently enabled');
+            if (gl.getError() !== gl.NO_ERROR || !gl.isEnabled(gl.DEPTH_TEST)) throw new Error('standard capability state was not retained');
+            gl.enable(0x1234);
+            if (gl.getError() !== gl.INVALID_ENUM) throw new Error('unknown capability was accepted');
             if (gl.getParameter(gl.SCISSOR_BOX).join(',') !== '4,2,6,5' || gl.getParameter(gl.MAX_VERTEX_ATTRIBS) !== 16 || gl.getParameter(gl.MAX_VIEWPORT_DIMS).join(',') !== '16384,16384') throw new Error('WebGL state/max parameter query failed');
             if (gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) !== gl.RGBA || gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) !== gl.UNSIGNED_BYTE) throw new Error('readPixels format discovery failed');
             if (gl.getParameter(0x1234) !== null || gl.getError() !== gl.INVALID_ENUM) throw new Error('invalid getParameter pname was accepted');
-            if (gl.getParameter(gl.MAX_TEXTURE_SIZE) !== 0 || gl.getParameter(gl.MAX_VARYING_VECTORS) !== 0 || gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) !== 4) throw new Error('capability limits are not truthful');
+            if (gl.getParameter(gl.MAX_TEXTURE_SIZE) !== 4096 || gl.getParameter(gl.MAX_VARYING_VECTORS) !== 0 || gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) !== 256) throw new Error('capability limits are not truthful');
             gl.clearColor(1, 0, 0, 0.5);
             gl.clear(gl.COLOR_BUFFER_BIT);
             ",
@@ -1275,6 +1277,12 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.bindAttribLocation(rgbProgram, 0, 'a_position'); gl.linkProgram(rgbProgram);
             if (!gl.getProgramParameter(rgbProgram, gl.LINK_STATUS)) throw new Error('vec3 color program failed: ' + gl.getShaderInfoLog(rgbFragment));
             gl.useProgram(rgbProgram);
+            gl.uniform4f(null, 1, 2, 3, 4);
+            gl.uniform2fv(null, new Float32Array(2));
+            gl.uniform3fv(null, new Float32Array(3));
+            gl.uniform4fv(null, new Float32Array(4));
+            gl.uniformMatrix4fv(gl.getUniformLocation(rgbProgram, 'missing'), false, new Float32Array(16));
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('null uniform location was not ignored');
             gl.uniform4f(gl.getUniformLocation(rgbProgram, 'u_offset'), 0, 0, 0, 0);
             gl.uniformMatrix4fv(gl.getUniformLocation(rgbProgram, 'u_matrix'), false, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
             gl.uniform3fv(gl.getUniformLocation(rgbProgram, 'u_rgb'), new Float32Array([1, 0, 1]));
@@ -1324,4 +1332,70 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             "gl.bindAttribLocation(rgbProgram, 0, 'a_position'); if (gl.getProgramParameter(rgbProgram, gl.LINK_STATUS) !== false) throw new Error('bindAttribLocation did not invalidate link'); gl.linkProgram(rgbProgram); gl.deleteProgram(rgbProgram); if (gl.isProgram(rgbProgram)) throw new Error('deleted program still valid'); gl.deleteShader(rgbFragment); if (gl.isShader(rgbFragment)) throw new Error('deleted shader still valid');",
         )
         .unwrap();
+}
+
+#[test]
+fn webgl_rust_glsl_interpreter_executes_vec3_and_matrix_program() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 32px; height: 32px; }
+    </style></head><body><canvas id="stage" width="32" height="32"></canvas><script>
+        const canvas = document.querySelector('#stage');
+        const gl = canvas.getContext('webgl');
+        const vertex = gl.createShader(gl.VERTEX_SHADER);
+        gl.shaderSource(vertex, `precision highp float;
+            attribute vec3 position;
+            uniform mat4 u_transform;
+            uniform vec2 u_bias;
+            void main() { gl_Position = u_transform * vec4(position + vec3(u_bias, 0.0), 1.0); }`);
+        gl.compileShader(vertex);
+        if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(vertex));
+        const fragment = gl.createShader(gl.FRAGMENT_SHADER);
+        gl.shaderSource(fragment, `precision highp float;
+            uniform vec3 u_rgb;
+            uniform float u_alpha;
+            void main() { gl_FragColor = vec4(u_rgb, u_alpha); }`);
+        gl.compileShader(fragment);
+        if (!gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(fragment));
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+        gl.bindAttribLocation(program, 0, 'position'); gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(gl.getUniformLocation(program, 'u_transform'), false, new Float32Array([
+            1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
+        ]));
+        gl.uniform2f(gl.getUniformLocation(program, 'u_bias'), 0, 0);
+        gl.uniform3fv(gl.getUniformLocation(program, 'u_rgb'), new Float32Array([0.2, 0.8, 0.4]));
+        gl.uniform1f(gl.getUniformLocation(program, 'u_alpha'), 0.75);
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(16));
+        const textureInfo = __rw_webgl_texture_level_info(gl.__handle, texture.__id, gl.TEXTURE_2D, 0);
+        if (textureInfo.join(',') !== '2,2,6408,6408,5121,16') throw new Error('texture upload storage mismatch: ' + textureInfo.join(','));
+        const positions = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.9,-0.9,0, 0.9,-0.9,0, 0,0.9,0]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('general GLSL draw raised a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 32,
+            height: 32,
+        },
+    )
+    .unwrap();
+    let pixel = document.render_at_time(0.0).unwrap().pixel(16, 20).unwrap();
+    // The canvas is composited over the black page, so 0.75 alpha becomes opaque
+    // premultiplied RGB in the final frame.
+    assert!(pixel[0].abs_diff(38) <= 2, "red: {pixel:?}");
+    assert!(pixel[1].abs_diff(153) <= 2, "green: {pixel:?}");
+    assert!(pixel[2].abs_diff(76) <= 2, "blue: {pixel:?}");
+    assert_eq!(pixel[3], 255);
 }

@@ -1061,6 +1061,113 @@ impl ScriptedWebDocument {
 
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_glsl_compile",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64,
+                          existing_id: u32,
+                          shader_type: u32,
+                          source: String|
+                          -> Vec<String> {
+                        let Some(surface) = state.borrow().canvas_surface(handle) else {
+                            return vec![
+                                "0".to_owned(),
+                                existing_id.to_string(),
+                                "missing surface".to_owned(),
+                            ];
+                        };
+                        let (id, compiled, log) =
+                            surface.webgl_glsl_compile(existing_id, shader_type, &source);
+                        vec![u8::from(compiled).to_string(), id.to_string(), log]
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_glsl_delete_shader",
+                Function::new(context.clone(), move |handle: i64, id: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_glsl_delete_shader(id))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_glsl_link",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64,
+                          vertex_id: u32,
+                          fragment_id: u32,
+                          names: Vec<String>,
+                          locations: Vec<u32>|
+                          -> Vec<String> {
+                        let Some(surface) = state.borrow().canvas_surface(handle) else {
+                            return vec![
+                                "0".to_owned(),
+                                "0".to_owned(),
+                                "missing surface".to_owned(),
+                                String::new(),
+                            ];
+                        };
+                        let (linked, id, log, reflection) =
+                            surface.webgl_glsl_link(vertex_id, fragment_id, &names, &locations);
+                        vec![
+                            u8::from(linked).to_string(),
+                            id.to_string(),
+                            log,
+                            reflection,
+                        ]
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_glsl_delete_program",
+                Function::new(context.clone(), move |handle: i64, id: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_glsl_delete_program(id))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_glsl_uniform",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64,
+                          program_id: u32,
+                          location: i32,
+                          kind: u32,
+                          values: Vec<f32>|
+                          -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_glsl_uniform(program_id, location, kind, &values)
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_glsl_draw",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, program_id: u32, arguments: Vec<i64>| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_glsl_draw(program_id, &arguments))
+                    },
+                )?,
+            )?;
+
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_create_buffer",
                 Function::new(context.clone(), move |handle: i64| -> u32 {
                     state
@@ -1119,6 +1226,94 @@ impl ScriptedWebDocument {
                         .and_then(|size| i64::try_from(size).ok())
                         .map_or_else(Vec::new, |size| vec![size])
                 })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_create_texture",
+                Function::new(context.clone(), move |handle: i64| -> u32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0, |surface| surface.webgl_create_texture())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_delete_texture",
+                Function::new(context.clone(), move |handle: i64, id: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_delete_texture(id))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_tex_parameter",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, id: u32, name: u32, value: i32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_tex_parameter(id, name, value))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_tex_image_2d",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, id: u32, values: Vec<i64>, pixels: Vec<u8>| -> bool {
+                        if values.len() != 8 {
+                            return false;
+                        }
+                        let Ok(target) = u32::try_from(values[0]) else {
+                            return false;
+                        };
+                        let Ok(internal_format) = u32::try_from(values[2]) else {
+                            return false;
+                        };
+                        let Ok(format) = u32::try_from(values[6]) else {
+                            return false;
+                        };
+                        let Ok(kind) = u32::try_from(values[7]) else {
+                            return false;
+                        };
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_tex_image_2d(
+                                    id,
+                                    target,
+                                    i32::try_from(values[1]).unwrap_or(-1),
+                                    internal_format,
+                                    i32::try_from(values[3]).unwrap_or(-1),
+                                    i32::try_from(values[4]).unwrap_or(-1),
+                                    i32::try_from(values[5]).unwrap_or(-1),
+                                    format,
+                                    kind,
+                                    pixels,
+                                )
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_texture_level_info",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, id: u32, target: u32, level: i32| -> Vec<i64> {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .and_then(|surface| surface.webgl_texture_level_info(id, target, level))
+                            .unwrap_or_default()
+                    },
+                )?,
             )?;
             let state = Rc::clone(&web);
             globals.set(

@@ -99,13 +99,19 @@ implied replacement for browser Canvas/Three.js compatibility.
 
 The WebGL 1 vertical slice now covers `clearColor`, color masking, scissor clipping,
 `clear`, `readPixels`, viewport mapping, BLEND/FUNC_ADD modes, typed `WebGLBuffer` uploads
-and sub-updates, 16 vertex attribute slots, and selected typed/normalized attribute
-formats. Shader/program lifecycle, reflection, constrained pass-through GLSL, uniform
-offset/mat4/color values, `drawArrays(TRIANGLES/TRIANGLE_STRIP)` and
-`drawElements(UNSIGNED_BYTE/UNSIGNED_SHORT)` rasterize real Vello pixels with exact-pixel
-tests. Remaining gates are general GLSL ES compilation, multiple attributes/varyings,
-textures and samplers, depth/stencil, framebuffers, general blend equations/topology
-edge handling, WebGL2, GPU acceleration and Three.js conformance.
+and sub-updates, 16 vertex attribute slots, selected typed/normalized attribute formats,
+RGBA texture uploads and typed uniforms. The legacy pass-through rasterizer remains a fast
+path. A new `renderweave-glsl` crate lifts GLSL ES 1.00 syntax to the Naga GLSL frontend and
+executes the resulting typed IR in Rust, including vectors, matrices, local variables,
+helper calls, branch/loop control, `discard`, selected math built-ins and reflection.
+Unmodified Three.js 0.160 now executes a real `BufferGeometry + MeshBasicMaterial` page:
+renderer initialization, clear, camera projection, vertex/fragment programs and a green
+triangle on the Vello surface are verified by `tests/three.rs`.
+
+This is still a single-material gate. Remaining work includes interpolated varyings and a
+per-fragment execution path, texture sampling, depth/stencil/cull raster semantics,
+framebuffers, general blend equations/topology edge handling, broader GLSL built-ins,
+WebGL2/WebGPU, GPU acceleration and a larger Three.js corpus.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

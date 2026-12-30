@@ -1,0 +1,67 @@
+# Three.js Rust shader and raster gate
+
+This report records a correctness milestone for the Rust Web Runtime. It is not a
+performance or full-compatibility claim.
+
+## Pinned input
+
+- Three.js 0.160.0 `build/three.module.js`
+- SHA-256 `76dea8151bc9352aef3528b4262e249b2604f62543828328db978d060d61a495`
+- The distribution is downloaded outside the repository and never modified.
+
+## Verified path
+
+`crates/renderweave-web/tests/three.rs` imports that module inside QuickJS and creates:
+
+1. a marked-up 64x64 WebGL canvas;
+2. `new THREE.WebGLRenderer({ canvas, antialias: false })`;
+3. a red clear;
+4. `Scene`, `PerspectiveCamera`, `BufferGeometry`, one position attribute, `MeshBasicMaterial`
+   and `Mesh`;
+5. `renderer.render(scene, camera)` followed by a Vello frame readback.
+
+The real generated vertex and fragment programs are compiled by `renderweave-glsl`, linked
+by name/type, reflected into WebGL, populated with matrices and color uniforms, executed by
+the Rust IR interpreter for three vertices and one fragment, transformed with perspective
+divide, and rasterized into the Rust/Vello canvas. The test passes when the final page center
+is green rather than the initial red clear.
+
+Observed command:
+
+```powershell
+$env:RW_THREE_PATH = (Resolve-Path 'target/e2e/three/package/build/three.module.js').Path
+cargo test -j 1 -p renderweave-web --test three -- --ignored --nocapture
+```
+
+Result: `1 passed; 0 failed`.
+
+`crates/renderweave-web/tests/headless.rs` also contains a network-independent general GLSL
+test using a vec3 attribute, `mat4`, `vec2`, `vec3`, `float` uniforms, a non-simple fragment
+expression and final-page pixel assertions. It runs in the ordinary test suite.
+
+`crates/renderweave-glsl/tests/three_shaders.rs` separately compiles, links, executes and
+checks the captured real Three.js vertex/fragment modules without browser files; it is
+ignored unless `RW_THREE_SHADER_DIR` points at those generated sources.
+
+## What this proves
+
+- QuickJS can load the unminified Three.js ES module graph and initialize the WebGL renderer.
+- The renderer no longer fails at shader compilation for a standard unlit material.
+- GLSL preprocessing, dead-branch removal, type resolution, reflection, uniform upload,
+  matrix multiplication, helper calls, vector swizzles, power/mix/select and sRGB output run
+  without Chromium, ANGLE, a GPU driver shader compiler or a separate shader process.
+- Rust owns the compiled stages, linked programs, uniform values, texture upload storage,
+  vertex buffers, vertex evaluation and final triangle pixels.
+
+## What remains before a general Three.js claim
+
+- Per-fragment varying interpolation (the simple gate's unused `vNormal` input is zeroed).
+- Texture sampling, mipmaps and sampler uniforms in GLSL execution.
+- Depth/stencil/cull raster semantics; capability state is retained for initialization but
+  does not yet alter depth fragments or cull triangles.
+- Framebuffer/render-target passes, lights, shadows, materials beyond the unlit slice,
+  instancing, skinning, morphtargets, GLSL extensions and WebGL2/WebGPU.
+- A multi-scene Three.js corpus and an end-to-end Three.js performance/resource benchmark.
+
+No speed-up or memory ratio is claimed for Three.js from this gate. The existing measured
+performance result remains the separate GSAP page report in `web-gsap-benchmark.md`.

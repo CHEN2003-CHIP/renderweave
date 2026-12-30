@@ -640,12 +640,22 @@ class __RWWebGLBuffer {
     constructor(id) { Object.defineProperty(this, '__id', { value: id, enumerable: false }); }
 }
 
+class __RWWebGLTexture {
+    constructor(id) { Object.defineProperty(this, '__id', { value: id, enumerable: false }); }
+}
+
 class __RWWebGLShader {
-    constructor(type) { this.__type = type; this.__source = ''; this.__compiled = false; this.__log = ''; this.__deleted = false; }
+    constructor(type) { this.__type = type; this.__source = ''; this.__compiled = false; this.__log = ''; this.__deleted = false; this.__nagaId = 0; }
 }
 
 class __RWWebGLProgram {
-    constructor() { this.__vertex = null; this.__fragment = null; this.__linked = false; this.__log = ''; this.__attribute = null; this.__offset = null; this.__color = null; this.__bindings = new Map(); this.__deleted = false; }
+    constructor() { this.__vertex = null; this.__fragment = null; this.__linked = false; this.__log = ''; this.__attribute = null; this.__offset = null; this.__color = null; this.__bindings = new Map(); this.__deleted = false; this.__nagaId = 0; this.__reflection = null; }
+}
+
+function __rw_gl_type_enum(code) {
+    return [0x1406, 0x8B50, 0x8B51, 0x8B52, 0x1404, 0x8B53, 0x8B54, 0x8B55,
+        0x8B56, 0x8B57, 0x8B58, 0x8B59, 0x1405, 0x8DC6, 0x8DC7, 0x8DC8,
+        0x8B5A, 0x8B5B, 0x8B5C, 0x8B5E][code] ?? 0;
 }
 
 function __rw_compile_simple_shader(shader) {
@@ -681,39 +691,110 @@ class __RWWebGLRenderingContext {
         this.__enabled = new Set();
         this.__error = 0;
         this.__buffers = new Map();
+        this.__textures = new Map();
         this.__arrayBuffer = null;
         this.__elementArrayBuffer = null;
+        this.__textureUnit = 0;
+        this.__textureBindings = Array.from({ length: 8 }, () => ({ [0x0DE1]: null, [0x8513]: null }));
         this.__program = null;
         this.__viewport = [0, 0, canvas.width, canvas.height];
         this.__scissorBox = [0, 0, canvas.width, canvas.height];
         Object.assign(this, {
+            // WebGL 1 enums. Keeping the public table explicit avoids the dangerous
+            // fallback of treating an unknown constant as zero.
             COLOR_BUFFER_BIT: 0x4000, DEPTH_BUFFER_BIT: 0x100, STENCIL_BUFFER_BIT: 0x400,
             SCISSOR_TEST: 0x0C11, DEPTH_TEST: 0x0B71, CULL_FACE: 0x0B44, BLEND: 0x0BE2,
-            VERSION: 0x1F02, VENDOR: 0x1F00, RENDERER: 0x1F01,
-            SHADING_LANGUAGE_VERSION: 0x8B8C,
+            DITHER: 0x0BD0, STENCIL_TEST: 0x0B90, POLYGON_OFFSET_FILL: 0x8037,
+            SAMPLE_ALPHA_TO_COVERAGE: 0x809E, SAMPLE_COVERAGE: 0x80A0,
+            VERSION: 0x1F02, VENDOR: 0x1F00, RENDERER: 0x1F01, EXTENSIONS: 0x1F03,
+            SHADING_LANGUAGE_VERSION: 0x8B8C, CURRENT_PROGRAM: 0x8B8D,
             ARRAY_BUFFER: 0x8892, ELEMENT_ARRAY_BUFFER: 0x8893, STATIC_DRAW: 0x88E4,
+            STREAM_DRAW: 0x88E0, DYNAMIC_DRAW: 0x88E8,
+            ARRAY_BUFFER_BINDING: 0x8894, ELEMENT_ARRAY_BUFFER_BINDING: 0x8895,
             TRIANGLES: 0x0004, TRIANGLE_STRIP: 0x0005, TRIANGLE_FAN: 0x0006, POINTS: 0x0000,
             LINES: 0x0001, LINE_STRIP: 0x0003, LINE_LOOP: 0x0002,
-            FLOAT: 0x1406, UNSIGNED_SHORT: 0x1403, UNSIGNED_INT: 0x1405, UNSIGNED_BYTE: 0x1401,
-            NO_ERROR: 0,
-            RGBA: 0x1908, RGB: 0x1907, UNSIGNED_BYTE: 0x1401,
-            INVALID_ENUM: 0x0500, INVALID_VALUE: 0x0501, INVALID_OPERATION: 0x0502,
+            BYTE: 0x1400, UNSIGNED_BYTE: 0x1401, SHORT: 0x1402, UNSIGNED_SHORT: 0x1403,
+            INT: 0x1404, UNSIGNED_INT: 0x1405, FLOAT: 0x1406,
+            NO_ERROR: 0, INVALID_ENUM: 0x0500, INVALID_VALUE: 0x0501, INVALID_OPERATION: 0x0502,
+            OUT_OF_MEMORY: 0x0505, CONTEXT_LOST_WEBGL: 0x9242,
             BUFFER_SIZE: 0x8764, BUFFER_USAGE: 0x8765, DYNAMIC_DRAW: 0x88E8, STREAM_DRAW: 0x88E0,
-            BYTE: 0x1400, SHORT: 0x1402, INT: 0x1404,
-            ZERO: 0, ONE: 1, SRC_ALPHA: 0x0302, ONE_MINUS_SRC_ALPHA: 0x0303,
+            ZERO: 0, ONE: 1, SRC_COLOR: 0x0300, ONE_MINUS_SRC_COLOR: 0x0301,
+            SRC_ALPHA: 0x0302, ONE_MINUS_SRC_ALPHA: 0x0303, DST_ALPHA: 0x0304,
+            ONE_MINUS_DST_ALPHA: 0x0305, DST_COLOR: 0x0306, ONE_MINUS_DST_COLOR: 0x0307,
+            SRC_ALPHA_SATURATE: 0x0308, CONSTANT_COLOR: 0x8001, ONE_MINUS_CONSTANT_COLOR: 0x8002,
+            CONSTANT_ALPHA: 0x8003, ONE_MINUS_CONSTANT_ALPHA: 0x8004, BLEND_COLOR: 0x8005,
+            BLEND_EQUATION: 0x8009, BLEND_EQUATION_RGB: 0x8009, BLEND_EQUATION_ALPHA: 0x883D,
+            BLEND_DST_RGB: 0x80C8, BLEND_SRC_RGB: 0x80C9, BLEND_DST_ALPHA: 0x80CA, BLEND_SRC_ALPHA: 0x80CB,
             FUNC_ADD: 0x8006, FUNC_SUBTRACT: 0x800A, FUNC_REVERSE_SUBTRACT: 0x800B,
+            NEVER: 0x0200, LESS: 0x0201, EQUAL: 0x0202, LEQUAL: 0x0203, GREATER: 0x0204,
+            NOTEQUAL: 0x0205, GEQUAL: 0x0206, ALWAYS: 0x0207,
+            FRONT: 0x0404, BACK: 0x0405, FRONT_AND_BACK: 0x0408, CW: 0x0900, CCW: 0x0901,
+            KEEP: 0x1E00, REPLACE: 0x1E01, INCR: 0x1E02, DECR: 0x1E03, INVERT: 0x150A,
+            INCR_WRAP: 0x8507, DECR_WRAP: 0x8508,
+            VIEWPORT: 0x0BA2, SCISSOR_BOX: 0x0C10, COLOR_CLEAR_VALUE: 0x0C22,
+            COLOR_WRITEMASK: 0x0C23, CULL_FACE_MODE: 0x0B45, FRONT_FACE: 0x0B46,
+            DEPTH_RANGE: 0x0B70, DEPTH_WRITEMASK: 0x0B72, DEPTH_CLEAR_VALUE: 0x0B73,
+            DEPTH_FUNC: 0x0B74, STENCIL_CLEAR_VALUE: 0x0B91, STENCIL_FUNC: 0x0B92,
+            STENCIL_FAIL: 0x0B94, STENCIL_PASS_DEPTH_FAIL: 0x0B95, STENCIL_PASS_DEPTH_PASS: 0x0B96,
+            STENCIL_REF: 0x0B97, STENCIL_VALUE_MASK: 0x0B93, STENCIL_WRITEMASK: 0x0B98,
+            STENCIL_BACK_FUNC: 0x8800, STENCIL_BACK_FAIL: 0x8801, STENCIL_BACK_PASS_DEPTH_FAIL: 0x8802,
+            STENCIL_BACK_PASS_DEPTH_PASS: 0x8803, STENCIL_BACK_REF: 0x8CA3,
+            STENCIL_BACK_VALUE_MASK: 0x8CA4, STENCIL_BACK_WRITEMASK: 0x8CA5,
+            LINE_WIDTH: 0x0B21, ALIASED_POINT_SIZE_RANGE: 0x846D, ALIASED_LINE_WIDTH_RANGE: 0x846E,
+            POLYGON_OFFSET_UNITS: 0x2A00, POLYGON_OFFSET_FACTOR: 0x8038,
+            PACK_ALIGNMENT: 0x0D05, UNPACK_ALIGNMENT: 0x0CF5, SAMPLE_BUFFERS: 0x80A8,
+            SAMPLES: 0x80A9, SAMPLE_COVERAGE_VALUE: 0x80AA, SAMPLE_COVERAGE_INVERT: 0x80AB,
+            SUBPIXEL_BITS: 0x0D50, RED_BITS: 0x0D52, GREEN_BITS: 0x0D53, BLUE_BITS: 0x0D54,
+            ALPHA_BITS: 0x0D55, DEPTH_BITS: 0x0D56, STENCIL_BITS: 0x0D57,
+            DONT_CARE: 0x1100, FASTEST: 0x1101, NICEST: 0x1102, GENERATE_MIPMAP_HINT: 0x8192,
+            DEPTH_COMPONENT: 0x1902, ALPHA: 0x1906, RGB: 0x1907, RGBA: 0x1908,
+            LUMINANCE: 0x1909, LUMINANCE_ALPHA: 0x190A,
+            UNSIGNED_SHORT_4_4_4_4: 0x8033, UNSIGNED_SHORT_5_5_5_1: 0x8034, UNSIGNED_SHORT_5_6_5: 0x8363,
             LOW_FLOAT: 0x8DF0, MEDIUM_FLOAT: 0x8DF1, HIGH_FLOAT: 0x8DF2,
             LOW_INT: 0x8DF3, MEDIUM_INT: 0x8DF4, HIGH_INT: 0x8DF5,
-            MAX_TEXTURE_SIZE: 0x0D33, MAX_TEXTURE_IMAGE_UNITS: 0x8872,
+            MAX_TEXTURE_SIZE: 0x0D33, MAX_CUBE_MAP_TEXTURE_SIZE: 0x851C, MAX_TEXTURE_IMAGE_UNITS: 0x8872,
             MAX_COMBINED_TEXTURE_IMAGE_UNITS: 0x8B4D, MAX_VARYING_VECTORS: 0x8DFC,
             MAX_VERTEX_UNIFORM_VECTORS: 0x8DFB, MAX_FRAGMENT_UNIFORM_VECTORS: 0x8DFD,
+            MAX_VERTEX_TEXTURE_IMAGE_UNITS: 0x8B4C, MAX_RENDERBUFFER_SIZE: 0x84E8,
             VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
             SHADER_TYPE: 0x8B4F, DELETE_STATUS: 0x8B80, ATTACHED_SHADERS: 0x8B85,
-            VALIDATE_STATUS: 0x8B83,
+            VALIDATE_STATUS: 0x8B83, INFO_LOG_LENGTH: 0x8B84, SHADER_SOURCE_LENGTH: 0x8B88,
+            SHADER_COMPILER: 0x8DFA, IMPLEMENTATION_COLOR_READ_FORMAT: 0x8B9B,
+            IMPLEMENTATION_COLOR_READ_TYPE: 0x8B9A,
             MAX_VERTEX_ATTRIBS: 0x8869, MAX_VIEWPORT_DIMS: 0x0D3A, SCISSOR_BOX: 0x0C10,
-            IMPLEMENTATION_COLOR_READ_FORMAT: 0x8B9B, IMPLEMENTATION_COLOR_READ_TYPE: 0x8B9A,
-            FLOAT_VEC2: 0x8B50, FLOAT_VEC3: 0x8B51, FLOAT_VEC4: 0x8B52, FLOAT_MAT4: 0x8B5A,
+            VERTEX_ATTRIB_ARRAY_ENABLED: 0x8622, VERTEX_ATTRIB_ARRAY_SIZE: 0x8623,
+            VERTEX_ATTRIB_ARRAY_STRIDE: 0x8624, VERTEX_ATTRIB_ARRAY_TYPE: 0x8625,
+            VERTEX_ATTRIB_ARRAY_NORMALIZED: 0x886A, VERTEX_ATTRIB_ARRAY_POINTER: 0x8645,
+            VERTEX_ATTRIB_ARRAY_BUFFER_BINDING: 0x889F, CURRENT_VERTEX_ATTRIB: 0x8626,
+            FLOAT_VEC2: 0x8B50, FLOAT_VEC3: 0x8B51, FLOAT_VEC4: 0x8B52,
+            INT_VEC2: 0x8B53, INT_VEC3: 0x8B54, INT_VEC4: 0x8B55,
+            BOOL: 0x8B56, BOOL_VEC2: 0x8B57, BOOL_VEC3: 0x8B58, BOOL_VEC4: 0x8B59,
+            FLOAT_MAT2: 0x8B5A, FLOAT_MAT3: 0x8B5B, FLOAT_MAT4: 0x8B5C,
+            SAMPLER_2D: 0x8B5E, SAMPLER_CUBE: 0x8B60,
+            TEXTURE_2D: 0x0DE1, TEXTURE_CUBE_MAP: 0x8513, TEXTURE_BINDING_2D: 0x8069,
+            TEXTURE_BINDING_CUBE_MAP: 0x8514, TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
+            TEXTURE_CUBE_MAP_NEGATIVE_X: 0x8516, TEXTURE_CUBE_MAP_POSITIVE_Y: 0x8517,
+            TEXTURE_CUBE_MAP_NEGATIVE_Y: 0x8518, TEXTURE_CUBE_MAP_POSITIVE_Z: 0x8519,
+            TEXTURE_CUBE_MAP_NEGATIVE_Z: 0x851A, TEXTURE_WIDTH: 0x1000, TEXTURE_HEIGHT: 0x1001,
+            TEXTURE_MAG_FILTER: 0x2800, TEXTURE_MIN_FILTER: 0x2801, TEXTURE_WRAP_S: 0x2802,
+            TEXTURE_WRAP_T: 0x2803, ACTIVE_TEXTURE: 0x84E0, TEXTURE0: 0x84C0,
+            REPEAT: 0x2901, CLAMP_TO_EDGE: 0x812F, MIRRORED_REPEAT: 0x8370,
+            NEAREST: 0x2600, LINEAR: 0x2601, NEAREST_MIPMAP_NEAREST: 0x2700,
+            LINEAR_MIPMAP_NEAREST: 0x2701, NEAREST_MIPMAP_LINEAR: 0x2702, LINEAR_MIPMAP_LINEAR: 0x2703,
+            GENERATE_MIPMAP: 0x8191,
+            FRAMEBUFFER: 0x8D40, RENDERBUFFER: 0x8D41, COLOR_ATTACHMENT0: 0x8CE0,
+            DEPTH_ATTACHMENT: 0x8D00, STENCIL_ATTACHMENT: 0x8D20, DEPTH_STENCIL_ATTACHMENT: 0x821A,
+            NONE: 0, FRAMEBUFFER_COMPLETE: 0x8CD5, FRAMEBUFFER_INCOMPLETE_ATTACHMENT: 0x8CD6,
+            FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT: 0x8CD7,
+            FRAMEBUFFER_INCOMPLETE_DIMENSIONS: 0x8CD9, FRAMEBUFFER_UNSUPPORTED: 0x8CDD,
+            FRAMEBUFFER_BINDING: 0x8CA6, RENDERBUFFER_BINDING: 0x8CA7,
+            FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE: 0x8CD0, FRAMEBUFFER_ATTACHMENT_OBJECT_NAME: 0x8CD1,
+            FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL: 0x8CD2, FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE: 0x8CD3,
+            RENDERBUFFER_WIDTH: 0x8D42, RENDERBUFFER_HEIGHT: 0x8D43, RENDERBUFFER_INTERNAL_FORMAT: 0x8D44,
+            DEPTH_STENCIL: 0x84F9, UNSIGNED_INT_24_8: 0x84FA,
+            UNPACK_FLIP_Y_WEBGL: 0x9240, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
+            UNPACK_COLORSPACE_CONVERSION_WEBGL: 0x9243, BROWSER_DEFAULT_WEBGL: 0x9244,
         });
         return new Proxy(this, {
             get(target, property, receiver) {
@@ -741,24 +822,80 @@ class __RWWebGLRenderingContext {
         this.__viewport = values;
     }
     enable(capability) {
-        if (capability !== this.SCISSOR_TEST && capability !== this.BLEND) { this.__setError(this.INVALID_ENUM); return; }
+        const capabilities = [this.SCISSOR_TEST, this.BLEND, this.DEPTH_TEST, this.CULL_FACE,
+            this.STENCIL_TEST, this.POLYGON_OFFSET_FILL, this.SAMPLE_ALPHA_TO_COVERAGE,
+            this.SAMPLE_COVERAGE, this.DITHER];
+        if (!capabilities.includes(capability)) { this.__setError(this.INVALID_ENUM); return; }
         this.__enabled.add(capability);
         if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true);
         if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, true);
     }
     disable(capability) {
-        if (capability !== this.SCISSOR_TEST && capability !== this.BLEND) { this.__setError(this.INVALID_ENUM); return; }
+        const capabilities = [this.SCISSOR_TEST, this.BLEND, this.DEPTH_TEST, this.CULL_FACE,
+            this.STENCIL_TEST, this.POLYGON_OFFSET_FILL, this.SAMPLE_ALPHA_TO_COVERAGE,
+            this.SAMPLE_COVERAGE, this.DITHER];
+        if (!capabilities.includes(capability)) { this.__setError(this.INVALID_ENUM); return; }
         this.__enabled.delete(capability);
         if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false);
         if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, false);
     }
     isEnabled(capability) { return this.__enabled.has(capability); }
     __setError(error) { if (this.__error === this.NO_ERROR) this.__error = error; }
+    __setGlslUniform(location, values) {
+        if (!location || location.__programId === undefined) return false;
+        if (!__rw_webgl_glsl_uniform(this.__handle, location.__programId, location.__index, location.__type, values.map(Number))) {
+            this.__setError(this.INVALID_OPERATION);
+        }
+        return true;
+    }
+    __invalidateGlslProgram(program) {
+        if (program?.__nagaId) {
+            __rw_webgl_glsl_delete_program(this.__handle, program.__nagaId);
+            program.__nagaId = 0;
+            program.__reflection = null;
+        }
+    }
     blendFunc(source, destination) {
         if (!__rw_webgl_blend_func(this.__handle, source >>> 0, destination >>> 0)) this.__setError(this.INVALID_ENUM);
     }
     blendEquation(mode) {
         if (!__rw_webgl_blend_equation(this.__handle, mode >>> 0)) this.__setError(this.INVALID_ENUM);
+    }
+    blendEquationSeparate(modeRGB, modeAlpha) {
+        if (modeRGB !== modeAlpha) { this.__setError(this.INVALID_ENUM); return; }
+        this.blendEquation(modeRGB);
+    }
+    blendFuncSeparate(sourceRGB, destinationRGB, sourceAlpha, destinationAlpha) {
+        if (sourceRGB !== sourceAlpha || destinationRGB !== destinationAlpha) {
+            this.__setError(this.INVALID_ENUM); return;
+        }
+        this.blendFunc(sourceRGB, destinationRGB);
+    }
+    blendColor() { /* A later custom-blend stage consumes this color. */ }
+    depthFunc() { /* Depth testing is enabled when the Rust depth attachment lands. */ }
+    depthMask() {}
+    clearDepth() {}
+    clearStencil() {}
+    stencilFunc() {}
+    stencilFuncSeparate() {}
+    stencilMask() {}
+    stencilMaskSeparate() {}
+    stencilOp() {}
+    stencilOpSeparate() {}
+    cullFace() {}
+    frontFace() {}
+    lineWidth() {}
+    polygonOffset() {}
+    pixelStorei() {}
+    bindFramebuffer(target, framebuffer) {
+        if (target !== this.FRAMEBUFFER || framebuffer !== null) {
+            this.__setError(target === this.FRAMEBUFFER ? this.INVALID_OPERATION : this.INVALID_ENUM);
+        }
+    }
+    bindRenderbuffer(target, renderbuffer) {
+        if (target !== this.RENDERBUFFER || renderbuffer !== null) {
+            this.__setError(target === this.RENDERBUFFER ? this.INVALID_OPERATION : this.INVALID_ENUM);
+        }
     }
     clear(mask) { __rw_webgl_clear(this.__handle, Number(mask) >>> 0); }
     getParameter(parameter) {
@@ -771,8 +908,10 @@ class __RWWebGLRenderingContext {
         if (parameter === this.MAX_VIEWPORT_DIMS) return [16384, 16384];
         if (parameter === this.IMPLEMENTATION_COLOR_READ_FORMAT) return this.RGBA;
         if (parameter === this.IMPLEMENTATION_COLOR_READ_TYPE) return this.UNSIGNED_BYTE;
-        if (parameter === this.MAX_TEXTURE_SIZE || parameter === this.MAX_TEXTURE_IMAGE_UNITS || parameter === this.MAX_COMBINED_TEXTURE_IMAGE_UNITS || parameter === this.MAX_VARYING_VECTORS) return 0;
-        if (parameter === this.MAX_VERTEX_UNIFORM_VECTORS || parameter === this.MAX_FRAGMENT_UNIFORM_VECTORS) return 4;
+        if (parameter === this.MAX_TEXTURE_SIZE || parameter === this.MAX_CUBE_MAP_TEXTURE_SIZE) return 4096;
+        if (parameter === this.MAX_TEXTURE_IMAGE_UNITS || parameter === this.MAX_COMBINED_TEXTURE_IMAGE_UNITS) return 8;
+        if (parameter === this.MAX_VERTEX_TEXTURE_IMAGE_UNITS || parameter === this.MAX_VARYING_VECTORS) return 0;
+        if (parameter === this.MAX_VERTEX_UNIFORM_VECTORS || parameter === this.MAX_FRAGMENT_UNIFORM_VECTORS) return 256;
         this.__setError(this.INVALID_ENUM);
         return null;
     }
@@ -849,6 +988,79 @@ class __RWWebGLRenderingContext {
         if (parameter === this.BUFFER_USAGE) return buffer.__usage ?? this.STATIC_DRAW;
         return null;
     }
+    createTexture() {
+        const id = __rw_webgl_create_texture(this.__handle);
+        if (!id) return null;
+        const texture = new __RWWebGLTexture(id);
+        this.__textures.set(id, texture);
+        return texture;
+    }
+    deleteTexture(texture) {
+        if (!(texture instanceof __RWWebGLTexture)) return;
+        __rw_webgl_delete_texture(this.__handle, texture.__id);
+        this.__textures.delete(texture.__id);
+        for (const unit of this.__textureBindings) {
+            for (const target of [this.TEXTURE_2D, this.TEXTURE_CUBE_MAP]) {
+                if (unit[target] === texture) unit[target] = null;
+            }
+        }
+    }
+    activeTexture(texture) {
+        const unit = Number(texture) - this.TEXTURE0;
+        if (!Number.isInteger(unit) || unit < 0 || unit >= this.__textureBindings.length) {
+            this.__setError(this.INVALID_ENUM); return;
+        }
+        this.__textureUnit = unit;
+    }
+    bindTexture(target, texture) {
+        if (target !== this.TEXTURE_2D && target !== this.TEXTURE_CUBE_MAP) {
+            this.__setError(this.INVALID_ENUM); return;
+        }
+        if (texture !== null && (!(texture instanceof __RWWebGLTexture) || !this.__textures.has(texture.__id))) {
+            this.__setError(this.INVALID_OPERATION); return;
+        }
+        this.__textureBindings[this.__textureUnit][target] = texture;
+    }
+    __boundTextureForUpload(target) {
+        if (target === this.TEXTURE_2D) return this.__textureBindings[this.__textureUnit][this.TEXTURE_2D];
+        if (target >= this.TEXTURE_CUBE_MAP_POSITIVE_X && target <= this.TEXTURE_CUBE_MAP_NEGATIVE_Z) {
+            return this.__textureBindings[this.__textureUnit][this.TEXTURE_CUBE_MAP];
+        }
+        return undefined;
+    }
+    texParameteri(target, name, value) {
+        if (target !== this.TEXTURE_2D && target !== this.TEXTURE_CUBE_MAP) {
+            this.__setError(this.INVALID_ENUM); return;
+        }
+        const texture = this.__textureBindings[this.__textureUnit][target];
+        if (!__rw_webgl_tex_parameter(this.__handle, texture ? texture.__id : 0, name >>> 0, value | 0)) {
+            this.__setError(this.INVALID_ENUM);
+        }
+    }
+    texParameterf(target, name, value) { this.texParameteri(target, name, value); }
+    texImage2D(...args) {
+        if (args.length !== 9) {
+            // DOM image/canvas overloads are separate from the typed-array upload path.
+            this.__setError(this.INVALID_OPERATION);
+            __rw_console_messages.push('RenderWeave WebGL texImage2D DOM-source overload is not implemented');
+            return;
+        }
+        let [target, level, internalFormat, width, height, border, format, type, pixels] = args;
+        target >>>= 0; internalFormat >>>= 0; format >>>= 0; type >>>= 0;
+        level |= 0; width |= 0; height |= 0; border |= 0;
+        const texture = this.__boundTextureForUpload(target);
+        if (texture === undefined) { this.__setError(this.INVALID_ENUM); return; }
+        if (!texture) { this.__setError(this.INVALID_OPERATION); return; }
+        let bytes;
+        if (pixels === null || pixels === undefined || pixels === 0) bytes = [];
+        else if (pixels instanceof ArrayBuffer) bytes = Array.from(new Uint8Array(pixels));
+        else if (ArrayBuffer.isView(pixels)) bytes = Array.from(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength));
+        else throw new TypeError('texImage2D expects an ArrayBufferView, ArrayBuffer or null');
+        if (!__rw_webgl_tex_image_2d(this.__handle, texture.__id,
+            [target, level, internalFormat, width, height, border, format, type], bytes)) {
+            this.__setError(this.INVALID_VALUE);
+        }
+    }
     vertexAttribPointer(index, size, type, normalized, stride, offset) {
         const buffer = this.__arrayBuffer;
         if (!buffer) { this.__setError(this.INVALID_OPERATION); return; }
@@ -879,9 +1091,12 @@ class __RWWebGLRenderingContext {
     compileShader(shader) {
         if (!(shader instanceof __RWWebGLShader)) { this.__setError(this.INVALID_OPERATION); return; }
         const descriptor = __rw_compile_simple_shader(shader);
-        shader.__compiled = descriptor !== null;
+        const compiled = __rw_webgl_glsl_compile(this.__handle, shader.__nagaId, shader.__type, shader.__source);
+        shader.__nagaId = Number(compiled[1]) || 0;
+        const glslCompiled = compiled[0] === '1';
+        shader.__compiled = descriptor !== null || glslCompiled;
         shader.__descriptor = descriptor;
-        shader.__log = descriptor ? '' : 'RenderWeave supports only pass-through vec2 attributes, optional vec2 offset uniform and unary vec4 color uniform';
+        shader.__log = descriptor ? '' : compiled[2];
     }
     getShaderParameter(shader, parameter) {
         if (parameter === this.SHADER_TYPE) return shader?.__type ?? null;
@@ -891,21 +1106,40 @@ class __RWWebGLRenderingContext {
     }
     getShaderInfoLog(shader) { return shader?.__log || ''; }
     getShaderSource(shader) { return shader instanceof __RWWebGLShader ? shader.__source : null; }
-    deleteShader(shader) { if (shader instanceof __RWWebGLShader) { shader.__compiled = false; shader.__deleted = true; shader.__source = ''; } }
+    deleteShader(shader) {
+        if (!(shader instanceof __RWWebGLShader)) return;
+        if (shader.__nagaId) __rw_webgl_glsl_delete_shader(this.__handle, shader.__nagaId);
+        shader.__compiled = false; shader.__deleted = true; shader.__source = ''; shader.__nagaId = 0;
+    }
     createProgram() { return new __RWWebGLProgram(); }
     attachShader(program, shader) {
         if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) { this.__setError(this.INVALID_OPERATION); return; }
+        this.__invalidateGlslProgram(program);
         if (shader.__type === this.VERTEX_SHADER) program.__vertex = shader; else program.__fragment = shader;
         program.__linked = false;
     }
     bindAttribLocation(program, index, name) {
         if (!(program instanceof __RWWebGLProgram)) { this.__setError(this.INVALID_OPERATION); return; }
+        this.__invalidateGlslProgram(program);
         program.__bindings.set(String(name), index | 0);
         program.__linked = false;
     }
     linkProgram(program) {
         if (!(program instanceof __RWWebGLProgram)) { this.__setError(this.INVALID_OPERATION); return; }
         if (!program.__vertex?.__compiled || !program.__fragment?.__compiled) { program.__linked = false; return; }
+        this.__invalidateGlslProgram(program);
+        if (program.__vertex.__nagaId && program.__fragment.__nagaId) {
+            const names = [], locations = [];
+            for (const [name, location] of program.__bindings) { names.push(name); locations.push(location); }
+            const linked = __rw_webgl_glsl_link(this.__handle, program.__vertex.__nagaId, program.__fragment.__nagaId, names, locations);
+            program.__linked = linked[0] === '1';
+            program.__log = linked[2] || '';
+            if (program.__linked) {
+                program.__nagaId = Number(linked[1]) || 0;
+                program.__reflection = JSON.parse(linked[3]);
+            }
+            return;
+        }
         program.__linked = true;
         program.__attribute = program.__bindings.get(program.__vertex.__descriptor.attribute) ?? 0;
         program.__offset = program.__vertex.__descriptor.offset ? (program.__bindings.get(program.__vertex.__descriptor.offset) ?? 10) : null;
@@ -916,8 +1150,8 @@ class __RWWebGLRenderingContext {
     }
     getProgramParameter(program, parameter) {
         if (parameter === this.LINK_STATUS) return !!program?.__linked;
-        if (parameter === this.ACTIVE_ATTRIBUTES) return program?.__linked ? 1 : 0;
-        if (parameter === this.ACTIVE_UNIFORMS) return program?.__linked ? (program.__offset ? 1 : 0) + (program.__matrix ? 1 : 0) + (program.__color ? 1 : 0) : 0;
+        if (parameter === this.ACTIVE_ATTRIBUTES) return program?.__linked ? (program.__reflection ? program.__reflection.attributes.length : 1) : 0;
+        if (parameter === this.ACTIVE_UNIFORMS) return program?.__linked ? (program.__reflection ? program.__reflection.uniforms.length : (program.__offset ? 1 : 0) + (program.__matrix ? 1 : 0) + (program.__color ? 1 : 0)) : 0;
         if (parameter === this.VALIDATE_STATUS) return !!program?.__validated;
         if (parameter === this.DELETE_STATUS) return !!program?.__deleted;
         if (parameter === this.ATTACHED_SHADERS) return program?.__linked ? [program.__vertex, program.__fragment].filter(Boolean).length : 0;
@@ -934,11 +1168,19 @@ class __RWWebGLRenderingContext {
     isShader(shader) { return shader instanceof __RWWebGLShader && !shader.__deleted; }
     isBuffer(buffer) { return buffer instanceof __RWWebGLBuffer && this.__buffers.has(buffer.__id); }
     getActiveAttrib(program, index) {
+        if (program?.__reflection) {
+            const entry = program.__reflection.attributes[index];
+            return entry ? { name: entry.name, size: 1, type: __rw_gl_type_enum(entry.type) } : null;
+        }
         if (!program?.__linked || index !== 0) return null;
         return { name: program.__vertex.__descriptor.attribute, size: 1, type: this.FLOAT_VEC2 };
     }
     getActiveUniform(program, index) {
         if (!program?.__linked || index < 0 || index >= this.getProgramParameter(program, this.ACTIVE_UNIFORMS)) return null;
+        if (program.__reflection) {
+            const entry = program.__reflection.uniforms[index];
+            return entry ? { name: entry.name, size: 1, type: __rw_gl_type_enum(entry.type) } : null;
+        }
         const entries = [];
         if (program.__vertex.__descriptor.offset) entries.push({ name: program.__vertex.__descriptor.offset, size: 1, type: this.FLOAT_VEC2 });
         if (program.__vertex.__descriptor.matrix) entries.push({ name: program.__vertex.__descriptor.matrix, size: 1, type: this.FLOAT_MAT4 });
@@ -950,16 +1192,33 @@ class __RWWebGLRenderingContext {
         if (!(program instanceof __RWWebGLProgram) || !program.__linked) { this.__setError(this.INVALID_OPERATION); return; }
         this.__program = program;
     }
-    deleteProgram(program) { if (program) { program.__linked = false; program.__deleted = true; if (this.__program === program) this.__program = null; } }
+    deleteProgram(program) {
+        if (!program) return;
+        this.__invalidateGlslProgram(program);
+        program.__linked = false; program.__deleted = true; if (this.__program === program) this.__program = null;
+    }
     detachShader(program, shader) {
         if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) { this.__setError(this.INVALID_OPERATION); return; }
+        this.__invalidateGlslProgram(program);
         if (program.__vertex === shader) program.__vertex = null;
         if (program.__fragment === shader) program.__fragment = null;
         program.__linked = false;
     }
-    getAttribLocation(program, name) { return program?.__linked && name === program.__vertex.__descriptor.attribute ? program.__attribute : -1; }
+    getAttribLocation(program, name) {
+        if (!program?.__linked) return -1;
+        if (program.__reflection) {
+            const entry = program.__reflection.attributes.find(attribute => attribute.name === name);
+            return entry ? entry.location : -1;
+        }
+        return name === program.__vertex.__descriptor.attribute ? program.__attribute : -1;
+    }
     getUniformLocation(program, name) {
         if (!program?.__linked) return null;
+        if (program.__reflection) {
+            const index = program.__reflection.uniforms.findIndex(uniform => uniform.name === name);
+            if (index < 0) return null;
+            return { __index: index, __programId: program.__nagaId, __type: program.__reflection.uniforms[index].type };
+        }
         if (name === program.__vertex.__descriptor.offset) return { __index: program.__offset };
         if (program.__fragment.__descriptor.color && name === program.__fragment.__descriptor.color) return { __index: program.__color };
         if (name === program.__vertex.__descriptor.matrix) return { __index: program.__matrix };
@@ -968,37 +1227,93 @@ class __RWWebGLRenderingContext {
     enableVertexAttribArray(index) {
         if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, true)) this.__setError(this.INVALID_VALUE);
     }
+    uniform1f(location, x) {
+        if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, [Number(x)])) return;
+        this.__setError(this.INVALID_OPERATION);
+    }
+    uniform1i(location, x) {
+        if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, [Number(x)])) return;
+        this.__setError(this.INVALID_OPERATION);
+    }
+    uniform1fv(location, value) {
+        if (location === null || location === undefined) return;
+        if (!this.__setGlslUniform(location, Array.from(value))) this.__setError(this.INVALID_OPERATION);
+    }
+    uniform1iv(location, value) { this.uniform1fv(location, value); }
     uniform4f(location, x, y, z, w) {
+        if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, [Number(x), Number(y), Number(z), Number(w)])) return;
         if (!location || !Number.isInteger(location.__index)) { this.__setError(this.INVALID_OPERATION); return; }
         if (!__rw_webgl_uniform4f(this.__handle, location.__index, Number(x), Number(y), Number(z), Number(w))) this.__setError(this.INVALID_VALUE);
     }
-    uniform3f(location, x, y, z) { this.uniform4f(location, x, y, z, 1); }
+    uniform3f(location, x, y, z) {
+        if (location === null || location === undefined) return;
+        this.uniform4f(location, x, y, z, 1);
+    }
     uniform2fv(location, value) {
+        if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, Array.from(value).slice(0, 2))) return;
         if (!location || !Number.isInteger(location.__index) || value.length < 2) { this.__setError(this.INVALID_VALUE); return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), 0, 0);
     }
-    uniform2f(location, x, y) { this.uniform4f(location, Number(x), Number(y), 0, 0); }
+    uniform2f(location, x, y) {
+        if (location === null || location === undefined) return;
+        this.uniform4f(location, Number(x), Number(y), 0, 0);
+    }
     uniform3fv(location, value) {
+        if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, Array.from(value).slice(0, 3))) return;
         if (!location || !Number.isInteger(location.__index) || value.length < 3) { this.__setError(this.INVALID_VALUE); return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), Number(value[2]), 1);
     }
     uniform4fv(location, value) {
+        if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, Array.from(value).slice(0, 4))) return;
         if (!location || !Number.isInteger(location.__index) || value.length < 4) { this.__setError(this.INVALID_VALUE); return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), Number(value[2]), Number(value[3]));
     }
     uniformMatrix4fv(location, transpose, value) {
+        if (location === null || location === undefined) return;
         if (!location || !Number.isInteger(location.__index) || value.length !== 16) { this.__setError(this.INVALID_VALUE); return; }
         const matrix = Array.from(value, Number);
         if (transpose) {
             const copy = matrix.slice();
             for (let column = 0; column < 4; column++) for (let row = 0; row < 4; row++) matrix[column * 4 + row] = copy[row * 4 + column];
         }
+        if (this.__setGlslUniform(location, matrix)) return;
         if (!__rw_webgl_uniform_matrix4fv(this.__handle, location.__index, matrix)) this.__setError(this.INVALID_VALUE);
+    }
+    __matrixValues(value, size, transpose) {
+        if (!value || value.length < size * size) { this.__setError(this.INVALID_VALUE); return null; }
+        const matrix = Array.from(value).slice(0, size * size).map(Number);
+        if (transpose) {
+            const copy = matrix.slice();
+            for (let column = 0; column < size; column++) for (let row = 0; row < size; row++) matrix[column * size + row] = copy[row * size + column];
+        }
+        return matrix;
+    }
+    uniformMatrix2fv(location, transpose, value) {
+        if (location === null || location === undefined) return;
+        const matrix = this.__matrixValues(value, 2, transpose);
+        if (matrix && !this.__setGlslUniform(location, matrix)) this.__setError(this.INVALID_OPERATION);
+    }
+    uniformMatrix3fv(location, transpose, value) {
+        if (location === null || location === undefined) return;
+        const matrix = this.__matrixValues(value, 3, transpose);
+        if (matrix && !this.__setGlslUniform(location, matrix)) this.__setError(this.INVALID_OPERATION);
     }
     drawArrays(mode, first, count) {
         if (!this.__program?.__linked) { this.__setError(this.INVALID_OPERATION); return; }
         const p = this.__program;
         first |= 0; count |= 0;
+        if (p.__nagaId) {
+            if (mode !== this.TRIANGLES && mode !== this.TRIANGLE_STRIP && mode !== this.TRIANGLE_FAN) { this.__setError(this.INVALID_ENUM); return; }
+            if (count < 3) return;
+            if (!__rw_webgl_glsl_draw(this.__handle, p.__nagaId, [mode >>> 0, first, count, 0, 0, 0])) this.__setError(this.INVALID_OPERATION);
+            return;
+        }
         if (mode === this.TRIANGLES || mode === this.TRIANGLE_STRIP) {
             if (count < 3) return;
             const steps = mode === this.TRIANGLES ? 1 : count - 2;
@@ -1032,6 +1347,10 @@ class __RWWebGLRenderingContext {
         const indices = this.__elementArrayBuffer;
         if (mode !== this.TRIANGLES || !p?.__linked || !indices) { this.__setError(this.INVALID_OPERATION); return; }
         if (type !== this.UNSIGNED_BYTE && type !== this.UNSIGNED_SHORT) { this.__setError(this.INVALID_ENUM); return; }
+        if (p.__nagaId) {
+            if (!__rw_webgl_glsl_draw(this.__handle, p.__nagaId, [mode >>> 0, 0, count | 0, type >>> 0, offset | 0, indices.__id])) this.__setError(this.INVALID_OPERATION);
+            return;
+        }
         if (!__rw_webgl_draw_simple_elements(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, type >>> 0, count | 0, offset | 0, indices.__id, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) this.__setError(this.INVALID_OPERATION);
     }
     readPixels(x, y, width, height, format, type, pixels, destinationOffset = 0) {
@@ -1098,10 +1417,8 @@ class __RWCanvasElement extends __RWElement {
             if (!this.__context) { this.__context = new __RWWebGLRenderingContext(this, this.__handle); this.__contextType = 'webgl'; }
             return this.__context;
         }
-        if (type !== '2d') {
-            __rw_console_messages.push(`RenderWeave canvas context '${type}' is not implemented`);
-            return null;
-        }
+        // Browsers return null for an unavailable context type; Three.js probes
+        // 'webgl2' before falling back to WebGL 1 and treats a null as normal.
         return null;
     }
     toDataURL() { throw new Error('RenderWeave HTMLCanvasElement.toDataURL is not implemented'); }
@@ -1260,4 +1577,5 @@ globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
 globalThis.WebGLBuffer = __RWWebGLBuffer;
+globalThis.WebGLTexture = __RWWebGLTexture;
 

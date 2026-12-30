@@ -1,0 +1,134 @@
+#![allow(missing_docs)]
+#![allow(clippy::float_cmp, clippy::needless_raw_string_hashes)]
+
+use std::collections::HashMap;
+
+use renderweave_glsl::{Program, Shader, ShaderStage, UniformValue};
+
+fn link(vertex: &str, fragment: &str) -> Program {
+    let vertex = Shader::compile(ShaderStage::Vertex, vertex).unwrap();
+    let fragment = Shader::compile(ShaderStage::Fragment, fragment).unwrap();
+    Program::link(&vertex, &fragment, &[]).unwrap()
+}
+
+fn set(program: &mut Program, name: &str, value: UniformValue) {
+    let index = program.uniform_index(name).unwrap();
+    program.set_uniform(index, value).unwrap();
+}
+
+#[test]
+fn executes_offset_and_color_uniforms_through_typed_ir() {
+    let mut program = link(
+        r#"
+        precision highp float;
+        attribute vec2 a_position;
+        uniform vec2 u_offset;
+        void main() { gl_Position = vec4(a_position + u_offset, 0.0, 1.0); }
+        "#,
+        r#"
+        precision highp float;
+        uniform vec4 tint;
+        void main() { gl_FragColor = tint; }
+        "#,
+    );
+    assert_eq!(program.attribute_location("a_position"), Some(0));
+    set(
+        &mut program,
+        "u_offset",
+        UniformValue::FloatVector(vec![0.25, -0.5]),
+    );
+    set(
+        &mut program,
+        "tint",
+        UniformValue::FloatVector(vec![0.1, 0.2, 0.3, 0.4]),
+    );
+    let attributes = HashMap::from([("a_position".to_owned(), vec![0.25, 0.5])]);
+    assert_eq!(
+        program.execute_vertex(&attributes).unwrap(),
+        [0.5, 0.0, 0.0, 1.0]
+    );
+    assert_eq!(
+        program.execute_fragment([0.0; 4]).unwrap(),
+        Some([0.1, 0.2, 0.3, 0.4])
+    );
+}
+
+#[test]
+fn matrix_vector_product_is_column_major() {
+    let mut program = link(
+        r#"
+        precision highp float;
+        attribute vec3 position;
+        uniform mat4 transform;
+        void main() { gl_Position = transform * vec4(position, 1.0); }
+        "#,
+        "precision mediump float; void main() { gl_FragColor = vec4(1.0); }",
+    );
+    set(
+        &mut program,
+        "transform",
+        UniformValue::Matrix {
+            columns: 4,
+            rows: 4,
+            values: vec![
+                2.0, 0.0, 0.0, 0.0, // column 0
+                0.0, 3.0, 0.0, 0.0, // column 1
+                0.0, 0.0, 4.0, 0.0, // column 2
+                5.0, 6.0, 7.0, 1.0, // column 3
+            ],
+        },
+    );
+    let attributes = HashMap::from([("position".to_owned(), vec![1.0, -2.0, 0.5])]);
+    assert_eq!(
+        program.execute_vertex(&attributes).unwrap(),
+        [7.0, 0.0, 9.0, 1.0]
+    );
+}
+
+#[test]
+fn runs_three_style_functions_swizzles_and_power_mix_select() {
+    let mut program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        uniform vec3 diffuse;
+        uniform float opacity;
+        vec4 sRGBTransferOETF(in vec4 value) {
+            vec3 high = pow(value.rgb, vec3(0.41666)) * 1.055 - vec3(0.055);
+            vec3 low = value.rgb * 12.92;
+            bvec3 selectLow = lessThanEqual(value.rgb, vec3(0.0031308));
+            return vec4(mix(high, low, selectLow), value.a);
+        }
+        void main() {
+            vec4 c = vec4(diffuse, opacity);
+            gl_FragColor = sRGBTransferOETF(c);
+        }
+        "#,
+    );
+    set(
+        &mut program,
+        "diffuse",
+        UniformValue::FloatVector(vec![0.2, 0.0, 0.5]),
+    );
+    set(&mut program, "opacity", UniformValue::Float(0.75));
+    let color = program.execute_fragment([0.0; 4]).unwrap().unwrap();
+    let expected = [
+        1.055 * 0.2_f32.powf(0.41666) - 0.055,
+        0.0,
+        1.055 * 0.5_f32.powf(0.41666) - 0.055,
+        0.75,
+    ];
+    for (actual, expected) in color.into_iter().zip(expected) {
+        assert!((actual - expected).abs() < 1e-5, "{actual} vs {expected}");
+    }
+}
+
+#[test]
+fn discard_returns_no_fragment_color() {
+    let mut program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        "precision highp float; uniform float opacity; void main() { if (opacity < 0.0) discard; gl_FragColor = vec4(opacity); }",
+    );
+    set(&mut program, "opacity", UniformValue::Float(-1.0));
+    assert_eq!(program.execute_fragment([0.0; 4]).unwrap(), None);
+}

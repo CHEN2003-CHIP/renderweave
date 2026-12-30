@@ -12,6 +12,7 @@ members = [
   "crates/renderweave-mcp",
   "crates/renderweave-web",
   "crates/renderweave-script",
+  "crates/renderweave-glsl",
 ]
 
 [workspace.package]
@@ -29,6 +30,7 @@ scraper = "0.24.0"
 tiktoken-rs = "0.12.1"
 schemars = { version = "1.2.3", features = ["derive"] }
 serde_json = "1.0.149"
+naga = { version = "=31.0.1", features = ["glsl-in"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

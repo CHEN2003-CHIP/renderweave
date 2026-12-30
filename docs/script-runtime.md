@@ -262,7 +262,10 @@ Supported `drawArrays`
 `TRIANGLES` calls read typed `vec2` attributes from Rust buffers, apply the offset and
 rasterize an anti-aliased triangle into the Vello page surface. `uniform2f`/`uniform2fv`,
 `uniform3f`/`uniform3fv` and `uniform4f`/`uniform4fv` feed scalars or typed arrays into the
-vec2 offset and vec4/vec3 color uniforms;
+vec2 offset and vec4/vec3 color uniforms. Passing `null` (or the `null` returned by
+`getUniformLocation` for an inactive uniform) to any scalar, vector or matrix uniform
+setter is a silent no-op, as required by WebGL; invalid non-null handle objects still
+raise the documented error;
 `validateProgram`/`VALIDATE_STATUS` and `isProgram`/`isShader`/`isBuffer` report object
 validity, including deletion of buffers. Deleted shaders/programs are retained only as
 inert references: `isShader`/`isProgram` return false, links clear, and deleting the
@@ -276,9 +279,9 @@ edges may double-blend when `BLEND` is enabled. Other primitive topologies remai
 `drawArrays(TRIANGLE_FAN, ...)` expands to a temporary unsigned-short element buffer,
 reuses indexed triangle rasterization, restores the previous element binding and deletes
 the temporary buffer. A four-vertex fan rectangle is verified in final-page pixels.
-multiple attributes, varyings, arbitrary matrices,
-textures, matrices, textures, framebuffers and depth/stencil remain
-unsupported and fail compile or explicit WebGL error paths. Three.js remains unsupported.
+This compact one-attribute/one-color path remains the fast path for simple programs. The
+general Rust GLSL execution path below adds typed matrices, multiple uniforms and
+Three.js-generated shaders without removing those tested fast-path guarantees.
 `SCISSOR_TEST` and `colorMask` apply to both clears and triangle fragment writes; partial
 masks preserve disabled RGBA channels and re-premultiply the resulting pixel.
 `getParameter` reports the current `SCISSOR_BOX` and `VIEWPORT`, plus truthful configured
@@ -288,8 +291,10 @@ limits `MAX_VERTEX_ATTRIBS=16` and `MAX_VIEWPORT_DIMS=[16384,16384]`.
 Unknown `getParameter` pnames return null and set `INVALID_ENUM`.
 `getShaderPrecisionFormat` reports f32-compatible range/precision values for the six
 lowp/mediump/highp float/int precision enums and rejects unknown enums.
-Texture limits and `MAX_VARYING_VECTORS` report 0 until those features exist;
-vertex/fragment uniform vector capacity reports the four implemented slots.
+Texture upload storage has a configured limit of `MAX_TEXTURE_SIZE=4096`, eight fragment
+texture units and eight combined units. Shader texture sampling is still pending, so it is
+not advertised as a working sampler feature. `MAX_VARYING_VECTORS` reports 0 until fragment
+input interpolation exists; vertex/fragment uniform vector capacity reports 256.
 `viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
 the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
 triangle into a right-side viewport and verifies its final yellow pixels.
@@ -303,8 +308,41 @@ use `SourceOver` for `blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` and additive `P
 SourceOver and additive pixels; unsupported factor pairs enter `INVALID_ENUM`.
 `blendEquation(FUNC_ADD)` is accepted; subtract/reverse-subtract equations remain
 unsupported and enter `INVALID_ENUM`.
-Only `SCISSOR_TEST` and `BLEND` are accepted by `enable`/`disable`; unimplemented caps such
-as `DEPTH_TEST` and `CULL_FACE` report `INVALID_ENUM` and never enter the enabled set.
+`enable`/`disable` retain the standard WebGL 1 capability state needed by Three.js during
+initialization. Only `SCISSOR_TEST` and `BLEND` currently change rasterization; depth,
+stencil, culling and related state are not yet consumed by the raster stage and are named
+as open gates below.
+
+## Typed Rust GLSL execution and Three.js gate
+
+`renderweave-glsl` is a separate Rust crate. It lifts the GLSL ES 1.00 surface syntax used by
+Three.js (`attribute`, `varying`, `gl_FragColor`, legacy texture names, const parameters and
+uniform bindings), lets Naga preprocess and type-check the source, then executes the typed
+IR directly in this project. There is no browser, ANGLE or native shader compiler process.
+
+The CPU interpreter covers floating/integer/boolean scalars, vectors, column-major matrices,
+constructors, swizzles, access chains, pointers, local/global stores, function calls,
+branches, loops, `discard`, selected math/relational operations, type conversion and
+uniforms. The linked program reflects attribute and uniform names/types through
+`getActiveAttrib`, `getActiveUniform`, `getAttribLocation` and `getUniformLocation`.
+`uniform1f/1i`, vector setters, `uniformMatrix2fv/3fv/4fv`, typed buffer uploads and
+`drawArrays(TRIANGLES/TRIANGLE_STRIP/TRIANGLE_FAN)` plus indexed triangles reach the Rust
+program and Vello backing surface.
+
+The external gate is an unmodified, SHA-256-pinned Three.js 0.160.0 `three.module.js`: its
+`WebGLRenderer` initializes, clears the canvas, compiles the real generated
+`MeshBasicMaterial` vertex/fragment template, sets camera matrices and `diffuse`/`opacity`,
+uploads one `BufferGeometry` position attribute and renders a green triangle over a red
+clear. `tests/three.rs` checks the final Vello pixel; `tests/headless.rs` keeps a
+network-independent vec3/mat4/uniform/discard-compatible execution test. The full generated
+shader modules also compile, link and execute in `renderweave-glsl/tests/three_shaders.rs`.
+
+This gate is deliberately narrow. Fragment entry inputs are currently supplied as zero and
+per-pixel varying interpolation is not implemented. Texture uploads are stored but shaders
+cannot sample them yet. Depth testing, culling, stencil, framebuffers, broad GLSL built-ins,
+multiple materials/lights/shadows, WebGL2/WebGPU and a larger Three.js corpus remain open.
+Passing one `MeshBasicMaterial` page is evidence of a working Rust shader/raster slice, not
+general Three.js or HyperFrames compatibility.
 
 ## Real GSAP probe
 
