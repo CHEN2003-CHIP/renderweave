@@ -1496,6 +1496,42 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_tex_sub_image_2d",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, id: u32, values: Vec<i64>, pixels: Vec<u8>| -> bool {
+                        if values.len() != 8 {
+                            return false;
+                        }
+                        let (Ok(target), Ok(format), Ok(kind)) = (
+                            u32::try_from(values[0]),
+                            u32::try_from(values[6]),
+                            u32::try_from(values[7]),
+                        ) else {
+                            return false;
+                        };
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_tex_sub_image_2d(
+                                    id,
+                                    target,
+                                    i32::try_from(values[1]).unwrap_or(-1),
+                                    i32::try_from(values[2]).unwrap_or(-1),
+                                    i32::try_from(values[3]).unwrap_or(-1),
+                                    i32::try_from(values[4]).unwrap_or(-1),
+                                    i32::try_from(values[5]).unwrap_or(-1),
+                                    format,
+                                    kind,
+                                    &pixels,
+                                )
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_texture_level_info",
                 Function::new(
                     context.clone(),

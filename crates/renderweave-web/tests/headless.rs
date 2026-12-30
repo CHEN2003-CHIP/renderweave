@@ -1528,6 +1528,12 @@ fn webgl_tex_image_accepts_canvas_imagedata_flip_and_premultiply() {
         const level2 = __rw_webgl_texture_level_pixels(gl.__handle, texture.__id, gl.TEXTURE_2D, 2);
         if (level1.length !== 16 || level1.slice(0, 4).join(',') !== '20,20,20,255') throw new Error('mip level 1 mismatch: ' + level1.slice(0, 4).join(','));
         if (level2.join(',') !== '60,60,60,255') throw new Error('mip level 2 mismatch: ' + level2.join(','));
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 1, 1, 2, 1, gl.RGBA, gl.UNSIGNED_BYTE,
+            new Uint8Array([255,0,255,255, 0,255,255,128]));
+        const updated = raw();
+        if (updated.slice(20, 28).join(',') !== '255,0,255,255,0,255,255,128') throw new Error('texSubImage2D bytes mismatch');
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 3, 0, 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(8));
+        if (gl.getError() !== gl.INVALID_VALUE) throw new Error('out-of-bounds texSubImage2D did not fail');
         const npot = new ImageData(new Uint8ClampedArray(12), 3, 1);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, npot);
         gl.generateMipmap(gl.TEXTURE_2D);

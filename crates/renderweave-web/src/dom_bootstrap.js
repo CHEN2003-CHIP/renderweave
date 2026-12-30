@@ -1143,6 +1143,24 @@ class __RWWebGLRenderingContext {
             this.__setError(this.INVALID_OPERATION);
         }
     }
+    texSubImage2D(...args) {
+        if (args.length !== 9) { this.__setError(this.INVALID_OPERATION); return; }
+        let [target, level, xOffset, yOffset, width, height, format, type, pixels] = args;
+        target >>>= 0; format >>>= 0; type >>>= 0;
+        level |= 0; xOffset |= 0; yOffset |= 0; width |= 0; height |= 0;
+        const texture = this.__boundTextureForUpload(target);
+        if (texture === undefined) { this.__setError(this.INVALID_ENUM); return; }
+        if (!texture) { this.__setError(this.INVALID_OPERATION); return; }
+        if (format !== this.RGBA || type !== this.UNSIGNED_BYTE) { this.__setError(this.INVALID_ENUM); return; }
+        let bytes;
+        if (pixels instanceof ArrayBuffer) bytes = Array.from(new Uint8Array(pixels));
+        else if (ArrayBuffer.isView(pixels)) bytes = Array.from(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength));
+        else throw new TypeError('texSubImage2D expects an ArrayBufferView or ArrayBuffer');
+        if (!__rw_webgl_tex_sub_image_2d(this.__handle, texture.__id,
+            [target, level, xOffset, yOffset, width, height, format, type], bytes)) {
+            this.__setError(this.INVALID_VALUE);
+        }
+    }
     vertexAttribPointer(index, size, type, normalized, stride, offset) {
         const buffer = this.__arrayBuffer;
         if (!buffer) { this.__setError(this.INVALID_OPERATION); return; }

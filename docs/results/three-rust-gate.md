@@ -58,6 +58,8 @@ decoded-image registry, with straight-RGBA conversion plus `UNPACK_FLIP_Y_WEBGL`
 flipped ImageData and premultiplied translucent texels. `generateMipmap` builds stored
 RGBA8 box-filtered chains for power-of-two 2D textures and each cube-map face; a test checks
 levels 4x4 -> 2x2 -> 1x1 byte values and rejects non-power-of-two generation.
+Typed-array `texSubImage2D` updates an arbitrary RGBA8 rectangle inside an existing level;
+the same byte-exact test verifies destination offsets and out-of-bounds rejection.
 
 ## What this proves
 

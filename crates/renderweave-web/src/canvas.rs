@@ -825,6 +825,71 @@ impl CanvasSurface {
         ])
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn webgl_tex_sub_image_2d(
+        &self,
+        id: u32,
+        target: u32,
+        level: i32,
+        x_offset: i32,
+        y_offset: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        kind: u32,
+        pixels: &[u8],
+    ) -> bool {
+        let (Ok(x_offset), Ok(y_offset), Ok(width), Ok(height)) = (
+            u32::try_from(x_offset),
+            u32::try_from(y_offset),
+            u32::try_from(width),
+            u32::try_from(height),
+        ) else {
+            return false;
+        };
+        if format != 0x1908 || kind != 0x1401 || width == 0 || height == 0 {
+            return false;
+        }
+        let Some(expected) = width
+            .checked_mul(height)
+            .and_then(|count| count.checked_mul(4))
+            .and_then(|bytes| usize::try_from(bytes).ok())
+        else {
+            return false;
+        };
+        if pixels.len() != expected {
+            return false;
+        }
+        let mut inner = self.lock();
+        let Some(texture_level) = inner
+            .webgl
+            .textures
+            .get_mut(&id)
+            .and_then(|texture| texture.levels.get_mut(&(target, level)))
+        else {
+            return false;
+        };
+        let Some(right) = x_offset.checked_add(width) else {
+            return false;
+        };
+        let Some(top) = y_offset.checked_add(height) else {
+            return false;
+        };
+        if right > texture_level.width || top > texture_level.height {
+            return false;
+        }
+        let source_stride = width as usize * 4;
+        let destination_stride = texture_level.width as usize * 4;
+        for row in 0..height as usize {
+            let source = row * source_stride;
+            let destination =
+                (y_offset as usize + row) * destination_stride + x_offset as usize * 4;
+            texture_level.pixels[destination..destination + source_stride]
+                .copy_from_slice(&pixels[source..source + source_stride]);
+        }
+        true
+    }
+
     pub(crate) fn webgl_texture_level_pixels(&self, id: u32, target: u32, level: i32) -> Vec<u8> {
         self.lock()
             .webgl
