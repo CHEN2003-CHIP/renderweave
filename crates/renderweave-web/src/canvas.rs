@@ -8,8 +8,8 @@ use std::f32::consts::{PI, TAU};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use anyrender::{PaintScene, RenderContext, Scene};
-use blitz_dom::Widget;
 use blitz_dom::node::ComputedStyles;
+use blitz_dom::{IntrinsicSizes, Widget};
 use fontdue::{Font as FontdueFont, FontSettings};
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
@@ -573,6 +573,53 @@ struct CanvasWidget {
     surface: Arc<CanvasSurface>,
 }
 
+struct DecodedImageWidget {
+    width: u32,
+    height: u32,
+    pixels: Arc<Vec<u8>>,
+}
+
+impl Widget for DecodedImageWidget {
+    #[allow(clippy::cast_precision_loss)]
+    fn intrinsic_sizes(&self) -> IntrinsicSizes {
+        IntrinsicSizes {
+            width: Some(self.width as f32),
+            height: Some(self.height as f32),
+            ratio: Some(self.width as f32 / self.height as f32),
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _render_ctx: &mut dyn RenderContext,
+        _styles: &ComputedStyles,
+        width: u32,
+        height: u32,
+        _scale: f64,
+    ) -> Scene {
+        let mut scene = Scene::new();
+        if self.width == 0 || self.height == 0 || width == 0 || height == 0 {
+            return scene;
+        }
+        let pixels: Arc<Vec<u8>> = Arc::clone(&self.pixels);
+        let erased: Arc<dyn AsRef<[u8]> + Send + Sync> = pixels;
+        let image = ImageData {
+            data: Blob::new(erased),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::AlphaPremultiplied,
+            width: self.width,
+            height: self.height,
+        };
+        let brush = ImageBrush::new(image);
+        let transform = Affine::scale_non_uniform(
+            f64::from(width) / f64::from(self.width),
+            f64::from(height) / f64::from(self.height),
+        );
+        scene.draw_image(brush.as_ref(), transform);
+        scene
+    }
+}
+
 impl Widget for CanvasWidget {
     fn paint(
         &mut self,
@@ -607,6 +654,18 @@ impl Widget for CanvasWidget {
 
 pub(crate) fn widget(surface: Arc<CanvasSurface>) -> Box<dyn Widget> {
     Box::new(CanvasWidget { surface })
+}
+
+pub(crate) fn decoded_image_widget(
+    width: u32,
+    height: u32,
+    pixels: Arc<Vec<u8>>,
+) -> Box<dyn Widget> {
+    Box::new(DecodedImageWidget {
+        width,
+        height,
+        pixels,
+    })
 }
 
 // Drawing implementation is kept in a second `impl` to keep host bindings grouped by operation.

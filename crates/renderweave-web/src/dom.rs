@@ -116,24 +116,54 @@ impl ScriptedWebDocument {
             globals.set(
                 "__rw_load_image",
                 Function::new(context.clone(), move |source: String| -> Vec<i64> {
-                    match decode_image_source(&source, image_base.as_deref()) {
-                        Ok((width, height, rgba)) => {
-                            let Some(id) = image_state
-                                .borrow_mut()
-                                .register_rgba_image(width, height, &rgba)
-                            else {
-                                image_diagnostics
+                    load_image_for_web(
+                        &image_state,
+                        &image_diagnostics,
+                        &source,
+                        image_base.as_deref(),
+                    )
+                })?,
+            )?;
+            let image_state = Rc::clone(&web);
+            let image_diagnostics = Rc::clone(&diagnostics);
+            let image_base = base_dir.map(Path::to_owned);
+            globals.set(
+                "__rw_element_load_image",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, source: String| -> Vec<i64> {
+                        let result = load_image_for_web(
+                            &image_state,
+                            &image_diagnostics,
+                            &source,
+                            image_base.as_deref(),
+                        );
+                        if result.first() == Some(&0) {
+                            if let Ok(image_id) = u32::try_from(result[1])
+                                && image_state
                                     .borrow_mut()
-                                    .push("decoded image dimensions/bytes were invalid".to_owned());
-                                return vec![-5];
-                            };
-                            vec![0, i64::from(id), i64::from(width), i64::from(height)]
+                                    .attach_image_widget(handle, image_id)
+                            {
+                                return result;
+                            }
+                            image_state.borrow_mut().detach_image_widget(handle);
+                            return vec![-5];
                         }
-                        Err((status, message)) => {
-                            image_diagnostics.borrow_mut().push(message);
-                            vec![status]
-                        }
-                    }
+                        image_state.borrow_mut().detach_image_widget(handle);
+                        result
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_element_image_info",
+                Function::new(context.clone(), move |handle: i64| -> Vec<i64> {
+                    state.borrow().element_image_info(handle).map_or_else(
+                        Vec::new,
+                        |(id, width, height)| {
+                            vec![i64::from(id), i64::from(width), i64::from(height)]
+                        },
+                    )
                 })?,
             )?;
 
@@ -922,8 +952,26 @@ impl ScriptedWebDocument {
             pending_scripts,
             base_dir: base_dir.map(Path::to_owned),
         };
+        document.preload_markup_images();
         document.run_document_scripts()?;
         Ok(document)
+    }
+
+    fn preload_markup_images(&self) {
+        let images = self.web.borrow().image_elements();
+        for (handle, source) in images {
+            let result = load_image_for_web(
+                &self.web,
+                &self.diagnostics,
+                &source,
+                self.base_dir.as_deref(),
+            );
+            if result.first() == Some(&0)
+                && let Ok(image_id) = u32::try_from(result[1])
+            {
+                self.web.borrow_mut().attach_image_widget(handle, image_id);
+            }
+        }
     }
 
     fn run_document_scripts(&self) -> Result<(), WebRenderError> {
@@ -1128,4 +1176,27 @@ fn decode_image_source(
         .map_err(|error| (-3, format!("failed to decode image {label}: {error}")))?;
     let rgba = image.to_rgba8();
     Ok((rgba.width(), rgba.height(), rgba.into_raw()))
+}
+
+fn load_image_for_web(
+    web: &Rc<RefCell<WebDocument>>,
+    diagnostics: &Rc<RefCell<Vec<String>>>,
+    source: &str,
+    base_dir: Option<&Path>,
+) -> Vec<i64> {
+    match decode_image_source(source, base_dir) {
+        Ok((width, height, rgba)) => {
+            let Some(id) = web.borrow_mut().register_rgba_image(width, height, &rgba) else {
+                diagnostics
+                    .borrow_mut()
+                    .push("decoded image dimensions/bytes were invalid".to_owned());
+                return vec![-5];
+            };
+            vec![0, i64::from(id), i64::from(width), i64::from(height)]
+        }
+        Err((status, message)) => {
+            diagnostics.borrow_mut().push(message);
+            vec![status]
+        }
+    }
 }

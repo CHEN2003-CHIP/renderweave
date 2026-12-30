@@ -180,6 +180,22 @@ are unsupported instead of returning fabricated pixels. Canvas text is a first l
 slice: web fonts, CSS `FontFace` loading, bidi/complex shaping, color glyphs, fallback
 across multiple fonts, gradient-filled text, shadows and Path2D remain open gates.
 
+## DOM image elements
+
+`HTMLImageElement` is implemented for local PNG/JPEG/GIF/WebP files and base64 `data:`
+URLs. `ScriptedWebDocument` preloads markup `<img src>` resources before classic scripts
+run, registers their premultiplied RGBA pixels in Rust and attaches a Blitz custom
+widget. The widget reports natural intrinsic dimensions, so ordinary markup without
+explicit dimensions participates in CSS replaced-element layout; CSS width/height then
+scale the bitmap through Vello. Changing an element's `src` replaces the widget,
+triggers layout damage and delivers `load`/`error` through a microtask.
+
+`dom-image.html` tests an unmodified markup image, natural dimensions, CSS layout,
+final-page RGB pixels, a subsequent data-URL replacement and changed CSS geometry.
+Network/blob image fetching, `srcset`/`picture`, background images, SVG rasterization,
+cross-origin policies, lazy loading and HTML `object-fit/position` semantics beyond the
+widget box remain open.
+
 ## Real GSAP probe
 
 `rw-web-gsap-probe` loads an unmodified `gsap.min.js` distribution into QuickJS and runs:

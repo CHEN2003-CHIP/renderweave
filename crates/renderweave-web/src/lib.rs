@@ -151,6 +151,7 @@ pub struct WebDocument {
     canvases: HashMap<u64, Arc<canvas::CanvasSurface>>,
     images: HashMap<u32, DecodedImage>,
     next_image_id: u32,
+    element_images: HashMap<u64, u32>,
 }
 
 struct DecodedImage {
@@ -183,6 +184,7 @@ impl WebDocument {
             canvases: HashMap::new(),
             images: HashMap::new(),
             next_image_id: 1,
+            element_images: HashMap::new(),
         })
     }
 
@@ -355,6 +357,71 @@ impl WebDocument {
             image.height,
             Arc::clone(&image.premultiplied_rgba),
         ))
+    }
+
+    pub(crate) fn attach_image_widget(&mut self, handle: i64, image_id: u32) -> bool {
+        let Ok(handle) = u64::try_from(handle) else {
+            return false;
+        };
+        let id = NodeId::from_u64(handle);
+        let is_image = self
+            .document
+            .get_node(id)
+            .and_then(blitz_dom::Node::element_data)
+            .is_some_and(|element| &*element.name.local == "img");
+        if !is_image {
+            return false;
+        }
+        let Some((width, height, pixels)) = self.decoded_image(image_id) else {
+            return false;
+        };
+        self.document
+            .set_custom_widget(id, canvas::decoded_image_widget(width, height, pixels));
+        self.element_images.insert(handle, image_id);
+        self.needs_resolve = true;
+        true
+    }
+
+    pub(crate) fn detach_image_widget(&mut self, handle: i64) {
+        let Ok(handle) = u64::try_from(handle) else {
+            return;
+        };
+        if self.element_images.remove(&handle).is_some() {
+            self.document.remove_custom_widget(NodeId::from_u64(handle));
+            self.needs_resolve = true;
+        }
+    }
+
+    pub(crate) fn image_elements(&self) -> Vec<(i64, String)> {
+        fn visit(
+            document: &blitz_dom::BaseDocument,
+            node_id: NodeId,
+            images: &mut Vec<(i64, String)>,
+        ) {
+            let Some(node) = document.get_node(node_id) else {
+                return;
+            };
+            if let Some(element) = node.element_data()
+                && &*element.name.local == "img"
+                && let Some(src) = element.attr(blitz_dom::local_name!("src"))
+                && let Ok(handle) = i64::try_from(node_id.as_u64())
+            {
+                images.push((handle, src.to_owned()));
+            }
+            for child in &node.children {
+                visit(document, *child, images);
+            }
+        }
+        let mut images = Vec::new();
+        visit(&self.document, self.document.root_node().id, &mut images);
+        images
+    }
+
+    pub(crate) fn element_image_info(&self, handle: i64) -> Option<(u32, u32, u32)> {
+        let handle = u64::try_from(handle).ok()?;
+        let image_id = *self.element_images.get(&handle)?;
+        let (width, height, _) = self.decoded_image(image_id)?;
+        Some((image_id, width, height))
     }
 
     pub(crate) fn document_scripts(&self) -> Vec<DocumentScript> {

@@ -892,3 +892,50 @@ fn canvas_draw_image_decodes_local_and_data_url_images_with_load_and_error_event
             .any(|message| message.contains("requires network/blob fetching"))
     );
 }
+
+#[test]
+fn dom_image_elements_layout_paint_and_repaint_after_src_change() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/dom-image.html");
+    let mut document = ScriptedWebDocument::from_file(
+        fixture,
+        WebRenderOptions {
+            width: 40,
+            height: 30,
+        },
+    )
+    .unwrap();
+    document
+        .execute("if (__domImageState !== 'true,true,2,2') throw new Error('markup image state: ' + __domImageState)")
+        .unwrap();
+    let initial = document.render_at_time(0.0).unwrap();
+    let pixel = initial.pixel(10, 5).unwrap();
+    assert!(
+        pixel[0] > 230 && (100..=130).contains(&pixel[1]) && pixel[2] < 40,
+        "initial DOM image pixel: {pixel:?}"
+    );
+    assert_eq!(initial.pixel(28, 5), Some([0, 0, 0, 255]));
+
+    document
+        .execute(
+            r"
+            const reloadedPicture = document.getElementById('picture');
+            reloadedPicture.addEventListener('load', () => {
+                reloadedPicture.style.width = '10px';
+                reloadedPicture.style.height = '5px';
+                globalThis.__domImageReloaded = true;
+            }, { once: true });
+            reloadedPicture.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAABAAAAAQBPJcTWAAAAEklEQVR4nGP8VizCwMDAwgAGABL2AYPVmKfyAAAAAElFTkSuQmCC';
+            ",
+        )
+        .unwrap();
+    document
+        .execute("if (__domImageReloaded !== true) throw new Error('DOM image reload event did not fire')")
+        .unwrap();
+    let reloaded = document.render_at_time(1.0).unwrap();
+    let resized = reloaded.pixel(10, 7).unwrap();
+    assert!(
+        resized[0] > 230 && (100..=130).contains(&resized[1]) && resized[2] < 40,
+        "reloaded DOM image pixel: {resized:?}"
+    );
+    assert_eq!(reloaded.pixel(18, 7), Some([0, 0, 0, 255]));
+}
