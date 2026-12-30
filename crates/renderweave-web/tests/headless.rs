@@ -1046,6 +1046,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.disableVertexAttribArray(0);
             gl.enableVertexAttribArray(16);
             if (gl.getError() !== gl.INVALID_VALUE) throw new Error('invalid vertex attribute index did not fail');
+            gl.colorMask(true, true, true, true);
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.75, -0.5, -0.25, -0.5, -0.75, 0.5]), gl.STATIC_DRAW);
             gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
             gl.enableVertexAttribArray(0);
@@ -1083,13 +1084,19 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             gl.disable(gl.SCISSOR_TEST);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('scissored triangle draw failed');
+            gl.colorMask(true, false, false, false);
+            gl.uniformMatrix4fv(gl.getUniformLocation(program, 'u_matrix'), false, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
+            gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 1, 1, 1, 1);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.colorMask(true, true, true, true);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('color-masked triangle draw failed');
             gl.deleteBuffer(indexBuffer);
             gl.deleteBuffer(buffer);
             ",
         )
         .unwrap();
     let drawn = document.render_at_time(3.0).unwrap();
-    assert_eq!(drawn.pixel(3, 8), Some([0, 0, 255, 255]));
+    assert_eq!(drawn.pixel(3, 8), Some([255, 0, 255, 255]));
     let transformed = drawn.pixel(6, 7).unwrap();
     assert!(
         transformed[0] > 160 && transformed[1] < 100 && transformed[2] < 10,

@@ -600,6 +600,7 @@ impl CanvasSurface {
         paint.blend_mode = BlendMode::SourceOver;
         paint.anti_alias = true;
         let scissor = inner.webgl_scissor_mask();
+        let original = (inner.webgl.color_mask != [true; 4]).then(|| inner.pixmap.clone());
         let mut changed = false;
         for triangle in vertices.chunks_exact(3) {
             let mut builder = PathBuilder::new();
@@ -620,6 +621,9 @@ impl CanvasSurface {
             changed = true;
         }
         if changed {
+            if let Some(original) = original.as_ref() {
+                inner.apply_webgl_color_mask(original);
+            }
             inner.touch();
         }
         true
@@ -740,6 +744,7 @@ impl CanvasSurface {
         paint.blend_mode = BlendMode::SourceOver;
         paint.anti_alias = true;
         let scissor = inner.webgl_scissor_mask();
+        let original = (inner.webgl.color_mask != [true; 4]).then(|| inner.pixmap.clone());
         for triangle in positions.chunks_exact(3) {
             let mut builder = PathBuilder::new();
             builder.move_to(triangle[0].0, triangle[0].1);
@@ -755,6 +760,9 @@ impl CanvasSurface {
                     scissor.as_ref(),
                 );
             }
+        }
+        if let Some(original) = original.as_ref() {
+            inner.apply_webgl_color_mask(original);
         }
         inner.touch();
         true
@@ -1204,6 +1212,56 @@ impl CanvasInner {
         let mut mask = Mask::new(self.width, self.height)?;
         mask.fill_path(&path, FillRule::Winding, false, Transform::identity());
         Some(mask)
+    }
+
+    fn apply_webgl_color_mask(&mut self, original: &Pixmap) {
+        let mask = self.webgl.color_mask;
+        if mask == [true; 4] {
+            return;
+        }
+        let unpremultiply = |channel: u8, alpha: u8| -> u8 {
+            if alpha == 0 {
+                0
+            } else {
+                u8::try_from(
+                    ((u16::from(channel) * 255 + u16::from(alpha) / 2) / u16::from(alpha)).min(255),
+                )
+                .unwrap_or(255)
+            }
+        };
+        let current = self.pixmap.pixels().to_vec();
+        for (index, (result, before)) in current.iter().zip(original.pixels()).enumerate() {
+            let (result_alpha, before_alpha) = (result.alpha(), before.alpha());
+            let straight = [
+                if mask[0] {
+                    unpremultiply(result.red(), result_alpha)
+                } else {
+                    unpremultiply(before.red(), before_alpha)
+                },
+                if mask[1] {
+                    unpremultiply(result.green(), result_alpha)
+                } else {
+                    unpremultiply(before.green(), before_alpha)
+                },
+                if mask[2] {
+                    unpremultiply(result.blue(), result_alpha)
+                } else {
+                    unpremultiply(before.blue(), before_alpha)
+                },
+                if mask[3] { result_alpha } else { before_alpha },
+            ];
+            let premultiply = |channel: u8| -> u8 {
+                u8::try_from((u16::from(channel) * u16::from(straight[3]) + 127) / 255).unwrap_or(0)
+            };
+            if let Some(pixel) = PremultipliedColorU8::from_rgba(
+                premultiply(straight[0]).min(straight[3]),
+                premultiply(straight[1]).min(straight[3]),
+                premultiply(straight[2]).min(straight[3]),
+                straight[3],
+            ) {
+                self.pixmap.pixels_mut()[index] = pixel;
+            }
+        }
     }
 }
 
