@@ -97,7 +97,7 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   **944.68 ms（1.34×）**；但总耗时仍比 Chrome SwiftShader 慢 **2.06×**。这是当前
   shader 后端需要字节码/GPU 加速的实测依据（测量提交 `eb24e12`），不外推为性能优势。
 
-该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap、光照阴影、
+该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 模板、Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
 [Web Runtime 基准](docs/results/web-gsap-benchmark.md)、
 [Three.js Rust 着色器门槛](docs/results/three-rust-gate.md)、

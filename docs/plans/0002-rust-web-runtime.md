@@ -112,8 +112,9 @@ perspective correction and samples RGBA8 texels through sampler unit bindings. D
 uploads accept Canvas, ImageData and decoded Image sources with flip-Y and premultiply-alpha
 unpack state.
 
-This is still a single-material gate. Remaining work includes mipmaps/more sampler and
-pixel formats, stencil/framebuffer attachments, general blend
+This is still a single-material gate. RGBA8 mip generation is stored by the texture object;
+remaining work includes LOD/minification sampler selection and more sampler/pixel formats,
+stencil/framebuffer attachments, general blend
 equations/topology edge handling, broader GLSL built-ins, WebGL2/WebGPU, GPU acceleration
 and a larger Three.js corpus.
 

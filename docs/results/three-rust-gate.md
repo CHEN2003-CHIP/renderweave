@@ -55,7 +55,9 @@ The 6-argument WebGL 1 `texImage2D` overload accepts `Canvas`, `ImageData`, stan
 `Image` and DOM `<img>` sources. Pixel data comes from the existing Rust Canvas surface or
 decoded-image registry, with straight-RGBA conversion plus `UNPACK_FLIP_Y_WEBGL` and
 `UNPACK_PREMULTIPLY_ALPHA_WEBGL`. A byte-exact test verifies canvas row order, vertically
-flipped ImageData and premultiplied translucent texels.
+flipped ImageData and premultiplied translucent texels. `generateMipmap` builds stored
+RGBA8 box-filtered chains for power-of-two 2D textures and each cube-map face; a test checks
+levels 4x4 -> 2x2 -> 1x1 byte values and rejects non-power-of-two generation.
 
 ## What this proves
 
@@ -74,7 +76,8 @@ flipped ImageData and premultiplied translucent texels.
 
 ## What remains before a general Three.js claim
 
-- Mipmaps, compressed/wider texture formats and the broader sampler API.
+- Mip-LOD/minification selection (generated levels are stored), compressed/wider texture
+  formats and the broader sampler API.
 - Stencil raster semantics; depth and culling are implemented on the typed GLSL path but
   are not yet mirrored by the compact legacy fast path.
 - Framebuffer/render-target passes, lights, shadows, materials beyond the unlit slice,

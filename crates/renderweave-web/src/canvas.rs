@@ -719,6 +719,49 @@ impl CanvasSurface {
             .map_or_else(Vec::new, |level| level.pixels.clone())
     }
 
+    pub(crate) fn webgl_generate_mipmap(&self, id: u32, target: u32) -> bool {
+        let faces: Vec<u32> = match target {
+            0x0DE1 => vec![0x0DE1],
+            0x8513 => (0x8515..=0x851A).collect(),
+            _ => return false,
+        };
+        let mut inner = self.lock();
+        let mut generated = Vec::new();
+        {
+            let Some(texture) = inner.webgl.textures.get(&id) else {
+                return false;
+            };
+            for face in &faces {
+                let Some(base) = texture.levels.get(&(*face, 0)).cloned() else {
+                    return false;
+                };
+                if !base.width.is_power_of_two() || !base.height.is_power_of_two() {
+                    return false;
+                }
+                let mut previous = base;
+                let mut level = 1_i32;
+                while previous.width > 1 || previous.height > 1 {
+                    let next = downsample_mipmap(&previous);
+                    generated.push((*face, level, next.clone()));
+                    previous = next;
+                    level = level.saturating_add(1);
+                }
+            }
+        }
+        let Some(texture) = inner.webgl.textures.get_mut(&id) else {
+            return false;
+        };
+        for face in faces {
+            texture.levels.retain(|(existing_face, existing_level), _| {
+                *existing_face != face || *existing_level == 0
+            });
+        }
+        for (face, level, data) in generated {
+            texture.levels.insert((face, level), data);
+        }
+        true
+    }
+
     pub(crate) fn webgl_glsl_compile(
         &self,
         existing_id: u32,
@@ -2697,6 +2740,42 @@ fn read_webgl_attribute(
         }
     }
     Some(result)
+}
+
+fn downsample_mipmap(source: &WebGlTextureLevel) -> WebGlTextureLevel {
+    let width = (source.width / 2).max(1);
+    let height = (source.height / 2).max(1);
+    let mut pixels = vec![0_u8; width as usize * height as usize * 4];
+    for y in 0..height {
+        for x in 0..width {
+            let mut totals = [0_u32; 4];
+            for offset_y in 0..2 {
+                for offset_x in 0..2 {
+                    let source_x = (x * 2 + offset_x).min(source.width - 1);
+                    let source_y = (y * 2 + offset_y).min(source.height - 1);
+                    let offset =
+                        (source_y as usize * source.width as usize + source_x as usize) * 4;
+                    for (total, channel) in
+                        totals.iter_mut().zip(&source.pixels[offset..offset + 4])
+                    {
+                        *total += u32::from(*channel);
+                    }
+                }
+            }
+            let target = (y as usize * width as usize + x as usize) * 4;
+            for (pixel, total) in pixels[target..target + 4].iter_mut().zip(totals) {
+                *pixel = u8::try_from((total + 2) / 4).unwrap_or(255);
+            }
+        }
+    }
+    WebGlTextureLevel {
+        width,
+        height,
+        internal_format: source.internal_format,
+        format: source.format,
+        kind: source.kind,
+        pixels,
+    }
 }
 
 fn triangle_is_culled(state: &WebGlState, a: &GlslVertex, b: &GlslVertex, c: &GlslVertex) -> bool {

@@ -1128,6 +1128,13 @@ class __RWWebGLRenderingContext {
             this.__setError(this.INVALID_VALUE);
         }
     }
+    generateMipmap(target) {
+        if (target !== this.TEXTURE_2D && target !== this.TEXTURE_CUBE_MAP) { this.__setError(this.INVALID_ENUM); return; }
+        const texture = this.__textureBindings[this.__textureUnit][target];
+        if (!texture || !__rw_webgl_generate_mipmap(this.__handle, texture.__id, target >>> 0)) {
+            this.__setError(this.INVALID_OPERATION);
+        }
+    }
     vertexAttribPointer(index, size, type, normalized, stride, offset) {
         const buffer = this.__arrayBuffer;
         if (!buffer) { this.__setError(this.INVALID_OPERATION); return; }

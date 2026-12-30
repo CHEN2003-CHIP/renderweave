@@ -1503,6 +1503,22 @@ fn webgl_tex_image_accepts_canvas_imagedata_flip_and_premultiply() {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, translucent);
         if (raw().join(',') !== '100,50,25,128') throw new Error('UNPACK_PREMULTIPLY_ALPHA_WEBGL mismatch');
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        const mipPixels = new Uint8ClampedArray(4 * 4 * 4);
+        for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+            const offset = (y * 4 + x) * 4;
+            mipPixels[offset] = x * 40; mipPixels[offset + 1] = y * 40;
+            mipPixels[offset + 2] = (x + y) * 20; mipPixels[offset + 3] = 255;
+        }
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, mipPixels);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        const level1 = __rw_webgl_texture_level_pixels(gl.__handle, texture.__id, gl.TEXTURE_2D, 1);
+        const level2 = __rw_webgl_texture_level_pixels(gl.__handle, texture.__id, gl.TEXTURE_2D, 2);
+        if (level1.length !== 16 || level1.slice(0, 4).join(',') !== '20,20,20,255') throw new Error('mip level 1 mismatch: ' + level1.slice(0, 4).join(','));
+        if (level2.join(',') !== '60,60,60,255') throw new Error('mip level 2 mismatch: ' + level2.join(','));
+        const npot = new ImageData(new Uint8ClampedArray(12), 3, 1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, npot);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('non-power-of-two mipmap generation did not fail');
         if (gl.getError() !== gl.NO_ERROR) throw new Error('DOM texture upload set a WebGL error');
     </script></body></html>"#;
     ScriptedWebDocument::new(

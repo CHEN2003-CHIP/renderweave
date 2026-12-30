@@ -293,8 +293,9 @@ Unknown `getParameter` pnames return null and set `INVALID_ENUM`.
 lowp/mediump/highp float/int precision enums and rejects unknown enums.
 Texture upload storage has a configured limit of `MAX_TEXTURE_SIZE=4096`, eight fragment
 texture units and eight combined units. RGBA8 base-level sampling and unit bindings work
-through the typed shader path; mipmaps, compressed formats and wider pixel types remain
-open. `MAX_VARYING_VECTORS` reports 8 and vertex/fragment uniform vector capacity reports
+through the typed shader path. `generateMipmap` stores complete RGBA8 box-filtered chains
+for power-of-two 2D and cube faces, while LOD/minification selection, compressed formats
+and wider pixel types remain open. `MAX_VARYING_VECTORS` reports 8 and vertex/fragment uniform vector capacity reports
 256. `texImage2D` supports the typed-array/`ArrayBuffer`/null overload and the WebGL 1
 object overload for Canvas backing stores, `ImageData`, standalone `Image` and DOM `<img>`.
 The Rust canvas/image backend converts those sources to RGBA8; `pixelStorei` tracks

@@ -1350,6 +1350,19 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_generate_mipmap",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, id: u32, target: u32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_generate_mipmap(id, target))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_bind_texture",
                 Function::new(
                     context.clone(),
