@@ -698,7 +698,7 @@ class __RWWebGLRenderingContext {
             NO_ERROR: 0,
             RGBA: 0x1908, RGB: 0x1907, UNSIGNED_BYTE: 0x1401,
             INVALID_ENUM: 0x0500, INVALID_VALUE: 0x0501, INVALID_OPERATION: 0x0502,
-            BUFFER_SIZE: 0x8764, DYNAMIC_DRAW: 0x88E8, STREAM_DRAW: 0x88E0,
+            BUFFER_SIZE: 0x8764, BUFFER_USAGE: 0x8765, DYNAMIC_DRAW: 0x88E8, STREAM_DRAW: 0x88E0,
             BYTE: 0x1400, SHORT: 0x1402, INT: 0x1404,
             ZERO: 0, ONE: 1, SRC_ALPHA: 0x0302, ONE_MINUS_SRC_ALPHA: 0x0303,
             FUNC_ADD: 0x8006, FUNC_SUBTRACT: 0x800A, FUNC_REVERSE_SUBTRACT: 0x800B,
@@ -790,6 +790,7 @@ class __RWWebGLRenderingContext {
         } else if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
         else throw new TypeError('bufferData expects a typed array, ArrayBuffer or byte length');
         if (!__rw_webgl_buffer_data(this.__handle, buffer.__id, Array.from(bytes))) this.__error = this.INVALID_VALUE;
+        else buffer.__usage = usage;
     }
     bufferSubData(target, offset, data) {
         const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : target === this.ELEMENT_ARRAY_BUFFER ? this.__elementArrayBuffer : null;
@@ -806,6 +807,7 @@ class __RWWebGLRenderingContext {
             const size = __rw_webgl_buffer_size(this.__handle, buffer.__id);
             return size && size.length ? size[0] : null;
         }
+        if (parameter === this.BUFFER_USAGE) return buffer.__usage ?? this.STATIC_DRAW;
         return null;
     }
     vertexAttribPointer(index, size, type, normalized, stride, offset) {
