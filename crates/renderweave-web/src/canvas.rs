@@ -306,8 +306,8 @@ impl CanvasSurface {
 
     pub(crate) fn webgl_blend_func(&self, source: u32, destination: u32) -> bool {
         let additive = match (source, destination) {
-            (0x0302, 0x0303) => false, // SRC_ALPHA, ONE_MINUS_SRC_ALPHA
-            (0x0302, 0x0001) | (0x0001, 0x0001) => true, // SRC_ALPHA/ONE, ONE
+            (0x0302, 0x0303) => false,         // SRC_ALPHA, ONE_MINUS_SRC_ALPHA
+            (0x0302 | 0x0001, 0x0001) => true, // SRC_ALPHA/ONE, ONE
             _ => return false,
         };
         self.lock().webgl.blend_additive = additive;
