@@ -870,7 +870,7 @@ class __RWWebGLRenderingContext {
     deleteShader(shader) { if (shader instanceof __RWWebGLShader) { shader.__compiled = false; shader.__deleted = true; shader.__source = ''; } }
     createProgram() { return new __RWWebGLProgram(); }
     attachShader(program, shader) {
-        if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) return;
+        if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) { this.__setError(this.INVALID_OPERATION); return; }
         if (shader.__type === this.VERTEX_SHADER) program.__vertex = shader; else program.__fragment = shader;
     }
     bindAttribLocation(program, index, name) { if (program instanceof __RWWebGLProgram) program.__bindings.set(String(name), index | 0); }
@@ -922,7 +922,7 @@ class __RWWebGLRenderingContext {
     }
     deleteProgram(program) { if (program) { program.__linked = false; program.__deleted = true; if (this.__program === program) this.__program = null; } }
     detachShader(program, shader) {
-        if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) return;
+        if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) { this.__setError(this.INVALID_OPERATION); return; }
         if (program.__vertex === shader) program.__vertex = null;
         if (program.__fragment === shader) program.__fragment = null;
         program.__linked = false;

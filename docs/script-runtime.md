@@ -251,7 +251,9 @@ Supported metadata pnames include shader `SHADER_TYPE`, `DELETE_STATUS`, program
 stored GLSL source and `getAttachedShaders` enumerates the
 vertex/fragment shaders attached to a program. `detachShader` removes an attached stage
 and invalidates the program link. `useProgram` accepts only linked programs (or null);
-using a detached/unlinked program enters `INVALID_OPERATION`. Supported `drawArrays`
+using a detached/unlinked program enters `INVALID_OPERATION`. `attachShader` and
+`detachShader` reject non-program or non-shader objects with `INVALID_OPERATION`.
+Supported `drawArrays`
 `TRIANGLES` calls read typed `vec2` attributes from Rust buffers, apply the offset and
 rasterize an anti-aliased triangle into the Vello page surface. `uniform2f`/`uniform2fv`,
 `uniform3f`/`uniform3fv` and `uniform4f`/`uniform4fv` feed scalars or typed arrays into the
