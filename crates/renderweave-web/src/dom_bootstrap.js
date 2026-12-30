@@ -697,6 +697,7 @@ class __RWWebGLRenderingContext {
             ZERO: 0, ONE: 1, SRC_ALPHA: 0x0302, ONE_MINUS_SRC_ALPHA: 0x0303,
             VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
+            FLOAT_VEC2: 0x8B50, FLOAT_VEC4: 0x8B52, FLOAT_MAT4: 0x8B5A,
         });
         return new Proxy(this, {
             get(target, property, receiver) {
@@ -835,10 +836,22 @@ class __RWWebGLRenderingContext {
     getProgramParameter(program, parameter) {
         if (parameter === this.LINK_STATUS) return !!program?.__linked;
         if (parameter === this.ACTIVE_ATTRIBUTES) return program?.__linked ? 1 : 0;
-        if (parameter === this.ACTIVE_UNIFORMS) return program?.__linked ? (program.__offset ? 1 : 0) + (program.__color ? 1 : 0) : 0;
+        if (parameter === this.ACTIVE_UNIFORMS) return program?.__linked ? (program.__offset ? 1 : 0) + (program.__matrix ? 1 : 0) + (program.__color ? 1 : 0) : 0;
         return null;
     }
     getProgramInfoLog(program) { return program?.__log || ''; }
+    getActiveAttrib(program, index) {
+        if (!program?.__linked || index !== 0) return null;
+        return { name: program.__vertex.__descriptor.attribute, size: 1, type: this.FLOAT_VEC2 };
+    }
+    getActiveUniform(program, index) {
+        if (!program?.__linked || index < 0 || index >= this.getProgramParameter(program, this.ACTIVE_UNIFORMS)) return null;
+        const entries = [];
+        if (program.__vertex.__descriptor.offset) entries.push({ name: program.__vertex.__descriptor.offset, size: 1, type: this.FLOAT_VEC2 });
+        if (program.__vertex.__descriptor.matrix) entries.push({ name: program.__vertex.__descriptor.matrix, size: 1, type: this.FLOAT_MAT4 });
+        if (program.__fragment.__descriptor.color) entries.push({ name: program.__fragment.__descriptor.color, size: 1, type: this.FLOAT_VEC4 });
+        return entries[index] || null;
+    }
     useProgram(program) { if (program === null || program instanceof __RWWebGLProgram) this.__program = program; }
     deleteProgram(program) { if (program) program.__linked = false; }
     getAttribLocation(program, name) { return program?.__linked && name === program.__vertex.__descriptor.attribute ? program.__attribute : -1; }

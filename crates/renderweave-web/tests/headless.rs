@@ -1061,6 +1061,10 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.attachShader(program, vertex); gl.attachShader(program, fragment);
             gl.bindAttribLocation(program, 0, 'a_position'); gl.linkProgram(program);
             if (!gl.getProgramParameter(program, gl.LINK_STATUS) || gl.getAttribLocation(program, 'a_position') !== 0) throw new Error('shader link failed');
+            if (gl.getActiveAttrib(program, 0).name !== 'a_position' || gl.getActiveAttrib(program, 0).type !== gl.FLOAT_VEC2) throw new Error('active attribute reflection failed');
+            if (gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) !== 3) throw new Error('wrong active uniform count');
+            const uniformNames = [0, 1, 2].map(index => gl.getActiveUniform(program, index).name).sort().join(',');
+            if (uniformNames !== 'u_color,u_matrix,u_offset') throw new Error('active uniform reflection failed: ' + uniformNames);
             gl.useProgram(program);
             gl.uniform4f(gl.getUniformLocation(program, 'u_offset'), 0, 0, 0, 0);
             gl.uniformMatrix4fv(gl.getUniformLocation(program, 'u_matrix'), false, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
