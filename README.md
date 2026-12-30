@@ -1,13 +1,14 @@
+<a id="renderweave"></a>
+
 <div align="center">
   <img src="assets/brand/renderweave-banner.svg" alt="RenderWeave — deterministic, incremental, agent-native HTML-to-video infrastructure" width="100%">
 </div>
 
 <div align="center">
 
-**A deterministic rendering kernel for agent-authored video, written in Rust.**
+**面向 AI Agent 的 Rust 确定性 HTML 视频渲染内核**
 
-Bring HTML, CSS and structured scene edits. Leave with repeatable pixels, incremental
-renders and a real H.264 MP4 — without asking a browser engine to do every job.
+*A deterministic, incremental rendering kernel for agent-authored video, written in Rust.*
 
 [![CI](https://github.com/CHEN2003-CHIP/renderweave/actions/workflows/ci.yml/badge.svg)](https://github.com/CHEN2003-CHIP/renderweave/actions/workflows/ci.yml)
 [![Rust 1.95+](https://img.shields.io/badge/Rust-1.95%2B-orange?logo=rust)](rust-toolchain.toml)
@@ -15,16 +16,77 @@ renders and a real H.264 MP4 — without asking a browser engine to do every job
 [![MCP](https://img.shields.io/badge/interface-MCP-8b5cf6.svg)](docs/mcp.md)
 [![FFmpeg](https://img.shields.io/badge/encoder-FFmpeg-15803d?logo=ffmpeg)](docs/encoding.md)
 
+[简体中文](#简体中文) · [English](#english)
+
 [Quick start](#quick-start) · [Architecture](#architecture) · [Benchmarks](#measured-results) · [MCP](docs/mcp.md) · [Roadmap](docs/roadmap.md)
 
 </div>
+
+## 简体中文
+
+RenderWeave 是一个**为 AI Agent 设计的确定性视频渲染内核**。它把受支持的
+HTML/CSS 动画或原生 Scene JSON 编译成不可变场景图，由 Rust 直接生成 RGBA 帧，
+再交给 FFmpeg 编码为 H.264 MP4。核心路径不依赖浏览器逐帧截图。
+
+> [!NOTE]
+> 当前处于 pre-1.0 阶段，适合实验项目和范围明确的动态图形管线。它不是完整 Chrome
+> 兼容层，也不宣称支持任意 JavaScript、完整 CSS 或通用 NLE 工作流。
+
+**核心能力**
+
+- **确定性渲染**：整数微秒时间线、内容寻址版本、可重复的 RGBA 输出。
+- **原生文字与动画**：自动换行、对齐、行高、二维平移、透明度、标准 CSS 贝塞尔缓动。
+- **增量渲染**：帧指纹、LZ4 校验缓存、损坏修复和有界内存缓存。
+- **Agent 编辑协议**：单节点或批量原子补丁，只修改属性并返回受影响帧，不必重写整个场景。
+- **直接编码**：复用 RGBA 缓冲直通 FFmpeg，支持 H.264 MP4 和可选 AAC 音轨。
+- **工程接口**：Rust workspace、`rweave` CLI、stdio MCP、JSON Schema 和跨平台 CI。
+
+**快速开始**
+
+需要 Rust 1.95+，以及带 `libx264` 的 FFmpeg/FFprobe：
+
+```sh
+git clone https://github.com/CHEN2003-CHIP/renderweave.git
+cd renderweave
+cargo run --release -q -p renderweave-cli -- doctor
+
+cargo run --release -q -p renderweave-cli -- render-html \
+  --input fixtures/html/poster.html \
+  --output poster.mp4 \
+  --width 160 --height 100 --fps 10 --duration-us 1000000
+```
+
+上面的命令会在内存中完成 HTML/CSS 编译、校验、光栅化和编码，不生成中间 Scene 文件。
+
+**实测收益（均与具体测试场景绑定）**
+
+- 1080p、30 帧缓存基准：内存热缓存约 **44.8 ms**，较复用缓冲重渲快约 **5.8×**。
+- 单节点编辑、28/30 帧命中时约 **88.6 ms**，较完整重渲快约 **2.9×**。
+- 在预热后的 160×100 小任务对照中，RenderWeave CLI 中位耗时 **106 ms**，
+  HyperFrames 为 **6,196 ms**；该比例受启动成本影响明显，不代表通用网页性能。
+- 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
+  该数据仅统计序列化载荷，不包含模型隐藏推理、工具包装和重试。
+
+**适用边界**
+
+当前原生支持绝对定位矩形、内联 CSS、关键帧位移/透明度、嵌入的 DejaVu Sans 文字和
+外部音轨封装。暂未原生支持通用 CSS 级联、Flex/Grid、图片/视频图层、任意 JavaScript、
+WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
+
+[架构设计](docs/architecture.md) · [HTML/CSS 支持范围](docs/html-subset.md) ·
+[Agent API](docs/agent-api.md) · [MCP](docs/mcp.md) ·
+[性能报告](docs/results/hyperframes-baseline.md) · [路线图](docs/roadmap.md)
+
+<div align="right">[返回顶部 ↑](#renderweave)</div>
+
+## English
 
 > [!IMPORTANT]
 > RenderWeave is a pre-1.0 native renderer with an explicit compatibility boundary. It is
 > ready for experimentation and focused motion-graphics pipelines. It does not claim
 > full Chrome, arbitrary JavaScript or general NLE compatibility.
 
-## Why RenderWeave
+### Why RenderWeave
 
 Chromium makes HTML portable, but an agent-driven render worker spends substantial time
 starting browsers, capturing frames and moving pixels through image codecs. RenderWeave
@@ -41,7 +103,7 @@ puts the deterministic path first:
 - **Machine-readable contracts.** JSON Schema, typed diagnostics, compact receipts and
   deterministic artifacts make failures easier for an agent to repair.
 
-## At a glance
+### At a glance
 
 | | |
 |---|---|
@@ -54,7 +116,7 @@ puts the deterministic path first:
 | **Agent surface** | Rust crates · `rweave` CLI · stdio MCP server |
 | **Media** | Video-only default · optional external audio muxed as AAC |
 
-## Architecture
+### Architecture
 
 ```mermaid
 flowchart LR
@@ -77,9 +139,9 @@ The CPU rasterizer is the deterministic reference path. Cache keys include the r
 ABI and sampled visual state. See [the architecture contract](docs/architecture.md) and
 [the cache protocol](docs/cache.md).
 
-## Quick start
+### Quick start
 
-### Requirements
+#### Requirements
 
 - Rust 1.95 or newer
 - FFmpeg and FFprobe on `PATH`, or passed explicitly
@@ -93,7 +155,7 @@ cargo build --release -p renderweave-cli
 ./target/release/rweave doctor
 ```
 
-### HTML → MP4 in one command
+#### HTML → MP4 in one command
 
 ```sh
 ./target/release/rweave render-html \
@@ -107,7 +169,7 @@ The bundled [poster fixture](fixtures/html/poster.html) is an animated CSS card 
 by the native engine. The command performs import, validation, rasterization and H.264
 encoding without writing an intermediate scene.
 
-### Inspect, edit and render programmatically
+#### Inspect, edit and render programmatically
 
 ```sh
 # Inspect a native scene
@@ -126,9 +188,9 @@ encoding without writing an intermediate scene.
 The patch in [fixtures/basic/patch.json](fixtures/basic/patch.json) changes only one
 node's fill. The receipt includes before/after revisions and affected frames.
 
-## Native capabilities
+### Native capabilities
 
-### HTML and CSS
+#### HTML and CSS
 
 The native importer is intentionally strict: unsupported input fails with a typed error
 instead of silently changing the picture.
@@ -147,7 +209,7 @@ Not yet native: general CSS selectors and cascade, flex/grid and flow layout, gr
 images, video layers, text shaping beyond the embedded font, arbitrary JavaScript and
 WebGL. Full details and failure rules are in [the HTML/CSS contract](docs/html-subset.md).
 
-### Agent operations
+#### Agent operations
 
 The CLI and MCP share the same transactional core:
 
@@ -161,12 +223,12 @@ MCP exposes five high-level tools: `inspect_scene`, `patch_scene`, `patch_nodes`
 `render_scene` and `render_html`. A `--root` option confines inputs and outputs to one
 workspace. See [MCP setup](docs/mcp.md) and [Agent API](docs/agent-api.md).
 
-## Measured results
+### Measured results
 
 > Every number below is fixture-specific. Commands, hardware, versions and limitations
 > are recorded in the linked reports; these are not universal speed-up claims.
 
-### Incremental native rendering
+#### Incremental native rendering
 
 1920×1080, 30 frames, 24 translucent rectangles on Windows x86-64, Rust 1.95 release:
 
@@ -180,7 +242,7 @@ workspace. See [MCP setup](docs/mcp.md) and [Agent API](docs/agent-api.md).
 Reproduce with `cargo run --release -q -p renderweave-bench`. Raw results and caveats:
 [foundation benchmark](docs/results/0001-foundation.md).
 
-### HyperFrames workflow baseline
+#### HyperFrames workflow baseline
 
 Same 160×100, 10 fps, 10-frame scene, CRF 16, warm caches, three process-wall trials:
 
@@ -195,7 +257,7 @@ The ratio drops from the tiny fixture because startup is amortized. These result
 workflows, not identical authoring runtimes or quality-normalized codecs. Full protocol:
 [HyperFrames baseline](docs/results/hyperframes-baseline.md).
 
-### Agent payload reduction
+#### Agent payload reduction
 
 For one fill edit on the checked-in fixture, measured with `tiktoken-rs` and
 `cl100k_base`:
@@ -208,7 +270,7 @@ For one fill edit on the checked-in fixture, measured with `tiktoken-rs` and
 That is an **84.0% reduction in serialized payload tokens**. System prompts, hidden
 reasoning, tool wrappers and retries are excluded. See [Agent payload notes](docs/agent-api.md).
 
-## Workspace
+### Workspace
 
 The repository is split by invariant boundary:
 
@@ -224,7 +286,7 @@ The repository is split by invariant boundary:
 | `renderweave-cli` | Human/agent command line, diagnostics and schema export |
 | `renderweave-bench` | Reproducible performance and tokenizer measurements |
 
-## Quality and reproducibility
+### Quality and reproducibility
 
 - Cross-platform CI on Ubuntu, Windows and macOS 15.
 - Formatting, strict Clippy and locked dependency builds.
@@ -241,7 +303,7 @@ cargo test --workspace --locked
 cargo run --release -q -p renderweave-bench
 ```
 
-## Project status
+### Project status
 
 RenderWeave is building toward a production-ready native renderer on a deliberately
 tested subset. The current repository is usable end-to-end; the next engineering gates
@@ -251,12 +313,12 @@ benchmarks.
 
 See [the roadmap](docs/roadmap.md) for the verified boundary and planned work.
 
-## Contributing
+### Contributing
 
 Issues and focused pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and
 [SECURITY.md](SECURITY.md) before sending parser, cache, encoder or MCP changes.
 
-## License
+### License
 
 RenderWeave is released under the [MIT License](LICENSE). The embedded DejaVu Sans font is
 distributed under its own license; see [third-party notices](THIRD_PARTY_NOTICES.md).
