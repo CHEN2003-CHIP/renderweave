@@ -869,7 +869,13 @@ class __RWWebGLRenderingContext {
         if (type !== this.VERTEX_SHADER && type !== this.FRAGMENT_SHADER) { this.__setError(this.INVALID_ENUM); return null; }
         return new __RWWebGLShader(type);
     }
-    shaderSource(shader, source) { if (shader instanceof __RWWebGLShader) shader.__source = String(source); else this.__setError(this.INVALID_OPERATION); }
+    shaderSource(shader, source) {
+        if (!(shader instanceof __RWWebGLShader)) { this.__setError(this.INVALID_OPERATION); return; }
+        shader.__source = String(source);
+        shader.__compiled = false;
+        shader.__descriptor = null;
+        shader.__log = '';
+    }
     compileShader(shader) {
         if (!(shader instanceof __RWWebGLShader)) { this.__setError(this.INVALID_OPERATION); return; }
         const descriptor = __rw_compile_simple_shader(shader);

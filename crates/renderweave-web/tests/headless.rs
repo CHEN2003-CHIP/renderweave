@@ -1071,6 +1071,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             const vertex = gl.createShader(gl.VERTEX_SHADER);
             gl.shaderSource(vertex, 'attribute vec2 a_position; uniform vec2 u_offset; uniform mat4 u_matrix; void main() { gl_Position = u_matrix * vec4(a_position + u_offset, 0.0, 1.0); }');
             if (!gl.getShaderSource(vertex).includes('uniform mat4 u_matrix')) throw new Error('getShaderSource failed');
+            if (gl.getShaderParameter(vertex, gl.COMPILE_STATUS) !== false) throw new Error('new shader source retained stale compiled state');
             gl.compileShader(vertex);
             if (gl.getShaderParameter(vertex, gl.SHADER_TYPE) !== gl.VERTEX_SHADER || gl.getShaderParameter(vertex, gl.DELETE_STATUS) !== false) throw new Error('shader metadata queries failed');
             const fragment = gl.createShader(gl.FRAGMENT_SHADER);

@@ -251,6 +251,8 @@ Supported metadata pnames include shader `SHADER_TYPE`, `DELETE_STATUS`, program
 vertex/fragment shaders attached to a program. `detachShader` removes an attached stage
 `shaderSource`, `compileShader` and `linkProgram` reject wrong object types with
 `INVALID_OPERATION`.
+Replacing shader source clears compiled state/descriptor/log until the next successful
+compile, preventing stale program data from being reused.
 and invalidates the program link. `useProgram` accepts only linked programs (or null);
 using a detached/unlinked program enters `INVALID_OPERATION`. `attachShader` and
 `detachShader` reject non-program or non-shader objects with `INVALID_OPERATION`.
