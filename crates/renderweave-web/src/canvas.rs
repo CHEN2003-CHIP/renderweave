@@ -114,6 +114,35 @@ struct WebGlState {
     scissor_enabled: bool,
     buffers: HashMap<u32, Vec<u8>>,
     next_buffer_id: u32,
+    attributes: [WebGlAttribute; 16],
+}
+
+#[derive(Clone, Debug)]
+#[allow(dead_code)]
+struct WebGlAttribute {
+    enabled: bool,
+    buffer: Option<u32>,
+    size: u8,
+    kind: u32,
+    normalized: bool,
+    stride: usize,
+    offset: usize,
+    constant: [f32; 4],
+}
+
+impl Default for WebGlAttribute {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            buffer: None,
+            size: 4,
+            kind: 0x1406,
+            normalized: false,
+            stride: 0,
+            offset: 0,
+            constant: [0.0, 0.0, 0.0, 1.0],
+        }
+    }
 }
 
 impl WebGlState {
@@ -130,6 +159,7 @@ impl WebGlState {
             scissor_enabled: false,
             buffers: HashMap::new(),
             next_buffer_id: 1,
+            attributes: std::array::from_fn(|_| WebGlAttribute::default()),
         }
     }
 }
@@ -385,6 +415,73 @@ impl CanvasSurface {
 
     pub(crate) fn webgl_buffer_size(&self, id: u32) -> Option<usize> {
         self.lock().webgl.buffers.get(&id).map(Vec::len)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn webgl_vertex_attrib_pointer(
+        &self,
+        index: i32,
+        size: i32,
+        kind: u32,
+        normalized: bool,
+        stride: i32,
+        offset: i32,
+        buffer: Option<u32>,
+    ) -> bool {
+        let Ok(index) = usize::try_from(index) else {
+            return false;
+        };
+        let Ok(size) = u8::try_from(size) else {
+            return false;
+        };
+        let (Ok(stride), Ok(offset)) = (usize::try_from(stride), usize::try_from(offset)) else {
+            return false;
+        };
+        if index >= 16 || !(1..=4).contains(&size) || !matches!(kind, 0x1400..=0x1406) {
+            return false;
+        }
+        let mut inner = self.lock();
+        if buffer.is_some_and(|id| !inner.webgl.buffers.contains_key(&id)) {
+            return false;
+        }
+        inner.webgl.attributes[index] = WebGlAttribute {
+            enabled: inner.webgl.attributes[index].enabled,
+            buffer,
+            size,
+            kind,
+            normalized,
+            stride,
+            offset,
+            constant: inner.webgl.attributes[index].constant,
+        };
+        true
+    }
+
+    pub(crate) fn webgl_enable_vertex_attrib(&self, index: i32, enabled: bool) -> bool {
+        let Ok(index) = usize::try_from(index) else {
+            return false;
+        };
+        let mut inner = self.lock();
+        let Some(attribute) = inner.webgl.attributes.get_mut(index) else {
+            return false;
+        };
+        attribute.enabled = enabled;
+        true
+    }
+
+    pub(crate) fn webgl_vertex_attrib_constant(&self, index: i32, value: [f32; 4]) -> bool {
+        let Ok(index) = usize::try_from(index) else {
+            return false;
+        };
+        if value.iter().any(|component| !component.is_finite()) {
+            return false;
+        }
+        let mut inner = self.lock();
+        let Some(attribute) = inner.webgl.attributes.get_mut(index) else {
+            return false;
+        };
+        attribute.constant = value;
+        true
     }
 
     /// WebGL `readPixels`: bottom-left coordinates, straight RGBA bytes.

@@ -1076,6 +1076,70 @@ impl ScriptedWebDocument {
                         .map_or_else(Vec::new, |size| vec![size])
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_vertex_attrib_pointer",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, values: Vec<i64>| -> bool {
+                        if values.len() != 7 {
+                            return false;
+                        }
+                        let Ok(kind) = u32::try_from(values[2]) else {
+                            return false;
+                        };
+                        let buffer = if values[6] > 0 {
+                            u32::try_from(values[6].cast_unsigned()).ok()
+                        } else {
+                            None
+                        };
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_vertex_attrib_pointer(
+                                    i32::try_from(values[0]).unwrap_or(-1),
+                                    i32::try_from(values[1]).unwrap_or(-1),
+                                    kind,
+                                    values[3] != 0,
+                                    i32::try_from(values[4]).unwrap_or(-1),
+                                    i32::try_from(values[5]).unwrap_or(-1),
+                                    buffer,
+                                )
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_enable_vertex_attrib",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, index: i32, enabled: bool| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_enable_vertex_attrib(index, enabled)
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_vertex_attrib_constant",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, index: i32, x: f32, y: f32, z: f32, w: f32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_vertex_attrib_constant(index, [x, y, z, w])
+                            })
+                    },
+                )?,
+            )?;
 
             Ok(())
         })?;

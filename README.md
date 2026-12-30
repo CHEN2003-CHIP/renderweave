@@ -81,8 +81,8 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   未修改的 GSAP 3.15 能读取真实布局并驱动动画。Canvas 2D 已支持路径、变换、裁剪、
   渐变、虚线、系统字体填充文字、Canvas/本地及 data URL 图片 blit、缩放、DOM `<img>`
   固有尺寸布局与重绘，以及 ImageData。
-- WebGL 1 已建立 Rust 后备的 `clearColor`、裁剪、颜色掩码清屏、`readPixels` 与缓冲
-  上传/子更新；着色器和绘制调用尚未实现。
+- WebGL 1 已建立 Rust 后备的 `clearColor`、裁剪、颜色掩码清屏、`readPixels`、缓冲
+  上传/子更新与顶点属性状态；着色器和绘制调用尚未实现。
 - 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **714 ms**，
   Chrome 捕获 **1554 ms**；峰值工作集 **131.0 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。

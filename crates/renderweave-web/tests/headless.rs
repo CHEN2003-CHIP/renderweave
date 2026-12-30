@@ -1036,6 +1036,12 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array([2]));
             gl.bufferSubData(gl.ARRAY_BUFFER, 24, new Float32Array([1]));
             if (gl.getError() !== gl.INVALID_VALUE) throw new Error('out-of-range bufferSubData did not fail');
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttrib4f(1, 0.25, 0.5, 0.75, 1);
+            gl.disableVertexAttribArray(0);
+            gl.enableVertexAttribArray(16);
+            if (gl.getError() !== gl.INVALID_VALUE) throw new Error('invalid vertex attribute index did not fail');
             gl.deleteBuffer(buffer);
             ",
         )

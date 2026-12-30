@@ -220,8 +220,10 @@ reads those pixels back in bottom-left WebGL coordinates as straight RGBA into a
 array, validates destination bounds, and maintains a clear-on-read `getError()` state.
 `WebGLBuffer` objects and target bindings are live for `ARRAY_BUFFER` and
 `ELEMENT_ARRAY_BUFFER`: `bufferData`, `bufferSubData`, `getBufferParameter(BUFFER_SIZE)`
-and deletion store and update byte data in Rust with bounds checks. These buffers are
-ready for the vertex pipeline but cannot be drawn until programs/GLSL are implemented.
+and deletion store and update byte data in Rust with bounds checks. Sixteen vertex
+attribute slots retain enabled state, bound buffer, component size/type, normalization,
+stride/offset and four-component constant values. These buffers and attributes are ready
+for the vertex pipeline but cannot be drawn until programs/GLSL are implemented.
 
 This is only context/output infrastructure, not shader/geometry compatibility. Shader
 and program objects, vertex attributes, uniforms, textures, framebuffers,

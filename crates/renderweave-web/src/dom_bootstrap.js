@@ -663,6 +663,7 @@ class __RWWebGLRenderingContext {
             RGBA: 0x1908, RGB: 0x1907, UNSIGNED_BYTE: 0x1401,
             INVALID_ENUM: 0x0500, INVALID_VALUE: 0x0501, INVALID_OPERATION: 0x0502,
             BUFFER_SIZE: 0x8764, DYNAMIC_DRAW: 0x88E8, STREAM_DRAW: 0x88E0,
+            BYTE: 0x1400, SHORT: 0x1402, INT: 0x1404,
         });
         return new Proxy(this, {
             get(target, property, receiver) {
@@ -747,6 +748,22 @@ class __RWWebGLRenderingContext {
             return size && size.length ? size[0] : null;
         }
         return null;
+    }
+    vertexAttribPointer(index, size, type, normalized, stride, offset) {
+        const buffer = this.__arrayBuffer;
+        if (!buffer) { this.__error = this.INVALID_OPERATION; return; }
+        if (!__rw_webgl_vertex_attrib_pointer(this.__handle, [index | 0, size | 0, type >>> 0, normalized ? 1 : 0, stride | 0, offset | 0, buffer.__id])) {
+            this.__error = this.INVALID_VALUE;
+        }
+    }
+    enableVertexAttribArray(index) {
+        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, true)) this.__error = this.INVALID_VALUE;
+    }
+    disableVertexAttribArray(index) {
+        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, false)) this.__error = this.INVALID_VALUE;
+    }
+    vertexAttrib4f(index, x, y, z, w) {
+        if (!__rw_webgl_vertex_attrib_constant(this.__handle, index | 0, Number(x), Number(y), Number(z), Number(w))) this.__error = this.INVALID_VALUE;
     }
     readPixels(x, y, width, height, format, type, pixels, destinationOffset = 0) {
         x |= 0; y |= 0; width |= 0; height |= 0; destinationOffset >>>= 0;
