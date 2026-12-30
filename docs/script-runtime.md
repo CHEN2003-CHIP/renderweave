@@ -218,6 +218,8 @@ the real page widget; a test verifies opaque blue clear, a half-alpha scissored 
 green-only color masking at exact final-page pixels. `readPixels(RGBA, UNSIGNED_BYTE)`
 reads those pixels back in bottom-left WebGL coordinates as straight RGBA into a typed
 array, validates destination bounds, and maintains a clear-on-read `getError()` state.
+WebGL errors are sticky: the first unread error wins, later errors are discarded, and
+`getError()` clears it to `NO_ERROR`.
 `clearColor` clamps finite components to `[0,1]` and maps non-finite components to zero.
 `WebGLBuffer` objects and target bindings are live for `ARRAY_BUFFER` and
 `ELEMENT_ARRAY_BUFFER`: `bufferData`, `bufferSubData`, `getBufferParameter(BUFFER_SIZE)`

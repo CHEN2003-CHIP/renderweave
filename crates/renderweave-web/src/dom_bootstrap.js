@@ -727,31 +727,32 @@ class __RWWebGLRenderingContext {
     scissor(x, y, width, height) {
         const values = [Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0];
         if (__rw_webgl_scissor(this.__handle, ...values)) this.__scissorBox = values;
-        else this.__error = this.INVALID_VALUE;
+        else this.__setError(this.INVALID_VALUE);
     }
     viewport(x, y, width, height) {
         const values = [Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0];
-        if (!__rw_webgl_viewport(this.__handle, ...values)) { this.__error = this.INVALID_VALUE; return; }
+        if (!__rw_webgl_viewport(this.__handle, ...values)) { this.__setError(this.INVALID_VALUE); return; }
         this.__viewport = values;
     }
     enable(capability) {
-        if (capability !== this.SCISSOR_TEST && capability !== this.BLEND) { this.__error = this.INVALID_ENUM; return; }
+        if (capability !== this.SCISSOR_TEST && capability !== this.BLEND) { this.__setError(this.INVALID_ENUM); return; }
         this.__enabled.add(capability);
         if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true);
         if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, true);
     }
     disable(capability) {
-        if (capability !== this.SCISSOR_TEST && capability !== this.BLEND) { this.__error = this.INVALID_ENUM; return; }
+        if (capability !== this.SCISSOR_TEST && capability !== this.BLEND) { this.__setError(this.INVALID_ENUM); return; }
         this.__enabled.delete(capability);
         if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false);
         if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, false);
     }
     isEnabled(capability) { return this.__enabled.has(capability); }
+    __setError(error) { if (this.__error === this.NO_ERROR) this.__error = error; }
     blendFunc(source, destination) {
-        if (!__rw_webgl_blend_func(this.__handle, source >>> 0, destination >>> 0)) this.__error = this.INVALID_ENUM;
+        if (!__rw_webgl_blend_func(this.__handle, source >>> 0, destination >>> 0)) this.__setError(this.INVALID_ENUM);
     }
     blendEquation(mode) {
-        if (!__rw_webgl_blend_equation(this.__handle, mode >>> 0)) this.__error = this.INVALID_ENUM;
+        if (!__rw_webgl_blend_equation(this.__handle, mode >>> 0)) this.__setError(this.INVALID_ENUM);
     }
     clear(mask) { __rw_webgl_clear(this.__handle, Number(mask) >>> 0); }
     getParameter(parameter) {
@@ -786,35 +787,35 @@ class __RWWebGLRenderingContext {
         if (this.__elementArrayBuffer === buffer) this.__elementArrayBuffer = null;
     }
     bindBuffer(target, buffer) {
-        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__error = this.INVALID_ENUM; return; }
-        if (buffer !== null && (!(buffer instanceof __RWWebGLBuffer) || !this.__buffers.has(buffer.__id))) { this.__error = this.INVALID_OPERATION; return; }
+        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__setError(this.INVALID_ENUM); return; }
+        if (buffer !== null && (!(buffer instanceof __RWWebGLBuffer) || !this.__buffers.has(buffer.__id))) { this.__setError(this.INVALID_OPERATION); return; }
         if (target === this.ARRAY_BUFFER) this.__arrayBuffer = buffer;
         else this.__elementArrayBuffer = buffer;
     }
     bufferData(target, data, usage) {
-        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__error = this.INVALID_ENUM; return; }
-        if (usage !== this.STATIC_DRAW && usage !== this.DYNAMIC_DRAW && usage !== this.STREAM_DRAW) { this.__error = this.INVALID_ENUM; return; }
+        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__setError(this.INVALID_ENUM); return; }
+        if (usage !== this.STATIC_DRAW && usage !== this.DYNAMIC_DRAW && usage !== this.STREAM_DRAW) { this.__setError(this.INVALID_ENUM); return; }
         const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : this.__elementArrayBuffer;
-        if (!buffer) { this.__error = this.INVALID_OPERATION; return; }
+        if (!buffer) { this.__setError(this.INVALID_OPERATION); return; }
         let bytes;
         if (typeof data === 'number') {
-            if (!Number.isFinite(data) || data < 0) { this.__error = this.INVALID_VALUE; return; }
+            if (!Number.isFinite(data) || data < 0) { this.__setError(this.INVALID_VALUE); return; }
             bytes = new Uint8Array(Math.trunc(data));
         } else if (ArrayBuffer.isView(data)) {
             bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
         } else if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
         else throw new TypeError('bufferData expects a typed array, ArrayBuffer or byte length');
-        if (!__rw_webgl_buffer_data(this.__handle, buffer.__id, Array.from(bytes))) this.__error = this.INVALID_VALUE;
+        if (!__rw_webgl_buffer_data(this.__handle, buffer.__id, Array.from(bytes))) this.__setError(this.INVALID_VALUE);
         else buffer.__usage = usage;
     }
     bufferSubData(target, offset, data) {
-        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__error = this.INVALID_ENUM; return; }
+        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__setError(this.INVALID_ENUM); return; }
         const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : this.__elementArrayBuffer;
-        if (!buffer || (!ArrayBuffer.isView(data) && !(data instanceof ArrayBuffer))) { this.__error = this.INVALID_OPERATION; return; }
+        if (!buffer || (!ArrayBuffer.isView(data) && !(data instanceof ArrayBuffer))) { this.__setError(this.INVALID_OPERATION); return; }
         offset = Number(offset);
-        if (!Number.isInteger(offset) || offset < 0) { this.__error = this.INVALID_VALUE; return; }
+        if (!Number.isInteger(offset) || offset < 0) { this.__setError(this.INVALID_VALUE); return; }
         const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-        if (!__rw_webgl_buffer_sub_data(this.__handle, buffer.__id, offset, Array.from(bytes))) this.__error = this.INVALID_VALUE;
+        if (!__rw_webgl_buffer_sub_data(this.__handle, buffer.__id, offset, Array.from(bytes))) this.__setError(this.INVALID_VALUE);
     }
     getBufferParameter(target, parameter) {
         const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : target === this.ELEMENT_ARRAY_BUFFER ? this.__elementArrayBuffer : null;
@@ -828,22 +829,22 @@ class __RWWebGLRenderingContext {
     }
     vertexAttribPointer(index, size, type, normalized, stride, offset) {
         const buffer = this.__arrayBuffer;
-        if (!buffer) { this.__error = this.INVALID_OPERATION; return; }
+        if (!buffer) { this.__setError(this.INVALID_OPERATION); return; }
         if (!__rw_webgl_vertex_attrib_pointer(this.__handle, [index | 0, size | 0, type >>> 0, normalized ? 1 : 0, stride | 0, offset | 0, buffer.__id])) {
-            this.__error = this.INVALID_VALUE;
+            this.__setError(this.INVALID_VALUE);
         }
     }
     enableVertexAttribArray(index) {
-        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, true)) this.__error = this.INVALID_VALUE;
+        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, true)) this.__setError(this.INVALID_VALUE);
     }
     disableVertexAttribArray(index) {
-        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, false)) this.__error = this.INVALID_VALUE;
+        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, false)) this.__setError(this.INVALID_VALUE);
     }
     vertexAttrib4f(index, x, y, z, w) {
-        if (!__rw_webgl_vertex_attrib_constant(this.__handle, index | 0, Number(x), Number(y), Number(z), Number(w))) this.__error = this.INVALID_VALUE;
+        if (!__rw_webgl_vertex_attrib_constant(this.__handle, index | 0, Number(x), Number(y), Number(z), Number(w))) this.__setError(this.INVALID_VALUE);
     }
     createShader(type) {
-        if (type !== this.VERTEX_SHADER && type !== this.FRAGMENT_SHADER) { this.__error = this.INVALID_ENUM; return null; }
+        if (type !== this.VERTEX_SHADER && type !== this.FRAGMENT_SHADER) { this.__setError(this.INVALID_ENUM); return null; }
         return new __RWWebGLShader(type);
     }
     shaderSource(shader, source) { if (shader instanceof __RWWebGLShader) shader.__source = String(source); }
@@ -855,7 +856,7 @@ class __RWWebGLRenderingContext {
         shader.__log = descriptor ? '' : 'RenderWeave supports only pass-through vec2 attributes, optional vec2 offset uniform and unary vec4 color uniform';
     }
     getShaderParameter(shader, parameter) {
-        if (parameter !== this.COMPILE_STATUS) { this.__error = this.INVALID_ENUM; return null; }
+        if (parameter !== this.COMPILE_STATUS) { this.__setError(this.INVALID_ENUM); return null; }
         return !!shader?.__compiled;
     }
     getShaderInfoLog(shader) { return shader?.__log || ''; }
@@ -882,7 +883,7 @@ class __RWWebGLRenderingContext {
         if (parameter === this.ACTIVE_ATTRIBUTES) return program?.__linked ? 1 : 0;
         if (parameter === this.ACTIVE_UNIFORMS) return program?.__linked ? (program.__offset ? 1 : 0) + (program.__matrix ? 1 : 0) + (program.__color ? 1 : 0) : 0;
         if (parameter === this.VALIDATE_STATUS) return !!program?.__validated;
-        this.__error = this.INVALID_ENUM;
+        this.__setError(this.INVALID_ENUM);
         return null;
     }
     getProgramInfoLog(program) { return program?.__log || ''; }
@@ -908,7 +909,7 @@ class __RWWebGLRenderingContext {
     }
     useProgram(program) {
         if (program === null) { this.__program = null; return; }
-        if (!(program instanceof __RWWebGLProgram) || !program.__linked) { this.__error = this.INVALID_OPERATION; return; }
+        if (!(program instanceof __RWWebGLProgram) || !program.__linked) { this.__setError(this.INVALID_OPERATION); return; }
         this.__program = program;
     }
     deleteProgram(program) { if (program) { program.__linked = false; program.__deleted = true; if (this.__program === program) this.__program = null; } }
@@ -927,37 +928,37 @@ class __RWWebGLRenderingContext {
         return null;
     }
     enableVertexAttribArray(index) {
-        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, true)) this.__error = this.INVALID_VALUE;
+        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, true)) this.__setError(this.INVALID_VALUE);
     }
     uniform4f(location, x, y, z, w) {
-        if (!location || !Number.isInteger(location.__index)) { this.__error = this.INVALID_OPERATION; return; }
-        if (!__rw_webgl_uniform4f(this.__handle, location.__index, Number(x), Number(y), Number(z), Number(w))) this.__error = this.INVALID_VALUE;
+        if (!location || !Number.isInteger(location.__index)) { this.__setError(this.INVALID_OPERATION); return; }
+        if (!__rw_webgl_uniform4f(this.__handle, location.__index, Number(x), Number(y), Number(z), Number(w))) this.__setError(this.INVALID_VALUE);
     }
     uniform3f(location, x, y, z) { this.uniform4f(location, x, y, z, 1); }
     uniform2fv(location, value) {
-        if (!location || !Number.isInteger(location.__index) || value.length < 2) { this.__error = this.INVALID_VALUE; return; }
+        if (!location || !Number.isInteger(location.__index) || value.length < 2) { this.__setError(this.INVALID_VALUE); return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), 0, 0);
     }
     uniform2f(location, x, y) { this.uniform4f(location, Number(x), Number(y), 0, 0); }
     uniform3fv(location, value) {
-        if (!location || !Number.isInteger(location.__index) || value.length < 3) { this.__error = this.INVALID_VALUE; return; }
+        if (!location || !Number.isInteger(location.__index) || value.length < 3) { this.__setError(this.INVALID_VALUE); return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), Number(value[2]), 1);
     }
     uniform4fv(location, value) {
-        if (!location || !Number.isInteger(location.__index) || value.length < 4) { this.__error = this.INVALID_VALUE; return; }
+        if (!location || !Number.isInteger(location.__index) || value.length < 4) { this.__setError(this.INVALID_VALUE); return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), Number(value[2]), Number(value[3]));
     }
     uniformMatrix4fv(location, transpose, value) {
-        if (!location || !Number.isInteger(location.__index) || value.length !== 16) { this.__error = this.INVALID_VALUE; return; }
+        if (!location || !Number.isInteger(location.__index) || value.length !== 16) { this.__setError(this.INVALID_VALUE); return; }
         const matrix = Array.from(value, Number);
         if (transpose) {
             const copy = matrix.slice();
             for (let column = 0; column < 4; column++) for (let row = 0; row < 4; row++) matrix[column * 4 + row] = copy[row * 4 + column];
         }
-        if (!__rw_webgl_uniform_matrix4fv(this.__handle, location.__index, matrix)) this.__error = this.INVALID_VALUE;
+        if (!__rw_webgl_uniform_matrix4fv(this.__handle, location.__index, matrix)) this.__setError(this.INVALID_VALUE);
     }
     drawArrays(mode, first, count) {
-        if (!this.__program?.__linked) { this.__error = this.INVALID_OPERATION; return; }
+        if (!this.__program?.__linked) { this.__setError(this.INVALID_OPERATION); return; }
         const p = this.__program;
         first |= 0; count |= 0;
         if (mode === this.TRIANGLES || mode === this.TRIANGLE_STRIP) {
@@ -965,36 +966,36 @@ class __RWWebGLRenderingContext {
             const steps = mode === this.TRIANGLES ? 1 : count - 2;
             for (let step = 0; step < steps; step++) {
                 const start = mode === this.TRIANGLES ? first : first + step;
-                if (!__rw_webgl_draw_simple_triangles(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, start, 3, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) { this.__error = this.INVALID_OPERATION; return; }
+                if (!__rw_webgl_draw_simple_triangles(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, start, 3, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) { this.__setError(this.INVALID_OPERATION); return; }
             }
             return;
         }
-        this.__error = this.INVALID_ENUM;
+        this.__setError(this.INVALID_ENUM);
     }
     drawElements(mode, count, type, offset) {
         const p = this.__program;
         const indices = this.__elementArrayBuffer;
-        if (mode !== this.TRIANGLES || !p?.__linked || !indices) { this.__error = this.INVALID_OPERATION; return; }
-        if (type !== this.UNSIGNED_BYTE && type !== this.UNSIGNED_SHORT) { this.__error = this.INVALID_ENUM; return; }
-        if (!__rw_webgl_draw_simple_elements(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, type >>> 0, count | 0, offset | 0, indices.__id, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) this.__error = this.INVALID_OPERATION;
+        if (mode !== this.TRIANGLES || !p?.__linked || !indices) { this.__setError(this.INVALID_OPERATION); return; }
+        if (type !== this.UNSIGNED_BYTE && type !== this.UNSIGNED_SHORT) { this.__setError(this.INVALID_ENUM); return; }
+        if (!__rw_webgl_draw_simple_elements(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, type >>> 0, count | 0, offset | 0, indices.__id, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) this.__setError(this.INVALID_OPERATION);
     }
     readPixels(x, y, width, height, format, type, pixels, destinationOffset = 0) {
         x |= 0; y |= 0; width |= 0; height |= 0; destinationOffset >>>= 0;
         if (format !== this.RGBA || type !== this.UNSIGNED_BYTE) {
-            this.__error = this.INVALID_ENUM; return;
+            this.__setError(this.INVALID_ENUM); return;
         }
         if (x < 0 || y < 0 || width < 0 || height < 0 || x + width > this.canvas.width || y + height > this.canvas.height) {
-            this.__error = this.INVALID_VALUE; return;
+            this.__setError(this.INVALID_VALUE); return;
         }
         if (!(pixels instanceof Uint8Array) && !(pixels instanceof Uint8ClampedArray)) throw new TypeError('readPixels destination must be Uint8Array or Uint8ClampedArray');
         const byteLength = width * height * 4;
         if (destinationOffset + byteLength > pixels.length) {
-            this.__error = this.INVALID_OPERATION; return;
+            this.__setError(this.INVALID_OPERATION); return;
         }
         if (byteLength === 0) return;
         const bytes = __rw_webgl_read_pixels(this.__handle, x, y, width, height);
         if (bytes.length !== byteLength) {
-            this.__error = this.INVALID_OPERATION; return;
+            this.__setError(this.INVALID_OPERATION); return;
         }
         pixels.set(bytes, destinationOffset);
     }
