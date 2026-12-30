@@ -85,6 +85,14 @@ Implement Canvas 2D, then WebGL/WebGL2 and WebGPU API semantics over Rust graphi
 backends. Use feature-by-feature conformance scenes and shader output hashes. Keep GPU
 readback and encoder paths pinned by adapter profile.
 
+Current status: the first Canvas 2D vertical slice is live through `tiny-skia` and the
+Blitz custom-widget path. It supports solid-color rectangles, paths, arcs, transforms,
+save/restore, clipping, compositing and ImageData read/write, with exact-pixel tests in
+`headless.rs`. It does not yet cover text, images, gradients, shadows, dash patterns or
+Path2D, and WebGL/WebGL2/WebGPU remain unimplemented. `getContext('webgl')` returns
+`null` and records an explicit capability warning. These are real gates, not an implied
+replacement for browser Canvas/Three.js compatibility.
+
 ### Phase E: compatibility controller
 
 Admit projects only when their feature manifest is supported. Until native coverage is
@@ -147,6 +155,20 @@ General GSAP plugins, callbacks, ticker, SVG and text effects remain active work
 renderer across explicit timestamp samples. A 1280x720, 30-frame CSS animation probe
 measured 5.9 ms initialization and about 16.4 ms warm render time per frame (excluding
 disk writes and video encoding). Those figures predate the full DOM bridge and are not
-an MP4 or HyperFrames speed-up claim. The next work item is Canvas 2D and then a
-same-protocol Chrome/HyperFrames corpus baseline with process-tree memory and output
-quality gates.
+an MP4 or HyperFrames speed-up claim. Canvas 2D now has a first verified pixel path;
+the next work items are Canvas text/images/gradients, a same-protocol Chrome/HyperFrames
+corpus baseline with process-tree memory and output quality gates, then WebGL/WebGL2.
+
+The first multi-frame scripted page gate is recorded in
+`docs/results/web-gsap-benchmark.md`: 1280x720, 30 frames, real GSAP 3.15. Across three
+warm trials Rust median init + render was 708 ms versus 1554 ms for Chrome warm CDP
+capture (2.19x), with 130.5 MB versus 555.4 MB sampled peak working set and SSIM
+0.992999 / average PSNR 34.26 dB. This is a Chrome capture comparison on one page. It
+does not include video encoding for Rust, excludes HyperFrames/Node overhead on the
+Chrome side, and is not evidence of whole-tool superiority or complete compatibility.
+
+Token accounting is also deliberately separated. The existing native Scene agent path
+has a verified 84.0% payload reduction for one semantic edit. The new arbitrary-HTML
+path has no measured token advantage over HyperFrames yet: both consume HTML/CSS/JS, and
+measuring the benefit requires an end-to-end agent edit-task trial rather than counting
+macro names or claiming a token saving from the Rust renderer itself.

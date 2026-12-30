@@ -73,6 +73,21 @@ cargo run --release -q -p renderweave-cli -- render-html \
 外部音轨封装。暂未原生支持通用 CSS 级联、Flex/Grid、图片/视频图层、任意 JavaScript、
 WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
 
+**实验中的 Rust Web Runtime**
+
+- `renderweave-web` 已用 Blitz/Stylo/Taffy/Parley + Vello CPU 渲染普通 HTML/CSS，
+  支持 Flex、Grid、字体和显式时间采样。
+- QuickJS 已接入真实 Blitz DOM、计算样式与 CSSOM 几何；未修改的 GSAP 3.15 能读取真实
+  布局并驱动动画。Canvas 2D 已有像素、路径、变换、裁剪和 ImageData 的第一条链路。
+- 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **708 ms**，
+  Chrome 捕获 **1554 ms**；峰值工作集 **130.5 MB** 对 **555.4 MB**；SSIM **0.9930**。
+  这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。
+
+该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Canvas 文本/图片/渐变、
+WebGL、WebGPU、媒体元素与完整 Web 标准测试仍在实施。详见
+[Web Runtime 基准](docs/results/web-gsap-benchmark.md) 和
+[实施计划](docs/plans/0002-rust-web-runtime.md)。
+
 [架构设计](docs/architecture.md) · [HTML/CSS 支持范围](docs/html-subset.md) ·
 [Agent API](docs/agent-api.md) · [MCP](docs/mcp.md) ·
 [性能报告](docs/results/hyperframes-baseline.md) · [路线图](docs/roadmap.md)
@@ -102,6 +117,29 @@ puts the deterministic path first:
   sequence or screenshot round trip is required on the native path.
 - **Machine-readable contracts.** JSON Schema, typed diagnostics, compact receipts and
   deterministic artifacts make failures easier for an agent to repair.
+
+### Experimental Rust Web Runtime
+
+The default native path above remains the stable reference importer. In parallel,
+`renderweave-web` is building a headless Web renderer in Rust without browser UI,
+profiles or unrelated Chromium services:
+
+- Ordinary semantic HTML/CSS is laid out by Blitz/Stylo/Taffy/Parley and painted by
+  Vello CPU, including classes, variables, Flex, Grid, shadows and installed fonts.
+- QuickJS reaches real Blitz DOM, computed CSSOM styles and layout geometry. Unmodified
+  GSAP 3.15 reads a cascading transform and drives a laid-out box through a timeline.
+- Canvas 2D now has a Rust-owned `tiny-skia` surface rendered as a Blitz widget, with
+  solid colors, paths, arcs, transforms, clipping, compositing and ImageData read/write.
+  Unsupported text, gradients, images, dash patterns and WebGL fail or report explicitly.
+- On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **708 ms** for Rust
+  init + render versus **1554 ms** for Chrome warm CDP capture, **130.5 MB** versus
+  **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing
+  excludes video encoding and PPM writes; Chrome timing includes PNG capture.
+
+This runtime is not yet the default CLI/MCP backend and does not establish general
+HyperFrames or arbitrary-site compatibility. See the
+[benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the
+[runtime plan](docs/plans/0002-rust-web-runtime.md) for open gates.
 
 ### At a glance
 

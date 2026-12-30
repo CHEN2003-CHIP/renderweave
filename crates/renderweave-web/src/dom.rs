@@ -316,6 +316,312 @@ impl ScriptedWebDocument {
                 })?,
             )?;
 
+            // Canvas 2D host operations. The context object in JavaScript is a thin
+            // forwarding layer; pixels, paths, transforms and clips live in Rust.
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_create",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, width: u32, height: u32| -> bool {
+                        state
+                            .borrow_mut()
+                            .create_canvas_context(handle, width, height)
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_resize",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, width: u32, height: u32| -> bool {
+                        state.borrow_mut().resize_canvas(handle, width, height)
+                    },
+                )?,
+            )?;
+
+            macro_rules! canvas_string {
+                ($getter:literal, $setter:literal, $get:ident, $set:ident) => {{
+                    let state = Rc::clone(&web);
+                    globals.set(
+                        $getter,
+                        Function::new(context.clone(), move |handle: i64| -> String {
+                            state
+                                .borrow()
+                                .canvas_surface(handle)
+                                .map_or_else(String::new, |surface| surface.$get())
+                        })?,
+                    )?;
+                    let state = Rc::clone(&web);
+                    globals.set(
+                        $setter,
+                        Function::new(
+                            context.clone(),
+                            move |handle: i64, value: String| -> bool {
+                                state
+                                    .borrow()
+                                    .canvas_surface(handle)
+                                    .is_some_and(|surface| surface.$set(&value))
+                            },
+                        )?,
+                    )?;
+                }};
+            }
+            canvas_string!(
+                "__rw_canvas_fill_style",
+                "__rw_canvas_set_fill_style",
+                fill_style,
+                set_fill_style
+            );
+            canvas_string!(
+                "__rw_canvas_stroke_style",
+                "__rw_canvas_set_stroke_style",
+                stroke_style,
+                set_stroke_style
+            );
+            canvas_string!(
+                "__rw_canvas_composite",
+                "__rw_canvas_set_composite",
+                composite,
+                set_composite
+            );
+            canvas_string!("__rw_canvas_font", "__rw_canvas_set_font", font, set_font);
+            canvas_string!(
+                "__rw_canvas_text_align",
+                "__rw_canvas_set_text_align",
+                text_align,
+                set_text_align
+            );
+            canvas_string!(
+                "__rw_canvas_text_baseline",
+                "__rw_canvas_set_text_baseline",
+                text_baseline,
+                set_text_baseline
+            );
+
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_line_width",
+                Function::new(context.clone(), move |handle: i64| -> f32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0.0, |surface| surface.line_width())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_line_width",
+                Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_line_width(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_global_alpha",
+                Function::new(context.clone(), move |handle: i64| -> f32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(1.0, |surface| surface.global_alpha())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_global_alpha",
+                Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_global_alpha(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_line_cap",
+                Function::new(context.clone(), move |handle: i64, value: String| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_line_cap(&value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_line_join",
+                Function::new(context.clone(), move |handle: i64, value: String| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_line_join(&value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_miter_limit",
+                Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_miter_limit(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_image_smoothing",
+                Function::new(context.clone(), move |handle: i64, value: bool| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.set_image_smoothing(value);
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_image_smoothing",
+                Function::new(context.clone(), move |handle: i64| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.image_smoothing())
+                })?,
+            )?;
+
+            macro_rules! canvas_void {
+                ($name:literal, |$surface:ident| $body:expr) => {{
+                    let state = Rc::clone(&web);
+                    globals.set(
+                        $name,
+                        Function::new(context.clone(), move |handle: i64| {
+                            if let Some(surface) = state.borrow().canvas_surface(handle) {
+                                let $surface = surface.as_ref();
+                                $body;
+                            }
+                        })?,
+                    )?;
+                }};
+            }
+            canvas_void!("__rw_canvas_save", |surface| surface.save());
+            canvas_void!("__rw_canvas_restore", |surface| surface.restore());
+            canvas_void!("__rw_canvas_reset_transform", |surface| surface
+                .reset_transform());
+            canvas_void!("__rw_canvas_begin_path", |surface| surface.begin_path());
+            canvas_void!("__rw_canvas_close_path", |surface| surface.close_path());
+            canvas_void!("__rw_canvas_fill_default", |surface| surface.fill(false));
+            canvas_void!("__rw_canvas_fill_evenodd", |surface| surface.fill(true));
+            canvas_void!("__rw_canvas_stroke", |surface| surface.stroke());
+            canvas_void!("__rw_canvas_clip_default", |surface| surface.clip(false));
+            canvas_void!("__rw_canvas_clip_evenodd", |surface| surface.clip(true));
+
+            macro_rules! canvas_f32 {
+                ($name:literal, |$surface:ident, $($arg:ident),+| $body:expr) => {{
+                    let state = Rc::clone(&web);
+                    globals.set(
+                        $name,
+                        Function::new(
+                            context.clone(),
+                            move |handle: i64, $($arg: f32),+| {
+                                if let Some(surface) = state.borrow().canvas_surface(handle) {
+                                    let $surface = surface.as_ref();
+                                    $body;
+                                }
+                            },
+                        )?,
+                    )?;
+                }};
+            }
+            canvas_f32!("__rw_canvas_translate", |s, x, y| s.translate(x, y));
+            canvas_f32!("__rw_canvas_scale", |s, x, y| s.scale(x, y));
+            canvas_f32!("__rw_canvas_rotate", |s, radians| s.rotate(radians));
+            canvas_f32!("__rw_canvas_set_transform", |s, a, b, c, d, e, f| s
+                .set_transform([a, b, c, d, e, f]));
+            canvas_f32!("__rw_canvas_transform", |s, a, b, c, d, e, f| s
+                .transform([a, b, c, d, e, f]));
+            canvas_f32!("__rw_canvas_fill_rect", |s, x, y, width, height| s
+                .fill_rect(x, y, width, height));
+            canvas_f32!("__rw_canvas_clear_rect", |s, x, y, width, height| s
+                .clear_rect(x, y, width, height));
+            canvas_f32!("__rw_canvas_stroke_rect", |s, x, y, width, height| s
+                .stroke_rect(x, y, width, height));
+            canvas_f32!("__rw_canvas_move_to", |s, x, y| s.move_to(x, y));
+            canvas_f32!("__rw_canvas_line_to", |s, x, y| s.line_to(x, y));
+            canvas_f32!("__rw_canvas_quad_to", |s, cx, cy, x, y| s
+                .quad_to(cx, cy, x, y));
+            canvas_f32!("__rw_canvas_bezier_curve_to", |s, x1, y1, x2, y2, x, y| s
+                .bezier_curve_to(x1, y1, x2, y2, x, y));
+            canvas_f32!("__rw_canvas_rect", |s, x, y, width, height| s
+                .rect(x, y, width, height));
+            canvas_f32!(
+                "__rw_canvas_arc",
+                |s, x, y, radius, start, end, anticlockwise| s.arc(
+                    x,
+                    y,
+                    radius,
+                    start,
+                    end,
+                    anticlockwise != 0.0
+                )
+            );
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_ellipse",
+                Function::new(context.clone(), move |handle: i64, values: Vec<f32>| {
+                    if values.len() == 8
+                        && let Some(surface) = state.borrow().canvas_surface(handle)
+                    {
+                        surface.ellipse(
+                            values[0],
+                            values[1],
+                            values[2],
+                            values[3],
+                            values[4],
+                            values[5],
+                            values[6],
+                            values[7] != 0.0,
+                        );
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_get_image_data",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, sx: i32, sy: i32, width: i32, height: i32| -> Vec<u8> {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .map_or_else(Vec::new, |surface| {
+                                surface.get_image_data(sx, sy, width, height)
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_put_image_data",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64,
+                          dx: i32,
+                          dy: i32,
+                          width: i32,
+                          height: i32,
+                          rgba: Vec<u8>|
+                          -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.put_image_data(dx, dy, width, height, &rgba)
+                            })
+                    },
+                )?,
+            )?;
+
             let state = Rc::clone(&web);
             globals.set(
                 "__rw_viewport_width",

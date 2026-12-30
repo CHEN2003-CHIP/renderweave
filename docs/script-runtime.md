@@ -79,9 +79,38 @@ incremental Blitz resolve. A render always resolves at the explicit sample time.
 
 This is still an incremental Web IDL implementation. It does not yet implement the full
 Node/DOM event model, MutationObserver, layout observers, forms, selection, Shadow DOM,
-Canvas/WebGL, media elements or complete CSS parsing. Listeners currently fire only for
+complete Canvas 2D/WebGL, media elements or complete CSS parsing. Listeners currently fire only for
 explicit synchronous `dispatchEvent`/`click` calls; there is no capture/bubble phase or
 automatic event generation from a browser process.
+
+## Canvas 2D adapter
+
+`HTMLCanvasElement.getContext('2d')` now connects one QuickJS context wrapper to a Rust
+`CanvasSurface` (`crates/renderweave-web/src/canvas.rs`). The backing pixmap and drawing
+state are Rust-owned. Blitz sees the canvas through its custom-widget protocol; the widget
+paints an immutable bitmap snapshot that Vello CPU samples into the document display list
+at the element's CSS box. Canvas resizing resets the backing store and drawing state, and
+CSS scaling samples the backing store to the laid-out box.
+
+Implemented Canvas 2D behavior includes:
+
+- solid CSS colors through `fillStyle`/`strokeStyle`, `lineWidth`, `globalAlpha`, line
+  caps/joins/miter limit and the Canvas composite-operation names mapped to Skia blend
+  modes;
+- `save`/`restore`, translate/scale/rotate, six-value `transform`/`setTransform` and
+  `resetTransform`;
+- `fillRect`, `strokeRect`, `clearRect`, begin/close path, move/line, quadratic and cubic
+  curves, rectangles, elliptical arcs, fill/stroke and path clipping with nonzero/even-odd
+  rules;
+- backing-store `getImageData`, `putImageData` with dirty rectangles, `createImageData`
+  and the `ImageData` constructor.
+
+Two integration tests verify exact page pixels after 2D fills, circle paths, pixel
+readback/writeback, save/restore, transforms, clipping, backing-store resize and sampling.
+The adapter is intentionally fail-closed: `fillText`, `strokeText`, `measureText`,
+`drawImage`, gradients/patterns, dashed lines, `arcTo` and WebGL currently throw or report
+that they are unsupported instead of returning fabricated pixels. Text layout, web
+fonts, images, shadows, Path2D and full blend/color-space semantics remain open gates.
 
 ## Real GSAP probe
 

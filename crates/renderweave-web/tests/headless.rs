@@ -276,3 +276,144 @@ fn dom_tree_attributes_classes_text_and_inner_html_round_trip() {
     let after = document.render_at_time(0.0).unwrap();
     assert_ne!(before, after);
 }
+
+#[test]
+fn canvas_2d_draws_through_a_blitz_widget_and_samples_explicit_frames() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { position: absolute; left: 10px; top: 10px; width: 80px; height: 50px; }
+    </style></head><body><canvas width="80" height="50"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 100,
+            height: 70,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const canvas = document.querySelector('canvas');
+            if (canvas.width !== 80 || canvas.height !== 50) throw new Error('canvas dimensions');
+            const context = canvas.getContext('2d');
+            if (!context || context !== canvas.getContext('2d')) throw new Error('2d context identity');
+            context.fillStyle = '#123456';
+            context.fillRect(0, 0, 80, 50);
+            context.fillStyle = 'rgb(249, 115, 22)';
+            context.fillRect(5, 5, 20, 15);
+            ",
+        )
+        .unwrap();
+    let first = document.render_at_time(0.0).unwrap();
+    assert_eq!(first.pixel(15, 15), Some([249, 115, 22, 255]));
+    assert_eq!(first.pixel(50, 50), Some([18, 52, 86, 255]));
+    assert_eq!(first.pixel(2, 2), Some([0, 0, 0, 255]));
+
+    document
+        .execute(
+            r"
+            const sample = context.getImageData(5, 5, 1, 1);
+            if (sample.width !== 1 || sample.height !== 1 || sample.data.length !== 4 ||
+                sample.data[0] !== 249 || sample.data[1] !== 115 || sample.data[2] !== 22 || sample.data[3] !== 255) {
+                throw new Error('getImageData returned wrong pixels: ' + Array.from(sample.data));
+            }
+            context.putImageData(new ImageData(new Uint8ClampedArray([10, 20, 30, 255]), 1, 1), 1, 1);
+            ",
+        )
+        .unwrap();
+    let edited = document.render_at_time(0.5).unwrap();
+    assert_eq!(edited.pixel(11, 11), Some([10, 20, 30, 255]));
+
+    document
+        .execute(
+            r"
+            context.globalAlpha = 1;
+            context.clearRect(0, 0, 80, 50);
+            context.fillStyle = '#0ea5e9';
+            context.beginPath();
+            context.arc(40, 25, 15, 0, Math.PI * 2);
+            context.fill();
+            ",
+        )
+        .unwrap();
+    let second = document.render_at_time(1.0).unwrap();
+    assert_ne!(first, second);
+    let center = second.pixel(50, 35).unwrap();
+    assert!(
+        center[2] > 200 && center[0] < 40,
+        "unexpected circle center: {center:?}"
+    );
+    assert_eq!(second.pixel(15, 15), Some([0, 0, 0, 255]));
+}
+
+#[test]
+fn canvas_2d_preserves_transform_clip_and_resize_semantics() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 100px; height: 60px; }
+    </style></head><body><canvas width="100" height="60"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 120,
+            height: 80,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const canvas = document.querySelector('canvas');
+            if (!(canvas instanceof HTMLCanvasElement) || !(canvas.getContext('2d') instanceof CanvasRenderingContext2D)) {
+                throw new Error('canvas constructors are not exposed');
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#101010';
+            ctx.fillRect(0, 0, 100, 60);
+            ctx.save();
+            ctx.translate(10, 10);
+            ctx.fillStyle = '#ff0000';
+            ctx.fillRect(0, 0, 30, 20);
+            ctx.restore();
+            ctx.fillStyle = '#0000ff';
+            ctx.fillRect(0, 0, 8, 8);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(20, 10, 20, 20);
+            ctx.clip();
+            ctx.fillStyle = '#00ff00';
+            ctx.fillRect(0, 0, 100, 60);
+            ctx.restore();
+            ",
+        )
+        .unwrap();
+    let first = document.render_at_time(0.0).unwrap();
+    assert_eq!(first.pixel(15, 25), Some([255, 0, 0, 255]));
+    assert_eq!(first.pixel(4, 4), Some([0, 0, 255, 255]));
+    assert_eq!(first.pixel(35, 25), Some([0, 255, 0, 255]));
+    assert_eq!(first.pixel(50, 25), Some([16, 16, 16, 255]));
+    assert_eq!(first.pixel(15, 50), Some([16, 16, 16, 255]));
+
+    document
+        .execute(
+            r"
+            canvas.width = 40;
+            canvas.height = 30;
+            if (canvas.width !== 40 || canvas.height !== 30) throw new Error('resize dimensions');
+            ctx.fillStyle = '#ffff00';
+            ctx.fillRect(0, 0, 40, 30);
+            const unsupported = canvas.getContext('webgl');
+            if (unsupported !== null) throw new Error('webgl must not be fabricated');
+            ",
+        )
+        .unwrap();
+    let resized = document.render_at_time(0.0).unwrap();
+    // The CSS box remains 100x60, so the 40x30 backing store is sampled across it.
+    assert_eq!(resized.pixel(90, 50), Some([255, 255, 0, 255]));
+    document
+        .execute(
+            "if (!__rw_console_messages.some(message => message.includes(\"'webgl' is not implemented\"))) throw new Error('missing webgl capability report');",
+        )
+        .unwrap();
+}

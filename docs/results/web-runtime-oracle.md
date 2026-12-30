@@ -46,7 +46,7 @@ Proven on this probe:
 Not yet proven:
 
 - complete HTML/CSS conformance;
-- full JavaScript/GSAP plugin coverage, Canvas, WebGL, Three.js or video layers;
+- full JavaScript/GSAP plugin coverage, complete Canvas 2D, WebGL, Three.js or video layers;
 - multi-frame throughput against HyperFrames' warm browser worker model;
 - GPU memory, long-running leaks or concurrency scaling;
 - whole-project replacement. This experimental runtime is not yet selected by the default

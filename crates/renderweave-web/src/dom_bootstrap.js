@@ -219,6 +219,170 @@ class __RWElement extends __RWNode {
     click() { this.dispatchEvent({ type: 'click', target: this, currentTarget: this, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} }); }
 }
 
+class __RWImageData {
+    constructor(dataOrWidth, widthOrHeight, height) {
+        if (typeof dataOrWidth === 'number') {
+            this.width = dataOrWidth >>> 0;
+            this.height = widthOrHeight >>> 0;
+            this.data = new Uint8ClampedArray(this.width * this.height * 4);
+        } else {
+            this.data = dataOrWidth instanceof Uint8ClampedArray ? dataOrWidth : new Uint8ClampedArray(dataOrWidth);
+            this.width = widthOrHeight >>> 0;
+            this.height = height >>> 0;
+            if (this.data.length !== this.width * this.height * 4) throw new RangeError('ImageData buffer size does not match dimensions');
+        }
+    }
+}
+
+class __RWCanvasRenderingContext2D {
+    constructor(canvas, handle) {
+        Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
+        this.canvas = canvas;
+        this.__lineCap = 'butt';
+        this.__lineJoin = 'miter';
+        this.__miterLimit = 10;
+        this.__direction = 'ltr';
+        this.__shadowColor = 'rgba(0, 0, 0, 0)';
+        this.__shadowBlur = 0;
+        this.__shadowOffsetX = 0;
+        this.__shadowOffsetY = 0;
+    }
+    get fillStyle() { return __rw_canvas_fill_style(this.__handle); }
+    set fillStyle(value) { __rw_canvas_set_fill_style(this.__handle, String(value)); }
+    get strokeStyle() { return __rw_canvas_stroke_style(this.__handle); }
+    set strokeStyle(value) { __rw_canvas_set_stroke_style(this.__handle, String(value)); }
+    get lineWidth() { return __rw_canvas_line_width(this.__handle); }
+    set lineWidth(value) { __rw_canvas_set_line_width(this.__handle, Number(value)); }
+    get globalAlpha() { return __rw_canvas_global_alpha(this.__handle); }
+    set globalAlpha(value) { __rw_canvas_set_global_alpha(this.__handle, Number(value)); }
+    get globalCompositeOperation() { return __rw_canvas_composite(this.__handle); }
+    set globalCompositeOperation(value) { __rw_canvas_set_composite(this.__handle, String(value)); }
+    get lineCap() { return this.__lineCap; }
+    set lineCap(value) { value = String(value); if (__rw_canvas_set_line_cap(this.__handle, value)) this.__lineCap = value; }
+    get lineJoin() { return this.__lineJoin; }
+    set lineJoin(value) { value = String(value); if (__rw_canvas_set_line_join(this.__handle, value)) this.__lineJoin = value; }
+    get miterLimit() { return this.__miterLimit; }
+    set miterLimit(value) { value = Number(value); if (__rw_canvas_set_miter_limit(this.__handle, value)) this.__miterLimit = value; }
+    get font() { return __rw_canvas_font(this.__handle); }
+    set font(value) { __rw_canvas_set_font(this.__handle, String(value)); }
+    get textAlign() { return __rw_canvas_text_align(this.__handle); }
+    set textAlign(value) { __rw_canvas_set_text_align(this.__handle, String(value)); }
+    get textBaseline() { return __rw_canvas_text_baseline(this.__handle); }
+    set textBaseline(value) { __rw_canvas_set_text_baseline(this.__handle, String(value)); }
+    get imageSmoothingEnabled() { return __rw_canvas_image_smoothing(this.__handle); }
+    set imageSmoothingEnabled(value) { __rw_canvas_set_image_smoothing(this.__handle, !!value); }
+    get direction() { return this.__direction; }
+    set direction(value) { this.__direction = String(value); }
+    get shadowColor() { return this.__shadowColor; }
+    set shadowColor(value) { this.__shadowColor = String(value); }
+    get shadowBlur() { return this.__shadowBlur; }
+    set shadowBlur(value) { this.__shadowBlur = Number(value); }
+    get shadowOffsetX() { return this.__shadowOffsetX; }
+    set shadowOffsetX(value) { this.__shadowOffsetX = Number(value); }
+    get shadowOffsetY() { return this.__shadowOffsetY; }
+    set shadowOffsetY(value) { this.__shadowOffsetY = Number(value); }
+
+    save() { __rw_canvas_save(this.__handle); }
+    restore() { __rw_canvas_restore(this.__handle); }
+    resetTransform() { __rw_canvas_reset_transform(this.__handle); }
+    setTransform(a, b, c, d, e, f) { __rw_canvas_set_transform(this.__handle, Number(a), Number(b), Number(c), Number(d), Number(e), Number(f)); }
+    transform(a, b, c, d, e, f) { __rw_canvas_transform(this.__handle, Number(a), Number(b), Number(c), Number(d), Number(e), Number(f)); }
+    translate(x, y) { __rw_canvas_translate(this.__handle, Number(x), Number(y)); }
+    scale(x, y) { __rw_canvas_scale(this.__handle, Number(x), Number(y)); }
+    rotate(angle) { __rw_canvas_rotate(this.__handle, Number(angle)); }
+    fillRect(x, y, width, height) { __rw_canvas_fill_rect(this.__handle, Number(x), Number(y), Number(width), Number(height)); }
+    clearRect(x, y, width, height) { __rw_canvas_clear_rect(this.__handle, Number(x), Number(y), Number(width), Number(height)); }
+    strokeRect(x, y, width, height) { __rw_canvas_stroke_rect(this.__handle, Number(x), Number(y), Number(width), Number(height)); }
+    beginPath() { __rw_canvas_begin_path(this.__handle); }
+    closePath() { __rw_canvas_close_path(this.__handle); }
+    moveTo(x, y) { __rw_canvas_move_to(this.__handle, Number(x), Number(y)); }
+    lineTo(x, y) { __rw_canvas_line_to(this.__handle, Number(x), Number(y)); }
+    quadraticCurveTo(cpx, cpy, x, y) { __rw_canvas_quad_to(this.__handle, Number(cpx), Number(cpy), Number(x), Number(y)); }
+    bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y) { __rw_canvas_bezier_curve_to(this.__handle, Number(cp1x), Number(cp1y), Number(cp2x), Number(cp2y), Number(x), Number(y)); }
+    rect(x, y, width, height) { __rw_canvas_rect(this.__handle, Number(x), Number(y), Number(width), Number(height)); }
+    arc(x, y, radius, startAngle, endAngle, anticlockwise = false) { __rw_canvas_arc(this.__handle, Number(x), Number(y), Number(radius), Number(startAngle), Number(endAngle), anticlockwise ? 1 : 0); }
+    ellipse(x, y, radiusX, radiusY, rotation, startAngle, endAngle, anticlockwise = false) { __rw_canvas_ellipse(this.__handle, [Number(x), Number(y), Number(radiusX), Number(radiusY), Number(rotation), Number(startAngle), Number(endAngle), anticlockwise ? 1 : 0]); }
+    fill(fillRule = 'nonzero') { if (String(fillRule) === 'evenodd') __rw_canvas_fill_evenodd(this.__handle); else __rw_canvas_fill_default(this.__handle); }
+    stroke() { __rw_canvas_stroke(this.__handle); }
+    clip(fillRule = 'nonzero') { if (String(fillRule) === 'evenodd') __rw_canvas_clip_evenodd(this.__handle); else __rw_canvas_clip_default(this.__handle); }
+    fillText() { throw new Error('RenderWeave Canvas2D.fillText is not implemented'); }
+    strokeText() { throw new Error('RenderWeave Canvas2D.strokeText is not implemented'); }
+    measureText() { throw new Error('RenderWeave Canvas2D.measureText is not implemented'); }
+    drawImage() { throw new Error('RenderWeave Canvas2D.drawImage is not implemented'); }
+    createLinearGradient() { throw new Error('RenderWeave Canvas2D.createLinearGradient is not implemented'); }
+    createRadialGradient() { throw new Error('RenderWeave Canvas2D.createRadialGradient is not implemented'); }
+    createPattern() { throw new Error('RenderWeave Canvas2D.createPattern is not implemented'); }
+    createImageData(width, height) {
+        width = Math.trunc(Number(width)); height = Math.trunc(Number(height));
+        if (!(width > 0) || !(height > 0)) throw new RangeError('createImageData dimensions must be positive');
+        return new __RWImageData(width, height);
+    }
+    getImageData(sx, sy, width, height) {
+        sx = Math.trunc(Number(sx)); sy = Math.trunc(Number(sy));
+        width = Math.trunc(Number(width)); height = Math.trunc(Number(height));
+        if (!(width > 0) || !(height > 0)) throw new RangeError('getImageData dimensions must be positive');
+        return new __RWImageData(new Uint8ClampedArray(__rw_canvas_get_image_data(this.__handle, sx, sy, width, height)), width, height);
+    }
+    putImageData(imageData, dx, dy, dirtyX = 0, dirtyY = 0, dirtyWidth = imageData.width, dirtyHeight = imageData.height) {
+        if (!imageData || !(imageData.data instanceof Uint8ClampedArray)) throw new TypeError('putImageData expects ImageData');
+        dx = Math.trunc(Number(dx)); dy = Math.trunc(Number(dy));
+        dirtyX = Math.trunc(Number(dirtyX)); dirtyY = Math.trunc(Number(dirtyY));
+        dirtyWidth = Math.trunc(Number(dirtyWidth)); dirtyHeight = Math.trunc(Number(dirtyHeight));
+        const left = Math.max(0, dirtyX), top = Math.max(0, dirtyY);
+        const right = Math.min(imageData.width, dirtyX + dirtyWidth), bottom = Math.min(imageData.height, dirtyY + dirtyHeight);
+        const width = right - left, height = bottom - top;
+        if (width <= 0 || height <= 0) return;
+        const pixels = new Uint8ClampedArray(width * height * 4);
+        for (let row = 0; row < height; row++) {
+            const source = ((top + row) * imageData.width + left) * 4;
+            pixels.set(imageData.data.subarray(source, source + width * 4), row * width * 4);
+        }
+        __rw_canvas_put_image_data(this.__handle, dx + left, dy + top, width, height, Array.from(pixels));
+    }
+    setLineDash() { throw new Error('RenderWeave Canvas2D.setLineDash is not implemented'); }
+    getLineDash() { throw new Error('RenderWeave Canvas2D.getLineDash is not implemented'); }
+    arcTo() { throw new Error('RenderWeave Canvas2D.arcTo is not implemented'); }
+}
+
+class __RWCanvasElement extends __RWElement {
+    constructor(handle) {
+        super(handle);
+        Object.defineProperty(this, '__context', { value: null, writable: true, enumerable: false });
+        const parseDimension = (value, fallback) => {
+            const number = Number.parseInt(value == null ? '' : value, 10);
+            return Number.isFinite(number) && number > 0 ? Math.min(number, 16384) : fallback;
+        };
+        this.__width = parseDimension(this.getAttribute('width'), 300);
+        this.__height = parseDimension(this.getAttribute('height'), 150);
+    }
+    get width() { return this.__width; }
+    set width(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number) || number <= 0) return;
+        this.__width = Math.min(Math.trunc(number), 16384);
+        if (this.__context) __rw_canvas_resize(this.__handle, this.__width, this.__height);
+    }
+    get height() { return this.__height; }
+    set height(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number) || number <= 0) return;
+        this.__height = Math.min(Math.trunc(number), 16384);
+        if (this.__context) __rw_canvas_resize(this.__handle, this.__width, this.__height);
+    }
+    getContext(type) {
+        type = String(type).toLowerCase();
+        if (type !== '2d') {
+            __rw_console_messages.push(`RenderWeave canvas context '${type}' is not implemented`);
+            return null;
+        }
+        if (!__rw_canvas_create(this.__handle, this.__width, this.__height)) return null;
+        if (!this.__context) this.__context = new __RWCanvasRenderingContext2D(this, this.__handle);
+        return this.__context;
+    }
+    toDataURL() { throw new Error('RenderWeave HTMLCanvasElement.toDataURL is not implemented'); }
+    toBlob() { throw new Error('RenderWeave HTMLCanvasElement.toBlob is not implemented'); }
+}
+
 const __rw_node_cache = new Map();
 function __rw_node(handle) {
     if (typeof handle !== 'number' || handle < 0) return null;
@@ -227,7 +391,8 @@ function __rw_node(handle) {
     if (type === 9) return globalThis.document || null;
     let node = __rw_node_cache.get(handle);
     if (!node) {
-        node = type === 1 ? new __RWElement(handle) : new __RWNode(handle, type);
+        const tag = type === 1 ? (__rw_tag_name(handle) || '').toLowerCase() : '';
+        node = type === 1 ? (tag === 'canvas' ? new __RWCanvasElement(handle) : new __RWElement(handle)) : new __RWNode(handle, type);
         __rw_node_cache.set(handle, node);
     }
     return node;
@@ -317,4 +482,8 @@ document.head = document.querySelector('head');
 document.body = document.querySelector('body');
 document.scripts = document.querySelectorAll('script');
 document.images = document.querySelectorAll('img');
+globalThis.HTMLCanvasElement = __RWCanvasElement;
+globalThis.HTMLCanvasRenderingContext2D = __RWCanvasRenderingContext2D;
+globalThis.CanvasRenderingContext2D = __RWCanvasRenderingContext2D;
+globalThis.ImageData = __RWImageData;
 

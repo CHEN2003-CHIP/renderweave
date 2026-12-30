@@ -1,5 +1,6 @@
 //! Experimental headless HTML/CSS rendering through the Rust Web Runtime stack.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use blitz_traits::shell::{ColorScheme, Viewport};
 use renderweave_script::ScriptError;
 use thiserror::Error;
 
+mod canvas;
 mod dom;
 
 pub use dom::ScriptedWebDocument;
@@ -102,6 +104,7 @@ pub struct WebDocument {
     options: WebRenderOptions,
     animation_time: f64,
     needs_resolve: bool,
+    canvases: HashMap<u64, Arc<canvas::CanvasSurface>>,
 }
 
 impl WebDocument {
@@ -125,6 +128,7 @@ impl WebDocument {
             options,
             animation_time: 0.0,
             needs_resolve: false,
+            canvases: HashMap::new(),
         })
     }
 
@@ -213,6 +217,43 @@ impl WebDocument {
         drop(mutator);
         self.needs_resolve = true;
         true
+    }
+
+    pub(crate) fn canvas_surface(&self, handle: i64) -> Option<Arc<canvas::CanvasSurface>> {
+        u64::try_from(handle)
+            .ok()
+            .and_then(|handle| self.canvases.get(&handle).cloned())
+    }
+
+    pub(crate) fn create_canvas_context(&mut self, handle: i64, width: u32, height: u32) -> bool {
+        let Ok(handle) = u64::try_from(handle) else {
+            return false;
+        };
+        if self.canvases.contains_key(&handle) {
+            return true;
+        }
+        let id = NodeId::from_u64(handle);
+        let is_canvas = self
+            .document
+            .get_node(id)
+            .and_then(blitz_dom::Node::element_data)
+            .is_some_and(|element| &*element.name.local == "canvas");
+        if !is_canvas {
+            return false;
+        }
+        let Some(surface) = canvas::CanvasSurface::new(width, height).map(Arc::new) else {
+            return false;
+        };
+        self.document
+            .set_custom_widget(id, canvas::widget(Arc::clone(&surface)));
+        self.canvases.insert(handle, surface);
+        self.needs_resolve = true;
+        true
+    }
+
+    pub(crate) fn resize_canvas(&mut self, handle: i64, width: u32, height: u32) -> bool {
+        self.canvas_surface(handle)
+            .is_some_and(|surface| surface.resize(width, height))
     }
 
     pub(crate) fn update_style_property(
