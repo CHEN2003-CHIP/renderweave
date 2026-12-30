@@ -84,7 +84,7 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
 - WebGL 1 已建立 Rust 后备的清屏、`readPixels`、缓冲、顶点属性与受限 passthrough
   三角形着色/光栅化（含 `mat4` 变换与索引绘制）；完整 GLSL、纹理和 Three.js 仍尚未实现。
 - 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **714 ms**，
-  Chrome 捕获 **1554 ms**；峰值工作集 **131.0 MB** 对 **555.4 MB**；SSIM **0.9930**。
+  Chrome 捕获 **1554 ms**；峰值工作集 **130.8 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Canvas 文本/图片/渐变、
@@ -141,7 +141,7 @@ profiles or unrelated Chromium services:
 - WebGL 1 now has Rust-backed clears, RGBA `readPixels`, buffers, vertex attributes and a
   constrained pass-through GLSL triangle rasterizer; full GLSL, textures and Three.js are not implemented yet.
 - On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **714 ms** for Rust
-  init + render versus **1554 ms** for Chrome warm CDP capture, **131.0 MB** versus
+  init + render versus **1554 ms** for Chrome warm CDP capture, **130.8 MB** versus
   **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing
   excludes video encoding and PPM writes; Chrome timing includes PNG capture.
 

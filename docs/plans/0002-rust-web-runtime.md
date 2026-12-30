@@ -180,7 +180,7 @@ WebGL/WebGL2.
 The first multi-frame scripted page gate is recorded in
 `docs/results/web-gsap-benchmark.md`: 1280x720, 30 frames, real GSAP 3.15. Across three
 warm trials Rust median init + render was 714 ms versus 1554 ms for Chrome warm CDP
-capture (2.18x), with 131.0 MB versus 555.4 MB sampled peak working set and SSIM
+capture (2.18x), with 130.8 MB versus 555.4 MB sampled peak working set and SSIM
 0.992999 / average PSNR 34.26 dB. This is a Chrome capture comparison on one page. It
 does not include video encoding for Rust, excludes HyperFrames/Node overhead on the
 Chrome side, and is not evidence of whole-tool superiority or complete compatibility.
