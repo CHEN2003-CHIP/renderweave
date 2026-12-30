@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use renderweave_glsl::{Program, Shader, ShaderStage, UniformValue};
+use renderweave_glsl::{Program, Shader, ShaderStage, Texture2D, UniformValue};
 
 fn link(vertex: &str, fragment: &str) -> Program {
     let vertex = Shader::compile(ShaderStage::Vertex, vertex).unwrap();
@@ -131,4 +131,44 @@ fn discard_returns_no_fragment_color() {
     );
     set(&mut program, "opacity", UniformValue::Float(-1.0));
     assert_eq!(program.execute_fragment([0.0; 4]).unwrap(), None);
+}
+
+#[test]
+fn passes_varying_inputs_and_samples_bound_rgba_texture() {
+    let mut program = link(
+        r"precision highp float;
+        attribute vec2 position;
+        varying vec2 vUv;
+        void main() { vUv = position * 0.5 + 0.5; gl_Position = vec4(position, 0.0, 1.0); }
+        ",
+        r"precision highp float;
+        uniform sampler2D map;
+        varying vec2 vUv;
+        void main() { gl_FragColor = texture2D(map, vUv); }
+        ",
+    );
+    set(&mut program, "map", UniformValue::Int(0));
+    let attributes = HashMap::from([("position".to_owned(), vec![0.0, 0.0])]);
+    let vertex = program.execute_vertex_output(&attributes).unwrap();
+    let inputs = vertex.varyings.into_iter().collect::<HashMap<_, _>>();
+    assert_eq!(inputs["vUv"], vec![0.5, 0.5]);
+    let pixels = [255, 0, 0, 255, 0, 0, 255, 255];
+    let textures = HashMap::from([(
+        0,
+        Texture2D {
+            width: 2,
+            height: 1,
+            pixels: &pixels,
+            min_filter: 0x2600,
+            mag_filter: 0x2600,
+            wrap_s: 0x812F,
+            wrap_t: 0x812F,
+        },
+    )]);
+    assert_eq!(
+        program
+            .execute_fragment_with_inputs(&inputs, &textures, [0.0; 4])
+            .unwrap(),
+        Some([0.0, 0.0, 1.0, 1.0])
+    );
 }

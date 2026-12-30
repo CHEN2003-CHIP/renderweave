@@ -11,8 +11,6 @@ pub(crate) fn legacy_glsl_to_vulkan(stage: ShaderStage, source: &str) -> String 
         // Naga's GLSL parser does not accept the redundant `in` direction on const
         // parameters emitted by Three.js; `const` alone has identical value semantics.
         .replace("const in ", "const ")
-        .replace("texture2D(", "texture(")
-        .replace("textureCube(", "texture(")
         .replace("gl_FragDepthEXT", "gl_FragDepth");
     translated = match stage {
         ShaderStage::Vertex => translated.replace("varying ", "out "),
@@ -26,9 +24,84 @@ pub(crate) fn legacy_glsl_to_vulkan(stage: ShaderStage, source: &str) -> String 
             "#version 450 core\nout vec4 __rw_fragColor;\n",
         );
     }
+    translated = rewrite_samplers(&translated)
+        .replace("texture2D(", "texture(")
+        .replace("textureCube(", "texture(");
     // Vulkan-style GLSL requires explicit bindings on every global uniform. Binding numbers
     // are local to this module; Program::link joins stages by uniform name and type.
     add_uniform_bindings(&translated)
+}
+
+fn rewrite_samplers(source: &str) -> String {
+    let mut samplers = Vec::new();
+    let mut declarations = Vec::with_capacity(source.lines().count());
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("uniform ") && trimmed.contains("sampler2D") {
+            let tokens = trimmed.split_whitespace().collect::<Vec<_>>();
+            if let Some(position) = tokens.iter().position(|token| *token == "sampler2D")
+                && let Some(name) = tokens.get(position + 1)
+            {
+                let name = name.trim_end_matches(';');
+                if !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|character| character.is_alphanumeric() || character == '_')
+                {
+                    samplers.push(name.to_owned());
+                    declarations.push(format!(
+                        "uniform texture2D {name}; uniform sampler {name}__rw_sampler;"
+                    ));
+                    continue;
+                }
+            }
+        }
+        declarations.push(line.to_owned());
+    }
+    let mut translated = declarations.join("\n");
+    for sampler in samplers {
+        translated = rewrite_texture2d_calls(&translated, &sampler);
+    }
+    translated
+}
+
+fn rewrite_texture2d_calls(source: &str, sampler: &str) -> String {
+    let mut output = String::with_capacity(source.len() + 32);
+    let mut cursor = 0_usize;
+    for (index, _) in source.match_indices("texture2D") {
+        if index < cursor {
+            continue;
+        }
+        let bytes = source.as_bytes();
+        let mut probe = index + "texture2D".len();
+        while bytes.get(probe).is_some_and(u8::is_ascii_whitespace) {
+            probe += 1;
+        }
+        if bytes.get(probe) != Some(&b'(') {
+            continue;
+        }
+        probe += 1;
+        while bytes.get(probe).is_some_and(u8::is_ascii_whitespace) {
+            probe += 1;
+        }
+        let name_start = probe;
+        while bytes
+            .get(probe)
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        {
+            probe += 1;
+        }
+        if &source[name_start..probe] == sampler {
+            output.push_str(&source[cursor..index]);
+            let _ = write!(
+                output,
+                "texture(sampler2D({sampler}, {sampler}__rw_sampler)"
+            );
+            cursor = probe;
+        }
+    }
+    output.push_str(&source[cursor..]);
+    output
 }
 
 fn add_uniform_bindings(source: &str) -> String {
@@ -74,5 +147,13 @@ mod tests {
         assert!(result.contains("in vec2 vUv;"));
         assert!(result.contains("layout(binding = 0) uniform vec4 tint;"));
         assert!(result.contains("__rw_fragColor = tint;"));
+    }
+
+    #[test]
+    fn splits_combined_sampler_and_rewrites_texture_calls() {
+        let source = "precision mediump float;\nuniform sampler2D map;\nvarying vec2 vUv;\nvoid main(){ gl_FragColor = texture2D( map, vUv ); }";
+        let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
+        assert!(result.contains("layout(binding = 0) uniform texture2D map; layout(binding = 1) uniform sampler map__rw_sampler;"));
+        assert!(result.contains("texture(sampler2D(map, map__rw_sampler), vUv )"));
     }
 }

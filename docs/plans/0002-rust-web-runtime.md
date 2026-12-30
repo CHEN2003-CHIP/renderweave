@@ -106,12 +106,14 @@ executes the resulting typed IR in Rust, including vectors, matrices, local vari
 helper calls, branch/loop control, `discard`, selected math built-ins and reflection.
 Unmodified Three.js 0.160 now executes a real `BufferGeometry + MeshBasicMaterial` page:
 renderer initialization, clear, camera projection, vertex/fragment programs and a green
-triangle on the Vello surface are verified by `tests/three.rs`.
+triangle on the Vello surface are verified by `tests/three.rs`. The same gate now uploads a
+real `DataTexture`, uses the generated `USE_MAP` shader, interpolates UV varyings with
+perspective correction and samples RGBA8 texels through sampler unit bindings.
 
-This is still a single-material gate. Remaining work includes interpolated varyings and a
-per-fragment execution path, texture sampling, depth/stencil/cull raster semantics,
-framebuffers, general blend equations/topology edge handling, broader GLSL built-ins,
-WebGL2/WebGPU, GPU acceleration and a larger Three.js corpus.
+This is still a single-material gate. Remaining work includes mipmaps/more sampler and
+pixel formats, depth/stencil/cull raster semantics, framebuffers, general blend
+equations/topology edge handling, broader GLSL built-ins, WebGL2/WebGPU, GPU acceleration
+and a larger Three.js corpus.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

@@ -21,4 +21,4 @@ mod value;
 pub use program::{
     AttributeInfo, Program, Shader, ShaderError, ShaderStage, UniformInfo, UniformType,
 };
-pub use value::UniformValue;
+pub use value::{Texture2D, UniformValue};

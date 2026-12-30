@@ -910,7 +910,8 @@ class __RWWebGLRenderingContext {
         if (parameter === this.IMPLEMENTATION_COLOR_READ_TYPE) return this.UNSIGNED_BYTE;
         if (parameter === this.MAX_TEXTURE_SIZE || parameter === this.MAX_CUBE_MAP_TEXTURE_SIZE) return 4096;
         if (parameter === this.MAX_TEXTURE_IMAGE_UNITS || parameter === this.MAX_COMBINED_TEXTURE_IMAGE_UNITS) return 8;
-        if (parameter === this.MAX_VERTEX_TEXTURE_IMAGE_UNITS || parameter === this.MAX_VARYING_VECTORS) return 0;
+        if (parameter === this.MAX_VERTEX_TEXTURE_IMAGE_UNITS) return 0;
+        if (parameter === this.MAX_VARYING_VECTORS) return 8;
         if (parameter === this.MAX_VERTEX_UNIFORM_VECTORS || parameter === this.MAX_FRAGMENT_UNIFORM_VECTORS) return 256;
         this.__setError(this.INVALID_ENUM);
         return null;
@@ -1020,6 +1021,9 @@ class __RWWebGLRenderingContext {
             this.__setError(this.INVALID_OPERATION); return;
         }
         this.__textureBindings[this.__textureUnit][target] = texture;
+        if (!__rw_webgl_bind_texture(this.__handle, this.__textureUnit, target, texture ? texture.__id : 0)) {
+            this.__setError(this.INVALID_OPERATION);
+        }
     }
     __boundTextureForUpload(target) {
         if (target === this.TEXTURE_2D) return this.__textureBindings[this.__textureUnit][this.TEXTURE_2D];

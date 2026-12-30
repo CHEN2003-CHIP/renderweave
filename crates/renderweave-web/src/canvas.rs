@@ -13,7 +13,10 @@ use blitz_dom::{IntrinsicSizes, Widget};
 use fontdue::{Font as FontdueFont, FontSettings};
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
-use renderweave_glsl::{Program as GlslProgram, Shader as GlslShader, ShaderStage, UniformValue};
+use renderweave_glsl::{
+    Program as GlslProgram, Shader as GlslShader, ShaderError as GlslShaderError, ShaderStage,
+    Texture2D, UniformValue,
+};
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, GradientStop, IntSize, LineCap, LineJoin,
     LinearGradient, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point,
@@ -117,6 +120,7 @@ struct WebGlState {
     attributes: [WebGlAttribute; 16],
     textures: HashMap<u32, WebGlTexture>,
     next_texture_id: u32,
+    texture_bindings: HashMap<(u32, u32), u32>,
     shaders: HashMap<u32, WebGlShaderObject>,
     next_shader_id: u32,
     programs: HashMap<u32, GlslProgram>,
@@ -164,6 +168,12 @@ struct WebGlShaderObject {
     compiled: Option<GlslShader>,
 }
 
+struct GlslVertex {
+    screen: (f32, f32),
+    clip_w: f32,
+    varyings: HashMap<String, Vec<f32>>,
+}
+
 impl Default for WebGlAttribute {
     fn default() -> Self {
         Self {
@@ -196,6 +206,7 @@ impl WebGlState {
             attributes: std::array::from_fn(|_| WebGlAttribute::default()),
             textures: HashMap::new(),
             next_texture_id: 1,
+            texture_bindings: HashMap::new(),
             shaders: HashMap::new(),
             next_shader_id: 1,
             programs: HashMap::new(),
@@ -348,8 +359,8 @@ impl CanvasSurface {
 
     pub(crate) fn webgl_blend_func(&self, source: u32, destination: u32) -> bool {
         let additive = match (source, destination) {
-            (0x0302, 0x0303) => false,         // SRC_ALPHA, ONE_MINUS_SRC_ALPHA
-            (0x0302 | 0x0001, 0x0001) => true, // SRC_ALPHA/ONE, ONE
+            (0x0302 | 0x0001, 0x0303) => false, // straight/premultiplied SourceOver
+            (0x0302 | 0x0001, 0x0001) => true,  // SRC_ALPHA/ONE, ONE
             _ => return false,
         };
         self.lock().webgl.blend_additive = additive;
@@ -475,6 +486,22 @@ impl CanvasSurface {
 
     pub(crate) fn webgl_delete_texture(&self, id: u32) -> bool {
         self.lock().webgl.textures.remove(&id).is_some()
+    }
+
+    pub(crate) fn webgl_bind_texture(&self, unit: u32, target: u32, id: u32) -> bool {
+        if unit >= 8 || !matches!(target, 0x0DE1 | 0x8513) {
+            return false;
+        }
+        let mut inner = self.lock();
+        if id == 0 {
+            inner.webgl.texture_bindings.remove(&(unit, target));
+            return true;
+        }
+        if !inner.webgl.textures.contains_key(&id) {
+            return false;
+        }
+        inner.webgl.texture_bindings.insert((unit, target), id);
+        true
     }
 
     pub(crate) fn webgl_tex_parameter(&self, id: u32, name: u32, value: i32) -> bool {
@@ -795,12 +822,12 @@ impl CanvasSurface {
         if vertex_indices.is_empty() {
             return true;
         }
-        let (positions, fragment_color) = {
+        let fragment_writes = {
             let state = &inner.webgl;
             let Some(program) = state.programs.get(&program_id) else {
                 return false;
             };
-            let mut positions = Vec::with_capacity(vertex_indices.len());
+            let mut vertices = Vec::with_capacity(vertex_indices.len());
             for vertex in vertex_indices {
                 let mut attributes = HashMap::new();
                 for attribute in program.attributes() {
@@ -813,36 +840,38 @@ impl CanvasSurface {
                     };
                     attributes.insert(attribute.name.clone(), values);
                 }
-                let Ok(clip) = program.execute_vertex(&attributes) else {
+                let Ok(output) = program.execute_vertex_output(&attributes) else {
                     return false;
                 };
+                let clip = output.clip_position;
                 if !clip.iter().all(|value| value.is_finite()) || clip[3].abs() < f32::EPSILON {
                     return false;
                 }
-                positions.push(webgl_viewport_position(
-                    state.viewport,
-                    inner.height,
-                    clip[0] / clip[3],
-                    clip[1] / clip[3],
-                ));
+                vertices.push(GlslVertex {
+                    screen: webgl_viewport_position(
+                        state.viewport,
+                        inner.height,
+                        clip[0] / clip[3],
+                        clip[1] / clip[3],
+                    ),
+                    clip_w: clip[3],
+                    varyings: output.varyings.into_iter().collect(),
+                });
             }
-            let Ok(color) = program.execute_fragment([0.0; 4]) else {
+            let textures = build_glsl_textures(state, program);
+            let Ok(writes) = collect_glsl_fragments(
+                state,
+                program,
+                &textures,
+                &vertices,
+                inner.width,
+                inner.height,
+            ) else {
                 return false;
             };
-            let color = color.map(|color| {
-                [
-                    color[0].clamp(0.0, 1.0),
-                    color[1].clamp(0.0, 1.0),
-                    color[2].clamp(0.0, 1.0),
-                    color[3].clamp(0.0, 1.0),
-                ]
-            });
-            (positions, color)
+            writes
         };
-        let Some(color) = fragment_color else {
-            return true;
-        };
-        rasterize_webgl_triangles(&mut inner, &positions, color);
+        apply_glsl_fragment_writes(&mut inner, &fragment_writes);
         true
     }
 
@@ -2577,56 +2606,259 @@ fn read_webgl_attribute(
     Some(result)
 }
 
-fn rasterize_webgl_triangles(
-    inner: &mut CanvasInner,
-    positions: &[(f32, f32)],
-    color: [f32; 4],
-) -> bool {
-    let mut paint = Paint::default();
-    paint.set_color_rgba8(
-        channel_from_unit(color[0]),
-        channel_from_unit(color[1]),
-        channel_from_unit(color[2]),
-        channel_from_unit(color[3]),
-    );
-    paint.blend_mode = if inner.webgl.blend_enabled {
-        if inner.webgl.blend_additive {
-            BlendMode::Plus
-        } else {
-            BlendMode::SourceOver
-        }
-    } else {
-        BlendMode::Source
-    };
-    paint.anti_alias = true;
-    let scissor = inner.webgl_scissor_mask();
-    let original = (inner.webgl.color_mask != [true; 4]).then(|| inner.pixmap.clone());
-    let mut changed = false;
-    for triangle in positions.chunks_exact(3) {
-        let mut builder = PathBuilder::new();
-        builder.move_to(triangle[0].0, triangle[0].1);
-        builder.line_to(triangle[1].0, triangle[1].1);
-        builder.line_to(triangle[2].0, triangle[2].1);
-        builder.close();
-        let Some(path) = builder.finish() else {
+fn build_glsl_textures<'a>(
+    state: &'a WebGlState,
+    program: &GlslProgram,
+) -> HashMap<u32, Texture2D<'a>> {
+    let mut textures = HashMap::new();
+    for (_, unit) in program.sampler_units() {
+        let Some(id) = state.texture_bindings.get(&(unit, 0x0DE1)) else {
             continue;
         };
-        inner.pixmap.fill_path(
-            &path,
-            &paint,
-            FillRule::Winding,
-            Transform::identity(),
-            scissor.as_ref(),
+        let Some(texture) = state.textures.get(id) else {
+            continue;
+        };
+        let Some(level) = texture.levels.get(&(0x0DE1, 0)) else {
+            continue;
+        };
+        textures.insert(
+            unit,
+            Texture2D {
+                width: level.width,
+                height: level.height,
+                pixels: &level.pixels,
+                min_filter: texture.min_filter,
+                mag_filter: texture.mag_filter,
+                wrap_s: texture.wrap_s,
+                wrap_t: texture.wrap_t,
+            },
         );
-        changed = true;
     }
-    if changed {
-        if let Some(original) = original.as_ref() {
-            inner.apply_webgl_color_mask(original);
+    textures
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn collect_glsl_fragments(
+    state: &WebGlState,
+    program: &GlslProgram,
+    textures: &HashMap<u32, Texture2D<'_>>,
+    vertices: &[GlslVertex],
+    canvas_width: u32,
+    canvas_height: u32,
+) -> Result<Vec<(u32, u32, [f32; 4])>, GlslShaderError> {
+    let width = canvas_width as usize;
+    let height = canvas_height as usize;
+    let (left, right, top_row, bottom_row) = if state.scissor_enabled {
+        let [x, y, scissor_width, scissor_height] = state.scissor;
+        let left = x.max(0) as usize;
+        let right =
+            (i64::from(x) + i64::from(scissor_width)).clamp(0, i64::from(canvas_width)) as usize;
+        let bottom = y.max(0) as usize;
+        let top =
+            (i64::from(y) + i64::from(scissor_height)).clamp(0, i64::from(canvas_height)) as usize;
+        (
+            left.min(width),
+            right.min(width),
+            height.saturating_sub(top),
+            height.saturating_sub(bottom),
+        )
+    } else {
+        (0, width, 0, height)
+    };
+    let mut writes = Vec::new();
+    let left_i32 = i32::try_from(left).unwrap_or(i32::MAX);
+    let top_i32 = i32::try_from(top_row).unwrap_or(i32::MAX);
+    for triangle in vertices.chunks_exact(3) {
+        let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
+        let (ax, ay) = a.screen;
+        let (bx, by) = b.screen;
+        let (cx, cy) = c.screen;
+        let denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if denominator.abs() < 1.0e-8 {
+            continue;
         }
-        inner.touch();
+        let min_x = ax.min(bx).min(cx).floor() as i32;
+        let max_x = ax.max(bx).max(cx).ceil() as i32;
+        let min_y = ay.min(by).min(cy).floor() as i32;
+        let max_y = ay.max(by).max(cy).ceil() as i32;
+        let start_x = usize::try_from(min_x.max(left_i32))
+            .unwrap_or(left)
+            .max(left);
+        let end_x = usize::try_from(max_x.max(0)).unwrap_or(right).min(right);
+        let start_y = usize::try_from(min_y.max(top_i32))
+            .unwrap_or(top_row)
+            .max(top_row);
+        let end_y = usize::try_from(max_y.max(0))
+            .unwrap_or(bottom_row)
+            .min(bottom_row);
+        for y in start_y..end_y {
+            for x in start_x..end_x {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denominator;
+                if l0 < -1.0e-6 {
+                    continue;
+                }
+                let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denominator;
+                if l1 < -1.0e-6 {
+                    continue;
+                }
+                let l2 = 1.0 - l0 - l1;
+                if l2 < -1.0e-6 {
+                    continue;
+                }
+                let p0 = l0 / a.clip_w;
+                let p1 = l1 / b.clip_w;
+                let p2 = l2 / c.clip_w;
+                let perspective = p0 + p1 + p2;
+                if perspective.abs() < f32::EPSILON {
+                    continue;
+                }
+                let weights = [p0 / perspective, p1 / perspective, p2 / perspective];
+                let mut inputs = HashMap::new();
+                for (name, first) in &a.varyings {
+                    let second = b.varyings.get(name);
+                    let third = c.varyings.get(name);
+                    let values = first
+                        .iter()
+                        .enumerate()
+                        .map(|(component, first)| {
+                            first * weights[0]
+                                + second
+                                    .and_then(|values| values.get(component))
+                                    .copied()
+                                    .unwrap_or(0.0)
+                                    * weights[1]
+                                + third
+                                    .and_then(|values| values.get(component))
+                                    .copied()
+                                    .unwrap_or(0.0)
+                                    * weights[2]
+                        })
+                        .collect();
+                    inputs.insert(name.clone(), values);
+                }
+                if let Some(mut color) =
+                    program.execute_fragment_with_inputs(&inputs, textures, [px, py, 0.0, 1.0])?
+                {
+                    for channel in &mut color {
+                        *channel = channel.clamp(0.0, 1.0);
+                    }
+                    writes.push((x as u32, y as u32, color));
+                }
+            }
+        }
     }
-    changed
+    Ok(writes)
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn apply_glsl_fragment_writes(inner: &mut CanvasInner, writes: &[(u32, u32, [f32; 4])]) {
+    if writes.is_empty() {
+        return;
+    }
+    let stride = inner.width as usize;
+    let mask = inner.webgl.color_mask;
+    let blend_enabled = inner.webgl.blend_enabled;
+    let additive = inner.webgl.blend_additive;
+    for &(x, y, color) in writes {
+        let index = y as usize * stride + x as usize;
+        let existing = inner.pixmap.pixels()[index];
+        let straight = [
+            channel_from_unit(color[0]),
+            channel_from_unit(color[1]),
+            channel_from_unit(color[2]),
+        ];
+        let source_alpha = channel_from_unit(color[3]);
+        let premultiply = |channel: u8, alpha: u8| -> u8 {
+            u8::try_from((u16::from(channel) * u16::from(alpha) + 127) / 255).unwrap_or(0)
+        };
+        let (red, green, blue, alpha) = if blend_enabled {
+            let source = [
+                premultiply(straight[0], source_alpha),
+                premultiply(straight[1], source_alpha),
+                premultiply(straight[2], source_alpha),
+                source_alpha,
+            ];
+            let destination = [
+                existing.red(),
+                existing.green(),
+                existing.blue(),
+                existing.alpha(),
+            ];
+            let blended: [u8; 4] = std::array::from_fn(|channel| {
+                if additive {
+                    source[channel].saturating_add(destination[channel])
+                } else {
+                    let inverse = 255 - source_alpha;
+                    source[channel].saturating_add(premultiply(destination[channel], inverse))
+                }
+            });
+            let mut result: [u8; 4] = std::array::from_fn(|channel| {
+                if mask[channel] {
+                    blended[channel]
+                } else {
+                    destination[channel]
+                }
+            });
+            for channel in 0..3 {
+                if mask[channel] {
+                    result[channel] = result[channel].min(result[3]);
+                }
+            }
+            (result[0], result[1], result[2], result[3])
+        } else {
+            let existing_alpha = existing.alpha();
+            let unpremultiply = |channel: u8| -> u8 {
+                if existing_alpha == 0 {
+                    0
+                } else {
+                    u8::try_from(
+                        ((u16::from(channel) * 255 + u16::from(existing_alpha) / 2)
+                            / u16::from(existing_alpha))
+                        .min(255),
+                    )
+                    .unwrap_or(255)
+                }
+            };
+            let alpha = if mask[3] {
+                source_alpha
+            } else {
+                existing_alpha
+            };
+            let red = if mask[0] {
+                straight[0]
+            } else {
+                unpremultiply(existing.red())
+            };
+            let green = if mask[1] {
+                straight[1]
+            } else {
+                unpremultiply(existing.green())
+            };
+            let blue = if mask[2] {
+                straight[2]
+            } else {
+                unpremultiply(existing.blue())
+            };
+            (
+                premultiply(red, alpha).min(alpha),
+                premultiply(green, alpha).min(alpha),
+                premultiply(blue, alpha).min(alpha),
+                alpha,
+            )
+        };
+        if let Some(pixel) = PremultipliedColorU8::from_rgba(red, green, blue, alpha) {
+            inner.pixmap.pixels_mut()[index] = pixel;
+        }
+    }
+    inner.touch();
 }
 
 #[allow(clippy::cast_precision_loss)]

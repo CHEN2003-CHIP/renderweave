@@ -43,6 +43,14 @@ expression and final-page pixel assertions. It runs in the ordinary test suite.
 checks the captured real Three.js vertex/fragment modules without browser files; it is
 ignored unless `RW_THREE_SHADER_DIR` points at those generated sources.
 
+A second external gate, `three_renderer_samples_a_data_texture`, creates a real
+`THREE.DataTexture` (2x2 red/blue checker), uploads it with `texImage2D`, sets the sampler
+uniform, and renders a UV-mapped `MeshBasicMaterial({ map: texture })`. The generated
+`USE_MAP` fragment program calls the Rust texture sampler with perspective-interpolated
+UV coordinates. The final frame must contain substantial red and blue regions; a solid
+miss or a single sampled color fails the test. `renderweave-glsl/tests/runtime.rs` covers
+the same varying/sampler path without Three.js.
+
 ## What this proves
 
 - QuickJS can load the unminified Three.js ES module graph and initialize the WebGL renderer.
@@ -52,11 +60,12 @@ ignored unless `RW_THREE_SHADER_DIR` points at those generated sources.
   without Chromium, ANGLE, a GPU driver shader compiler or a separate shader process.
 - Rust owns the compiled stages, linked programs, uniform values, texture upload storage,
   vertex buffers, vertex evaluation and final triangle pixels.
+- Perspective-correct varyings, per-pixel fragment evaluation and typed texture-unit
+  sampling run for an unmodified Three.js `DataTexture` material.
 
 ## What remains before a general Three.js claim
 
-- Per-fragment varying interpolation (the simple gate's unused `vNormal` input is zeroed).
-- Texture sampling, mipmaps and sampler uniforms in GLSL execution.
+- Mipmaps, compressed/wider texture formats and the broader sampler API.
 - Depth/stencil/cull raster semantics; capability state is retained for initialization but
   does not yet alter depth fragments or cull triangles.
 - Framebuffer/render-target passes, lights, shadows, materials beyond the unlit slice,

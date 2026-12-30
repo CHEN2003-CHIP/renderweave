@@ -84,13 +84,14 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
 - WebGL 1 已有 Rust 后备的清屏、`readPixels`、缓冲、顶点属性、纹理上传与多 uniform。
   新增的 `renderweave-glsl` 先用 Naga 解析提升后的 GLSL ES，再由 Rust 解释类型化 IR；
   未修改的 Three.js 0.160 已能通过 `BufferGeometry + MeshBasicMaterial` 的相机投影、
-  顶点/片元程序与三角形光栅化测试。当前是单材质、无纹理采样的纵向切片，尚不等于完整
+  顶点/片元程序与三角形光栅化测试，并进一步通过 `DataTexture + UV + map` 的 varying
+  透视插值与纹理采样测试。当前仍是单材质、单个无光照纹理的纵向切片，尚不等于完整
   Three.js 或 WebGL 兼容。
 - 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **714 ms**，
   Chrome 捕获 **1554 ms**；峰值工作集 **130.8 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。
 
-该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Varyings 插值、纹理采样、
+该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap、光照阴影、
 深度/模板、Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
 [Web Runtime 基准](docs/results/web-gsap-benchmark.md) 和
 [Three.js Rust 着色器门槛](docs/results/three-rust-gate.md) 以及
@@ -144,9 +145,10 @@ profiles or unrelated Chromium services:
   bare/remote modules, remote fetching, advanced Canvas text/video and full WebGL/Three.js report explicit gaps.
 - WebGL 1 now has Rust-backed clears, RGBA `readPixels`, buffers, vertex attributes, texture
   uploads and typed uniforms. A new `renderweave-glsl` crate lifts GLSL ES syntax, parses the
-  typed IR with Naga, and executes it in Rust. Unmodified Three.js 0.160 now passes a
-  `BufferGeometry + MeshBasicMaterial` camera-projection and fragment-color gate; this is a
-  narrow single-material slice, not general Three.js or texture-sampling compatibility.
+  typed IR with Naga, and executes it in Rust. Unmodified Three.js 0.160 now passes both an
+  unlit `BufferGeometry + MeshBasicMaterial` camera-projection gate and a `DataTexture` +
+  UV + `map` gate with perspective-correct varying interpolation and RGBA8 sampling. This
+  remains a narrow single-material slice, not general Three.js compatibility.
 - On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **714 ms** for Rust
   init + render versus **1554 ms** for Chrome warm CDP capture, **130.8 MB** versus
   **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing

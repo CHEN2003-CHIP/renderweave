@@ -22,6 +22,25 @@ pub enum UniformValue {
     },
 }
 
+/// Borrowed RGBA8 texture view supplied to fragment sampling for one draw call.
+#[derive(Clone, Copy, Debug)]
+pub struct Texture2D<'a> {
+    /// Base-level texture width in texels.
+    pub width: u32,
+    /// Base-level texture height in texels.
+    pub height: u32,
+    /// Straight-alpha RGBA8 texels, row-major from the bottom texture row.
+    pub pixels: &'a [u8],
+    /// WebGL `TEXTURE_MIN_FILTER` enum.
+    pub min_filter: u32,
+    /// WebGL `TEXTURE_MAG_FILTER` enum.
+    pub mag_filter: u32,
+    /// WebGL `TEXTURE_WRAP_S` enum.
+    pub wrap_s: u32,
+    /// WebGL `TEXTURE_WRAP_T` enum.
+    pub wrap_t: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ScalarValue {
     Float(f32),
@@ -110,6 +129,8 @@ pub(crate) enum Value {
     Array(Vec<Value>),
     Pointer(Pointer),
     Opaque,
+    Texture(u32),
+    Sampler,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -154,6 +175,7 @@ impl Value {
                     .map(|member| Self::zero(module, member.ty))
                     .collect(),
             ),
+            TypeInner::Sampler { .. } => Self::Sampler,
             TypeInner::Array { base, size, .. } => {
                 let length = match size {
                     naga::ArraySize::Constant(size) => Some(size.get()),
@@ -195,6 +217,10 @@ impl Value {
         value: &UniformValue,
     ) -> Option<Self> {
         let result = match (&module.types[ty].inner, value) {
+            (TypeInner::Image { .. }, UniformValue::Int(unit)) => {
+                Self::Texture(u32::try_from(*unit).unwrap_or(0))
+            }
+            (TypeInner::Sampler { .. }, _) => Self::Sampler,
             (TypeInner::Scalar(scalar), UniformValue::Float(number)) => {
                 { ScalarValue::Float(*number).convert(*scalar) }.into()
             }

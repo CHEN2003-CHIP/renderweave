@@ -292,9 +292,10 @@ Unknown `getParameter` pnames return null and set `INVALID_ENUM`.
 `getShaderPrecisionFormat` reports f32-compatible range/precision values for the six
 lowp/mediump/highp float/int precision enums and rejects unknown enums.
 Texture upload storage has a configured limit of `MAX_TEXTURE_SIZE=4096`, eight fragment
-texture units and eight combined units. Shader texture sampling is still pending, so it is
-not advertised as a working sampler feature. `MAX_VARYING_VECTORS` reports 0 until fragment
-input interpolation exists; vertex/fragment uniform vector capacity reports 256.
+texture units and eight combined units. RGBA8 base-level sampling and unit bindings work
+through the typed shader path; mipmaps, compressed formats and wider pixel types remain
+open. `MAX_VARYING_VECTORS` reports 8 and vertex/fragment uniform vector capacity reports
+256.
 `viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
 the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
 triangle into a right-side viewport and verifies its final yellow pixels.
@@ -337,12 +338,19 @@ clear. `tests/three.rs` checks the final Vello pixel; `tests/headless.rs` keeps 
 network-independent vec3/mat4/uniform/discard-compatible execution test. The full generated
 shader modules also compile, link and execute in `renderweave-glsl/tests/three_shaders.rs`.
 
-This gate is deliberately narrow. Fragment entry inputs are currently supplied as zero and
-per-pixel varying interpolation is not implemented. Texture uploads are stored but shaders
-cannot sample them yet. Depth testing, culling, stencil, framebuffers, broad GLSL built-ins,
-multiple materials/lights/shadows, WebGL2/WebGPU and a larger Three.js corpus remain open.
-Passing one `MeshBasicMaterial` page is evidence of a working Rust shader/raster slice, not
-general Three.js or HyperFrames compatibility.
+The typed path now evaluates fragments per covered pixel. Vertex outputs are passed as
+named varyings with perspective-correct barycentric weights, and fragment entry arguments
+receive those interpolated values. Combined WebGL `sampler2D` declarations are split into
+texture and sampler handles for Naga; the Rust interpreter resolves the WebGL texture unit,
+applies repeat/clamp/mirrored wrapping and samples the stored RGBA8 base level (nearest or
+basic bilinear). The real Three.js gate uploads a `DataTexture`, executes the generated
+`USE_MAP` shader and verifies that both red and blue texture regions reach the Vello frame.
+
+This slice remains deliberately narrow. Depth testing, culling, stencil, framebuffers,
+mipmaps and broader texture formats, broad GLSL built-ins, multiple materials/lights/
+shadows, WebGL2/WebGPU and a larger Three.js corpus remain open. Passing one unlit material
+with one texture is evidence of a working Rust shader/raster slice, not general Three.js or
+HyperFrames compatibility.
 
 ## Real GSAP probe
 

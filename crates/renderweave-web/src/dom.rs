@@ -1249,6 +1249,19 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_bind_texture",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, unit: u32, target: u32, id: u32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_bind_texture(unit, target, id))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_tex_parameter",
                 Function::new(
                     context.clone(),

@@ -4,6 +4,8 @@
     clippy::unnecessary_wraps
 )]
 
+use std::collections::HashMap;
+
 use naga::{
     AddressSpace, BinaryOperator, Block, DerivativeAxis, Expression, Function, Handle,
     MathFunction, Module, RelationalFunction, Scalar, ScalarKind, Statement, TypeInner,
@@ -11,14 +13,15 @@ use naga::{
 };
 
 use crate::program::{Program, Shader, ShaderError};
-use crate::value::{Pointer, ScalarValue, Storage, Value, vector_len};
+use crate::value::{Pointer, ScalarValue, Storage, Texture2D, Value, vector_len};
 
 const MAX_LOOP_ITERATIONS: usize = 1_000_000;
 
-struct Runtime {
+struct Runtime<'a> {
     globals: Vec<Value>,
     locals: Vec<Vec<Value>>,
     discarded: bool,
+    textures: &'a HashMap<u32, Texture2D<'a>>,
 }
 
 struct Frame {
@@ -36,22 +39,11 @@ enum Flow {
     Kill,
 }
 
-pub(crate) fn extract_named_value(
-    _module: &Module,
-    value: Option<&Value>,
-    _name: &str,
-) -> Option<Value> {
-    match value? {
-        Value::Struct(fields) => fields.first().cloned(),
-        Value::Opaque => None,
-        other => Some(other.clone()),
-    }
-}
-
 pub(crate) fn execute_entry(
     program: &Program,
     shader: &Shader,
     args: Vec<Value>,
+    textures: &HashMap<u32, Texture2D<'_>>,
 ) -> Result<Option<Value>, ShaderError> {
     let module = &shader.module;
     let entry = module
@@ -67,9 +59,12 @@ pub(crate) fn execute_entry(
         globals,
         locals: Vec::new(),
         discarded: false,
+        textures,
     };
     for (handle, global) in module.global_variables.iter() {
-        if global.space != AddressSpace::Uniform {
+        let sampled_texture = global.space == AddressSpace::Handle
+            && matches!(module.types[global.ty].inner, TypeInner::Image { .. });
+        if global.space != AddressSpace::Uniform && !sampled_texture {
             continue;
         }
         let Some(name) = global.name.as_deref() else {
@@ -94,7 +89,7 @@ pub(crate) fn execute_entry(
 }
 
 fn call_function(
-    runtime: &mut Runtime,
+    runtime: &mut Runtime<'_>,
     module: &Module,
     function: &Function,
     args: Vec<Value>,
@@ -143,7 +138,7 @@ fn function_error(name: Option<&str>, argument_count: usize, error: ShaderError)
 
 fn exec_block(
     module: &Module,
-    runtime: &mut Runtime,
+    runtime: &mut Runtime<'_>,
     function: &Function,
     frame: &mut Frame,
     block: &Block,
@@ -159,7 +154,7 @@ fn exec_block(
 
 fn exec_statement(
     module: &Module,
-    runtime: &mut Runtime,
+    runtime: &mut Runtime<'_>,
     function: &Function,
     frame: &mut Frame,
     statement: &Statement,
@@ -299,7 +294,7 @@ fn exec_statement(
 
 fn eval_expr(
     module: &Module,
-    runtime: &mut Runtime,
+    runtime: &mut Runtime<'_>,
     function: &Function,
     frame: &mut Frame,
     handle: Handle<Expression>,
@@ -376,10 +371,20 @@ fn eval_expr(
                 ))
             })?
         }
-        Expression::GlobalVariable(handle) => Value::Pointer(Pointer {
-            storage: Storage::Global(handle.index()),
-            path: Vec::new(),
-        }),
+        Expression::GlobalVariable(handle) => {
+            let global = &module.global_variables[*handle];
+            if matches!(
+                module.types[global.ty].inner,
+                TypeInner::Image { .. } | TypeInner::Sampler { .. }
+            ) {
+                runtime.globals[handle.index()].clone()
+            } else {
+                Value::Pointer(Pointer {
+                    storage: Storage::Global(handle.index()),
+                    path: Vec::new(),
+                })
+            }
+        }
         Expression::LocalVariable(handle) => Value::Pointer(Pointer {
             storage: Storage::Local {
                 depth: frame.depth,
@@ -396,12 +401,29 @@ fn eval_expr(
             };
             read_pointer(runtime, &pointer)?
         }
-        Expression::ImageSample { .. }
-        | Expression::ImageLoad { .. }
-        | Expression::ImageQuery { .. } => {
+        Expression::ImageSample {
+            image, coordinate, ..
+        } => {
+            let image = eval_expr(module, runtime, function, frame, *image)?;
+            let Value::Texture(unit) = image else {
+                return Err(ShaderError::Runtime(
+                    "sampled image did not resolve to a texture unit".to_owned(),
+                ));
+            };
+            let coordinate = eval_expr(module, runtime, function, frame, *coordinate)?
+                .as_vector()
+                .ok_or_else(|| {
+                    ShaderError::Runtime("texture coordinate is not a vector".to_owned())
+                })?;
+            let texture = runtime
+                .textures
+                .get(&unit)
+                .ok_or_else(|| ShaderError::Runtime(format!("texture unit {unit} is not bound")))?;
+            sample_texture(texture, &coordinate)?
+        }
+        Expression::ImageLoad { .. } | Expression::ImageQuery { .. } => {
             return Err(ShaderError::Unsupported(
-                "texture sampling is reflected and stored, but the sampler execution stage is pending"
-                    .to_owned(),
+                "texelFetch/imageSize are not implemented for WebGL 1 samplers".to_owned(),
             ));
         }
         Expression::Unary { op, expr } => {
@@ -615,7 +637,7 @@ fn access_value(module: &Module, base: Value, index: usize) -> Result<Value, Sha
     }
 }
 
-fn read_pointer(runtime: &Runtime, pointer: &Pointer) -> Result<Value, ShaderError> {
+fn read_pointer(runtime: &Runtime<'_>, pointer: &Pointer) -> Result<Value, ShaderError> {
     let mut value = match pointer.storage {
         Storage::Global(index) => runtime
             .globals
@@ -671,7 +693,7 @@ fn access_value_empty(base: Value, index: usize) -> Result<Value, ShaderError> {
 }
 
 fn write_pointer(
-    runtime: &mut Runtime,
+    runtime: &mut Runtime<'_>,
     pointer: &Pointer,
     new_value: Value,
 ) -> Result<(), ShaderError> {
@@ -1148,6 +1170,110 @@ fn select(condition: Value, accept: Value, reject: Value) -> Result<Value, Shade
             "select condition is not boolean".to_owned(),
         )),
     }
+}
+
+#[allow(clippy::cast_possible_truncation)]
+fn sample_texture(texture: &Texture2D<'_>, coordinate: &[f32]) -> Result<Value, ShaderError> {
+    if texture.width == 0
+        || texture.height == 0
+        || texture.pixels.len() < texture.width as usize * texture.height as usize * 4
+    {
+        return Err(ShaderError::Runtime(
+            "bound texture has no complete RGBA8 base level".to_owned(),
+        ));
+    }
+    let (Some(&u), Some(&v)) = (coordinate.first(), coordinate.get(1)) else {
+        return Err(ShaderError::Runtime(
+            "texture2D requires a vec2 coordinate".to_owned(),
+        ));
+    };
+    if !u.is_finite() || !v.is_finite() {
+        return Ok(Value::Vector(vec![ScalarValue::Float(0.0); 4]));
+    }
+    let linear = matches!(texture.min_filter, 0x2601 | 0x2701 | 0x2703);
+    if !linear {
+        let x = wrap_texel(
+            (u * texture.width as f32).floor() as i32,
+            texture.width,
+            texture.wrap_s,
+        );
+        let y = wrap_texel(
+            (v * texture.height as f32).floor() as i32,
+            texture.height,
+            texture.wrap_t,
+        );
+        return Ok(fetch_texel(texture, x, y));
+    }
+    let fx = u * texture.width as f32 - 0.5;
+    let fy = v * texture.height as f32 - 0.5;
+    let x0 = fx.floor() as i32;
+    let y0 = fy.floor() as i32;
+    let tx = fx - fx.floor();
+    let ty = fy - fy.floor();
+    let x1 = x0.saturating_add(1);
+    let y1 = y0.saturating_add(1);
+    let samples = [
+        (
+            fetch_rgba(texture, x0, y0, texture.wrap_s, texture.wrap_t),
+            (1.0 - tx) * (1.0 - ty),
+        ),
+        (
+            fetch_rgba(texture, x1, y0, texture.wrap_s, texture.wrap_t),
+            tx * (1.0 - ty),
+        ),
+        (
+            fetch_rgba(texture, x0, y1, texture.wrap_s, texture.wrap_t),
+            (1.0 - tx) * ty,
+        ),
+        (
+            fetch_rgba(texture, x1, y1, texture.wrap_s, texture.wrap_t),
+            tx * ty,
+        ),
+    ];
+    let mut result = [0.0_f32; 4];
+    for (sample, weight) in samples {
+        for (channel, value) in result.iter_mut().zip(sample) {
+            *channel += value * weight;
+        }
+    }
+    Ok(Value::Vector(
+        result.into_iter().map(ScalarValue::Float).collect(),
+    ))
+}
+
+fn wrap_texel(coordinate: i32, size: u32, mode: u32) -> u32 {
+    let size_i32 = i32::try_from(size).unwrap_or(i32::MAX).max(1);
+    let wrapped = match mode {
+        0x812F => coordinate.clamp(0, size_i32 - 1),
+        0x8370 => {
+            let period = size_i32.saturating_mul(2);
+            let value = coordinate.rem_euclid(period);
+            if value < size_i32 {
+                value
+            } else {
+                period - 1 - value
+            }
+        }
+        _ => coordinate.rem_euclid(size_i32),
+    };
+    wrapped.cast_unsigned()
+}
+
+fn fetch_texel(texture: &Texture2D<'_>, x: u32, y: u32) -> Value {
+    let index = ((y as usize * texture.width as usize) + x as usize) * 4;
+    Value::Vector(
+        texture.pixels[index..index + 4]
+            .iter()
+            .map(|channel| ScalarValue::Float(f32::from(*channel) / 255.0))
+            .collect(),
+    )
+}
+
+fn fetch_rgba(texture: &Texture2D<'_>, x: i32, y: i32, wrap_s: u32, wrap_t: u32) -> [f32; 4] {
+    let x = wrap_texel(x, texture.width, wrap_s);
+    let y = wrap_texel(y, texture.height, wrap_t);
+    let index = ((y as usize * texture.width as usize) + x as usize) * 4;
+    std::array::from_fn(|channel| f32::from(texture.pixels[index + channel]) / 255.0)
 }
 
 fn relational(function: RelationalFunction, value: Value) -> Result<Value, ShaderError> {

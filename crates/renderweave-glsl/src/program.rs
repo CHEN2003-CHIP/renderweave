@@ -4,9 +4,9 @@ use naga::front::glsl::{Frontend, Options};
 use naga::{AddressSpace, ShaderStage as NagaStage, TypeInner, VectorSize};
 use thiserror::Error;
 
-use crate::interpreter::{execute_entry, extract_named_value};
+use crate::interpreter::execute_entry;
 use crate::translate::legacy_glsl_to_vulkan;
-use crate::value::{UniformValue, Value, vector_len};
+use crate::value::{Texture2D, UniformValue, Value, vector_len};
 
 /// Pipeline stage of a WebGL shader object.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -165,7 +165,10 @@ impl UniformType {
     fn accepts(self, value: &UniformValue) -> bool {
         match value {
             UniformValue::Float(_) | UniformValue::Int(_) => {
-                matches!(self, Self::Float | Self::Int | Self::UInt | Self::Bool)
+                matches!(
+                    self,
+                    Self::Float | Self::Int | Self::UInt | Self::Bool | Self::Sampler
+                )
             }
             UniformValue::FloatVector(values) => {
                 matches!(self, Self::Sampler)
@@ -234,6 +237,15 @@ pub struct UniformInfo {
     pub kind: UniformType,
 }
 
+/// Result of executing a vertex shader once.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VertexOutput {
+    /// Clip-space `(x, y, z, w)` written to `gl_Position`.
+    pub clip_position: [f32; 4],
+    /// Named vertex outputs (`varying` values) as flat numeric components.
+    pub varyings: Vec<(String, Vec<f32>)>,
+}
+
 /// A compiled GLSL stage. Compilation retains a fully typed Naga IR module.
 pub struct Shader {
     pub(crate) stage: ShaderStage,
@@ -255,7 +267,23 @@ impl Shader {
                 let messages = errors
                     .errors
                     .iter()
-                    .map(|error| format!("{error:?}"))
+                    .map(|error| {
+                        let location = error.location(&lifted);
+                        let snippet = location.as_ref().and_then(|location| {
+                            let start = usize::try_from(location.offset).ok()?;
+                            let end = start.checked_add(usize::try_from(location.length).ok()?)?;
+                            lifted.get(start..end)
+                        });
+                        format!(
+                            "{} at {}:{} near {:?}",
+                            error.kind,
+                            location.as_ref().map_or(0, |location| location.line_number),
+                            location
+                                .as_ref()
+                                .map_or(0, |location| location.line_position),
+                            snippet.unwrap_or_default()
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join("\n");
                 ShaderError::Compile(messages)
@@ -322,12 +350,20 @@ impl Program {
         let mut uniforms: Vec<UniformInfo> = Vec::new();
         for shader in [&vertex, &fragment] {
             for (_, global) in shader.module.global_variables.iter() {
-                if global.space != AddressSpace::Uniform {
+                let is_sampled_texture = global.space == AddressSpace::Handle
+                    && matches!(
+                        shader.module.types[global.ty].inner,
+                        TypeInner::Image { .. }
+                    );
+                if global.space != AddressSpace::Uniform && !is_sampled_texture {
                     continue;
                 }
                 let Some(name) = global.name.clone() else {
                     continue;
                 };
+                if name.ends_with("__rw_sampler") {
+                    continue;
+                }
                 let Some(kind) = UniformType::from_naga(&shader.module.types[global.ty].inner)
                 else {
                     continue;
@@ -400,11 +436,26 @@ impl Program {
         self.uniform_values[index].as_ref()
     }
 
-    /// Executes the vertex shader for one vertex and returns clip-space `(x, y, z, w)`.
-    pub fn execute_vertex(
+    /// Current texture-unit assignments for reflected sampler uniforms.
+    pub fn sampler_units(&self) -> Vec<(String, u32)> {
+        self.uniforms
+            .iter()
+            .zip(&self.uniform_values)
+            .filter(|(uniform, _)| uniform.kind == UniformType::Sampler)
+            .filter_map(|(uniform, value)| match value {
+                Some(UniformValue::Int(unit)) => u32::try_from(*unit)
+                    .ok()
+                    .map(|unit| (uniform.name.clone(), unit)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Executes the vertex shader and returns clip position plus named varying outputs.
+    pub fn execute_vertex_output(
         &self,
         attributes: &HashMap<String, Vec<f32>>,
-    ) -> Result<[f32; 4], ShaderError> {
+    ) -> Result<VertexOutput, ShaderError> {
         let entry = &self.vertex.module.entry_points[0];
         let mut args = Vec::with_capacity(entry.function.arguments.len());
         for argument in &entry.function.arguments {
@@ -416,12 +467,25 @@ impl Program {
             };
             args.push(vector_argument(&self.vertex.module, argument.ty, &values)?);
         }
-        let output = execute_entry(self, &self.vertex, args)?;
-        let position = extract_named_value(&self.vertex.module, output.as_ref(), "gl_Position")
-            .or(output)
-            .ok_or_else(|| {
-                ShaderError::Runtime("vertex shader produced no gl_Position".to_owned())
-            })?;
+        let textures = HashMap::<u32, Texture2D<'_>>::new();
+        let output = execute_entry(self, &self.vertex, args, &textures)?.ok_or_else(|| {
+            ShaderError::Runtime("vertex shader terminated without an output".to_owned())
+        })?;
+        let fields = entry_result_fields(&self.vertex.module, &entry.function, output);
+        let mut position = None;
+        let mut varyings = Vec::new();
+        for (name, value) in fields {
+            if name.as_deref() == Some("gl_Position") || position.is_none() && name.is_none() {
+                position = Some(value);
+            } else if let Some(name) = name
+                && let Some(values) = value.as_vector()
+            {
+                varyings.push((name, values));
+            }
+        }
+        let position = position.ok_or_else(|| {
+            ShaderError::Runtime("vertex shader produced no gl_Position".to_owned())
+        })?;
         let position = position.as_vector().ok_or_else(|| {
             ShaderError::Runtime("gl_Position is not a floating-point vector".to_owned())
         })?;
@@ -431,28 +495,58 @@ impl Program {
                 position.len()
             )));
         }
-        Ok([position[0], position[1], position[2], position[3]])
+        Ok(VertexOutput {
+            clip_position: [position[0], position[1], position[2], position[3]],
+            varyings,
+        })
+    }
+
+    /// Executes the vertex shader for one vertex and returns clip-space `(x, y, z, w)`.
+    pub fn execute_vertex(
+        &self,
+        attributes: &HashMap<String, Vec<f32>>,
+    ) -> Result<[f32; 4], ShaderError> {
+        Ok(self.execute_vertex_output(attributes)?.clip_position)
     }
 
     /// Executes the fragment shader. `Ok(None)` represents `discard`; otherwise the result
     /// is non-premultiplied RGBA in the shader's linear output space.
     pub fn execute_fragment(&self, frag_coord: [f32; 4]) -> Result<Option<[f32; 4]>, ShaderError> {
+        let inputs = HashMap::new();
+        let textures = HashMap::new();
+        self.execute_fragment_with_inputs(&inputs, &textures, frag_coord)
+    }
+
+    /// Executes the fragment shader with interpolated `varying` inputs and bound textures.
+    pub fn execute_fragment_with_inputs(
+        &self,
+        inputs: &HashMap<String, Vec<f32>>,
+        textures: &HashMap<u32, Texture2D<'_>>,
+        frag_coord: [f32; 4],
+    ) -> Result<Option<[f32; 4]>, ShaderError> {
         let entry = &self.fragment.module.entry_points[0];
         let mut args = Vec::with_capacity(entry.function.arguments.len());
         for argument in &entry.function.arguments {
-            let values = zero_components(&self.fragment.module, argument.ty);
+            let name = argument.name.as_deref().unwrap_or_default();
+            let values = inputs
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| zero_components(&self.fragment.module, argument.ty));
             args.push(vector_argument(
                 &self.fragment.module,
                 argument.ty,
                 &values,
             )?);
         }
-        let output = execute_entry(self, &self.fragment, args)?;
+        let output = execute_entry(self, &self.fragment, args, textures)?;
         let Some(output) = output else {
             return Ok(None);
         };
-        let color = extract_named_value(&self.fragment.module, Some(&output), "__rw_fragColor")
-            .or(Some(output))
+        let fields = entry_result_fields(&self.fragment.module, &entry.function, output);
+        let color = fields
+            .into_iter()
+            .find(|(name, _)| name.as_deref() == Some("__rw_fragColor"))
+            .map(|(_, value)| value)
             .ok_or_else(|| ShaderError::Runtime("fragment shader produced no color".to_owned()))?;
         let color = color.as_vector().ok_or_else(|| {
             ShaderError::Runtime("fragment color is not a floating-point vector".to_owned())
@@ -518,5 +612,37 @@ fn vector_argument(
         _ => Err(ShaderError::Runtime(
             "stage input type is not scalar or vector".to_owned(),
         )),
+    }
+}
+
+fn entry_result_fields(
+    module: &naga::Module,
+    function: &naga::Function,
+    output: Value,
+) -> Vec<(Option<String>, Value)> {
+    let Value::Struct(fields) = output else {
+        return vec![(None, output)];
+    };
+    let members =
+        function
+            .result
+            .as_ref()
+            .and_then(|result| match &module.types[result.ty].inner {
+                TypeInner::Struct { members, .. } => Some(members.as_slice()),
+                _ => None,
+            });
+    if let Some(members) = members {
+        fields
+            .into_iter()
+            .enumerate()
+            .map(|(index, value)| {
+                (
+                    members.get(index).and_then(|member| member.name.clone()),
+                    value,
+                )
+            })
+            .collect()
+    } else {
+        fields.into_iter().map(|value| (None, value)).collect()
     }
 }
