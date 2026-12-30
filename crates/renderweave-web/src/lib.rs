@@ -100,6 +100,9 @@ pub enum WebRenderError {
         #[source]
         source: std::io::Error,
     },
+    /// A script kept inserting more dynamic scripts without reaching quiescence.
+    #[error("dynamic script execution exceeded {0} scripts")]
+    DynamicScriptOverrun(u32),
 }
 
 /// One classic script element in document tree order.
@@ -110,6 +113,27 @@ pub(crate) struct DocumentScript {
     pub(crate) src: Option<String>,
     pub(crate) script_type: String,
     pub(crate) nomodule: bool,
+}
+
+fn document_script_element(node_id: NodeId, node: &blitz_dom::Node) -> Option<DocumentScript> {
+    let element = node.element_data()?;
+    if &*element.name.local != "script" {
+        return None;
+    }
+    let attribute = |name: &str| {
+        element
+            .attrs()
+            .iter()
+            .find(|attribute| &*attribute.name.local == name)
+            .map(|attribute| attribute.value.clone())
+    };
+    Some(DocumentScript {
+        handle: node_id.as_u64(),
+        source: node.text_content(),
+        src: attribute("src"),
+        script_type: attribute("type").unwrap_or_default(),
+        nomodule: attribute("nomodule").is_some(),
+    })
 }
 
 /// Reusable headless Web document with warm CSS, layout, fonts and CPU renderer state.
@@ -285,23 +309,8 @@ impl WebDocument {
             let Some(node) = document.get_node(node_id) else {
                 return;
             };
-            if let Some(element) = node.element_data()
-                && &*element.name.local == "script"
-            {
-                let attribute = |name: &str| {
-                    element
-                        .attrs()
-                        .iter()
-                        .find(|attribute| &*attribute.name.local == name)
-                        .map(|attribute| attribute.value.clone())
-                };
-                scripts.push(DocumentScript {
-                    handle: node_id.as_u64(),
-                    source: node.text_content(),
-                    src: attribute("src"),
-                    script_type: attribute("type").unwrap_or_default(),
-                    nomodule: attribute("nomodule").is_some(),
-                });
+            if let Some(script) = document_script_element(node_id, node) {
+                scripts.push(script);
             }
             for child in &node.children {
                 visit(document, *child, scripts);
@@ -311,6 +320,11 @@ impl WebDocument {
         let mut scripts = Vec::new();
         visit(&self.document, self.document.root_node().id, &mut scripts);
         scripts
+    }
+
+    pub(crate) fn document_script(&self, handle: u64) -> Option<DocumentScript> {
+        let node_id = NodeId::from_u64(handle);
+        document_script_element(node_id, self.document.get_node(node_id)?)
     }
 
     pub(crate) fn update_style_property(

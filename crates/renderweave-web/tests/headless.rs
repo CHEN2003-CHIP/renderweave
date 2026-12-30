@@ -468,6 +468,39 @@ fn document_classic_scripts_run_in_order_with_microtasks_and_local_sources() {
 }
 
 #[test]
+fn dynamic_classic_scripts_execute_in_queue_order_with_nested_insertions_and_load() {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/dynamic-loader.html");
+    let document = ScriptedWebDocument::from_file(
+        fixture,
+        WebRenderOptions {
+            width: 80,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const expected = 'initial:start,after-append,external-dynamic:loading,external-onload:dynamic-external,inline-dynamic:dynamic-inline,nested-dynamic:dynamic-nested,DOMContentLoaded,window-load';
+            if (__scriptOrder.join(',') !== expected) {
+                throw new Error('wrong dynamic script order: ' + __scriptOrder.join(','));
+            }
+            if (__externalDynamicId !== 'dynamic-external') throw new Error('dynamic external currentScript');
+            if (typeof __dynamicModuleRan !== 'undefined') throw new Error('dynamic module ran as classic');
+            if (document.currentScript !== null) throw new Error('currentScript leaked after dynamic script');
+            ",
+        )
+        .unwrap();
+    assert!(
+        document
+            .diagnostics()
+            .iter()
+            .any(|message| message.contains("dynamic script[3] type=module"))
+    );
+}
+
+#[test]
 fn network_script_sources_are_reported_and_inline_scripts_still_run() {
     let html = r#"<!doctype html><html><body>
       <script src="https://example.invalid/remote.js"></script>
@@ -493,7 +526,7 @@ fn network_script_sources_are_reported_and_inline_scripts_still_run() {
         )
         .unwrap();
     document
-        .execute("if (typeof __dynamicRan !== 'undefined') throw new Error('dynamic script unexpectedly ran')")
+        .execute("if (__dynamicRan !== true) throw new Error('dynamic inline script did not run')")
         .unwrap();
     let diagnostics = document.diagnostics();
     assert!(
@@ -507,9 +540,9 @@ fn network_script_sources_are_reported_and_inline_scripts_still_run() {
             .any(|message| message.contains("application/json"))
     );
     assert!(
-        diagnostics
+        !diagnostics
             .iter()
-            .any(|message| message.contains("dynamically inserted script"))
+            .any(|message| message.contains("dynamic script"))
     );
 }
 
@@ -780,4 +813,44 @@ fn event_targets_bubble_once_handlers_and_default_actions_work() {
             ",
         )
         .unwrap();
+}
+
+#[test]
+fn canvas_draw_image_blits_and_scales_another_canvas_backing_store() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      #visible { display: block; width: 100px; height: 50px; }
+      #source { display: none; width: 20px; height: 10px; }
+    </style></head><body><canvas id="visible" width="100" height="50"></canvas><canvas id="source" width="20" height="10"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 100,
+            height: 50,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const visible = document.getElementById('visible');
+            const source = document.getElementById('source');
+            const ctx = visible.getContext('2d');
+            const sourceCtx = source.getContext('2d');
+            ctx.fillStyle = '#101010'; ctx.fillRect(0, 0, 100, 50);
+            sourceCtx.fillStyle = '#f97316'; sourceCtx.fillRect(0, 0, 20, 10);
+            ctx.drawImage(source, 5, 7);
+            ctx.drawImage(source, 50, 20, 40, 20);
+            let rejected = false;
+            try { ctx.drawImage(source, 0, 0, 10, 10, 0, 0, 10, 10); } catch (error) { rejected = error.name === 'NotSupportedError'; }
+            if (!rejected) throw new Error('nine-argument drawImage was silently accepted');
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(6, 8), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(24, 16), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(25, 8), Some([16, 16, 16, 255]));
+    assert_eq!(frame.pixel(60, 25), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(95, 25), Some([16, 16, 16, 255]));
 }

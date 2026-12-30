@@ -5,6 +5,7 @@
 //! wrappers cannot drift into a second DOM implementation.
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -12,7 +13,7 @@ use std::rc::Rc;
 use renderweave_script::ScriptRuntime;
 use rquickjs::Function;
 
-use crate::{WebDocument, WebFrame, WebRenderError, WebRenderOptions};
+use crate::{DocumentScript, WebDocument, WebFrame, WebRenderError, WebRenderOptions};
 
 /// Experimental JavaScript-enabled document bridging `QuickJS` to Blitz DOM.
 ///
@@ -23,6 +24,8 @@ pub struct ScriptedWebDocument {
     web: Rc<RefCell<WebDocument>>,
     script: ScriptRuntime,
     diagnostics: Rc<RefCell<Vec<String>>>,
+    pending_scripts: Rc<RefCell<VecDeque<u64>>>,
+    base_dir: Option<PathBuf>,
 }
 
 impl ScriptedWebDocument {
@@ -56,6 +59,8 @@ impl ScriptedWebDocument {
         let script = ScriptRuntime::new()?;
         let diagnostics = Rc::new(RefCell::new(Vec::new()));
         let diagnostic_state = Rc::clone(&diagnostics);
+        let pending_scripts = Rc::new(RefCell::new(VecDeque::new()));
+        let pending_script_state = Rc::clone(&pending_scripts);
 
         script.with_context(|context| {
             let globals = context.globals();
@@ -89,6 +94,18 @@ impl ScriptedWebDocument {
                 "__rw_report_diagnostic",
                 Function::new(context.clone(), move |message: String| {
                     diagnostic_state.borrow_mut().push(message);
+                })?,
+            )?;
+
+            let pending_script_state = Rc::clone(&pending_script_state);
+            globals.set(
+                "__rw_queue_dynamic_script",
+                Function::new(context.clone(), move |handle: i64| {
+                    if handle >= 0 {
+                        pending_script_state
+                            .borrow_mut()
+                            .push_back(handle.cast_unsigned());
+                    }
                 })?,
             )?;
 
@@ -827,6 +844,22 @@ impl ScriptedWebDocument {
                     state.borrow().options().height
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_draw_canvas",
+                Function::new(
+                    context.clone(),
+                    move |destination: i64, source: i64, args: Vec<f32>| -> u8 {
+                        let web = state.borrow();
+                        let (Some(destination), Some(source)) =
+                            (web.canvas_surface(destination), web.canvas_surface(source))
+                        else {
+                            return 1;
+                        };
+                        destination.draw_canvas_from(&source, &args)
+                    },
+                )?,
+            )?;
 
             Ok(())
         })?;
@@ -836,68 +869,110 @@ impl ScriptedWebDocument {
             web,
             script,
             diagnostics,
+            pending_scripts,
+            base_dir: base_dir.map(Path::to_owned),
         };
-        document.run_document_scripts(base_dir)?;
+        document.run_document_scripts()?;
         Ok(document)
     }
 
-    fn run_document_scripts(&self, base_dir: Option<&Path>) -> Result<(), WebRenderError> {
+    fn run_document_scripts(&self) -> Result<(), WebRenderError> {
         let scripts = self.web.borrow().document_scripts();
         for (index, script) in scripts.into_iter().enumerate() {
-            if script.nomodule {
-                continue;
-            }
-            let script_type = script
-                .script_type
-                .split(';')
-                .next()
-                .unwrap_or_default()
-                .trim()
-                .to_ascii_lowercase();
-            if script_type == "module" {
-                self.diagnostics.borrow_mut().push(format!(
-                    "script[{index}] type=module is not executed yet (import maps, module graphs and async fetching are unsupported)"
-                ));
-                continue;
-            }
-            let is_classic = script_type.is_empty()
-                || script_type.contains("javascript")
-                || script_type.contains("ecmascript");
-            if !is_classic {
-                // Data blocks such as application/json are intentionally inert.
-                continue;
-            }
-
-            let code = if let Some(source) = script.src.as_deref() {
-                let Some(path) = resolve_local_script(base_dir, source) else {
-                    self.diagnostics.borrow_mut().push(format!(
-                        "script[{index}] external source '{source}' was skipped: only local file scripts are supported"
-                    ));
-                    continue;
-                };
-                fs::read_to_string(&path)
-                    .map_err(|source| WebRenderError::ReadFile { path, source })?
-            } else {
-                script.source
-            };
-            if code.trim().is_empty() {
-                continue;
-            }
-
-            self.script.execute(&format!(
-                "document.currentScript = __rw_node({});",
-                script.handle
-            ))?;
-            let execution = self.script.execute(&code);
-            let _ = self.script.execute("document.currentScript = null;");
-            execution?;
+            self.execute_script_element(&script, &format!("script[{index}]"))?;
+            self.run_pending_dynamic_scripts()?;
         }
         self.script.execute(
             "document.readyState = 'interactive'; document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));",
         )?;
+        self.run_pending_dynamic_scripts()?;
         self.script.execute(
             "document.readyState = 'complete'; window.dispatchEvent(new Event('load'));",
         )?;
+        self.run_pending_dynamic_scripts()?;
+        Ok(())
+    }
+
+    fn execute_script_element(
+        &self,
+        script: &DocumentScript,
+        label: &str,
+    ) -> Result<bool, WebRenderError> {
+        if script.nomodule {
+            return Ok(false);
+        }
+        let script_type = script
+            .script_type
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        if script_type == "module" {
+            self.diagnostics.borrow_mut().push(format!(
+                "{label} type=module is not executed yet (import maps, module graphs and async fetching are unsupported)"
+            ));
+            return Ok(false);
+        }
+        let is_classic = script_type.is_empty()
+            || script_type.contains("javascript")
+            || script_type.contains("ecmascript");
+        if !is_classic {
+            // Data blocks such as application/json are intentionally inert.
+            return Ok(false);
+        }
+
+        let external = script.src.is_some();
+        let code = if let Some(source) = script.src.as_deref() {
+            let Some(path) = resolve_local_script(self.base_dir.as_deref(), source) else {
+                self.diagnostics.borrow_mut().push(format!(
+                    "{label} external source '{source}' was skipped: only local file scripts are supported"
+                ));
+                return Ok(false);
+            };
+            fs::read_to_string(&path).map_err(|source| WebRenderError::ReadFile { path, source })?
+        } else {
+            script.source.clone()
+        };
+        if code.trim().is_empty() {
+            return Ok(false);
+        }
+
+        self.script.execute(&format!(
+            "document.currentScript = __rw_node({});",
+            script.handle
+        ))?;
+        let execution = self.script.execute(&code);
+        let _ = self.script.execute("document.currentScript = null;");
+        execution?;
+        if external {
+            self.script.execute(&format!(
+                "var __rw_loaded_script = __rw_node({}); if (__rw_loaded_script) __rw_loaded_script.dispatchEvent(new Event('load'));",
+                script.handle
+            ))?;
+        }
+        Ok(true)
+    }
+
+    fn run_pending_dynamic_scripts(&self) -> Result<(), WebRenderError> {
+        let mut executed = 0_u32;
+        loop {
+            let next = self.pending_scripts.borrow_mut().pop_front();
+            let Some(handle) = next else {
+                break;
+            };
+            executed = executed.saturating_add(1);
+            if executed > 10_000 {
+                return Err(WebRenderError::DynamicScriptOverrun(executed));
+            }
+            let Some(script) = self.web.borrow().document_script(handle) else {
+                self.diagnostics.borrow_mut().push(format!(
+                    "dynamic script handle {handle} was removed before execution"
+                ));
+                continue;
+            };
+            self.execute_script_element(&script, &format!("dynamic script[{executed}]"))?;
+        }
         Ok(())
     }
 
@@ -908,7 +983,8 @@ impl ScriptedWebDocument {
 
     /// Executes script immediately in the document context.
     pub fn execute(&self, source: &str) -> Result<(), WebRenderError> {
-        Ok(self.script.execute(source)?)
+        self.script.execute(source)?;
+        self.run_pending_dynamic_scripts()
     }
 
     /// Advances virtual timers without rendering intermediate frames.

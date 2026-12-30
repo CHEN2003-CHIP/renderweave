@@ -212,16 +212,20 @@ class __RWNode {
         if (!child || typeof child.__handle !== 'number') throw new TypeError('appendChild expects a Node');
         __rw_append_child(this.__handle, child.__handle);
         if (child.nodeType === 1 && child.localName === 'script') {
-            __rw_report_diagnostic('dynamically inserted script elements are not executed yet');
+            __rw_queue_dynamic_script(child.__handle);
         }
         return child;
     }
     insertBefore(newNode, referenceNode) {
         if (!newNode || typeof newNode.__handle !== 'number') throw new TypeError('insertBefore expects a Node');
-        if (!referenceNode) { __rw_append_child(this.__handle, newNode.__handle); return newNode; }
+        if (!referenceNode) {
+            __rw_append_child(this.__handle, newNode.__handle);
+            if (newNode.nodeType === 1 && newNode.localName === 'script') __rw_queue_dynamic_script(newNode.__handle);
+            return newNode;
+        }
         __rw_insert_before(referenceNode.__handle, newNode.__handle);
         if (newNode.nodeType === 1 && newNode.localName === 'script') {
-            __rw_report_diagnostic('dynamically inserted script elements are not executed yet');
+            __rw_queue_dynamic_script(newNode.__handle);
         }
         return newNode;
     }
@@ -267,6 +271,14 @@ class __RWElement extends __RWNode {
     set id(value) { this.setAttribute('id', value); }
     get className() { return this.getAttribute('class') || ''; }
     set className(value) { this.setAttribute('class', value); }
+    get src() { return this.getAttribute('src') || ''; }
+    set src(value) { this.setAttribute('src', value); }
+    get type() { return this.getAttribute('type') || ''; }
+    set type(value) { this.setAttribute('type', value); }
+    get href() { return this.getAttribute('href') || ''; }
+    set href(value) { this.setAttribute('href', value); }
+    get rel() { return this.getAttribute('rel') || ''; }
+    set rel(value) { this.setAttribute('rel', value); }
     getAttribute(name) {
         const value = __rw_get_attribute(this.__handle, String(name));
         return value && value.length ? value[0] : null;
@@ -477,7 +489,24 @@ class __RWCanvasRenderingContext2D {
             alphabeticBaseline: 0, hangingBaseline: metrics[1], ideographicBaseline: -metrics[2],
         };
     }
-    drawImage() { throw new Error('RenderWeave Canvas2D.drawImage is not implemented'); }
+    drawImage(source, ...position) {
+        if (!(source instanceof __RWCanvasElement)) {
+            const error = new Error('RenderWeave Canvas2D.drawImage currently supports HTMLCanvasElement sources only');
+            error.name = 'NotSupportedError'; throw error;
+        }
+        if (position.length !== 2 && position.length !== 4) {
+            const error = new Error('source-rectangle drawImage is not implemented yet');
+            error.name = 'NotSupportedError'; throw error;
+        }
+        if (!source.__context) source.getContext('2d');
+        const values = position.map(Number);
+        if (values.some(value => !Number.isFinite(value))) throw new TypeError('drawImage coordinates must be finite');
+        const status = __rw_canvas_draw_canvas(this.__handle, source.__handle, values);
+        if (status === 0) return;
+        const error = new Error(status === 1 ? 'drawImage canvas surface is unavailable' : 'invalid drawImage geometry');
+        error.name = status === 1 ? 'InvalidStateError' : 'IndexSizeError';
+        throw error;
+    }
     createLinearGradient(x0, y0, x1, y1) {
         const id = __rw_canvas_create_linear_gradient(this.__handle, Number(x0), Number(y0), Number(x1), Number(y1));
         if (id < 0) throw new Error('canvas is not initialized');

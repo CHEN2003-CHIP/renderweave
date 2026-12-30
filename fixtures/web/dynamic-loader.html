@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+  <script>
+    globalThis.__scriptOrder = ['initial:start'];
+    document.addEventListener('DOMContentLoaded', () => __scriptOrder.push('DOMContentLoaded'));
+    window.addEventListener('load', () => __scriptOrder.push('window-load'));
+    const external = document.createElement('script');
+    external.id = 'dynamic-external';
+    external.src = 'dynamic-extra.js';
+    external.onload = event => __scriptOrder.push('external-onload:' + event.target.id);
+    document.head.appendChild(external);
+
+    const inline = document.createElement('script');
+    inline.id = 'dynamic-inline';
+    inline.textContent = `
+      __scriptOrder.push('inline-dynamic:' + document.currentScript.id);
+      const nested = document.createElement('script');
+      nested.id = 'dynamic-nested';
+      nested.textContent = "__scriptOrder.push('nested-dynamic:' + document.currentScript.id)";
+      document.body.appendChild(nested);
+    `;
+    document.body.appendChild(inline);
+
+    const moduleScript = document.createElement('script');
+    moduleScript.type = 'module';
+    moduleScript.textContent = 'globalThis.__dynamicModuleRan = true';
+    document.body.appendChild(moduleScript);
+    __scriptOrder.push('after-append');
+  </script>
+</head>
+<body></body>
+</html>

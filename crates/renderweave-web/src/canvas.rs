@@ -14,9 +14,9 @@ use fontdue::{Font as FontdueFont, FontSettings};
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 use tiny_skia::{
-    BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient,
-    Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point, PremultipliedColorU8,
-    RadialGradient, Rect, Shader, SpreadMode, Stroke, StrokeDash, Transform,
+    BlendMode, Color, FillRule, FilterQuality, GradientStop, IntSize, LineCap, LineJoin,
+    LinearGradient, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point,
+    PremultipliedColorU8, RadialGradient, Rect, Shader, SpreadMode, Stroke, StrokeDash, Transform,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -991,6 +991,61 @@ impl CanvasSurface {
             metrics.map_or(0.0, |value| value.ascent),
             metrics.map_or(0.0, |value| -value.descent),
         ]
+    }
+
+    /// Draws another canvas's backing store. `args` is `[dx, dy]` or
+    /// `[dx, dy, dw, dh]`; source-rectangle drawImage remains an explicit unsupported form.
+    pub(crate) fn draw_canvas_from(&self, source: &Self, args: &[f32]) -> u8 {
+        if !matches!(args.len(), 2 | 4) || args.iter().any(|value| !value.is_finite()) {
+            return 2;
+        }
+        let (source_width, source_height, pixels) = source.snapshot();
+        let Some(size) = IntSize::from_wh(source_width, source_height) else {
+            return 1;
+        };
+        let Some(source_pixmap) = Pixmap::from_vec(pixels.0.clone(), size) else {
+            return 1;
+        };
+        let (destination_x, destination_y) = (args[0], args[1]);
+        let (destination_width, destination_height) = if args.len() == 4 {
+            (args[2], args[3])
+        } else {
+            #[allow(clippy::cast_precision_loss)]
+            let dimensions = (source_width as f32, source_height as f32);
+            dimensions
+        };
+
+        let mut inner = self.lock();
+        if destination_width == 0.0 || destination_height == 0.0 {
+            return 0;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let scale_x = destination_width / source_width as f32;
+        #[allow(clippy::cast_precision_loss)]
+        let scale_y = destination_height / source_height as f32;
+        let image_transform =
+            Transform::from_translate(destination_x, destination_y).pre_scale(scale_x, scale_y);
+        let transform = inner.state.transform.pre_concat(image_transform);
+        let paint = PixmapPaint {
+            opacity: inner.state.global_alpha,
+            blend_mode: inner.state.blend,
+            quality: if inner.image_smoothing {
+                FilterQuality::Bilinear
+            } else {
+                FilterQuality::Nearest
+            },
+        };
+        let clip = inner.state.clip.clone();
+        inner.pixmap.draw_pixmap(
+            0,
+            0,
+            source_pixmap.as_ref(),
+            &paint,
+            transform,
+            clip.as_ref(),
+        );
+        inner.touch();
+        0
     }
 
     /// Backing-store readback for `getImageData`; coordinates ignore transform and clip.

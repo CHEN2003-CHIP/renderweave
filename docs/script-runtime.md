@@ -110,19 +110,29 @@ support bubbling through element parents to document and window, and honor `once
 preventDefault and stopPropagation. `<script>` execution is still synchronous host
 execution rather than a full browser task/rendering pipeline.
 
+Dynamic classic scripts are also queued. `appendChild` and `insertBefore` enqueue script
+elements when the current host script finishes; queued scripts execute in insertion order,
+resolve their local `src` from the document directory, fire element `load` for external
+sources and can enqueue further scripts. `fixtures/web/dynamic-loader.html` verifies an
+external script, inline script, nested inline script, element `onload`, then
+`DOMContentLoaded` and window `load`. A bounded queue rejects more than 10,000 scripts in
+one turn. `type=module` dynamic scripts are skipped with a diagnostic. Scripts inserted
+as inert markup through `innerHTML` remain non-executing and are reported.
+
 Unsupported loading shapes are visible rather than silently ignored:
 
 - `type=module`, import maps and module graphs are not executed and produce an entry in
   `ScriptedWebDocument::diagnostics()`;
 - remote `http(s)`/`data`/`blob` external scripts are not fetched and produce a diagnostic;
   missing local files return a typed `ReadFile` error;
-- dynamically appended/inserted `<script>` elements and scripts introduced through
-  `innerHTML` currently produce a diagnostic and do not execute.
+- scripts introduced through `innerHTML` are inert and produce a diagnostic;
+  dynamically appended/inserted classic scripts execute through the queue described
+  above;
 
 This is not yet the HTML parser's exact script lifecycle. Blitz has already built the
 complete DOM before scripts run, so parser-blocking `document.write` ordering, `defer`/
-`async` network scheduling, module imports, dynamic script execution and `DOMContentLoaded`
-are not modeled. Those are explicit next gates before arbitrary-site compatibility.
+`async` network scheduling, module imports and network script fetching are not modeled.
+Those are explicit next gates before arbitrary-site compatibility.
 
 ## Canvas 2D adapter
 
@@ -152,11 +162,15 @@ Implemented Canvas 2D behavior includes:
   families), with left/center/right alignment, baseline modes and current CTM/clip;
 - backing-store `getImageData`, `putImageData` with dirty rectangles, `createImageData`
   and the `ImageData` constructor.
+- `drawImage(canvas, dx, dy)` and `(canvas, dx, dy, dw, dh)` for canvas-to-canvas blits and
+  scaling through Rust-owned backing stores, including transforms, clips, alpha and blend
+  compositing.
 
-Five integration tests verify exact page pixels after 2D fills, circle paths, pixel
+Six integration tests verify exact page pixels after 2D fills, circle paths, pixel
 readback/writeback, gradients, dashes, system-font text, save/restore, transforms,
-clipping, backing-store resize and sampling.
-The adapter is intentionally fail-closed: `strokeText`, `drawImage`, patterns,
+clipping, canvas blits, backing-store resize and sampling.
+The adapter is intentionally fail-closed: `strokeText`, image/video/ImageData `drawImage`
+sources, nine-argument source-rectangle `drawImage`, patterns,
 non-zero-radius radial gradients, `arcTo` and WebGL currently throw or report that they
 are unsupported instead of returning fabricated pixels. Canvas text is a first local-font
 slice: web fonts, CSS `FontFace` loading, bidi/complex shaping, color glyphs, fallback
