@@ -683,6 +683,7 @@ class __RWWebGLRenderingContext {
         this.__elementArrayBuffer = null;
         this.__program = null;
         this.__viewport = [0, 0, canvas.width, canvas.height];
+        this.__scissorBox = [0, 0, canvas.width, canvas.height];
         Object.assign(this, {
             COLOR_BUFFER_BIT: 0x4000, DEPTH_BUFFER_BIT: 0x100, STENCIL_BUFFER_BIT: 0x400,
             SCISSOR_TEST: 0x0C11, DEPTH_TEST: 0x0B71, CULL_FACE: 0x0B44, BLEND: 0x0BE2,
@@ -701,6 +702,7 @@ class __RWWebGLRenderingContext {
             VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
             VALIDATE_STATUS: 0x8B83,
+            MAX_VERTEX_ATTRIBS: 0x8869, MAX_VIEWPORT_DIMS: 0x0D3A, SCISSOR_BOX: 0x0C10,
             FLOAT_VEC2: 0x8B50, FLOAT_VEC4: 0x8B52, FLOAT_MAT4: 0x8B5A,
         });
         return new Proxy(this, {
@@ -718,7 +720,11 @@ class __RWWebGLRenderingContext {
     get drawingBufferHeight() { return this.canvas.height; }
     clearColor(red, green, blue, alpha) { __rw_webgl_clear_color(this.__handle, Number(red), Number(green), Number(blue), Number(alpha)); }
     colorMask(red, green, blue, alpha) { __rw_webgl_color_mask(this.__handle, !!red, !!green, !!blue, !!alpha); }
-    scissor(x, y, width, height) { __rw_webgl_scissor(this.__handle, Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0); }
+    scissor(x, y, width, height) {
+        const values = [Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0];
+        if (__rw_webgl_scissor(this.__handle, ...values)) this.__scissorBox = values;
+        else this.__error = this.INVALID_VALUE;
+    }
     viewport(x, y, width, height) {
         const values = [Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0];
         if (!__rw_webgl_viewport(this.__handle, ...values)) { this.__error = this.INVALID_VALUE; return; }
@@ -736,7 +742,9 @@ class __RWWebGLRenderingContext {
         if (parameter === this.VENDOR || parameter === this.RENDERER) return 'RenderWeave';
         if (parameter === this.SHADING_LANGUAGE_VERSION) return 'WebGL GLSL ES 1.0 (not implemented)';
         if (parameter === 0x0BA2) return this.__viewport.slice(); // VIEWPORT
-        if (parameter === 0x0C10) return this.__enabled.has(this.SCISSOR_TEST) ? [0, 0, 0, 0] : [0, 0, this.canvas.width, this.canvas.height];
+        if (parameter === this.SCISSOR_BOX) return this.__scissorBox.slice();
+        if (parameter === this.MAX_VERTEX_ATTRIBS) return 16;
+        if (parameter === this.MAX_VIEWPORT_DIMS) return [16384, 16384];
         return null;
     }
     getExtension() { return null; }
