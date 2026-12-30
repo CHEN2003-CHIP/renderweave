@@ -340,6 +340,62 @@ impl CanvasSurface {
         inner.touch();
     }
 
+    /// WebGL `readPixels`: bottom-left coordinates, straight RGBA bytes.
+    #[allow(clippy::cast_possible_truncation)]
+    pub(crate) fn webgl_read_pixels(&self, x: i32, y: i32, width: i32, height: i32) -> Vec<u8> {
+        if x < 0 || y < 0 || width <= 0 || height <= 0 {
+            return Vec::new();
+        }
+        let Ok(width) = usize::try_from(width) else {
+            return Vec::new();
+        };
+        let Ok(height) = usize::try_from(height) else {
+            return Vec::new();
+        };
+        let Ok(x) = usize::try_from(x) else {
+            return Vec::new();
+        };
+        let Ok(y) = usize::try_from(y) else {
+            return Vec::new();
+        };
+        let inner = self.lock();
+        let canvas_width = usize::try_from(inner.width).unwrap_or(0);
+        let canvas_height = usize::try_from(inner.height).unwrap_or(0);
+        if x.checked_add(width).is_none_or(|edge| edge > canvas_width)
+            || y.checked_add(height)
+                .is_none_or(|edge| edge > canvas_height)
+        {
+            return Vec::new();
+        }
+        let mut output = vec![0_u8; width * height * 4];
+        for row in 0..height {
+            let top_y = canvas_height - 1 - (y + row);
+            for column in 0..width {
+                let Some(pixel) = inner.pixmap.pixel((x + column) as u32, top_y as u32) else {
+                    continue;
+                };
+                let alpha = pixel.alpha();
+                let unpremultiply = |channel: u8| -> u8 {
+                    if alpha == 0 {
+                        0
+                    } else {
+                        u8::try_from(
+                            ((u16::from(channel) * 255 + u16::from(alpha) / 2) / u16::from(alpha))
+                                .min(255),
+                        )
+                        .unwrap_or(255)
+                    }
+                };
+                let offset = (row * width + column) * 4;
+                output[offset] = unpremultiply(pixel.red());
+                output[offset + 1] = unpremultiply(pixel.green());
+                output[offset + 2] = unpremultiply(pixel.blue());
+                output[offset + 3] = alpha;
+            }
+        }
+        output
+    }
+
     pub(crate) fn set_fill_style(&self, value: &str) -> bool {
         let Some(color) = parse_color(value) else {
             return false;

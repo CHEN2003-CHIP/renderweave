@@ -215,7 +215,9 @@ validated `clearColor`, four-channel `colorMask`, bottom-left-origin scissor rec
 `enable/disable(SCISSOR_TEST)`, color clears, context attributes and common metadata
 constants. `clear(COLOR_BUFFER_BIT)` writes premultiplied Rust pixels and is composited by
 the real page widget; a test verifies opaque blue clear, a half-alpha scissored clear and
-green-only color masking at exact final-page pixels.
+green-only color masking at exact final-page pixels. `readPixels(RGBA, UNSIGNED_BYTE)`
+reads those pixels back in bottom-left WebGL coordinates as straight RGBA into a typed
+array, validates destination bounds, and maintains a clear-on-read `getError()` state.
 
 This is only context/output infrastructure, not shader/geometry compatibility. Shader
 and program objects, buffers, vertex attributes, uniforms, textures, framebuffers,

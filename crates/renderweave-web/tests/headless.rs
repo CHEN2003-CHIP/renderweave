@@ -1012,4 +1012,22 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
     let masked = document.render_at_time(2.0).unwrap();
     assert_eq!(masked.pixel(5, 6), Some([128, 128, 0, 255]));
     assert_eq!(masked.pixel(12, 2), Some([51, 255, 153, 255]));
+    document
+        .execute(
+            r"
+            const pixels = new Uint8Array(16 * 12 * 4);
+            gl.readPixels(0, 0, 16, 12, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            const inside = (5 * 16 + 5) * 4;
+            const outside = (9 * 16 + 12) * 4;
+            if (pixels[inside] !== 255 || pixels[inside + 1] !== 255 || pixels[inside + 2] !== 0 || pixels[inside + 3] !== 128) {
+                throw new Error('wrong readPixels inside result: ' + Array.from(pixels.slice(inside, inside + 4)));
+            }
+            if (pixels[outside] !== 51 || pixels[outside + 1] !== 255 || pixels[outside + 2] !== 153 || pixels[outside + 3] !== 255) {
+                throw new Error('wrong readPixels outside result: ' + Array.from(pixels.slice(outside, outside + 4)));
+            }
+            gl.readPixels(-1, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            if (gl.getError() !== gl.INVALID_VALUE || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL error state did not round-trip');
+            ",
+        )
+        .unwrap();
 }

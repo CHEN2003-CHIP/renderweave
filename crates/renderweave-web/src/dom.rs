@@ -999,6 +999,21 @@ impl ScriptedWebDocument {
                     }
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_read_pixels",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, x: i32, y: i32, width: i32, height: i32| -> Vec<u8> {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .map_or_else(Vec::new, |surface| {
+                                surface.webgl_read_pixels(x, y, width, height)
+                            })
+                    },
+                )?,
+            )?;
 
             Ok(())
         })?;

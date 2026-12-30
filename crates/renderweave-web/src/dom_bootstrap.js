@@ -641,6 +641,7 @@ class __RWWebGLRenderingContext {
         Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
         this.canvas = canvas;
         this.__enabled = new Set();
+        this.__error = 0;
         this.__viewport = [0, 0, canvas.width, canvas.height];
         Object.assign(this, {
             COLOR_BUFFER_BIT: 0x4000, DEPTH_BUFFER_BIT: 0x100, STENCIL_BUFFER_BIT: 0x400,
@@ -652,6 +653,8 @@ class __RWWebGLRenderingContext {
             LINES: 0x0001, LINE_STRIP: 0x0003, LINE_LOOP: 0x0002,
             FLOAT: 0x1406, UNSIGNED_SHORT: 0x1403, UNSIGNED_INT: 0x1405, UNSIGNED_BYTE: 0x1401,
             NO_ERROR: 0,
+            RGBA: 0x1908, RGB: 0x1907, UNSIGNED_BYTE: 0x1401,
+            INVALID_ENUM: 0x0500, INVALID_VALUE: 0x0501, INVALID_OPERATION: 0x0502,
         });
         return new Proxy(this, {
             get(target, property, receiver) {
@@ -686,7 +689,27 @@ class __RWWebGLRenderingContext {
     getSupportedExtensions() { return []; }
     getContextAttributes() { return { alpha: true, antialias: false, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true }; }
     isContextLost() { return false; }
-    getError() { return this.NO_ERROR; }
+    getError() { const error = this.__error; this.__error = this.NO_ERROR; return error; }
+    readPixels(x, y, width, height, format, type, pixels, destinationOffset = 0) {
+        x |= 0; y |= 0; width |= 0; height |= 0; destinationOffset >>>= 0;
+        if (format !== this.RGBA || type !== this.UNSIGNED_BYTE) {
+            this.__error = this.INVALID_ENUM; return;
+        }
+        if (x < 0 || y < 0 || width < 0 || height < 0 || x + width > this.canvas.width || y + height > this.canvas.height) {
+            this.__error = this.INVALID_VALUE; return;
+        }
+        if (!(pixels instanceof Uint8Array) && !(pixels instanceof Uint8ClampedArray)) throw new TypeError('readPixels destination must be Uint8Array or Uint8ClampedArray');
+        const byteLength = width * height * 4;
+        if (destinationOffset + byteLength > pixels.length) {
+            this.__error = this.INVALID_OPERATION; return;
+        }
+        if (byteLength === 0) return;
+        const bytes = __rw_webgl_read_pixels(this.__handle, x, y, width, height);
+        if (bytes.length !== byteLength) {
+            this.__error = this.INVALID_OPERATION; return;
+        }
+        pixels.set(bytes, destinationOffset);
+    }
     flush() {}
     finish() {}
 }
