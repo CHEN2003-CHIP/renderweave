@@ -842,7 +842,10 @@ class __RWWebGLRenderingContext {
     vertexAttrib4f(index, x, y, z, w) {
         if (!__rw_webgl_vertex_attrib_constant(this.__handle, index | 0, Number(x), Number(y), Number(z), Number(w))) this.__error = this.INVALID_VALUE;
     }
-    createShader(type) { return (type === this.VERTEX_SHADER || type === this.FRAGMENT_SHADER) ? new __RWWebGLShader(type) : null; }
+    createShader(type) {
+        if (type !== this.VERTEX_SHADER && type !== this.FRAGMENT_SHADER) { this.__error = this.INVALID_ENUM; return null; }
+        return new __RWWebGLShader(type);
+    }
     shaderSource(shader, source) { if (shader instanceof __RWWebGLShader) shader.__source = String(source); }
     compileShader(shader) {
         if (!(shader instanceof __RWWebGLShader)) return;

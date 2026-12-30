@@ -977,6 +977,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             if (gl.getParameter(gl.VERSION) !== 'WebGL 1.0 RenderWeave' || gl.getExtension('OES_texture_float') !== null) throw new Error('bad WebGL metadata');
             gl.clearColor(0.2, 0.4, 0.6, 1.0);
             gl.clear(gl.COLOR_BUFFER_BIT);
+            if (gl.createShader(0x1234) !== null || gl.getError() !== gl.INVALID_ENUM) throw new Error('invalid shader type was accepted');
             const unsupported = gl.createShader(gl.VERTEX_SHADER);
             gl.shaderSource(unsupported, 'attribute vec3 position; void main(){ gl_Position = vec4(position, 1.0); }');
             gl.compileShader(unsupported);
