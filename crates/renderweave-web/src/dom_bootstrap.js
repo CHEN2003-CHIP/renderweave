@@ -898,6 +898,11 @@ class __RWWebGLRenderingContext {
         if (!location || !Number.isInteger(location.__index) || value.length < 2) { this.__error = this.INVALID_VALUE; return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), 0, 0);
     }
+    uniform2f(location, x, y) { this.uniform4f(location, Number(x), Number(y), 0, 0); }
+    uniform3fv(location, value) {
+        if (!location || !Number.isInteger(location.__index) || value.length < 3) { this.__error = this.INVALID_VALUE; return; }
+        this.uniform4f(location, Number(value[0]), Number(value[1]), Number(value[2]), 1);
+    }
     uniform4fv(location, value) {
         if (!location || !Number.isInteger(location.__index) || value.length < 4) { this.__error = this.INVALID_VALUE; return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), Number(value[2]), Number(value[3]));

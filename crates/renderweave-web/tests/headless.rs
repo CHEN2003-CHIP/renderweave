@@ -1249,7 +1249,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.useProgram(rgbProgram);
             gl.uniform4f(gl.getUniformLocation(rgbProgram, 'u_offset'), 0, 0, 0, 0);
             gl.uniformMatrix4fv(gl.getUniformLocation(rgbProgram, 'u_matrix'), false, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
-            gl.uniform3f(gl.getUniformLocation(rgbProgram, 'u_rgb'), 1, 0, 1);
+            gl.uniform3fv(gl.getUniformLocation(rgbProgram, 'u_rgb'), new Float32Array([1, 0, 1]));
             gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('vec3 color draw failed');

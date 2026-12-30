@@ -236,8 +236,9 @@ supported and reflected as `FLOAT_VEC3`. `getProgramParameter` handles `LINK_STA
 attribute/uniform counts, while `getActiveAttrib`/`getActiveUniform` expose names, sizes
 and types for the supported vec2, vec4 and mat4 declarations. Supported `drawArrays`
 `TRIANGLES` calls read typed `vec2` attributes from Rust buffers, apply the offset and
-rasterize an anti-aliased triangle into the Vello page surface. `uniform2fv` and
-`uniform4fv` feed typed arrays into the vec2 offset and vec4 color uniforms;
+rasterize an anti-aliased triangle into the Vello page surface. `uniform2f`/`uniform2fv`,
+`uniform3f`/`uniform3fv` and `uniform4f`/`uniform4fv` feed scalars or typed arrays into the
+vec2 offset and vec4/vec3 color uniforms;
 `validateProgram`/`VALIDATE_STATUS` and `isProgram`/`isShader`/`isBuffer` report object
 validity, including deletion of buffers. A test verifies red
 inside and unchanged background outside. `drawElements` supports indexed `TRIANGLES`
