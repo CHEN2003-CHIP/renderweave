@@ -1,6 +1,6 @@
 #![allow(missing_docs)]
 
-use renderweave_web::{WebRenderOptions, render_html_at_time, render_static_html};
+use renderweave_web::{WebDocument, WebRenderOptions, render_html_at_time, render_static_html};
 
 #[test]
 fn ordinary_classes_variables_and_flex_render_without_a_window() {
@@ -81,4 +81,24 @@ fn css_animation_is_sampled_at_explicit_deterministic_times() {
     assert_ne!(middle.pixels(), end.pixels());
     assert_eq!(start, render_html_at_time(html, options, 0.0).unwrap());
     assert!(render_html_at_time(html, options, f64::NAN).is_err());
+}
+
+#[test]
+fn warm_document_reuses_layout_and_renderer_across_timestamps() {
+    let html = r#"<!doctype html><html><head><style>
+      @keyframes fade { from { opacity: 0.1; } to { opacity: 1; } }
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      .box { width: 80px; height: 40px; background: #0ea5e9; animation: fade 1s linear 0s both; }
+    </style></head><body><div class="box"></div></body></html>"#;
+    let options = WebRenderOptions {
+        width: 100,
+        height: 60,
+    };
+    let mut document = WebDocument::new(html, options).unwrap();
+    let first = document.render_at_time(0.0).unwrap();
+    let middle = document.render_at_time(0.5).unwrap();
+    let again = document.render_at_time(0.0).unwrap();
+    assert_ne!(first, middle);
+    assert_eq!(first, again);
+    assert_eq!(document.options(), options);
 }

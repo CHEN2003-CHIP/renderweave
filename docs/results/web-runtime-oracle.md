@@ -51,3 +51,23 @@ Not yet proven:
 
 The next gate is a multi-frame CSS animation benchmark with the same warm-process and
 pixel-quality protocol, followed by DOM/JavaScript runtime integration.
+
+## Warm-document animation sequence
+
+`rw-web-anim-probe` now reuses one `WebDocument`, including its DOM, style/layout state,
+font resources and Vello CPU renderer, across a 30-frame CSS animation. Fixture:
+`fixtures/web/animation.html`, 1280x720, 10 fps over 3 seconds. The ordinary page uses
+CSS variables, a radial gradient, Flex/Grid-like centering, border radius, box shadow,
+system text and a `translateX` keyframe animation.
+
+Release observation:
+
+| Stage | Result |
+|---|---:|
+| Parse + initial style/layout/renderer construction | 5.924 ms |
+| 30 frames, render timing excludes PPM disk writes | 492.635 ms |
+| Warm render time per frame | 16.421 ms |
+
+Frames 0, 15 and 29 produced three distinct SHA-256 hashes. This establishes useful
+in-process frame reuse, but it is not yet a HyperFrames comparison: the measurement
+excludes video encoding, audio, disk output and Chromium capture protocol differences.

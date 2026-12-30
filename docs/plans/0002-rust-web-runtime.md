@@ -120,3 +120,9 @@ The first single-frame oracle is recorded in `docs/results/web-runtime-oracle.md
 On the 1280x720 ordinary Flex/Grid page the Rust probe peaked at 17.2 MB working set
 versus 518–565 MB for Chromium's sampled process tree; SSIM was 0.9807. These CPU
 single-frame results do not yet establish video throughput or JavaScript compatibility.
+
+`WebDocument` now retains parsing, styled/layout DOM, font state and the Vello CPU
+renderer across explicit timestamp samples. A 1280x720, 30-frame CSS animation probe
+measured 5.9 ms initialization and about 16.4 ms warm render time per frame (excluding
+disk writes and video encoding). The next work item is cross-backend frame capture under
+the same protocol, not interpreting this number as an MP4 speed-up.

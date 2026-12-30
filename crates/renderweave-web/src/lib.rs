@@ -78,6 +78,78 @@ pub enum WebRenderError {
     InvalidTime(f64),
 }
 
+/// Reusable headless Web document with warm CSS, layout, fonts and CPU renderer state.
+///
+/// Parsing and initial style/layout happen once. Calling [`Self::render_at_time`] samples
+/// CSS animations at absolute timestamps while retaining caches in the document and paint
+/// backend. A long-lived worker should reuse this object across frames and edits where the
+/// retained state is valid.
+pub struct WebDocument {
+    document: HtmlDocument,
+    renderer: VelloCpuImageRenderer,
+    options: WebRenderOptions,
+}
+
+impl WebDocument {
+    /// Parses and initializes an ordinary HTML/CSS document without opening a window.
+    pub fn new(source: &str, options: WebRenderOptions) -> Result<Self, WebRenderError> {
+        validate_options(options)?;
+        let viewport = Viewport::new(options.width, options.height, 1.0, ColorScheme::Light);
+        let mut document = HtmlDocument::from_html(
+            source,
+            DocumentConfig {
+                viewport: Some(viewport),
+                ..DocumentConfig::default()
+            },
+        );
+        document.resolve(0.0);
+        let renderer = VelloCpuImageRenderer::new(options.width, options.height);
+        Ok(Self {
+            document,
+            renderer,
+            options,
+        })
+    }
+
+    /// Samples the document at an absolute animation timestamp in seconds.
+    pub fn render_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
+        validate_time(time_seconds)?;
+        self.document.resolve(time_seconds);
+        let mut pixels = Vec::new();
+        self.renderer.render_to_vec(
+            |scene| {
+                blitz_paint::paint_scene(
+                    scene,
+                    &mut self.document,
+                    1.0,
+                    self.options.width,
+                    self.options.height,
+                    0,
+                    0,
+                );
+            },
+            &mut pixels,
+        );
+        let expected = self.options.width as usize * self.options.height as usize * 4;
+        if pixels.len() != expected {
+            return Err(WebRenderError::InvalidPixelLength {
+                expected,
+                actual: pixels.len(),
+            });
+        }
+        Ok(WebFrame {
+            width: self.options.width,
+            height: self.options.height,
+            pixels,
+        })
+    }
+
+    /// Surface dimensions used by this document.
+    pub const fn options(&self) -> WebRenderOptions {
+        self.options
+    }
+}
+
 /// Renders a static HTML document with browser-style CSS cascade and layout.
 ///
 /// This experimental backend accepts ordinary classes, selectors, CSS variables,
@@ -100,9 +172,10 @@ pub fn render_html_at_time(
     options: WebRenderOptions,
     time_seconds: f64,
 ) -> Result<WebFrame, WebRenderError> {
-    if !time_seconds.is_finite() || time_seconds < 0.0 {
-        return Err(WebRenderError::InvalidTime(time_seconds));
-    }
+    WebDocument::new(source, options)?.render_at_time(time_seconds)
+}
+
+fn validate_options(options: WebRenderOptions) -> Result<(), WebRenderError> {
     if options.width == 0
         || options.height == 0
         || options.width > u32::from(u16::MAX)
@@ -113,47 +186,14 @@ pub fn render_html_at_time(
             height: options.height,
         });
     }
-    let viewport = Viewport::new(options.width, options.height, 1.0, ColorScheme::Light);
-    let mut document = HtmlDocument::from_html(
-        source,
-        DocumentConfig {
-            viewport: Some(viewport),
-            ..DocumentConfig::default()
-        },
-    );
-    document.resolve(0.0);
-    if time_seconds > 0.0 {
-        document.resolve(time_seconds);
-    }
+    Ok(())
+}
 
-    let mut renderer = VelloCpuImageRenderer::new(options.width, options.height);
-    let mut pixels = Vec::new();
-    renderer.render_to_vec(
-        |scene| {
-            blitz_paint::paint_scene(
-                scene,
-                &mut document,
-                1.0,
-                options.width,
-                options.height,
-                0,
-                0,
-            );
-        },
-        &mut pixels,
-    );
-    let expected = options.width as usize * options.height as usize * 4;
-    if pixels.len() != expected {
-        return Err(WebRenderError::InvalidPixelLength {
-            expected,
-            actual: pixels.len(),
-        });
+fn validate_time(time_seconds: f64) -> Result<(), WebRenderError> {
+    if !time_seconds.is_finite() || time_seconds < 0.0 {
+        return Err(WebRenderError::InvalidTime(time_seconds));
     }
-    Ok(WebFrame {
-        width: options.width,
-        height: options.height,
-        pixels,
-    })
+    Ok(())
 }
 
 impl fmt::Display for WebRenderOptions {
