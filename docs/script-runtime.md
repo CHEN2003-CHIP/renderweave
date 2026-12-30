@@ -17,6 +17,13 @@ The boundary accepts JSON-compatible values through `eval_json`, executes statem
 supports synchronous ECMAScript values such as classes, template strings, regular
 expressions, closures, objects and arrays.
 
+After each script, `ScriptRuntime` drains the engine's Promise and `queueMicrotask` job
+queue to empty. A timer callback gets the same checkpoint before the event loop selects
+the next timer. Jobs that throw surface as typed JavaScript errors. Rejected Promises
+are tracked: rejections still unhandled at the checkpoint return
+`ScriptError::UnhandledRejection`, while rejections handled by `.catch` in the same turn
+clear normally.
+
 ## Virtual timers
 
 The context installs deterministic `setTimeout`, `setInterval`, `clearTimeout`,
@@ -26,20 +33,17 @@ registration ID, advances the shared virtual clock, and lets callbacks enqueue n
 tasks. Zero-delay intervals are clamped to one millisecond and one advance is capped at
 100,000 callback steps to prevent runaway scripts.
 
-The scheduler is deterministic and synchronous. It is not yet a full HTML event loop:
-microtask draining, rendering opportunities, network tasks, mutation observers and DOM
-event propagation still need the DOM bridge.
+The scheduler is deterministic and synchronous. Promise/microtask checkpoints are
+implemented; rendering opportunities, network tasks, mutation observers and full DOM
+event propagation are not yet a browser event loop.
 
-## Missing browser layer
+## Browser-layer boundary
 
 QuickJS is only a language engine. GSAP and web scripts also expect `window`, `document`,
 DOM nodes, computed styles, events, timers, animation-frame scheduling and browser
-measurement APIs. The next step is a DOM bridge to Blitz with a virtual timer queue.
-
-Raw `ScriptRuntime` remains engine-only; the explicit `ScriptedWebDocument` adapter below
-connects it to one `WebDocument`. Exposing raw QuickJS as web compatibility would be
-misleading. It also has no Promise host-job pump or V8-grade optimization/spec coverage
-yet; those must be tested before selecting a final engine.
+measurement APIs. Raw `ScriptRuntime` therefore remains engine-only; the explicit
+`ScriptedWebDocument` adapter connects it to one `WebDocument`. V8-grade optimization and
+complete Web API/spec coverage are still separate engine-selection gates.
 
 ## Blitz DOM and CSSOM bridge
 
@@ -83,6 +87,34 @@ complete Canvas 2D/WebGL, media elements or complete CSS parsing. Listeners curr
 explicit synchronous `dispatchEvent`/`click` calls; there is no capture/bubble phase or
 automatic event generation from a browser process.
 
+## Document scripts and microtask checkpoints
+
+`ScriptedWebDocument::new` collects classic `<script>` elements from the parsed Blitz DOM
+in tree order and executes their inline source after the DOM bridge is installed. Non-JS
+data blocks such as `application/json` remain inert. `ScriptedWebDocument::from_file`
+also reads relative local `<script src>` files from the HTML file's directory. Both APIs
+set `document.currentScript` around each script and restore it to `null` afterward.
+
+Inline and external classic scripts share one ordered queue. Each script completes its
+microtask checkpoint before the next classic script runs. `fixtures/web/scripted-page.html`
+exercises inline code, a Promise microtask, an external local script, a timer, a skipped
+module script and JSON data in one document; tests verify DOM/Canvas-visible effects and
+the exact `inline -> microtask -> external -> timer` order.
+
+Unsupported loading shapes are visible rather than silently ignored:
+
+- `type=module`, import maps and module graphs are not executed and produce an entry in
+  `ScriptedWebDocument::diagnostics()`;
+- remote `http(s)`/`data`/`blob` external scripts are not fetched and produce a diagnostic;
+  missing local files return a typed `ReadFile` error;
+- dynamically appended/inserted `<script>` elements and scripts introduced through
+  `innerHTML` currently produce a diagnostic and do not execute.
+
+This is not yet the HTML parser's exact script lifecycle. Blitz has already built the
+complete DOM before scripts run, so parser-blocking `document.write` ordering, `defer`/
+`async` network scheduling, module imports, dynamic script execution and `DOMContentLoaded`
+are not modeled. Those are explicit next gates before arbitrary-site compatibility.
+
 ## Canvas 2D adapter
 
 `HTMLCanvasElement.getContext('2d')` now connects one QuickJS context wrapper to a Rust
@@ -99,18 +131,27 @@ Implemented Canvas 2D behavior includes:
   modes;
 - `save`/`restore`, translate/scale/rotate, six-value `transform`/`setTransform` and
   `resetTransform`;
+- linear and zero-inner-radius radial `CanvasGradient`s with validated color stops,
+  gradient identity across `save`/`restore`, and global-alpha modulation;
 - `fillRect`, `strokeRect`, `clearRect`, begin/close path, move/line, quadratic and cubic
   curves, rectangles, elliptical arcs, fill/stroke and path clipping with nonzero/even-odd
   rules;
+- dashed strokes through `setLineDash`, `getLineDash` and `lineDashOffset`, including odd
+  array normalization and save/restore behavior;
+- one-line solid-color `fillText` and `measureText` using local system fonts selected from
+  CSS-style Canvas font shorthand (pixels, common weights/italic and named/generic
+  families), with left/center/right alignment, baseline modes and current CTM/clip;
 - backing-store `getImageData`, `putImageData` with dirty rectangles, `createImageData`
   and the `ImageData` constructor.
 
-Two integration tests verify exact page pixels after 2D fills, circle paths, pixel
-readback/writeback, save/restore, transforms, clipping, backing-store resize and sampling.
-The adapter is intentionally fail-closed: `fillText`, `strokeText`, `measureText`,
-`drawImage`, gradients/patterns, dashed lines, `arcTo` and WebGL currently throw or report
-that they are unsupported instead of returning fabricated pixels. Text layout, web
-fonts, images, shadows, Path2D and full blend/color-space semantics remain open gates.
+Five integration tests verify exact page pixels after 2D fills, circle paths, pixel
+readback/writeback, gradients, dashes, system-font text, save/restore, transforms,
+clipping, backing-store resize and sampling.
+The adapter is intentionally fail-closed: `strokeText`, `drawImage`, patterns,
+non-zero-radius radial gradients, `arcTo` and WebGL currently throw or report that they
+are unsupported instead of returning fabricated pixels. Canvas text is a first local-font
+slice: web fonts, CSS `FontFace` loading, bidi/complex shaping, color glyphs, fallback
+across multiple fonts, gradient-filled text, shadows and Path2D remain open gates.
 
 ## Real GSAP probe
 

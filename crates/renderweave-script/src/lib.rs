@@ -1,5 +1,8 @@
 //! Deterministic script boundary backed initially by QuickJS-NG.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use rquickjs::{Context, Ctx, Runtime};
 use serde_json::Value;
 use thiserror::Error;
@@ -16,6 +19,9 @@ pub enum ScriptError {
     /// One virtual-time advance exceeded its deterministic callback budget.
     #[error("virtual time exceeded {0} callback steps")]
     VirtualTimeOverrun(u32),
+    /// A rejected Promise remained unhandled when the current script/task completed.
+    #[error("unhandled Promise rejection: {0}")]
+    UnhandledRejection(String),
 }
 
 /// Isolated JavaScript context with an explicit virtual clock.
@@ -26,14 +32,37 @@ pub enum ScriptError {
 pub struct ScriptRuntime {
     runtime: Runtime,
     context: Context,
+    unhandled_rejections: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl ScriptRuntime {
     /// Creates a new isolated JavaScript context and installs deterministic clock globals.
     pub fn new() -> Result<Self, ScriptError> {
         let runtime = Runtime::new()?;
+        let unhandled_rejections = Arc::new(Mutex::new(HashMap::new()));
+        let rejection_state = Arc::clone(&unhandled_rejections);
+        runtime.set_host_promise_rejection_tracker(Some(Box::new(
+            move |_context, promise, reason, is_handled| {
+                let key = format!("{promise:?}");
+                let mut pending = rejection_state
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if is_handled {
+                    pending.remove(&key);
+                } else {
+                    let description = reason
+                        .as_exception()
+                        .map_or_else(|| format!("{reason:?}"), |error| format!("{error:?}"));
+                    pending.insert(key, description);
+                }
+            },
+        )));
         let context = Context::full(&runtime)?;
-        let instance = Self { runtime, context };
+        let instance = Self {
+            runtime,
+            context,
+            unhandled_rejections,
+        };
         instance.set_clock_ms(0)?;
         instance.install_scheduler()?;
         Ok(instance)
@@ -67,14 +96,42 @@ impl ScriptRuntime {
 
     /// Executes a script for its side effects.
     pub fn execute(&self, source: &str) -> Result<(), ScriptError> {
-        self.context
+        let result = self
+            .context
             .with(|context| match context.eval::<(), _>(source) {
                 Ok(()) => Ok(()),
                 Err(rquickjs::Error::Exception) => {
                     Err(ScriptError::JavaScript(format!("{:?}", context.catch())))
                 }
                 Err(error) => Err(ScriptError::Engine(error)),
-            })
+            });
+        result?;
+        self.drain_jobs()
+    }
+
+    /// Runs all Promise and `queueMicrotask` jobs queued by the current script or task.
+    pub fn drain_jobs(&self) -> Result<(), ScriptError> {
+        let drained = self.context.with(|context| {
+            if let Err(job_error) = context.drain_jobs() {
+                let value = job_error.into_value(&context)?;
+                let description = if let Some(exception) = value.as_exception() {
+                    format!("{exception:?}")
+                } else {
+                    format!("{value:?}")
+                };
+                return Err(ScriptError::JavaScript(description));
+            }
+            Ok(())
+        });
+        drained?;
+        let mut pending = self
+            .unhandled_rejections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, description)) = pending.drain().next() {
+            return Err(ScriptError::UnhandledRejection(description));
+        }
+        Ok(())
     }
 
     /// Runs a closure with the underlying `QuickJS` context for host API registration.
@@ -101,6 +158,9 @@ impl ScriptRuntime {
             if ran.is_null() {
                 break;
             }
+            // A timer callback returns to an empty JavaScript stack. Promise jobs it
+            // queued run before the event loop selects the next timer.
+            self.drain_jobs()?;
             steps = steps.saturating_add(1);
             if steps > 100_000 {
                 return Err(ScriptError::VirtualTimeOverrun(steps));
@@ -137,6 +197,10 @@ impl ScriptRuntime {
                 return id;
             };
             globalThis.cancelAnimationFrame = id => { __rw_timers.delete(id); };
+            globalThis.queueMicrotask = globalThis.queueMicrotask || (callback => {
+                if (typeof callback !== 'function') throw new TypeError('callback must be a function');
+                Promise.resolve().then(callback);
+            });
             globalThis.__rw_runOne = target => {
                 let chosen = null;
                 for (const [id, timer] of __rw_timers) {

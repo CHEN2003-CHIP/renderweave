@@ -105,12 +105,18 @@ class __RWNode {
     appendChild(child) {
         if (!child || typeof child.__handle !== 'number') throw new TypeError('appendChild expects a Node');
         __rw_append_child(this.__handle, child.__handle);
+        if (child.nodeType === 1 && child.localName === 'script') {
+            __rw_report_diagnostic('dynamically inserted script elements are not executed yet');
+        }
         return child;
     }
     insertBefore(newNode, referenceNode) {
         if (!newNode || typeof newNode.__handle !== 'number') throw new TypeError('insertBefore expects a Node');
         if (!referenceNode) { __rw_append_child(this.__handle, newNode.__handle); return newNode; }
         __rw_insert_before(referenceNode.__handle, newNode.__handle);
+        if (newNode.nodeType === 1 && newNode.localName === 'script') {
+            __rw_report_diagnostic('dynamically inserted script elements are not executed yet');
+        }
         return newNode;
     }
     removeChild(child) {
@@ -179,7 +185,13 @@ class __RWElement extends __RWNode {
         return names;
     }
     get innerHTML() { return __rw_inner_html(this.__handle) || ''; }
-    set innerHTML(value) { __rw_set_inner_html(this.__handle, value == null ? '' : String(value)); }
+    set innerHTML(value) {
+        const source = value == null ? '' : String(value);
+        __rw_set_inner_html(this.__handle, source);
+        if (/<script(?:\s|>)/i.test(source)) {
+            __rw_report_diagnostic('scripts inserted through innerHTML are not executed yet');
+        }
+    }
     get outerHTML() { return __rw_outer_html(this.__handle) || ''; }
     get innerText() { return this.textContent; }
     set innerText(value) { this.textContent = value; }
@@ -234,6 +246,22 @@ class __RWImageData {
     }
 }
 
+class __RWCanvasGradient {
+    constructor(context, id) {
+        Object.defineProperty(this, '__context', { value: context, enumerable: false });
+        Object.defineProperty(this, '__id', { value: id, enumerable: false });
+    }
+    addColorStop(offset, color) {
+        offset = Number(offset);
+        const status = __rw_canvas_gradient_add_stop(this.__context.__handle, this.__id, offset, String(color));
+        if (status === 0) return;
+        const error = new Error(status === 1 ? 'gradient stop offset must be between 0 and 1' :
+            status === 2 ? 'invalid gradient color' : 'gradient belongs to a closed canvas');
+        error.name = status === 1 ? 'IndexSizeError' : status === 2 ? 'SyntaxError' : 'InvalidStateError';
+        throw error;
+    }
+}
+
 class __RWCanvasRenderingContext2D {
     constructor(canvas, handle) {
         Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
@@ -246,11 +274,32 @@ class __RWCanvasRenderingContext2D {
         this.__shadowBlur = 0;
         this.__shadowOffsetX = 0;
         this.__shadowOffsetY = 0;
+        this.__gradients = new Map();
     }
-    get fillStyle() { return __rw_canvas_fill_style(this.__handle); }
-    set fillStyle(value) { __rw_canvas_set_fill_style(this.__handle, String(value)); }
-    get strokeStyle() { return __rw_canvas_stroke_style(this.__handle); }
-    set strokeStyle(value) { __rw_canvas_set_stroke_style(this.__handle, String(value)); }
+    get fillStyle() {
+        const gradient = __rw_canvas_fill_gradient_id(this.__handle);
+        return gradient >= 0 ? this.__gradients.get(gradient) : __rw_canvas_fill_style(this.__handle);
+    }
+    set fillStyle(value) {
+        if (value instanceof __RWCanvasGradient) {
+            if (value.__context !== this) throw new TypeError('CanvasGradient belongs to another context');
+            __rw_canvas_set_fill_gradient(this.__handle, value.__id);
+        } else {
+            __rw_canvas_set_fill_style(this.__handle, String(value));
+        }
+    }
+    get strokeStyle() {
+        const gradient = __rw_canvas_stroke_gradient_id(this.__handle);
+        return gradient >= 0 ? this.__gradients.get(gradient) : __rw_canvas_stroke_style(this.__handle);
+    }
+    set strokeStyle(value) {
+        if (value instanceof __RWCanvasGradient) {
+            if (value.__context !== this) throw new TypeError('CanvasGradient belongs to another context');
+            __rw_canvas_set_stroke_gradient(this.__handle, value.__id);
+        } else {
+            __rw_canvas_set_stroke_style(this.__handle, String(value));
+        }
+    }
     get lineWidth() { return __rw_canvas_line_width(this.__handle); }
     set lineWidth(value) { __rw_canvas_set_line_width(this.__handle, Number(value)); }
     get globalAlpha() { return __rw_canvas_global_alpha(this.__handle); }
@@ -263,6 +312,8 @@ class __RWCanvasRenderingContext2D {
     set lineJoin(value) { value = String(value); if (__rw_canvas_set_line_join(this.__handle, value)) this.__lineJoin = value; }
     get miterLimit() { return this.__miterLimit; }
     set miterLimit(value) { value = Number(value); if (__rw_canvas_set_miter_limit(this.__handle, value)) this.__miterLimit = value; }
+    get lineDashOffset() { return __rw_canvas_line_dash_offset(this.__handle); }
+    set lineDashOffset(value) { __rw_canvas_set_line_dash_offset(this.__handle, Number(value)); }
     get font() { return __rw_canvas_font(this.__handle); }
     set font(value) { __rw_canvas_set_font(this.__handle, String(value)); }
     get textAlign() { return __rw_canvas_text_align(this.__handle); }
@@ -305,12 +356,54 @@ class __RWCanvasRenderingContext2D {
     fill(fillRule = 'nonzero') { if (String(fillRule) === 'evenodd') __rw_canvas_fill_evenodd(this.__handle); else __rw_canvas_fill_default(this.__handle); }
     stroke() { __rw_canvas_stroke(this.__handle); }
     clip(fillRule = 'nonzero') { if (String(fillRule) === 'evenodd') __rw_canvas_clip_evenodd(this.__handle); else __rw_canvas_clip_default(this.__handle); }
-    fillText() { throw new Error('RenderWeave Canvas2D.fillText is not implemented'); }
+    fillText(text, x, y) {
+        const status = __rw_canvas_fill_text(this.__handle, String(text), Number(x), Number(y));
+        if (status === 0) return;
+        const messages = [null, 'no matching local system font is available for this canvas font',
+            'gradient-filled Canvas text is not implemented yet', 'invalid Canvas text coordinates'];
+        const error = new Error(messages[status] || 'Canvas fillText failed');
+        error.name = status === 3 ? 'IndexSizeError' : 'NotSupportedError';
+        throw error;
+    }
     strokeText() { throw new Error('RenderWeave Canvas2D.strokeText is not implemented'); }
-    measureText() { throw new Error('RenderWeave Canvas2D.measureText is not implemented'); }
+    measureText(text) {
+        const metrics = __rw_canvas_measure_text(this.__handle, String(text));
+        if (!metrics || metrics.length < 3) {
+            const error = new Error('no matching local system font is available for this canvas font'); error.name = 'NotSupportedError'; throw error;
+        }
+        return {
+            width: metrics[0], actualBoundingBoxLeft: 0, actualBoundingBoxRight: metrics[0],
+            actualBoundingBoxAscent: metrics[1], actualBoundingBoxDescent: metrics[2],
+            fontBoundingBoxLeft: 0, fontBoundingBoxRight: metrics[0],
+            fontBoundingBoxAscent: metrics[1], fontBoundingBoxDescent: metrics[2],
+            emHeightAscent: metrics[1], emHeightDescent: metrics[2],
+            alphabeticBaseline: 0, hangingBaseline: metrics[1], ideographicBaseline: -metrics[2],
+        };
+    }
     drawImage() { throw new Error('RenderWeave Canvas2D.drawImage is not implemented'); }
-    createLinearGradient() { throw new Error('RenderWeave Canvas2D.createLinearGradient is not implemented'); }
-    createRadialGradient() { throw new Error('RenderWeave Canvas2D.createRadialGradient is not implemented'); }
+    createLinearGradient(x0, y0, x1, y1) {
+        const id = __rw_canvas_create_linear_gradient(this.__handle, Number(x0), Number(y0), Number(x1), Number(y1));
+        if (id < 0) throw new Error('canvas is not initialized');
+        const gradient = new __RWCanvasGradient(this, id);
+        this.__gradients.set(id, gradient);
+        return gradient;
+    }
+    createRadialGradient(x0, y0, r0, x1, y1, r1) {
+        const values = [x0, y0, r0, x1, y1, r1].map(Number);
+        if (values.some(value => !Number.isFinite(value))) throw new TypeError('radial gradient coordinates must be finite');
+        if (values[2] < 0 || values[5] < 0) {
+            const error = new Error('radial gradient radii must be non-negative'); error.name = 'IndexSizeError'; throw error;
+        }
+        if (values[2] !== 0) {
+            const error = new Error('RenderWeave Canvas2D radial gradients with non-zero inner radius are not implemented');
+            error.name = 'NotSupportedError'; throw error;
+        }
+        const id = __rw_canvas_create_radial_gradient(this.__handle, ...values);
+        if (id < 0) throw new Error('canvas is not initialized');
+        const gradient = new __RWCanvasGradient(this, id);
+        this.__gradients.set(id, gradient);
+        return gradient;
+    }
     createPattern() { throw new Error('RenderWeave Canvas2D.createPattern is not implemented'); }
     createImageData(width, height) {
         width = Math.trunc(Number(width)); height = Math.trunc(Number(height));
@@ -339,8 +432,12 @@ class __RWCanvasRenderingContext2D {
         }
         __rw_canvas_put_image_data(this.__handle, dx + left, dy + top, width, height, Array.from(pixels));
     }
-    setLineDash() { throw new Error('RenderWeave Canvas2D.setLineDash is not implemented'); }
-    getLineDash() { throw new Error('RenderWeave Canvas2D.getLineDash is not implemented'); }
+    setLineDash(segments) {
+        const values = Array.from(segments, Number);
+        if (values.some(value => !Number.isFinite(value) || value < 0)) throw new TypeError('line dash values must be finite and non-negative');
+        if (!__rw_canvas_set_line_dash(this.__handle, values)) throw new TypeError('invalid line dash');
+    }
+    getLineDash() { return __rw_canvas_line_dashes(this.__handle); }
     arcTo() { throw new Error('RenderWeave Canvas2D.arcTo is not implemented'); }
 }
 
@@ -486,4 +583,5 @@ globalThis.HTMLCanvasElement = __RWCanvasElement;
 globalThis.HTMLCanvasRenderingContext2D = __RWCanvasRenderingContext2D;
 globalThis.CanvasRenderingContext2D = __RWCanvasRenderingContext2D;
 globalThis.ImageData = __RWImageData;
+globalThis.CanvasGradient = __RWCanvasGradient;
 

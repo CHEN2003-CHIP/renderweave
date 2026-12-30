@@ -80,3 +80,65 @@ fn cancelled_and_overrun_timers_are_controlled() {
         Err(ScriptError::VirtualTimeOverrun(_))
     ));
 }
+
+#[test]
+fn promises_and_microtasks_drain_before_the_next_timer() {
+    let runtime = ScriptRuntime::new().unwrap();
+    runtime
+        .execute(
+            r"
+            globalThis.order = [];
+            Promise.resolve().then(() => {
+                order.push('promise-1');
+                return Promise.resolve();
+            }).then(() => order.push('promise-2'));
+            queueMicrotask(() => order.push('microtask'));
+            order.push('sync');
+            setTimeout(() => {
+                order.push('timer');
+                Promise.resolve().then(() => order.push('timer-microtask'));
+            }, 5);
+            ",
+        )
+        .unwrap();
+    assert_eq!(
+        runtime.eval_json("order").unwrap(),
+        serde_json::json!(["sync", "promise-1", "microtask", "promise-2"])
+    );
+    assert_eq!(runtime.advance_to_ms(5).unwrap(), 1);
+    assert_eq!(
+        runtime.eval_json("order.slice(4)").unwrap(),
+        serde_json::json!(["timer", "timer-microtask"])
+    );
+}
+
+#[test]
+fn rejected_promise_jobs_surface_with_message_and_stack() {
+    let runtime = ScriptRuntime::new().unwrap();
+    let error = runtime
+        .execute("queueMicrotask(() => { throw new Error('job boom') })")
+        .unwrap_err();
+    let message = error.to_string();
+    assert!(message.contains("job boom"), "{message}");
+    assert!(message.contains("message:"), "{message}");
+}
+
+#[test]
+fn unhandled_rejections_are_reported_but_handled_ones_are_not() {
+    let runtime = ScriptRuntime::new().unwrap();
+    let error = runtime
+        .execute("Promise.resolve().then(() => { throw new Error('unhandled boom') })")
+        .unwrap_err();
+    assert!(matches!(error, ScriptError::UnhandledRejection(_)));
+    assert!(error.to_string().contains("unhandled boom"), "{error}");
+
+    runtime
+        .execute(
+            r"
+            globalThis.recovered = false;
+            Promise.reject(new Error('recoverable')).catch(() => { recovered = true; });
+            ",
+        )
+        .unwrap();
+    assert_eq!(runtime.eval_json("recovered").unwrap(), true);
+}

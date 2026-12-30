@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyrender::ImageRenderer;
@@ -90,6 +91,25 @@ pub enum WebRenderError {
     /// JavaScript execution or scheduling failed.
     #[error(transparent)]
     Script(#[from] ScriptError),
+    /// A local HTML or script resource could not be read.
+    #[error("failed to read {path}: {source}")]
+    ReadFile {
+        /// Path that was requested.
+        path: PathBuf,
+        /// Underlying filesystem error.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// One classic script element in document tree order.
+#[derive(Clone, Debug)]
+pub(crate) struct DocumentScript {
+    pub(crate) handle: u64,
+    pub(crate) source: String,
+    pub(crate) src: Option<String>,
+    pub(crate) script_type: String,
+    pub(crate) nomodule: bool,
 }
 
 /// Reusable headless Web document with warm CSS, layout, fonts and CPU renderer state.
@@ -254,6 +274,43 @@ impl WebDocument {
     pub(crate) fn resize_canvas(&mut self, handle: i64, width: u32, height: u32) -> bool {
         self.canvas_surface(handle)
             .is_some_and(|surface| surface.resize(width, height))
+    }
+
+    pub(crate) fn document_scripts(&self) -> Vec<DocumentScript> {
+        fn visit(
+            document: &blitz_dom::BaseDocument,
+            node_id: NodeId,
+            scripts: &mut Vec<DocumentScript>,
+        ) {
+            let Some(node) = document.get_node(node_id) else {
+                return;
+            };
+            if let Some(element) = node.element_data()
+                && &*element.name.local == "script"
+            {
+                let attribute = |name: &str| {
+                    element
+                        .attrs()
+                        .iter()
+                        .find(|attribute| &*attribute.name.local == name)
+                        .map(|attribute| attribute.value.clone())
+                };
+                scripts.push(DocumentScript {
+                    handle: node_id.as_u64(),
+                    source: node.text_content(),
+                    src: attribute("src"),
+                    script_type: attribute("type").unwrap_or_default(),
+                    nomodule: attribute("nomodule").is_some(),
+                });
+            }
+            for child in &node.children {
+                visit(document, *child, scripts);
+            }
+        }
+
+        let mut scripts = Vec::new();
+        visit(&self.document, self.document.root_node().id, &mut scripts);
+        scripts
     }
 
     pub(crate) fn update_style_property(

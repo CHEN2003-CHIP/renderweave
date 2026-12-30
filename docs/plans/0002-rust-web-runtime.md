@@ -87,11 +87,13 @@ readback and encoder paths pinned by adapter profile.
 
 Current status: the first Canvas 2D vertical slice is live through `tiny-skia` and the
 Blitz custom-widget path. It supports solid-color rectangles, paths, arcs, transforms,
-save/restore, clipping, compositing and ImageData read/write, with exact-pixel tests in
-`headless.rs`. It does not yet cover text, images, gradients, shadows, dash patterns or
-Path2D, and WebGL/WebGL2/WebGPU remain unimplemented. `getContext('webgl')` returns
-`null` and records an explicit capability warning. These are real gates, not an implied
-replacement for browser Canvas/Three.js compatibility.
+save/restore, clipping, compositing, ImageData read/write, linear gradients,
+zero-inner-radius radial gradients, dashed strokes and one-line solid system-font
+`fillText`/`measureText`, with exact-pixel tests in `headless.rs`. It does not yet cover
+web fonts/complex shaping/stroked or gradient text, images, non-zero radial inner radii,
+shadows, patterns or Path2D, and WebGL/WebGL2/WebGPU remain unimplemented. `getContext('webgl')`
+returns `null` and records an explicit capability warning. These are real gates, not an
+implied replacement for browser Canvas/Three.js compatibility.
 
 ### Phase E: compatibility controller
 
@@ -129,21 +131,22 @@ On the 1280x720 ordinary Flex/Grid page the Rust probe peaked at 17.2 MB working
 versus 518–565 MB for Chromium's sampled process tree; SSIM was 0.9807. These CPU
 single-frame results do not yet establish video throughput or JavaScript compatibility.
 
-Phase C begins with the isolated `renderweave-script` crate. RQuickJS/QuickJS-NG executes
-ordinary synchronous ECMAScript and exposes both `performance.now()` and `Date.now()`
-through one explicit virtual millisecond clock. DOM bindings, promise/microtask draining
-and GSAP are not admitted yet. Virtual timers and animation-frame queues are now implemented with
-deterministic due-time ordering, cancellation and a bounded callback count. DOM bindings,
-microtask draining and GSAP remain next; the adapter boundary allows later V8 evaluation
-without coupling scripts to the renderer.
+Phase C starts with the isolated `renderweave-script` crate. RQuickJS/QuickJS-NG executes
+ECMAScript and exposes both `performance.now()` and `Date.now()` through one explicit
+virtual millisecond clock. Virtual timers and animation-frame queues use deterministic
+due-time ordering, cancellation and a bounded callback count. Promise and
+`queueMicrotask` jobs drain after every script and timer callback; unhandled rejections
+surface with their stack. Document initialization now executes classic inline and local
+`<script src>` elements in order; module graphs, dynamic script insertion and the exact
+parser-blocking lifecycle remain open.
 
 The Blitz DOM bridge now covers tree mutation, attributes/classes, text and HTML
 serialization, inline declarations, dynamic computed styles and CSSOM geometry. The
 implementation is split between host functions in `src/dom.rs` and browser-shaped
 wrappers in `src/dom_bootstrap.js`. Inline writes update the canonical `style` attribute
 through Blitz's CSSOM parser, so computed style, serialization and paint remain one
-source of truth. Eight headless integration tests cover real layout, transformed
-ancestor/descendant geometry and DOM mutation.
+source of truth. The headless suite covers real layout, transformed ancestor/descendant
+geometry, DOM mutation, document script order, Canvas pixels and microtasks.
 
 The first real GSAP gate now passes: unmodified `gsap.min.js` 3.15.0 loads, reads the
 cascading computed `translateX(10px)`, and a paused timeline targeting `x:90` moves the
@@ -155,14 +158,15 @@ General GSAP plugins, callbacks, ticker, SVG and text effects remain active work
 renderer across explicit timestamp samples. A 1280x720, 30-frame CSS animation probe
 measured 5.9 ms initialization and about 16.4 ms warm render time per frame (excluding
 disk writes and video encoding). Those figures predate the full DOM bridge and are not
-an MP4 or HyperFrames speed-up claim. Canvas 2D now has a first verified pixel path;
-the next work items are Canvas text/images/gradients, a same-protocol Chrome/HyperFrames
-corpus baseline with process-tree memory and output quality gates, then WebGL/WebGL2.
+an MP4 or HyperFrames speed-up claim. Canvas 2D now has a verified pixel path including
+gradients and dashes; the next work items are Canvas text/images/shadows, script parser
+lifecycle/module graphs, a broader same-protocol Chrome/HyperFrames corpus, then
+WebGL/WebGL2.
 
 The first multi-frame scripted page gate is recorded in
 `docs/results/web-gsap-benchmark.md`: 1280x720, 30 frames, real GSAP 3.15. Across three
-warm trials Rust median init + render was 708 ms versus 1554 ms for Chrome warm CDP
-capture (2.19x), with 130.5 MB versus 555.4 MB sampled peak working set and SSIM
+warm trials Rust median init + render was 726 ms versus 1554 ms for Chrome warm CDP
+capture (2.14x), with 130.6 MB versus 555.4 MB sampled peak working set and SSIM
 0.992999 / average PSNR 34.26 dB. This is a Chrome capture comparison on one page. It
 does not include video encoding for Rust, excludes HyperFrames/Node overhead on the
 Chrome side, and is not evidence of whole-tool superiority or complete compatibility.

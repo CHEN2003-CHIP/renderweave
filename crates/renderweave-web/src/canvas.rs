@@ -3,23 +3,97 @@
 //! The bitmap is owned once. Blitz asks the widget for a retained draw scene, which refers
 //! to an immutable snapshot of that bitmap; Vello CPU samples it into the page display list.
 
+use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use anyrender::{PaintScene, RenderContext, Scene};
 use blitz_dom::Widget;
 use blitz_dom::node::ComputedStyles;
+use fontdue::{Font as FontdueFont, FontSettings};
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 use tiny_skia::{
-    BlendMode, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap,
-    PremultipliedColorU8, Rect, Stroke, Transform,
+    BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient,
+    Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point, PremultipliedColorU8,
+    RadialGradient, Rect, Shader, SpreadMode, Stroke, StrokeDash, Transform,
 };
+
+#[derive(Clone, Copy, Debug)]
+enum PaintStyle {
+    Solid([u8; 4]),
+    Gradient(u32),
+}
+
+impl Default for PaintStyle {
+    fn default() -> Self {
+        Self::Solid([0, 0, 0, 255])
+    }
+}
+
+#[derive(Clone, Debug)]
+struct CanvasGradient {
+    kind: GradientKind,
+    stops: Vec<(f32, [u8; 4])>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum GradientKind {
+    Linear {
+        start: (f32, f32),
+        end: (f32, f32),
+    },
+    // Canvas radial gradients with a zero inner radius map directly to tiny-skia's
+    // focal radial shader. Non-zero r0 is rejected in the JS adapter until two-point
+    // conical semantics are implemented.
+    Radial {
+        start: (f32, f32),
+        end: (f32, f32),
+        radius: f32,
+    },
+}
+
+impl CanvasGradient {
+    fn shader(&self, global_alpha: f32) -> Option<Shader<'static>> {
+        if self.stops.is_empty() {
+            return None;
+        }
+        let mut stops = self.stops.clone();
+        stops.sort_by(|left, right| left.0.total_cmp(&right.0));
+        let stops = stops
+            .into_iter()
+            .map(|(offset, color)| {
+                let alpha = channel_from_unit(f32::from(color[3]) * global_alpha / 255.0);
+                GradientStop::new(
+                    offset,
+                    Color::from_rgba8(color[0], color[1], color[2], alpha),
+                )
+            })
+            .collect();
+        match self.kind {
+            GradientKind::Linear { start, end } => LinearGradient::new(
+                Point::from_xy(start.0, start.1),
+                Point::from_xy(end.0, end.1),
+                stops,
+                SpreadMode::Pad,
+                Transform::identity(),
+            ),
+            GradientKind::Radial { start, end, radius } => RadialGradient::new(
+                Point::from_xy(start.0, start.1),
+                Point::from_xy(end.0, end.1),
+                radius,
+                stops,
+                SpreadMode::Pad,
+                Transform::identity(),
+            ),
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 struct DrawState {
-    fill: [u8; 4],
-    stroke: [u8; 4],
+    fill: PaintStyle,
+    stroke: PaintStyle,
     line_width: f32,
     global_alpha: f32,
     blend: BlendMode,
@@ -28,13 +102,15 @@ struct DrawState {
     line_cap: LineCap,
     line_join: LineJoin,
     miter_limit: f32,
+    line_dash: Vec<f32>,
+    line_dash_offset: f32,
 }
 
 impl Default for DrawState {
     fn default() -> Self {
         Self {
-            fill: [0, 0, 0, 255],
-            stroke: [0, 0, 0, 255],
+            fill: PaintStyle::default(),
+            stroke: PaintStyle::default(),
             line_width: 1.0,
             global_alpha: 1.0,
             blend: BlendMode::SourceOver,
@@ -43,6 +119,8 @@ impl Default for DrawState {
             line_cap: LineCap::Butt,
             line_join: LineJoin::Miter,
             miter_limit: 10.0,
+            line_dash: Vec::new(),
+            line_dash_offset: 0.0,
         }
     }
 }
@@ -73,6 +151,8 @@ struct CanvasInner {
     image_smoothing: bool,
     revision: u64,
     snapshot: Option<(u64, Arc<PixelBuffer>)>,
+    gradients: HashMap<u32, CanvasGradient>,
+    next_gradient_id: u32,
 }
 
 struct PixelBuffer(Vec<u8>);
@@ -125,7 +205,7 @@ impl CanvasSurface {
             return false;
         };
         let mut inner = self.lock();
-        inner.state.fill = color;
+        inner.state.fill = PaintStyle::Solid(color);
         value.clone_into(&mut inner.fill_style);
         true
     }
@@ -139,13 +219,110 @@ impl CanvasSurface {
             return false;
         };
         let mut inner = self.lock();
-        inner.state.stroke = color;
+        inner.state.stroke = PaintStyle::Solid(color);
         value.clone_into(&mut inner.stroke_style);
         true
     }
 
     pub(crate) fn stroke_style(&self) -> String {
         self.lock().stroke_style.clone()
+    }
+
+    pub(crate) fn create_linear_gradient(
+        &self,
+        start_x: f32,
+        start_y: f32,
+        end_x: f32,
+        end_y: f32,
+    ) -> i64 {
+        let mut inner = self.lock();
+        let id = inner.next_gradient_id;
+        inner.next_gradient_id = inner.next_gradient_id.wrapping_add(1).max(1);
+        inner.gradients.insert(
+            id,
+            CanvasGradient {
+                kind: GradientKind::Linear {
+                    start: (start_x, start_y),
+                    end: (end_x, end_y),
+                },
+                stops: Vec::new(),
+            },
+        );
+        i64::from(id)
+    }
+
+    pub(crate) fn create_radial_gradient(
+        &self,
+        start_x: f32,
+        start_y: f32,
+        _start_radius: f32,
+        end_x: f32,
+        end_y: f32,
+        end_radius: f32,
+    ) -> i64 {
+        let mut inner = self.lock();
+        let id = inner.next_gradient_id;
+        inner.next_gradient_id = inner.next_gradient_id.wrapping_add(1).max(1);
+        inner.gradients.insert(
+            id,
+            CanvasGradient {
+                kind: GradientKind::Radial {
+                    start: (start_x, start_y),
+                    end: (end_x, end_y),
+                    radius: end_radius.max(0.0),
+                },
+                stops: Vec::new(),
+            },
+        );
+        i64::from(id)
+    }
+
+    /// Returns 0 on success, 1 for an invalid stop offset, 2 for an invalid color.
+    pub(crate) fn add_gradient_stop(&self, gradient: u32, offset: f32, color: &str) -> u8 {
+        if !offset.is_finite() || !(0.0..=1.0).contains(&offset) {
+            return 1;
+        }
+        let Some(color) = parse_color(color) else {
+            return 2;
+        };
+        let mut inner = self.lock();
+        let Some(target) = inner.gradients.get_mut(&gradient) else {
+            return 3;
+        };
+        target.stops.push((offset, color));
+        0
+    }
+
+    pub(crate) fn set_fill_gradient(&self, gradient: u32) -> bool {
+        let mut inner = self.lock();
+        if !inner.gradients.contains_key(&gradient) {
+            return false;
+        }
+        inner.state.fill = PaintStyle::Gradient(gradient);
+        true
+    }
+
+    pub(crate) fn set_stroke_gradient(&self, gradient: u32) -> bool {
+        let mut inner = self.lock();
+        if !inner.gradients.contains_key(&gradient) {
+            return false;
+        }
+        inner.state.stroke = PaintStyle::Gradient(gradient);
+        true
+    }
+
+    pub(crate) fn fill_gradient_id(&self) -> i64 {
+        match self.lock().state.fill {
+            PaintStyle::Gradient(id) => i64::from(id),
+            PaintStyle::Solid(_) => -1,
+        }
+    }
+
+    pub(crate) fn stroke_gradient_id(&self) -> i64 {
+        match self.lock().state.stroke {
+            PaintStyle::Gradient(id) => i64::from(id),
+            PaintStyle::Solid(_) => -1,
+        }
     }
 
     pub(crate) fn set_line_width(&self, value: f32) -> bool {
@@ -210,6 +387,41 @@ impl CanvasSurface {
         }
         self.lock().state.miter_limit = value;
         true
+    }
+
+    pub(crate) fn set_line_dash(&self, values: Vec<f32>) -> bool {
+        if values
+            .iter()
+            .any(|value| !value.is_finite() || *value < 0.0)
+        {
+            return false;
+        }
+        let mut normalized = values;
+        if !normalized.len().is_multiple_of(2) {
+            let copy = normalized.clone();
+            normalized.extend(copy);
+        }
+        if normalized.iter().sum::<f32>() <= 0.0 {
+            normalized.clear();
+        }
+        self.lock().state.line_dash = normalized;
+        true
+    }
+
+    pub(crate) fn line_dashes(&self) -> Vec<f32> {
+        self.lock().state.line_dash.clone()
+    }
+
+    pub(crate) fn set_line_dash_offset(&self, value: f32) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        self.lock().state.line_dash_offset = value;
+        true
+    }
+
+    pub(crate) fn line_dash_offset(&self) -> f32 {
+        self.lock().state.line_dash_offset
     }
 
     pub(crate) fn set_font(&self, value: &str) -> bool {
@@ -280,6 +492,8 @@ impl CanvasInner {
             image_smoothing: true,
             revision: 0,
             snapshot: None,
+            gradients: HashMap::new(),
+            next_gradient_id: 1,
         })
     }
 
@@ -288,10 +502,28 @@ impl CanvasInner {
         self.snapshot = None;
     }
 
-    fn paint(&self, color: [u8; 4]) -> Paint<'static> {
+    fn paint(&self, style: PaintStyle) -> Paint<'static> {
         let mut paint = Paint::default();
-        let alpha = channel_from_unit(f32::from(color[3]) * self.state.global_alpha / 255.0);
-        paint.set_color_rgba8(color[0], color[1], color[2], alpha);
+        match style {
+            PaintStyle::Solid(color) => {
+                let alpha =
+                    channel_from_unit(f32::from(color[3]) * self.state.global_alpha / 255.0);
+                paint.set_color_rgba8(color[0], color[1], color[2], alpha);
+            }
+            PaintStyle::Gradient(id) => {
+                if let Some(shader) = self
+                    .gradients
+                    .get(&id)
+                    .and_then(|gradient| gradient.shader(self.state.global_alpha))
+                {
+                    paint.shader = shader;
+                } else {
+                    // A gradient without stops is transparent black; a failed shader must
+                    // never fall back to unrelated opaque paint.
+                    paint.set_color_rgba8(0, 0, 0, 0);
+                }
+            }
+        }
         paint.blend_mode = self.state.blend;
         paint.anti_alias = true;
         paint
@@ -322,12 +554,17 @@ impl CanvasInner {
     }
 
     fn stroke_style(&self) -> Stroke {
+        let dash = if self.state.line_dash.is_empty() {
+            None
+        } else {
+            StrokeDash::new(self.state.line_dash.clone(), self.state.line_dash_offset)
+        };
         Stroke {
             width: self.state.line_width,
             miter_limit: self.state.miter_limit,
             line_cap: self.state.line_cap,
             line_join: self.state.line_join,
-            dash: None,
+            dash,
         }
     }
 }
@@ -628,6 +865,134 @@ impl CanvasSurface {
         });
     }
 
+    /// Fills one line of system-font text. Returns 0 on success, 1 for an invalid or
+    /// unavailable font, 2 for gradient text (not implemented), or 3 for degenerate size.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss
+    )]
+    pub(crate) fn fill_text(&self, text: &str, x: f32, y: f32) -> u8 {
+        if text.is_empty() {
+            return 0;
+        }
+        if !x.is_finite() || !y.is_finite() {
+            return 3;
+        }
+        let font_spec = self.lock().font.clone();
+        let Ok(parsed) = parse_canvas_font(&font_spec) else {
+            return 1;
+        };
+        let Some(font) = resolve_system_font(&parsed) else {
+            return 1;
+        };
+
+        let mut inner = self.lock();
+        let PaintStyle::Solid(fill) = inner.state.fill else {
+            return 2;
+        };
+        let Some(line_metrics) = font.horizontal_line_metrics(parsed.px) else {
+            return 1;
+        };
+        let glyphs = position_glyphs(&font, text, parsed.px);
+        let total_width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
+        let origin_x = x + match inner.text_align.as_str() {
+            "center" => -total_width / 2.0,
+            "right" | "end" => -total_width,
+            _ => 0.0,
+        };
+        let baseline_y = y + match inner.text_baseline.as_str() {
+            "top" | "hanging" => line_metrics.ascent,
+            "middle" => f32::midpoint(line_metrics.ascent, line_metrics.descent),
+            "bottom" | "ideographic" => line_metrics.descent,
+            _ => 0.0,
+        };
+
+        let Some(mut overlay) = Pixmap::new(inner.width, inner.height) else {
+            return 3;
+        };
+        let overlay_width = i32::try_from(inner.width).unwrap_or(i32::MAX);
+        let overlay_height = i32::try_from(inner.height).unwrap_or(i32::MAX);
+        for glyph in &glyphs {
+            let left = (origin_x + glyph.start_x).round() + glyph.metrics.xmin as f32;
+            let top =
+                baseline_y.round() - (glyph.metrics.ymin + glyph.metrics.height as i32) as f32;
+            let glyph_width = i32::try_from(glyph.metrics.width).unwrap_or(i32::MAX);
+            let glyph_height = i32::try_from(glyph.metrics.height).unwrap_or(i32::MAX);
+            for row in 0..glyph_height {
+                let target_y = top.round() as i32 + row;
+                if !(0..overlay_height).contains(&target_y) {
+                    continue;
+                }
+                for column in 0..glyph_width {
+                    let target_x = left.round() as i32 + column;
+                    if !(0..overlay_width).contains(&target_x) {
+                        continue;
+                    }
+                    let source_index = row as usize * glyph.metrics.width + column as usize;
+                    let coverage = glyph.bitmap[source_index];
+                    if coverage == 0 {
+                        continue;
+                    }
+                    let alpha = {
+                        let value = (u16::from(coverage) * u16::from(fill[3]) + 127) / 255;
+                        u8::try_from(value).unwrap_or(255)
+                    };
+                    let premultiply = |channel: u8| -> u8 {
+                        let value = (u16::from(channel) * u16::from(alpha) + 127) / 255;
+                        u8::try_from(value).unwrap_or(255)
+                    };
+                    let Some(pixel) = PremultipliedColorU8::from_rgba(
+                        premultiply(fill[0]),
+                        premultiply(fill[1]),
+                        premultiply(fill[2]),
+                        alpha,
+                    ) else {
+                        continue;
+                    };
+                    let index = target_y as usize * overlay_width as usize + target_x as usize;
+                    let existing = overlay.pixels()[index];
+                    if alpha >= existing.alpha() {
+                        overlay.pixels_mut()[index] = pixel;
+                    }
+                }
+            }
+        }
+
+        let paint = PixmapPaint {
+            opacity: inner.state.global_alpha,
+            blend_mode: inner.state.blend,
+            quality: FilterQuality::Bilinear,
+        };
+        let transform = inner.state.transform;
+        let clip = inner.state.clip.clone();
+        inner
+            .pixmap
+            .draw_pixmap(0, 0, overlay.as_ref(), &paint, transform, clip.as_ref());
+        inner.touch();
+        0
+    }
+
+    /// Returns `[advanceWidth, ascent, descent]` for `measureText`.
+    pub(crate) fn measure_text(&self, text: &str) -> Vec<f32> {
+        let font_spec = self.lock().font.clone();
+        let Ok(parsed) = parse_canvas_font(&font_spec) else {
+            return Vec::new();
+        };
+        let Some(font) = resolve_system_font(&parsed) else {
+            return Vec::new();
+        };
+        let glyphs = position_glyphs(&font, text, parsed.px);
+        let width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
+        let metrics = font.horizontal_line_metrics(parsed.px);
+        vec![
+            width,
+            metrics.map_or(0.0, |value| value.ascent),
+            metrics.map_or(0.0, |value| -value.descent),
+        ]
+    }
+
     /// Backing-store readback for `getImageData`; coordinates ignore transform and clip.
     pub(crate) fn get_image_data(&self, sx: i32, sy: i32, width: i32, height: i32) -> Vec<u8> {
         if width <= 0 || height <= 0 {
@@ -775,6 +1140,157 @@ fn parse_color(value: &str) -> Option<[u8; 4]> {
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn channel_from_unit(value: f32) -> u8 {
     (value.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+#[derive(Clone, Debug)]
+struct ParsedCanvasFont {
+    px: f32,
+    weight: u16,
+    italic: bool,
+    families: Vec<String>,
+}
+
+struct PositionedGlyph {
+    start_x: f32,
+    end_x: f32,
+    metrics: fontdue::Metrics,
+    bitmap: Vec<u8>,
+}
+
+fn position_glyphs(font: &FontdueFont, text: &str, px: f32) -> Vec<PositionedGlyph> {
+    let mut glyphs = Vec::new();
+    let mut pen = 0.0_f32;
+    let mut previous = None;
+    for character in text.chars() {
+        if let Some(left) = previous {
+            pen += font.horizontal_kern(left, character, px).unwrap_or(0.0);
+        }
+        let (metrics, bitmap) = font.rasterize(character, px);
+        let start_x = pen;
+        pen += metrics.advance_width;
+        glyphs.push(PositionedGlyph {
+            start_x,
+            end_x: pen,
+            metrics,
+            bitmap,
+        });
+        previous = Some(character);
+    }
+    glyphs
+}
+
+fn parse_canvas_font(source: &str) -> Result<ParsedCanvasFont, ()> {
+    let lower = source.to_ascii_lowercase();
+    let px_index = lower.find("px").ok_or(())?;
+    let prefix = source[..px_index].trim();
+    let size = prefix.split_whitespace().last().ok_or(())?;
+    let px: f32 = size.parse().map_err(|_| ())?;
+    if !px.is_finite() || px <= 0.0 {
+        return Err(());
+    }
+    let style_prefix = prefix[..prefix.len() - size.len()].to_ascii_lowercase();
+    let weight = style_prefix
+        .split_whitespace()
+        .find_map(|token| token.parse::<u16>().ok())
+        .filter(|weight| (100..=900).contains(weight))
+        .unwrap_or_else(|| {
+            if style_prefix.contains("bold") {
+                700
+            } else {
+                400
+            }
+        });
+    let italic = style_prefix.contains("italic") || style_prefix.contains("oblique");
+    let mut families_source = source[px_index + 2..].trim_start();
+    if let Some(line_height) = families_source.strip_prefix('/') {
+        families_source = line_height
+            .trim_start_matches(|character: char| {
+                character.is_ascii_alphanumeric() || character == '.'
+            })
+            .trim_start();
+    }
+    let families: Vec<String> = families_source
+        .split(',')
+        .map(|family| family.trim().trim_matches(['\'', '"']).trim().to_owned())
+        .filter(|family| !family.is_empty())
+        .collect();
+    if families.is_empty() {
+        return Err(());
+    }
+    Ok(ParsedCanvasFont {
+        px,
+        weight,
+        italic,
+        families,
+    })
+}
+
+fn resolve_system_font(parsed: &ParsedCanvasFont) -> Option<Arc<FontdueFont>> {
+    static DATABASE: OnceLock<fontdb::Database> = OnceLock::new();
+    static CACHE: OnceLock<Mutex<HashMap<String, Arc<FontdueFont>>>> = OnceLock::new();
+    let key = format!(
+        "{}:{}:{}",
+        parsed.weight,
+        parsed.italic,
+        parsed.families.join(",")
+    );
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(font) = cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .cloned()
+    {
+        return Some(font);
+    }
+
+    let database = DATABASE.get_or_init(|| {
+        let mut database = fontdb::Database::new();
+        database.load_system_fonts();
+        database
+    });
+    let family_values: Vec<fontdb::Family<'_>> = parsed
+        .families
+        .iter()
+        .map(|family| match family.to_ascii_lowercase().as_str() {
+            "serif" => fontdb::Family::Serif,
+            "sans-serif" => fontdb::Family::SansSerif,
+            "monospace" => fontdb::Family::Monospace,
+            "cursive" => fontdb::Family::Cursive,
+            "fantasy" => fontdb::Family::Fantasy,
+            _ => fontdb::Family::Name(family),
+        })
+        .collect();
+    let style = if parsed.italic {
+        fontdb::Style::Italic
+    } else {
+        fontdb::Style::Normal
+    };
+    let query = fontdb::Query {
+        families: &family_values,
+        weight: fontdb::Weight(parsed.weight),
+        style,
+        ..fontdb::Query::default()
+    };
+    let face = database.query(&query).or_else(|| {
+        database.query(&fontdb::Query {
+            families: &[fontdb::Family::SansSerif],
+            weight: fontdb::Weight(parsed.weight),
+            style,
+            ..fontdb::Query::default()
+        })
+    })?;
+    let font = database
+        .with_face_data(face, |data, _| {
+            FontdueFont::from_bytes(data, FontSettings::default()).ok()
+        })
+        .flatten()?;
+    let font = Arc::new(font);
+    cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(key, Arc::clone(&font));
+    Some(font)
 }
 
 fn blend_mode(value: &str) -> Option<BlendMode> {

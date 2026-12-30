@@ -3,6 +3,7 @@
 use renderweave_web::{
     ScriptedWebDocument, WebDocument, WebRenderOptions, render_html_at_time, render_static_html,
 };
+use std::path::Path;
 
 #[test]
 fn ordinary_classes_variables_and_flex_render_without_a_window() {
@@ -416,4 +417,300 @@ fn canvas_2d_preserves_transform_clip_and_resize_semantics() {
             "if (!__rw_console_messages.some(message => message.includes(\"'webgl' is not implemented\"))) throw new Error('missing webgl capability report');",
         )
         .unwrap();
+}
+
+#[test]
+fn document_classic_scripts_run_in_order_with_microtasks_and_local_sources() {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/scripted-page.html");
+    let mut document = ScriptedWebDocument::from_file(
+        fixture,
+        WebRenderOptions {
+            width: 160,
+            height: 60,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            if (__scriptOrder.join(',') !== 'inline,microtask,external') {
+                throw new Error('wrong script/microtask order: ' + __scriptOrder.join(','));
+            }
+            if (__inlineScriptId !== 'inline-script' || __externalScriptId !== 'external-script') {
+                throw new Error('document.currentScript was wrong');
+            }
+            if (document.currentScript !== null) throw new Error('currentScript leaked after execution');
+            if (typeof __moduleRan !== 'undefined') throw new Error('module script was incorrectly run as classic');
+            if (document.getElementById('label').textContent !== 'loaded externally') {
+                throw new Error('external local script did not mutate the DOM');
+            }
+            ",
+        )
+        .unwrap();
+    assert!(
+        document
+            .diagnostics()
+            .iter()
+            .any(|message| message.contains("type=module"))
+    );
+    let initial = document.render_at_time(0.0).unwrap();
+    assert_eq!(initial.pixel(30, 15), Some([249, 115, 22, 255]));
+    assert_eq!(document.advance_to_ms(25).unwrap(), 1);
+    let timer = document.render_at_time(0.025).unwrap();
+    assert_eq!(timer.pixel(30, 15), Some([34, 197, 94, 255]));
+    document
+        .execute("if (__scriptOrder.join(',') !== 'inline,microtask,external,timer') throw new Error('timer order')")
+        .unwrap();
+}
+
+#[test]
+fn network_script_sources_are_reported_and_inline_scripts_still_run() {
+    let html = r#"<!doctype html><html><body>
+      <script src="https://example.invalid/remote.js"></script>
+      <script>globalThis.__inlineAfterRemote = 42;</script>
+      <script type="application/json">{"ignored":true}</script>
+    </body></html>"#;
+    let document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 64,
+            height: 32,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            "if (__inlineAfterRemote !== 42) throw new Error('later inline script did not run')",
+        )
+        .unwrap();
+    document
+        .execute(
+            "const inserted = document.createElement('script'); inserted.textContent = 'globalThis.__dynamicRan = true'; document.body.appendChild(inserted);",
+        )
+        .unwrap();
+    document
+        .execute("if (typeof __dynamicRan !== 'undefined') throw new Error('dynamic script unexpectedly ran')")
+        .unwrap();
+    let diagnostics = document.diagnostics();
+    assert!(
+        diagnostics
+            .iter()
+            .any(|message| message.contains("https://example.invalid/remote.js"))
+    );
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|message| message.contains("application/json"))
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|message| message.contains("dynamically inserted script"))
+    );
+}
+
+#[test]
+fn canvas_2d_gradients_paint_and_preserve_gradient_identity_across_restore() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 100px; height: 40px; }
+    </style></head><body><canvas width="100" height="40"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 100,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            const linear = ctx.createLinearGradient(0, 0, 100, 0);
+            if (!(linear instanceof CanvasGradient)) throw new Error('gradient type');
+            linear.addColorStop(1, '#0000ff');
+            linear.addColorStop(0, '#ff0000');
+            ctx.fillStyle = linear;
+            if (ctx.fillStyle !== linear) throw new Error('gradient identity getter/setter');
+            ctx.fillRect(0, 0, 100, 40);
+            ctx.save();
+            ctx.fillStyle = '#00ff00';
+            ctx.restore();
+            if (ctx.fillStyle !== linear) throw new Error('gradient identity was not restored');
+
+            let badOffset = false;
+            try { linear.addColorStop(1.5, 'red'); } catch (error) { badOffset = error.name === 'IndexSizeError'; }
+            if (!badOffset) throw new Error('invalid gradient offset was accepted');
+            let badColor = false;
+            try { linear.addColorStop(0.5, 'not-a-color'); } catch (error) { badColor = error.name === 'SyntaxError'; }
+            if (!badColor) throw new Error('invalid gradient color was accepted');
+            let nonZeroInner = false;
+            try { ctx.createRadialGradient(50, 20, 1, 50, 20, 20); } catch (error) { nonZeroInner = error.name === 'NotSupportedError'; }
+            if (!nonZeroInner) throw new Error('non-zero radial inner radius was silently accepted');
+            ",
+        )
+        .unwrap();
+    let linear_frame = document.render_at_time(0.0).unwrap();
+    let left = linear_frame.pixel(5, 20).unwrap();
+    let middle = linear_frame.pixel(50, 20).unwrap();
+    let right = linear_frame.pixel(95, 20).unwrap();
+    assert!(left[0] > 220 && left[2] < 30, "left stop: {left:?}");
+    assert!(right[2] > 220 && right[0] < 30, "right stop: {right:?}");
+    assert!(
+        middle[0] > 90 && middle[0] < 165 && middle[2] > 90 && middle[2] < 165,
+        "middle: {middle:?}"
+    );
+
+    document
+        .execute(
+            r"
+            ctx.clearRect(0, 0, 100, 40);
+            const radial = ctx.createRadialGradient(50, 20, 0, 50, 20, 20);
+            radial.addColorStop(0, 'white');
+            radial.addColorStop(1, 'black');
+            ctx.fillStyle = radial;
+            ctx.fillRect(0, 0, 100, 40);
+            ",
+        )
+        .unwrap();
+    let radial_frame = document.render_at_time(1.0).unwrap();
+    let center = radial_frame.pixel(50, 20).unwrap();
+    let corner = radial_frame.pixel(2, 2).unwrap();
+    assert!(
+        center[0] > 235 && center[1] > 235 && center[2] > 235,
+        "radial center: {center:?}"
+    );
+    assert!(
+        corner[0] < 15 && corner[1] < 15 && corner[2] < 15,
+        "radial edge: {corner:?}"
+    );
+}
+
+#[test]
+fn canvas_2d_strokes_honor_dash_patterns_offsets_and_save_restore() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 100px; height: 20px; }
+    </style></head><body><canvas width="100" height="20"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 100,
+            height: 20,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            ctx.fillStyle = '#101010'; ctx.fillRect(0, 0, 100, 20);
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(100, 10);
+            ctx.setLineDash([10, 10]); ctx.stroke();
+            if (ctx.getLineDash().join(',') !== '10,10') throw new Error('dash getter');
+            ctx.save(); ctx.setLineDash([5]);
+            if (ctx.getLineDash().join(',') !== '5,5') throw new Error('odd dash was not duplicated');
+            ctx.setLineDash([]); ctx.restore();
+            if (ctx.getLineDash().join(',') !== '10,10') throw new Error('dash state was not restored');
+            let invalid = false;
+            try { ctx.setLineDash([1, -1]); } catch (error) { invalid = error instanceof TypeError; }
+            if (!invalid) throw new Error('negative dash value was accepted');
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(5, 10), Some([255, 255, 255, 255]));
+    assert_eq!(frame.pixel(15, 10), Some([16, 16, 16, 255]));
+    assert_eq!(frame.pixel(25, 10), Some([255, 255, 255, 255]));
+}
+
+#[test]
+fn canvas_2d_fill_text_uses_system_fonts_metrics_alignment_and_transforms() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 160px; height: 64px; }
+    </style></head><body><canvas width="160" height="64"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 160,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            ctx.font = '700 36px Arial';
+            const measured = ctx.measureText('Hello');
+            if (!(measured.width > 55 && measured.width < 150) || !(measured.actualBoundingBoxAscent > 25) || !(measured.actualBoundingBoxDescent > 0)) {
+                throw new Error('unexpected text metrics: ' + JSON.stringify(measured));
+            }
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('Hello', 10, 46);
+            ctx.save();
+            ctx.font = '700 36px Arial';
+            ctx.fillStyle = ctx.createLinearGradient(0, 0, 10, 0);
+            let gradientRejected = false;
+            try { ctx.fillText('x', 0, 10); } catch (error) { gradientRejected = error.name === 'NotSupportedError'; }
+            ctx.restore();
+            if (!gradientRejected) throw new Error('gradient text was silently accepted');
+            let strokeRejected = false;
+            try { ctx.strokeText('x', 0, 10); } catch (_) { strokeRejected = true; }
+            if (!strokeRejected) throw new Error('strokeText was silently accepted');
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    let mut count = 0_usize;
+    let mut min_x = u32::MAX;
+    let mut max_x = 0;
+    let mut min_y = u32::MAX;
+    let mut max_y = 0;
+    for y in 0..64 {
+        for x in 0..160 {
+            let pixel = frame.pixel(x, y).unwrap();
+            if pixel[0] > 180 && pixel[1] > 180 && pixel[2] > 180 {
+                count += 1;
+                min_x = min_x.min(x);
+                max_x = max_x.max(x);
+                min_y = min_y.min(y);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+    assert!(count > 180, "too few rendered glyph pixels: {count}");
+    assert!(
+        min_x >= 8 && max_x < 150,
+        "horizontal glyph bounds: {min_x}..{max_x}"
+    );
+    assert!(
+        min_y <= 22 && (42..=46).contains(&max_y),
+        "baseline bounds: {min_y}..{max_y}"
+    );
+
+    document
+        .execute(
+            r"
+            ctx.clearRect(0, 0, 160, 64);
+            ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+            ctx.fillText('A', 80, 48);
+            ",
+        )
+        .unwrap();
+    let aligned = document.render_at_time(1.0).unwrap();
+    let xs: Vec<u32> = (0..160)
+        .filter(|x| (0..64).any(|y| aligned.pixel(*x, y).unwrap()[0] > 180))
+        .collect();
+    let left = *xs.first().unwrap();
+    let right = *xs.last().unwrap();
+    let doubled_center = left + right;
+    assert!(
+        (154..=166).contains(&doubled_center),
+        "centered glyph doubled midpoint {doubled_center}"
+    );
 }

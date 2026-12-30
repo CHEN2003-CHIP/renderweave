@@ -5,6 +5,8 @@
 //! wrappers cannot drift into a second DOM implementation.
 
 use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use renderweave_script::ScriptRuntime;
@@ -20,14 +22,40 @@ use crate::{WebDocument, WebFrame, WebRenderError, WebRenderOptions};
 pub struct ScriptedWebDocument {
     web: Rc<RefCell<WebDocument>>,
     script: ScriptRuntime,
+    diagnostics: Rc<RefCell<Vec<String>>>,
 }
 
 impl ScriptedWebDocument {
     /// Creates a Web document plus an isolated `QuickJS` context and DOM bridge.
     #[allow(clippy::too_many_lines)]
     pub fn new(source: &str, options: WebRenderOptions) -> Result<Self, WebRenderError> {
+        Self::new_with_base(source, options, None)
+    }
+
+    /// Reads an HTML file, runs its classic scripts and resolves relative `<script src>`
+    /// paths from the file's directory.
+    pub fn from_file(
+        path: impl AsRef<Path>,
+        options: WebRenderOptions,
+    ) -> Result<Self, WebRenderError> {
+        let path = path.as_ref();
+        let source = fs::read_to_string(path).map_err(|source| WebRenderError::ReadFile {
+            path: path.to_owned(),
+            source,
+        })?;
+        Self::new_with_base(&source, options, path.parent())
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn new_with_base(
+        source: &str,
+        options: WebRenderOptions,
+        base_dir: Option<&Path>,
+    ) -> Result<Self, WebRenderError> {
         let web = Rc::new(RefCell::new(WebDocument::new(source, options)?));
         let script = ScriptRuntime::new()?;
+        let diagnostics = Rc::new(RefCell::new(Vec::new()));
+        let diagnostic_state = Rc::clone(&diagnostics);
 
         script.with_context(|context| {
             let globals = context.globals();
@@ -53,6 +81,14 @@ impl ScriptedWebDocument {
                         .flatten()
                         .and_then(|handle| i64::try_from(handle).ok())
                         .unwrap_or(-1)
+                })?,
+            )?;
+
+            let diagnostic_state = Rc::clone(&diagnostic_state);
+            globals.set(
+                "__rw_report_diagnostic",
+                Function::new(context.clone(), move |message: String| {
+                    diagnostic_state.borrow_mut().push(message);
                 })?,
             )?;
 
@@ -402,6 +438,91 @@ impl ScriptedWebDocument {
 
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_canvas_create_linear_gradient",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, x0: f32, y0: f32, x1: f32, y1: f32| -> i64 {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .map_or(-1, |surface| surface.create_linear_gradient(x0, y0, x1, y1))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_create_radial_gradient",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64,
+                          x0: f32,
+                          y0: f32,
+                          r0: f32,
+                          x1: f32,
+                          y1: f32,
+                          r1: f32|
+                          -> i64 {
+                        state.borrow().canvas_surface(handle).map_or(-1, |surface| {
+                            surface.create_radial_gradient(x0, y0, r0, x1, y1, r1)
+                        })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_gradient_add_stop",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, gradient: u32, offset: f32, color: String| -> u8 {
+                        state.borrow().canvas_surface(handle).map_or(3, |surface| {
+                            surface.add_gradient_stop(gradient, offset, &color)
+                        })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_fill_gradient",
+                Function::new(context.clone(), move |handle: i64, gradient: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_fill_gradient(gradient))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_stroke_gradient",
+                Function::new(context.clone(), move |handle: i64, gradient: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_stroke_gradient(gradient))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_fill_gradient_id",
+                Function::new(context.clone(), move |handle: i64| -> i64 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(-1, |surface| surface.fill_gradient_id())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_stroke_gradient_id",
+                Function::new(context.clone(), move |handle: i64| -> i64 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(-1, |surface| surface.stroke_gradient_id())
+                })?,
+            )?;
+
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_canvas_line_width",
                 Function::new(context.clone(), move |handle: i64| -> f32 {
                     state
@@ -468,6 +589,49 @@ impl ScriptedWebDocument {
                         .borrow()
                         .canvas_surface(handle)
                         .is_some_and(|surface| surface.set_miter_limit(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_line_dash",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, values: Vec<f32>| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.set_line_dash(values))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_line_dashes",
+                Function::new(context.clone(), move |handle: i64| -> Vec<f32> {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or_else(Vec::new, |surface| surface.line_dashes())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_line_dash_offset",
+                Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_line_dash_offset(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_line_dash_offset",
+                Function::new(context.clone(), move |handle: i64| -> f32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0.0, |surface| surface.line_dash_offset())
                 })?,
             )?;
             let state = Rc::clone(&web);
@@ -629,6 +793,32 @@ impl ScriptedWebDocument {
                     state.borrow().options().width
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_fill_text",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, text: String, x: f32, y: f32| -> u8 {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .map_or(1, |surface| surface.fill_text(&text, x, y))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_measure_text",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, text: String| -> Vec<f32> {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .map_or_else(Vec::new, |surface| surface.measure_text(&text))
+                    },
+                )?,
+            )?;
 
             let state = Rc::clone(&web);
             globals.set(
@@ -642,7 +832,72 @@ impl ScriptedWebDocument {
         })?;
 
         script.execute(include_str!("dom_bootstrap.js"))?;
-        Ok(Self { web, script })
+        let document = Self {
+            web,
+            script,
+            diagnostics,
+        };
+        document.run_document_scripts(base_dir)?;
+        Ok(document)
+    }
+
+    fn run_document_scripts(&self, base_dir: Option<&Path>) -> Result<(), WebRenderError> {
+        let scripts = self.web.borrow().document_scripts();
+        for (index, script) in scripts.into_iter().enumerate() {
+            if script.nomodule {
+                continue;
+            }
+            let script_type = script
+                .script_type
+                .split(';')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase();
+            if script_type == "module" {
+                self.diagnostics.borrow_mut().push(format!(
+                    "script[{index}] type=module is not executed yet (import maps, module graphs and async fetching are unsupported)"
+                ));
+                continue;
+            }
+            let is_classic = script_type.is_empty()
+                || script_type.contains("javascript")
+                || script_type.contains("ecmascript");
+            if !is_classic {
+                // Data blocks such as application/json are intentionally inert.
+                continue;
+            }
+
+            let code = if let Some(source) = script.src.as_deref() {
+                let Some(path) = resolve_local_script(base_dir, source) else {
+                    self.diagnostics.borrow_mut().push(format!(
+                        "script[{index}] external source '{source}' was skipped: only local file scripts are supported"
+                    ));
+                    continue;
+                };
+                fs::read_to_string(&path)
+                    .map_err(|source| WebRenderError::ReadFile { path, source })?
+            } else {
+                script.source
+            };
+            if code.trim().is_empty() {
+                continue;
+            }
+
+            self.script.execute(&format!(
+                "document.currentScript = __rw_node({});",
+                script.handle
+            ))?;
+            let execution = self.script.execute(&code);
+            let _ = self.script.execute("document.currentScript = null;");
+            execution?;
+        }
+        Ok(())
+    }
+
+    /// Non-fatal compatibility gaps encountered while executing document scripts.
+    pub fn diagnostics(&self) -> Vec<String> {
+        self.diagnostics.borrow().clone()
     }
 
     /// Executes script immediately in the document context.
@@ -659,4 +914,27 @@ impl ScriptedWebDocument {
     pub fn render_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
         self.web.borrow_mut().render_at_time(time_seconds)
     }
+}
+
+fn resolve_local_script(base_dir: Option<&Path>, source: &str) -> Option<PathBuf> {
+    let source = source.trim();
+    let lower = source.to_ascii_lowercase();
+    if lower.starts_with("http:")
+        || lower.starts_with("https:")
+        || lower.starts_with("//")
+        || lower.starts_with("data:")
+        || lower.starts_with("blob:")
+    {
+        return None;
+    }
+    let path = source
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .replace("%20", " ");
+    if let Some(file_path) = path.strip_prefix("file://") {
+        let file_path = file_path.strip_prefix('/').unwrap_or(file_path);
+        return Some(PathBuf::from(file_path));
+    }
+    base_dir.map(|directory| directory.join(path))
 }
