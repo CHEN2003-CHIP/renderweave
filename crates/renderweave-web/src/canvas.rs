@@ -119,6 +119,7 @@ struct WebGlState {
     matrices: HashMap<i32, [f32; 16]>,
     viewport: [i32; 4],
     blend_enabled: bool,
+    blend_additive: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -172,6 +173,7 @@ impl WebGlState {
                 i32::try_from(height).unwrap_or(i32::MAX),
             ],
             blend_enabled: false,
+            blend_additive: false,
         }
     }
 }
@@ -300,6 +302,16 @@ impl CanvasSurface {
 
     pub(crate) fn webgl_enable_blend(&self, enabled: bool) {
         self.lock().webgl.blend_enabled = enabled;
+    }
+
+    pub(crate) fn webgl_blend_func(&self, source: u32, destination: u32) -> bool {
+        let additive = match (source, destination) {
+            (0x0302, 0x0303) => false, // SRC_ALPHA, ONE_MINUS_SRC_ALPHA
+            (0x0302, 0x0001) | (0x0001, 0x0001) => true, // SRC_ALPHA/ONE, ONE
+            _ => return false,
+        };
+        self.lock().webgl.blend_additive = additive;
+        true
     }
 
     pub(crate) fn webgl_viewport(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
@@ -622,7 +634,11 @@ impl CanvasSurface {
             alpha,
         );
         paint.blend_mode = if inner.webgl.blend_enabled {
-            BlendMode::SourceOver
+            if inner.webgl.blend_additive {
+                BlendMode::Plus
+            } else {
+                BlendMode::SourceOver
+            }
         } else {
             BlendMode::Source
         };
@@ -772,7 +788,11 @@ impl CanvasSurface {
             channel_from_unit(color[3]),
         );
         paint.blend_mode = if inner.webgl.blend_enabled {
-            BlendMode::SourceOver
+            if inner.webgl.blend_additive {
+                BlendMode::Plus
+            } else {
+                BlendMode::SourceOver
+            }
         } else {
             BlendMode::Source
         };

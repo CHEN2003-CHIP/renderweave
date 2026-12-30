@@ -1144,4 +1144,22 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         blended[0] > 140 && (35..=70).contains(&blended[1]) && (60..=95).contains(&blended[2]),
         "BLEND-enabled SourceOver pixel: {blended:?}"
     );
+    document
+        .execute(
+            r"
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+            gl.clearColor(0.2, 0.4, 0.6, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            const blendError = gl.getError();
+            if (blendError !== gl.NO_ERROR) throw new Error('additive blend draw failed: ' + blendError);
+            gl.blendFunc(gl.ZERO, gl.ONE);
+            if (gl.getError() !== gl.INVALID_ENUM) throw new Error('unsupported blendFunc was accepted');
+            ",
+        )
+        .unwrap();
+    let additive = document.render_at_time(6.0).unwrap().pixel(3, 8).unwrap();
+    assert!(
+        additive[0] > 160 && (90..=115).contains(&additive[1]) && additive[2] > 140,
+        "additive blend pixel: {additive:?}"
+    );
 }

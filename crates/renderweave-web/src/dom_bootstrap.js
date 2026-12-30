@@ -694,6 +694,7 @@ class __RWWebGLRenderingContext {
             INVALID_ENUM: 0x0500, INVALID_VALUE: 0x0501, INVALID_OPERATION: 0x0502,
             BUFFER_SIZE: 0x8764, DYNAMIC_DRAW: 0x88E8, STREAM_DRAW: 0x88E0,
             BYTE: 0x1400, SHORT: 0x1402, INT: 0x1404,
+            ZERO: 0, ONE: 1, SRC_ALPHA: 0x0302, ONE_MINUS_SRC_ALPHA: 0x0303,
             VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
         });
@@ -721,6 +722,9 @@ class __RWWebGLRenderingContext {
     enable(capability) { this.__enabled.add(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true); if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, true); }
     disable(capability) { this.__enabled.delete(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false); if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, false); }
     isEnabled(capability) { return this.__enabled.has(capability); }
+    blendFunc(source, destination) {
+        if (!__rw_webgl_blend_func(this.__handle, source >>> 0, destination >>> 0)) this.__error = this.INVALID_ENUM;
+    }
     clear(mask) { __rw_webgl_clear(this.__handle, Number(mask) >>> 0); }
     getParameter(parameter) {
         if (parameter === this.VERSION) return 'WebGL 1.0 RenderWeave';

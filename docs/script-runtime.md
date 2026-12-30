@@ -243,9 +243,10 @@ masks preserve disabled RGBA channels and re-premultiply the resulting pixel.
 `viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
 the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
 triangle into a right-side viewport and verifies its final yellow pixels.
-`BLEND` is modeled at the enable level: disabled fragments replace the destination with
-`Source`, while enabled fragments use `SourceOver`. A half-alpha triangle test verifies
-both results. Custom `blendFunc`/`blendEquation` factor state is not implemented yet.
+`BLEND` disabled makes fragments replace the destination with `Source`. Enabled fragments
+use `SourceOver` for `blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` and additive `Plus` for
+`blendFunc(SRC_ALPHA, ONE)` / `(ONE, ONE)`. Half-alpha triangle tests verify replacement,
+SourceOver and additive pixels; unsupported factor pairs enter `INVALID_ENUM`.
 
 ## Real GSAP probe
 

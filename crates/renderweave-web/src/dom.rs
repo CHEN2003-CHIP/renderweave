@@ -1001,6 +1001,19 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_blend_func",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, source: u32, destination: u32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_blend_func(source, destination))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_viewport",
                 Function::new(
                     context.clone(),
