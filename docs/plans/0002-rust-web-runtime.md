@@ -1,0 +1,104 @@
+# Rust Web Runtime implementation plan
+
+## Objective
+
+Replace Chromium as RenderWeave's normal rendering engine without hiding the
+compatibility cost. A renderer counts as a substitute only when unmodified target
+projects render correctly; a native fast path is an optimization, never a requirement
+for users to rewrite input.
+
+## Non-negotiable acceptance gates
+
+1. Render unmodified HyperFrames projects and report the exact supported version/commit.
+2. Compare decoded frames against a pinned Chromium oracle on a public corpus. Report
+   SSIM/PSNR by feature, not one aggregate score over easy pages.
+3. Report separate metrics for static HTML/CSS, CSS animation, GSAP/DOM, Canvas, WebGL
+   and Three.js.
+4. Match output container/codec behavior before speed comparisons; a faster incomplete
+   render is a failure.
+5. Measure peak RSS, private GPU memory, cold/warm wall time, frames/second, cancellation
+   latency and crash recovery under equal concurrency.
+6. Count unsupported features explicitly and forbid silent rendering differences.
+
+## Architecture
+
+```text
+source project + resources
+        |
+        v
+stable document/resource snapshot
+        |
+        v
+RenderWeave Web Runtime (Rust)
+  DOM + CSS cascade/layout + text + JS/DOM APIs + Canvas/WebGL adapters
+        |
+        v
+display list -> Rust CPU/GPU backend -> frames -> FFmpeg
+        |
+        +--> capability report, pixel oracle, memory/render telemetry
+```
+
+The runtime is a headless Web renderer. Browser UI, profiles, extensions, password
+management, normal navigation and unrelated platform services are outside its scope.
+Full standards coverage remains the long-term correctness contract.
+
+## Component strategy
+
+- Evaluate and reuse modular Rust engines before writing new parsers: Blitz/Stylo for
+  DOM and CSS, Taffy for box layout, Parley for text, Vello CPU/GPU and wgpu for drawing.
+- Keep a strict adapter boundary. A dependency must not leak windowing, event loops or
+  platform UI into headless frame rendering.
+- JavaScript requires a real standards-capable engine plus DOM/Web APIs. Benchmark V8,
+  QuickJS and Boa against the supported GSAP/script corpus; do not select by language
+  purity alone.
+- Canvas, WebGL and WebGPU are separate compatibility protocols. A rasterizer alone is
+  not a DOM Canvas implementation.
+- Native modules are selected only after corpus and memory gates pass. Chromium remains
+  the compatibility oracle until then.
+
+## Deliverable phases
+
+### Phase A: ordinary HTML/CSS renderer spike
+
+Create an isolated `renderweave-web` crate that accepts regular HTML with classes, CSS
+selectors, variables and Flex/Grid layout. It must produce an offscreen RGBA frame without
+opening a window and without requiring `data-rw-id`.
+
+Exit evidence: a headless test renders a regular semantic HTML/CSS document, verifies
+pixel regions, and records process RSS/time against a pinned Chromium page.
+
+### Phase B: native animation timeline
+
+Drive CSS animations, transitions and Web Animations at explicit timestamps. Separate
+layout invalidation, paint invalidation and compositor-only animation. Frames must be
+deterministic without wall-clock sleeps.
+
+### Phase C: scripted DOM runtime
+
+Embed a JavaScript engine with a headless DOM/event/timer implementation. Start with a
+GSAP compatibility corpus under virtual time. Add DOM inspection/mutation and structured
+errors before arbitrary network-capable page execution.
+
+### Phase D: Canvas and GPU Web APIs
+
+Implement Canvas 2D, then WebGL/WebGL2 and WebGPU API semantics over Rust graphics
+backends. Use feature-by-feature conformance scenes and shader output hashes. Keep GPU
+readback and encoder paths pinned by adapter profile.
+
+### Phase E: compatibility controller
+
+Admit projects only when their feature manifest is supported. Until native coverage is
+sufficient, route complex projects to a pinned Chromium fallback and label the backend in
+every response. Persist semantic diffs so supported scenes migrate to Rust without user
+changes.
+
+## Initial implementation split
+
+- `renderweave-web`: HTML/CSS document headless renderer spike and capability manifest.
+- `renderweave-ir`: stable semantic edits and revisions; not the browser DOM itself.
+- `renderweave-render`: native primitives and later shared display-list backends.
+- `renderweave-encode`: format-neutral direct frame consumer.
+- `renderweave-agent` / MCP: backend-neutral inspection, planning and rendering.
+
+The existing explicit-subset importer remains a deterministic reference path. It is not
+the compatibility target and must not be marketed as a HyperFrames replacement.
