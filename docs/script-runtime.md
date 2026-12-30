@@ -243,6 +243,10 @@ masks preserve disabled RGBA channels and re-premultiply the resulting pixel.
 `viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
 the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
 triangle into a right-side viewport and verifies its final yellow pixels.
+Vertex position attributes accept `BYTE`, `UNSIGNED_BYTE`, `SHORT`, `UNSIGNED_SHORT`,
+`INT`, `UNSIGNED_INT` and `FLOAT`; normalized integer components use their standard
+ranges, and default stride is derived from component size × attribute size. A normalized
+`Uint8Array` vertex test verifies the cyan triangle in final-page pixels.
 `BLEND` disabled makes fragments replace the destination with `Source`. Enabled fragments
 use `SourceOver` for `blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` and additive `Plus` for
 `blendFunc(SRC_ALPHA, ONE)` / `(ONE, ONE)`. Half-alpha triangle tests verify replacement,

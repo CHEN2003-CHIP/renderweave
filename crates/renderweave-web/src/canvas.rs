@@ -570,18 +570,14 @@ impl CanvasSurface {
         let Some(buffer_id) = attribute.buffer else {
             return false;
         };
-        if !attribute.enabled
-            || attribute.size < 2
-            || attribute.kind != 0x1406
-            || attribute.normalized
-        {
+        if !attribute.enabled || attribute.size < 2 {
             return false;
         }
         let Some(buffer) = inner.webgl.buffers.get(&buffer_id) else {
             return false;
         };
         let stride = if attribute.stride == 0 {
-            8
+            webgl_component_size(attribute.kind) * usize::from(attribute.size)
         } else {
             attribute.stride
         };
@@ -609,12 +605,25 @@ impl CanvasSurface {
             let Some(start) = start else {
                 return false;
             };
-            if start + 8 > buffer.len() {
+            let component_size = webgl_component_size(attribute.kind);
+            if start + component_size * 2 > buffer.len() {
                 return false;
             }
-            let x = f32::from_le_bytes(buffer[start..start + 4].try_into().unwrap()) + offset[0];
-            let y =
-                f32::from_le_bytes(buffer[start + 4..start + 8].try_into().unwrap()) + offset[1];
+            let Some(raw_x) =
+                webgl_read_component(buffer, start, attribute.kind, attribute.normalized)
+            else {
+                return false;
+            };
+            let Some(raw_y) = webgl_read_component(
+                buffer,
+                start + component_size,
+                attribute.kind,
+                attribute.normalized,
+            ) else {
+                return false;
+            };
+            let x = raw_x + offset[0];
+            let y = raw_y + offset[1];
             let Some((x, y)) = webgl_clip_position(matrix.as_ref(), x, y) else {
                 return false;
             };
@@ -708,11 +717,7 @@ impl CanvasSurface {
         let Some(position_buffer_id) = attribute.buffer else {
             return false;
         };
-        if !attribute.enabled
-            || attribute.size < 2
-            || attribute.kind != 0x1406
-            || attribute.normalized
-        {
+        if !attribute.enabled || attribute.size < 2 {
             return false;
         }
         let Some(position_buffer) = inner.webgl.buffers.get(&position_buffer_id).cloned() else {
@@ -732,7 +737,7 @@ impl CanvasSurface {
             return false;
         }
         let stride = if attribute.stride == 0 {
-            8
+            webgl_component_size(attribute.kind) * usize::from(attribute.size)
         } else {
             attribute.stride
         };
@@ -763,13 +768,28 @@ impl CanvasSurface {
             else {
                 return false;
             };
-            if start + 8 > position_buffer.len() {
+            let component_size = webgl_component_size(attribute.kind);
+            if start + component_size * 2 > position_buffer.len() {
                 return false;
             }
-            let x = f32::from_le_bytes(position_buffer[start..start + 4].try_into().unwrap())
-                + offset[0];
-            let y = f32::from_le_bytes(position_buffer[start + 4..start + 8].try_into().unwrap())
-                + offset[1];
+            let Some(raw_x) = webgl_read_component(
+                &position_buffer,
+                start,
+                attribute.kind,
+                attribute.normalized,
+            ) else {
+                return false;
+            };
+            let Some(raw_y) = webgl_read_component(
+                &position_buffer,
+                start + component_size,
+                attribute.kind,
+                attribute.normalized,
+            ) else {
+                return false;
+            };
+            let x = raw_x + offset[0];
+            let y = raw_y + offset[1];
             let Some((x, y)) = webgl_clip_position(matrix.as_ref(), x, y) else {
                 return false;
             };
@@ -2018,6 +2038,50 @@ fn webgl_viewport_position(
         x + (ndc_x + 1.0) * 0.5 * width,
         canvas_height as f32 - (y + (ndc_y + 1.0) * 0.5 * height),
     )
+}
+
+const fn webgl_component_size(kind: u32) -> usize {
+    match kind {
+        0x1400 | 0x1401 => 1,
+        0x1402 | 0x1403 => 2,
+        _ => 4,
+    }
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn webgl_read_component(bytes: &[u8], offset: usize, kind: u32, normalized: bool) -> Option<f32> {
+    let size = webgl_component_size(kind);
+    let data = bytes.get(offset..offset.checked_add(size)?)?;
+    Some(match kind {
+        0x1400 => {
+            let value = f32::from(i8::from_le_bytes([data[0]]));
+            if normalized {
+                (value / 127.0).max(-1.0)
+            } else {
+                value
+            }
+        }
+        0x1401 => {
+            let value = f32::from(data[0]);
+            if normalized { value / 255.0 } else { value }
+        }
+        0x1402 => {
+            let value = f32::from(i16::from_le_bytes([data[0], data[1]]));
+            if normalized {
+                (value / 32767.0).max(-1.0)
+            } else {
+                value
+            }
+        }
+        0x1403 => {
+            let value = f32::from(u16::from_le_bytes([data[0], data[1]]));
+            if normalized { value / 65535.0 } else { value }
+        }
+        0x1404 => i32::from_le_bytes(data.try_into().ok()?) as f32,
+        0x1405 => u32::from_le_bytes(data.try_into().ok()?) as f32,
+        0x1406 => f32::from_le_bytes(data.try_into().ok()?),
+        _ => return None,
+    })
 }
 
 fn normalize_rect(x: f32, y: f32, width: f32, height: f32) -> (f32, f32, f32, f32) {

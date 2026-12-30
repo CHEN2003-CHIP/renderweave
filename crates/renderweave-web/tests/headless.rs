@@ -1162,4 +1162,24 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         additive[0] > 160 && (90..=115).contains(&additive[1]) && additive[2] > 140,
         "additive blend pixel: {additive:?}"
     );
+    document
+        .execute(
+            r"
+            gl.disable(gl.BLEND);
+            const byteBuffer = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, byteBuffer);
+            gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array([255,0, 255,255, 0,255]), gl.STATIC_DRAW);
+            gl.vertexAttribPointer(0, 2, gl.UNSIGNED_BYTE, true, 0, 0);
+            gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 0, 1, 1, 1);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('normalized byte attribute draw failed');
+            ",
+        )
+        .unwrap();
+    let normalized = document.render_at_time(7.0).unwrap().pixel(13, 2).unwrap();
+    assert!(
+        normalized[0] < 10 && normalized[1] > 245 && normalized[2] > 245,
+        "normalized UNSIGNED_BYTE vertex pixel: {normalized:?}"
+    );
 }
