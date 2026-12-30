@@ -710,6 +710,15 @@ impl CanvasSurface {
         ])
     }
 
+    pub(crate) fn webgl_texture_level_pixels(&self, id: u32, target: u32, level: i32) -> Vec<u8> {
+        self.lock()
+            .webgl
+            .textures
+            .get(&id)
+            .and_then(|texture| texture.levels.get(&(target, level)))
+            .map_or_else(Vec::new, |level| level.pixels.clone())
+    }
+
     pub(crate) fn webgl_glsl_compile(
         &self,
         existing_id: u32,

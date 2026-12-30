@@ -108,7 +108,9 @@ Unmodified Three.js 0.160 now executes a real `BufferGeometry + MeshBasicMateria
 renderer initialization, clear, camera projection, vertex/fragment programs and a green
 triangle on the Vello surface are verified by `tests/three.rs`. The same gate now uploads a
 real `DataTexture`, uses the generated `USE_MAP` shader, interpolates UV varyings with
-perspective correction and samples RGBA8 texels through sampler unit bindings.
+perspective correction and samples RGBA8 texels through sampler unit bindings. DOM texture
+uploads accept Canvas, ImageData and decoded Image sources with flip-Y and premultiply-alpha
+unpack state.
 
 This is still a single-material gate. Remaining work includes mipmaps/more sampler and
 pixel formats, stencil/framebuffer attachments, general blend

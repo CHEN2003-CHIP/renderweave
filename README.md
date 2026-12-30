@@ -85,7 +85,9 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   新增的 `renderweave-glsl` 先用 Naga 解析提升后的 GLSL ES，再由 Rust 解释类型化 IR；
   未修改的 Three.js 0.160 已能通过 `BufferGeometry + MeshBasicMaterial` 的相机投影、
   顶点/片元程序与三角形光栅化测试，并进一步通过 `DataTexture + UV + map` 的 varying
-  透视插值与纹理采样测试。当前仍是单材质、单个无光照纹理的纵向切片，尚不等于完整
+  透视插值与纹理采样测试。`texImage2D` 的 DOM 来源重载已支持 Canvas、ImageData、
+  `Image`/`<img>`，并处理 `UNPACK_FLIP_Y_WEBGL` 与预乘 Alpha。当前仍是单材质、单个
+  无光照纹理的纵向切片，尚不等于完整
   Three.js 或 WebGL 兼容。
 - 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **714 ms**，
   Chrome 捕获 **1554 ms**；峰值工作集 **130.8 MB** 对 **555.4 MB**；SSIM **0.9930**。
@@ -153,7 +155,9 @@ profiles or unrelated Chromium services:
   typed IR with Naga, and executes it in Rust. Unmodified Three.js 0.160 now passes both an
   unlit `BufferGeometry + MeshBasicMaterial` camera-projection gate and a `DataTexture` +
   UV + `map` gate with perspective-correct varying interpolation and RGBA8 sampling. This
-  remains a narrow single-material slice, not general Three.js compatibility.
+  remains a narrow single-material slice, not general Three.js compatibility. The 6-argument
+  `texImage2D` overload accepts Canvas, ImageData and Image-backed sources with unpack row
+  flipping and alpha premultiplication.
 - On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **714 ms** for Rust
   init + render versus **1554 ms** for Chrome warm CDP capture, **130.8 MB** versus
   **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing

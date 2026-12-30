@@ -295,7 +295,11 @@ Texture upload storage has a configured limit of `MAX_TEXTURE_SIZE=4096`, eight 
 texture units and eight combined units. RGBA8 base-level sampling and unit bindings work
 through the typed shader path; mipmaps, compressed formats and wider pixel types remain
 open. `MAX_VARYING_VECTORS` reports 8 and vertex/fragment uniform vector capacity reports
-256.
+256. `texImage2D` supports the typed-array/`ArrayBuffer`/null overload and the WebGL 1
+object overload for Canvas backing stores, `ImageData`, standalone `Image` and DOM `<img>`.
+The Rust canvas/image backend converts those sources to RGBA8; `pixelStorei` tracks
+`UNPACK_ALIGNMENT`, `UNPACK_FLIP_Y_WEBGL`, `UNPACK_PREMULTIPLY_ALPHA_WEBGL` and color-space
+conversion state, and object uploads apply row flipping and alpha premultiplication.
 `viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
 the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
 triangle into a right-side viewport and verifies its final yellow pixels.

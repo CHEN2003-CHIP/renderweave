@@ -920,6 +920,40 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_decoded_image_rgba",
+                Function::new(context.clone(), move |image_id: u32| -> Vec<u8> {
+                    let web = state.borrow();
+                    let Some((_, _, pixels)) = web.decoded_image(image_id) else {
+                        return Vec::new();
+                    };
+                    let mut output = Vec::with_capacity(pixels.len());
+                    for pixel in pixels.chunks_exact(4) {
+                        let alpha = pixel[3];
+                        let unpremultiply = |channel: u8| -> u8 {
+                            if alpha == 0 {
+                                0
+                            } else {
+                                u8::try_from(
+                                    ((u16::from(channel) * 255 + u16::from(alpha) / 2)
+                                        / u16::from(alpha))
+                                    .min(255),
+                                )
+                                .unwrap_or(255)
+                            }
+                        };
+                        output.extend_from_slice(&[
+                            unpremultiply(pixel[0]),
+                            unpremultiply(pixel[1]),
+                            unpremultiply(pixel[2]),
+                            alpha,
+                        ]);
+                    }
+                    output
+                })?,
+            )?;
+
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_canvas_draw_decoded_image",
                 Function::new(
                     context.clone(),
@@ -1392,6 +1426,21 @@ impl ScriptedWebDocument {
                             .canvas_surface(handle)
                             .and_then(|surface| surface.webgl_texture_level_info(id, target, level))
                             .unwrap_or_default()
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_texture_level_pixels",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, id: u32, target: u32, level: i32| -> Vec<u8> {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .map_or_else(Vec::new, |surface| {
+                                surface.webgl_texture_level_pixels(id, target, level)
+                            })
                     },
                 )?,
             )?;

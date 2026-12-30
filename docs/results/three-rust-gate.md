@@ -51,6 +51,12 @@ UV coordinates. The final frame must contain substantial red and blue regions; a
 miss or a single sampled color fails the test. `renderweave-glsl/tests/runtime.rs` covers
 the same varying/sampler path without Three.js.
 
+The 6-argument WebGL 1 `texImage2D` overload accepts `Canvas`, `ImageData`, standalone
+`Image` and DOM `<img>` sources. Pixel data comes from the existing Rust Canvas surface or
+decoded-image registry, with straight-RGBA conversion plus `UNPACK_FLIP_Y_WEBGL` and
+`UNPACK_PREMULTIPLY_ALPHA_WEBGL`. A byte-exact test verifies canvas row order, vertically
+flipped ImageData and premultiplied translucent texels.
+
 ## What this proves
 
 - QuickJS can load the unminified Three.js ES module graph and initialize the WebGL renderer.

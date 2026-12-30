@@ -1474,3 +1474,43 @@ fn webgl_glsl_depth_mask_clear_and_culling_change_pixels() {
         Some([0, 0, 0, 255])
     );
 }
+
+#[test]
+fn webgl_tex_image_accepts_canvas_imagedata_flip_and_premultiply() {
+    let html = r#"<!doctype html><html><body><canvas id="stage" width="8" height="8"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const source = document.createElement('canvas');
+        source.width = 1; source.height = 2;
+        const context = source.getContext('2d');
+        context.fillStyle = '#ff0000'; context.fillRect(0, 0, 1, 1);
+        context.fillStyle = '#0000ff'; context.fillRect(0, 1, 1, 1);
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        const raw = () => __rw_webgl_texture_level_pixels(gl.__handle, texture.__id, gl.TEXTURE_2D, 0);
+
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        if (raw().join(',') !== '255,0,0,255,0,0,255,255') throw new Error('canvas rows were not uploaded top-first');
+
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        const rows = new ImageData(new Uint8ClampedArray([255,0,0,255, 0,0,255,255]), 1, 2);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, rows);
+        if (raw().join(',') !== '0,0,255,255,255,0,0,255') throw new Error('UNPACK_FLIP_Y_WEBGL did not reverse rows');
+
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        const translucent = new ImageData(new Uint8ClampedArray([200,100,50,128]), 1, 1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, translucent);
+        if (raw().join(',') !== '100,50,25,128') throw new Error('UNPACK_PREMULTIPLY_ALPHA_WEBGL mismatch');
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('DOM texture upload set a WebGL error');
+    </script></body></html>"#;
+    ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 8,
+            height: 8,
+        },
+    )
+    .unwrap();
+}
