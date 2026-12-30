@@ -702,6 +702,8 @@ class __RWWebGLRenderingContext {
             BYTE: 0x1400, SHORT: 0x1402, INT: 0x1404,
             ZERO: 0, ONE: 1, SRC_ALPHA: 0x0302, ONE_MINUS_SRC_ALPHA: 0x0303,
             FUNC_ADD: 0x8006, FUNC_SUBTRACT: 0x800A, FUNC_REVERSE_SUBTRACT: 0x800B,
+            LOW_FLOAT: 0x8DF0, MEDIUM_FLOAT: 0x8DF1, HIGH_FLOAT: 0x8DF2,
+            LOW_INT: 0x8DF3, MEDIUM_INT: 0x8DF4, HIGH_INT: 0x8DF5,
             VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
             SHADER_TYPE: 0x8B4F, DELETE_STATUS: 0x8B80, ATTACHED_SHADERS: 0x8B85,
@@ -771,6 +773,17 @@ class __RWWebGLRenderingContext {
     }
     getExtension() { return null; }
     getSupportedExtensions() { return []; }
+    getShaderPrecisionFormat(shaderType, precisionType) {
+        if ((shaderType !== this.VERTEX_SHADER && shaderType !== this.FRAGMENT_SHADER) ||
+            ![this.LOW_FLOAT, this.MEDIUM_FLOAT, this.HIGH_FLOAT, this.LOW_INT, this.MEDIUM_INT, this.HIGH_INT].includes(precisionType)) {
+            this.__setError(this.INVALID_ENUM); return null;
+        }
+        const integer = precisionType === this.LOW_INT || precisionType === this.MEDIUM_INT || precisionType === this.HIGH_INT;
+        const low = precisionType === this.LOW_FLOAT || precisionType === this.LOW_INT;
+        const medium = precisionType === this.MEDIUM_FLOAT || precisionType === this.MEDIUM_INT;
+        const range = low ? 15 : medium ? 31 : 127;
+        return { rangeMin: range, rangeMax: range, precision: integer ? 0 : low ? 8 : medium ? 10 : 23 };
+    }
     getContextAttributes() { return { alpha: true, antialias: false, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true }; }
     isContextLost() { return false; }
     getError() { const error = this.__error; this.__error = this.NO_ERROR; return error; }

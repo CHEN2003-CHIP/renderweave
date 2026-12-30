@@ -279,6 +279,8 @@ limits `MAX_VERTEX_ATTRIBS=16` and `MAX_VIEWPORT_DIMS=[16384,16384]`.
 `IMPLEMENTATION_COLOR_READ_FORMAT` and `IMPLEMENTATION_COLOR_READ_TYPE` report the actual
 `readPixels` pair `RGBA` / `UNSIGNED_BYTE`.
 Unknown `getParameter` pnames return null and set `INVALID_ENUM`.
+`getShaderPrecisionFormat` reports f32-compatible range/precision values for the six
+lowp/mediump/highp float/int precision enums and rejects unknown enums.
 `viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
 the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
 triangle into a right-side viewport and verifies its final yellow pixels.

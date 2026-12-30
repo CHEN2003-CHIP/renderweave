@@ -975,6 +975,9 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             if (!(gl instanceof WebGLRenderingContext) || gl.canvas !== canvas) throw new Error('bad WebGL context');
             if (canvas.getContext('2d') !== null) throw new Error('canvas returned two context kinds');
             if (gl.getParameter(gl.VERSION) !== 'WebGL 1.0 RenderWeave' || gl.getExtension('OES_texture_float') !== null) throw new Error('bad WebGL metadata');
+            const precision = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+            if (!precision || precision.rangeMin !== 127 || precision.rangeMax !== 127 || precision.precision !== 23) throw new Error('fragment float precision query failed');
+            if (gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, 0x1234) !== null || gl.getError() !== gl.INVALID_ENUM) throw new Error('invalid precision enum was accepted');
             gl.clearColor(0.2, 0.4, 0.6, 1.0);
             gl.clear(gl.COLOR_BUFFER_BIT);
             if (gl.createShader(0x1234) !== null) throw new Error('invalid shader type was accepted');
