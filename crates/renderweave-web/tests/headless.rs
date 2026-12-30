@@ -1111,6 +1111,8 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             if (gl.getError() !== gl.NO_ERROR) throw new Error('viewport-transformed triangle draw failed');
             gl.deleteBuffer(indexBuffer);
             if (gl.isBuffer(indexBuffer)) throw new Error('deleted buffer still reported valid');
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+            if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('deleted buffer was rebound');
             // Keep the position buffer alive for the blend-mode assertions below.
             ",
         )

@@ -777,7 +777,7 @@ class __RWWebGLRenderingContext {
     }
     bindBuffer(target, buffer) {
         if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__error = this.INVALID_ENUM; return; }
-        if (buffer !== null && !(buffer instanceof __RWWebGLBuffer)) { this.__error = this.INVALID_OPERATION; return; }
+        if (buffer !== null && (!(buffer instanceof __RWWebGLBuffer) || !this.__buffers.has(buffer.__id))) { this.__error = this.INVALID_OPERATION; return; }
         if (target === this.ARRAY_BUFFER) this.__arrayBuffer = buffer;
         else this.__elementArrayBuffer = buffer;
     }

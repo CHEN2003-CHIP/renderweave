@@ -223,6 +223,8 @@ array, validates destination bounds, and maintains a clear-on-read `getError()` 
 and deletion store and update byte data in Rust with bounds checks; `BUFFER_USAGE`
 reports the last storage hint. `bufferData` rejects invalid targets or usage enums and
 `bufferSubData` rejects invalid targets with `INVALID_ENUM` before touching stored data.
+Deleted buffer handles cannot be rebound; `bindBuffer` validates live object identity and
+reports `INVALID_OPERATION`.
 Sixteen vertex attribute slots retain enabled state, bound buffer, component
 size/type, normalization, stride/offset and four-component constant values. These
 buffers and attributes feed the constrained program pipeline described below.
