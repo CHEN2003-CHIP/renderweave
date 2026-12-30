@@ -697,6 +697,7 @@ class __RWWebGLRenderingContext {
             ZERO: 0, ONE: 1, SRC_ALPHA: 0x0302, ONE_MINUS_SRC_ALPHA: 0x0303,
             VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
+            VALIDATE_STATUS: 0x8B83,
             FLOAT_VEC2: 0x8B50, FLOAT_VEC4: 0x8B52, FLOAT_MAT4: 0x8B5A,
         });
         return new Proxy(this, {
@@ -837,9 +838,14 @@ class __RWWebGLRenderingContext {
         if (parameter === this.LINK_STATUS) return !!program?.__linked;
         if (parameter === this.ACTIVE_ATTRIBUTES) return program?.__linked ? 1 : 0;
         if (parameter === this.ACTIVE_UNIFORMS) return program?.__linked ? (program.__offset ? 1 : 0) + (program.__matrix ? 1 : 0) + (program.__color ? 1 : 0) : 0;
+        if (parameter === this.VALIDATE_STATUS) return !!program?.__validated;
         return null;
     }
     getProgramInfoLog(program) { return program?.__log || ''; }
+    validateProgram(program) { if (program instanceof __RWWebGLProgram) program.__validated = program.__linked; }
+    isProgram(program) { return program instanceof __RWWebGLProgram; }
+    isShader(shader) { return shader instanceof __RWWebGLShader; }
+    isBuffer(buffer) { return buffer instanceof __RWWebGLBuffer && this.__buffers.has(buffer.__id); }
     getActiveAttrib(program, index) {
         if (!program?.__linked || index !== 0) return null;
         return { name: program.__vertex.__descriptor.attribute, size: 1, type: this.FLOAT_VEC2 };
@@ -868,6 +874,14 @@ class __RWWebGLRenderingContext {
     uniform4f(location, x, y, z, w) {
         if (!location || !Number.isInteger(location.__index)) { this.__error = this.INVALID_OPERATION; return; }
         if (!__rw_webgl_uniform4f(this.__handle, location.__index, Number(x), Number(y), Number(z), Number(w))) this.__error = this.INVALID_VALUE;
+    }
+    uniform2fv(location, value) {
+        if (!location || !Number.isInteger(location.__index) || value.length < 2) { this.__error = this.INVALID_VALUE; return; }
+        this.uniform4f(location, Number(value[0]), Number(value[1]), 0, 0);
+    }
+    uniform4fv(location, value) {
+        if (!location || !Number.isInteger(location.__index) || value.length < 4) { this.__error = this.INVALID_VALUE; return; }
+        this.uniform4f(location, Number(value[0]), Number(value[1]), Number(value[2]), Number(value[3]));
     }
     uniformMatrix4fv(location, transpose, value) {
         if (!location || !Number.isInteger(location.__index) || value.length !== 16) { this.__error = this.INVALID_VALUE; return; }

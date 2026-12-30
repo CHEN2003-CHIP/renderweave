@@ -1034,6 +1034,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
 
             const buffer = gl.createBuffer();
             if (!(buffer instanceof WebGLBuffer)) throw new Error('createBuffer did not return a buffer');
+            if (!gl.isBuffer(buffer)) throw new Error('buffer predicate failed');
             gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, 0, 3]), gl.STATIC_DRAW);
             if (gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) !== 24) throw new Error('wrong uploaded buffer size');
@@ -1059,6 +1060,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS) || !gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error('supported shader did not compile: ' + gl.getShaderInfoLog(vertex) + gl.getShaderInfoLog(fragment));
             const program = gl.createProgram();
             gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+            if (!gl.isProgram(program) || !gl.isShader(vertex)) throw new Error('program/shader predicates failed');
             gl.bindAttribLocation(program, 0, 'a_position'); gl.linkProgram(program);
             if (!gl.getProgramParameter(program, gl.LINK_STATUS) || gl.getAttribLocation(program, 'a_position') !== 0) throw new Error('shader link failed');
             if (gl.getActiveAttrib(program, 0).name !== 'a_position' || gl.getActiveAttrib(program, 0).type !== gl.FLOAT_VEC2) throw new Error('active attribute reflection failed');
@@ -1066,6 +1068,8 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             const uniformNames = [0, 1, 2].map(index => gl.getActiveUniform(program, index).name).sort().join(',');
             if (uniformNames !== 'u_color,u_matrix,u_offset') throw new Error('active uniform reflection failed: ' + uniformNames);
             gl.useProgram(program);
+            gl.validateProgram(program);
+            if (!gl.getProgramParameter(program, gl.VALIDATE_STATUS)) throw new Error('validateProgram failed');
             gl.uniform4f(gl.getUniformLocation(program, 'u_offset'), 0, 0, 0, 0);
             gl.uniformMatrix4fv(gl.getUniformLocation(program, 'u_matrix'), false, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
             gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 1, 0, 0, 1);
@@ -1099,6 +1103,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('viewport-transformed triangle draw failed');
             gl.deleteBuffer(indexBuffer);
+            if (gl.isBuffer(indexBuffer)) throw new Error('deleted buffer still reported valid');
             // Keep the position buffer alive for the blend-mode assertions below.
             ",
         )
