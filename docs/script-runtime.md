@@ -17,6 +17,19 @@ The boundary accepts JSON-compatible values through `eval_json`, executes statem
 supports synchronous ECMAScript values such as classes, template strings, regular
 expressions, closures, objects and arrays.
 
+## Virtual timers
+
+The context installs deterministic `setTimeout`, `setInterval`, `clearTimeout`,
+`clearInterval`, `requestAnimationFrame` and `cancelAnimationFrame` functions.
+`ScriptRuntime::advance_to_ms(target)` runs ready callbacks ordered by due timestamp and
+registration ID, advances the shared virtual clock, and lets callbacks enqueue nested
+tasks. Zero-delay intervals are clamped to one millisecond and one advance is capped at
+100,000 callback steps to prevent runaway scripts.
+
+The scheduler is deterministic and synchronous. It is not yet a full HTML event loop:
+microtask draining, rendering opportunities, network tasks, mutation observers and DOM
+event propagation still need the DOM bridge.
+
 ## Missing browser layer
 
 QuickJS is only a language engine. GSAP and web scripts also expect `window`, `document`,

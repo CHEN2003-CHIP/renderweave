@@ -6,8 +6,14 @@ use thiserror::Error;
 
 /// Script engine, conversion or virtual-clock failure.
 #[derive(Debug, Error)]
-#[error(transparent)]
-pub struct ScriptError(#[from] rquickjs::Error);
+pub enum ScriptError {
+    /// `QuickJS` compilation or execution failed.
+    #[error(transparent)]
+    Engine(#[from] rquickjs::Error),
+    /// One virtual-time advance exceeded its deterministic callback budget.
+    #[error("virtual time exceeded {0} callback steps")]
+    VirtualTimeOverrun(u32),
+}
 
 /// Isolated JavaScript context with an explicit virtual clock.
 ///
@@ -26,6 +32,7 @@ impl ScriptRuntime {
         let context = Context::full(&runtime)?;
         let instance = Self { runtime, context };
         instance.set_clock_ms(0)?;
+        instance.install_scheduler()?;
         Ok(instance)
     }
 
@@ -58,6 +65,83 @@ impl ScriptRuntime {
     /// Executes a script for its side effects.
     pub fn execute(&self, source: &str) -> Result<(), ScriptError> {
         self.context.with(|context| context.eval::<(), _>(source))?;
+        Ok(())
+    }
+
+    /// Runs queued timers and animation-frame callbacks through `target_ms`.
+    ///
+    /// Tasks execute by due time and registration ID. Callbacks scheduled by other
+    /// callbacks join the same queue. At most 100,000 callbacks may run in one call.
+    pub fn advance_to_ms(&self, target_ms: u64) -> Result<u32, ScriptError> {
+        let target_ms = i64::try_from(target_ms).map_err(|_| rquickjs::Error::Unknown)?;
+        self.context.with(|context| {
+            context.globals().set("__rw_target_ms", target_ms)?;
+            Ok::<(), rquickjs::Error>(())
+        })?;
+        let mut steps = 0_u32;
+        loop {
+            let ran = self.eval_json("__rw_runOne(__rw_target_ms)")?;
+            if ran.is_null() {
+                break;
+            }
+            steps = steps.saturating_add(1);
+            if steps > 100_000 {
+                return Err(ScriptError::VirtualTimeOverrun(steps));
+            }
+        }
+        self.set_clock_ms(target_ms.cast_unsigned())?;
+        Ok(steps)
+    }
+
+    fn install_scheduler(&self) -> Result<(), ScriptError> {
+        self.execute(
+            r"
+            globalThis.__rw_timers = new Map();
+            globalThis.__rw_next_timer = 1;
+            globalThis.__rw_schedule = (callback, delay, args, repeat, frame) => {
+                if (typeof callback !== 'function') throw new TypeError('callback must be a function');
+                let wait = Number(delay);
+                if (!Number.isFinite(wait) || wait < 0) wait = 0;
+                const id = __rw_next_timer++;
+                __rw_timers.set(id, {
+                    due: __rw_now_ms + wait,
+                    callback, args, repeat, frame,
+                    wait: Math.max(wait, 1),
+                });
+                return id;
+            };
+            globalThis.setTimeout = (callback, delay, ...args) =>
+                __rw_schedule(callback, delay, args, false, false);
+            globalThis.setInterval = (callback, delay, ...args) =>
+                __rw_schedule(callback, delay, args, true, false);
+            globalThis.clearTimeout = globalThis.clearInterval = id => { __rw_timers.delete(id); };
+            globalThis.requestAnimationFrame = callback => {
+                const id = __rw_schedule(callback, 1000 / 60, [], false, true);
+                return id;
+            };
+            globalThis.cancelAnimationFrame = id => { __rw_timers.delete(id); };
+            globalThis.__rw_runOne = target => {
+                let chosen = null;
+                for (const [id, timer] of __rw_timers) {
+                    if (timer.due > target) continue;
+                    if (chosen === null || timer.due < chosen.timer.due ||
+                        (timer.due === chosen.timer.due && id < chosen.id)) {
+                        chosen = { id, timer };
+                    }
+                }
+                if (chosen === null) return null;
+                __rw_timers.delete(chosen.id);
+                const timer = chosen.timer;
+                __rw_now_ms = timer.due;
+                if (timer.repeat) {
+                    __rw_timers.set(chosen.id, { ...timer, due: timer.due + timer.wait });
+                }
+                if (timer.frame) timer.callback(timer.due);
+                else timer.callback(...timer.args);
+                return timer.due;
+            };
+            ",
+        )?;
         Ok(())
     }
 

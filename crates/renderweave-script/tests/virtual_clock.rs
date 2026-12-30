@@ -1,6 +1,6 @@
 #![allow(missing_docs)]
 
-use renderweave_script::ScriptRuntime;
+use renderweave_script::{ScriptError, ScriptRuntime};
 
 #[test]
 fn modern_javascript_values_cross_the_json_boundary() {
@@ -33,4 +33,50 @@ fn clock_is_explicit_and_shared_by_date_and_performance() {
     assert_eq!(runtime.eval_json("counter").unwrap(), 1);
     runtime.set_clock_ms(900).unwrap();
     assert_eq!(runtime.eval_json("performance.now()").unwrap(), 900);
+}
+
+#[test]
+fn timers_and_animation_frames_obey_virtual_order() {
+    let runtime = ScriptRuntime::new().unwrap();
+    runtime
+        .execute(
+            r"
+            globalThis.log = [];
+            setTimeout(value => log.push(['late', value, performance.now()]), 20, 'b');
+            setTimeout(() => log.push(['early', performance.now()]), 10);
+            requestAnimationFrame(time => log.push(['frame', time]));
+            setTimeout(() => setTimeout(() => log.push(['nested', performance.now()]), 2), 21);
+            ",
+        )
+        .unwrap();
+    assert_eq!(runtime.advance_to_ms(30).unwrap(), 5);
+    let log = runtime.eval_json("log.map(entry => entry[0])").unwrap();
+    assert_eq!(log, serde_json::json!(["early", "frame", "late", "nested"]));
+    assert_eq!(runtime.eval_json("performance.now()").unwrap(), 30);
+    assert_eq!(runtime.eval_json("Date.now()").unwrap(), 30);
+}
+
+#[test]
+fn cancelled_and_overrun_timers_are_controlled() {
+    let runtime = ScriptRuntime::new().unwrap();
+    runtime
+        .execute(
+            r"
+            globalThis.cancelled = [];
+            const timeout = setTimeout(() => cancelled.push('bad'), 1);
+            clearTimeout(timeout);
+            const interval = setInterval(() => cancelled.push('bad'), 5);
+            clearInterval(interval);
+            ",
+        )
+        .unwrap();
+    assert_eq!(runtime.advance_to_ms(20).unwrap(), 0);
+    assert_eq!(runtime.eval_json("cancelled.length").unwrap(), 0);
+
+    let runaway = ScriptRuntime::new().unwrap();
+    runaway.execute("setInterval(() => {}, 0)").unwrap();
+    assert!(matches!(
+        runaway.advance_to_ms(200_000),
+        Err(ScriptError::VirtualTimeOverrun(_))
+    ));
 }

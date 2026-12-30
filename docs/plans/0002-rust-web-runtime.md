@@ -123,9 +123,11 @@ single-frame results do not yet establish video throughput or JavaScript compati
 
 Phase C begins with the isolated `renderweave-script` crate. RQuickJS/QuickJS-NG executes
 ordinary synchronous ECMAScript and exposes both `performance.now()` and `Date.now()`
-through one explicit virtual millisecond clock. DOM bindings, timers, promises and GSAP
-are not admitted yet; the adapter boundary allows later V8 evaluation without coupling
-scripts to the renderer.
+through one explicit virtual millisecond clock. DOM bindings, promise/microtask draining
+and GSAP are not admitted yet. Virtual timers and animation-frame queues are now implemented with
+deterministic due-time ordering, cancellation and a bounded callback count. DOM bindings,
+microtask draining and GSAP remain next; the adapter boundary allows later V8 evaluation
+without coupling scripts to the renderer.
 
 `WebDocument` now retains parsing, styled/layout DOM, font state and the Vello CPU
 renderer across explicit timestamp samples. A 1280x720, 30-frame CSS animation probe
