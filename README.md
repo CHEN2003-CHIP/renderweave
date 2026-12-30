@@ -137,7 +137,7 @@ profiles or unrelated Chromium services:
   system-font `fillText`, canvas/image `drawImage`, DOM `<img>` intrinsic-size layout and
   repaint with local/base64 data-URL decoding, plus ImageData read/write. Classic scripts, DOMContentLoaded/load
   and Promise microtasks run in order;
-  bare/remote modules, remote fetching, advanced Canvas text/video and WebGL report explicit gaps.
+  bare/remote modules, remote fetching, advanced Canvas text/video and full WebGL/Three.js report explicit gaps.
 - WebGL 1 now has Rust-backed clears, RGBA `readPixels`, buffers, vertex attributes and a
   constrained pass-through GLSL triangle rasterizer; full GLSL, textures and Three.js are not implemented yet.
 - On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **714 ms** for Rust

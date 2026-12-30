@@ -93,12 +93,19 @@ base64 data-URL image decoding, and one-line solid system-font `fillText`/`measu
 with exact-pixel tests in `headless.rs`. It does not yet cover web fonts/complex
 shaping/stroked or gradient text, video/ImageData drawImage sources,
 source-rectangle drawImage, network/blob images, non-zero radial inner radii,
-shadows, patterns or Path2D, and WebGL/WebGL2/WebGPU remain unimplemented. `getContext('webgl')`
-returns `null` and records an explicit capability warning. These are real gates, not an
-implied replacement for browser Canvas/Three.js compatibility. A first WebGL 1 context
-foundation now exposes real `clearColor`/`colorMask`/`scissor`/`clear` state backed by
-the same Rust surface, with exact Vello page pixels. Shaders, buffers, GLSL translation,
-textures and draw calls remain the next major implementation gate.
+shadows, patterns or Path2D. `getContext('webgl')` now returns a real Rust-backed context;
+WebGL2/WebGPU still return an explicit capability gap. These are real gates, not an
+implied replacement for browser Canvas/Three.js compatibility.
+
+The WebGL 1 vertical slice now covers `clearColor`, color masking, scissor clipping,
+`clear`, `readPixels`, viewport mapping, BLEND/FUNC_ADD modes, typed `WebGLBuffer` uploads
+and sub-updates, 16 vertex attribute slots, and selected typed/normalized attribute
+formats. Shader/program lifecycle, reflection, constrained pass-through GLSL, uniform
+offset/mat4/color values, `drawArrays(TRIANGLES/TRIANGLE_STRIP)` and
+`drawElements(UNSIGNED_BYTE/UNSIGNED_SHORT)` rasterize real Vello pixels with exact-pixel
+tests. Remaining gates are general GLSL ES compilation, multiple attributes/varyings,
+textures and samplers, depth/stencil, framebuffers, general blend equations/topology
+edge handling, WebGL2, GPU acceleration and Three.js conformance.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers
