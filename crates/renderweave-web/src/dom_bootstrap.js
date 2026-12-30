@@ -779,7 +779,9 @@ class __RWWebGLRenderingContext {
         else this.__elementArrayBuffer = buffer;
     }
     bufferData(target, data, usage) {
-        const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : target === this.ELEMENT_ARRAY_BUFFER ? this.__elementArrayBuffer : null;
+        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__error = this.INVALID_ENUM; return; }
+        if (usage !== this.STATIC_DRAW && usage !== this.DYNAMIC_DRAW && usage !== this.STREAM_DRAW) { this.__error = this.INVALID_ENUM; return; }
+        const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : this.__elementArrayBuffer;
         if (!buffer) { this.__error = this.INVALID_OPERATION; return; }
         let bytes;
         if (typeof data === 'number') {
@@ -793,7 +795,8 @@ class __RWWebGLRenderingContext {
         else buffer.__usage = usage;
     }
     bufferSubData(target, offset, data) {
-        const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : target === this.ELEMENT_ARRAY_BUFFER ? this.__elementArrayBuffer : null;
+        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__error = this.INVALID_ENUM; return; }
+        const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : this.__elementArrayBuffer;
         if (!buffer || (!ArrayBuffer.isView(data) && !(data instanceof ArrayBuffer))) { this.__error = this.INVALID_OPERATION; return; }
         offset = Number(offset);
         if (!Number.isInteger(offset) || offset < 0) { this.__error = this.INVALID_VALUE; return; }

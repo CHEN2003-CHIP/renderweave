@@ -221,10 +221,11 @@ array, validates destination bounds, and maintains a clear-on-read `getError()` 
 `WebGLBuffer` objects and target bindings are live for `ARRAY_BUFFER` and
 `ELEMENT_ARRAY_BUFFER`: `bufferData`, `bufferSubData`, `getBufferParameter(BUFFER_SIZE)`
 and deletion store and update byte data in Rust with bounds checks; `BUFFER_USAGE`
-reports the last storage hint. Sixteen vertex
-attribute slots retain enabled state, bound buffer, component size/type, normalization,
-stride/offset and four-component constant values. These buffers and attributes are ready
-for the vertex pipeline but cannot be drawn until programs/GLSL are implemented.
+reports the last storage hint. `bufferData` rejects invalid targets or usage enums and
+`bufferSubData` rejects invalid targets with `INVALID_ENUM` before touching stored data.
+Sixteen vertex attribute slots retain enabled state, bound buffer, component
+size/type, normalization, stride/offset and four-component constant values. These
+buffers and attributes feed the constrained program pipeline described below.
 
 The first drawing vertical slice accepts a deliberately small GLSL ES 1.0 program shape:
 one `attribute vec2` attribute, optional additive `uniform vec2` offset, optional `mat4`
