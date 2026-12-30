@@ -1076,13 +1076,20 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 1, 0, 0, 1);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('matrix-transformed triangle draw failed');
+            gl.uniformMatrix4fv(gl.getUniformLocation(program, 'u_matrix'), false, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
+            gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 0, 0, 1, 1);
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(0, 0, 4, 12);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.disable(gl.SCISSOR_TEST);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('scissored triangle draw failed');
             gl.deleteBuffer(indexBuffer);
             gl.deleteBuffer(buffer);
             ",
         )
         .unwrap();
     let drawn = document.render_at_time(3.0).unwrap();
-    assert_eq!(drawn.pixel(3, 8), Some([0, 255, 0, 255]));
+    assert_eq!(drawn.pixel(3, 8), Some([0, 0, 255, 255]));
     let transformed = drawn.pixel(6, 7).unwrap();
     assert!(
         transformed[0] > 160 && transformed[1] < 100 && transformed[2] < 10,

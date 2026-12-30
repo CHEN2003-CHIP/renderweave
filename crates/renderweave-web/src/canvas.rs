@@ -599,6 +599,7 @@ impl CanvasSurface {
         );
         paint.blend_mode = BlendMode::SourceOver;
         paint.anti_alias = true;
+        let scissor = inner.webgl_scissor_mask();
         let mut changed = false;
         for triangle in vertices.chunks_exact(3) {
             let mut builder = PathBuilder::new();
@@ -614,7 +615,7 @@ impl CanvasSurface {
                 &paint,
                 FillRule::Winding,
                 Transform::identity(),
-                None,
+                scissor.as_ref(),
             );
             changed = true;
         }
@@ -738,6 +739,7 @@ impl CanvasSurface {
         );
         paint.blend_mode = BlendMode::SourceOver;
         paint.anti_alias = true;
+        let scissor = inner.webgl_scissor_mask();
         for triangle in positions.chunks_exact(3) {
             let mut builder = PathBuilder::new();
             builder.move_to(triangle[0].0, triangle[0].1);
@@ -750,7 +752,7 @@ impl CanvasSurface {
                     &paint,
                     FillRule::Winding,
                     Transform::identity(),
-                    None,
+                    scissor.as_ref(),
                 );
             }
         }
@@ -1181,6 +1183,27 @@ impl CanvasInner {
             line_join: self.state.line_join,
             dash,
         }
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn webgl_scissor_mask(&self) -> Option<Mask> {
+        if !self.webgl.scissor_enabled {
+            return None;
+        }
+        let [x, y, width, height] = self.webgl.scissor;
+        if width <= 0 || height <= 0 {
+            return Mask::new(self.width, self.height);
+        }
+        let canvas_height = i32::try_from(self.height).ok()?;
+        let top = canvas_height.saturating_sub(y.saturating_add(height));
+        #[allow(clippy::cast_possible_truncation)]
+        let (left, top, width, height) = (x as f32, top as f32, width as f32, height as f32);
+        let mut builder = PathBuilder::new();
+        builder.push_rect(Rect::from_xywh(left, top, width, height)?);
+        let path = builder.finish()?;
+        let mut mask = Mask::new(self.width, self.height)?;
+        mask.fill_path(&path, FillRule::Winding, false, Transform::identity());
+        Some(mask)
     }
 }
 

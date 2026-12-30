@@ -238,6 +238,8 @@ test redraws the same geometry green through a `Uint16Array` index buffer. Arbit
 multiple attributes, varyings, arbitrary matrices,
 textures, matrices, textures, framebuffers and depth/stencil remain
 unsupported and fail compile or explicit WebGL error paths. Three.js remains unsupported.
+`SCISSOR_TEST` masks triangle draws as well as clears; `colorMask` currently applies to
+clears only and must also cover fragment writes before broader conformance claims.
 
 ## Real GSAP probe
 
