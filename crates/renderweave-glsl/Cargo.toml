@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 naga.workspace = true
+smallvec = { version = "=1.16.7", features = ["union"] }
 thiserror.workspace = true
 
 [lints]

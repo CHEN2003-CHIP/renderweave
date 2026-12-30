@@ -1,4 +1,5 @@
 use naga::{Literal, Scalar, ScalarKind, TypeInner, VectorSize};
+use smallvec::SmallVec;
 
 /// A value uploaded through a WebGL uniform setter.
 #[derive(Clone, Debug, PartialEq)]
@@ -119,11 +120,11 @@ impl ScalarValue {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Value {
     Scalar(ScalarValue),
-    Vector(Vec<ScalarValue>),
+    Vector(SmallVec<[ScalarValue; 4]>),
     Matrix {
         columns: usize,
         rows: usize,
-        values: Vec<f32>,
+        values: SmallVec<[f32; 16]>,
     },
     Struct(Vec<Value>),
     Array(Vec<Value>),
@@ -153,9 +154,10 @@ impl Value {
     pub(crate) fn zero(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Self {
         match &module.types[ty].inner {
             TypeInner::Scalar(scalar) => Self::Scalar(ScalarValue::zero(*scalar)),
-            TypeInner::Vector { size, scalar } => {
-                Self::Vector(vec![ScalarValue::zero(*scalar); vector_len(*size)])
-            }
+            TypeInner::Vector { size, scalar } => Self::Vector(SmallVec::from_elem(
+                ScalarValue::zero(*scalar),
+                vector_len(*size),
+            )),
             TypeInner::Matrix {
                 columns,
                 rows,
@@ -166,7 +168,7 @@ impl Value {
                 Self::Matrix {
                     columns,
                     rows,
-                    values: vec![0.0; columns.saturating_mul(rows)],
+                    values: SmallVec::from_elem(0.0, columns.saturating_mul(rows)),
                 }
             }
             TypeInner::Struct { members, .. } => Self::Struct(
@@ -269,7 +271,7 @@ impl Value {
                 Self::Matrix {
                     columns: *actual_columns,
                     rows: *actual_rows,
-                    values: values.clone(),
+                    values: values.as_slice().into(),
                 }
             }
             _ => return None,

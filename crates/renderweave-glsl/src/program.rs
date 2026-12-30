@@ -4,7 +4,7 @@ use naga::front::glsl::{Frontend, Options};
 use naga::{AddressSpace, ShaderStage as NagaStage, TypeInner, VectorSize};
 use thiserror::Error;
 
-use crate::interpreter::execute_entry;
+use crate::interpreter::{Runtime, create_runtime, execute_entry, run_entry};
 use crate::translate::legacy_glsl_to_vulkan;
 use crate::value::{Texture2D, UniformValue, Value, vector_len};
 
@@ -244,6 +244,32 @@ pub struct VertexOutput {
     pub clip_position: [f32; 4],
     /// Named vertex outputs (`varying` values) as flat numeric components.
     pub varyings: Vec<(String, Vec<f32>)>,
+}
+
+/// Reusable fragment execution state for many pixels sharing one program and texture set.
+///
+/// The session keeps uniform globals, call-frame scratch buffers and the runtime dispatcher
+/// alive across pixels so drawing a triangle does not allocate a complete interpreter state
+/// for every fragment.
+pub struct FragmentExecutor<'a> {
+    program: &'a Program,
+    runtime: Runtime<'a>,
+}
+
+impl FragmentExecutor<'_> {
+    /// Executes one fragment with interpolated varying inputs and returns non-premultiplied
+    /// linear RGBA, or `None` for `discard`.
+    pub fn execute(
+        &mut self,
+        inputs: &HashMap<String, Vec<f32>>,
+        frag_coord: [f32; 4],
+    ) -> Result<Option<[f32; 4]>, ShaderError> {
+        let _ = frag_coord;
+        let entry = &self.program.fragment.module.entry_points[0];
+        let args = fragment_arguments(&self.program.fragment, inputs)?;
+        let output = run_entry(&mut self.runtime, &self.program.fragment.module, args)?;
+        fragment_color(&self.program.fragment, entry, output)
+    }
 }
 
 /// A compiled GLSL stage. Compilation retains a fully typed Naga IR module.
@@ -524,41 +550,21 @@ impl Program {
         textures: &HashMap<u32, Texture2D<'_>>,
         frag_coord: [f32; 4],
     ) -> Result<Option<[f32; 4]>, ShaderError> {
-        let entry = &self.fragment.module.entry_points[0];
-        let mut args = Vec::with_capacity(entry.function.arguments.len());
-        for argument in &entry.function.arguments {
-            let name = argument.name.as_deref().unwrap_or_default();
-            let values = inputs
-                .get(name)
-                .cloned()
-                .unwrap_or_else(|| zero_components(&self.fragment.module, argument.ty));
-            args.push(vector_argument(
-                &self.fragment.module,
-                argument.ty,
-                &values,
-            )?);
-        }
-        let output = execute_entry(self, &self.fragment, args, textures)?;
-        let Some(output) = output else {
-            return Ok(None);
-        };
-        let fields = entry_result_fields(&self.fragment.module, &entry.function, output);
-        let color = fields
-            .into_iter()
-            .find(|(name, _)| name.as_deref() == Some("__rw_fragColor"))
-            .map(|(_, value)| value)
-            .ok_or_else(|| ShaderError::Runtime("fragment shader produced no color".to_owned()))?;
-        let color = color.as_vector().ok_or_else(|| {
-            ShaderError::Runtime("fragment color is not a floating-point vector".to_owned())
-        })?;
-        if color.len() != 4 {
-            return Err(ShaderError::Runtime(format!(
-                "fragment color has {} components, expected 4",
-                color.len()
-            )));
-        }
-        let _ = frag_coord;
-        Ok(Some([color[0], color[1], color[2], color[3]]))
+        let mut executor = self.fragment_executor(textures)?;
+        executor.execute(inputs, frag_coord)
+    }
+
+    /// Creates reusable execution state for a batch of fragments sharing this program and
+    /// its currently bound textures.
+    pub fn fragment_executor<'a>(
+        &'a self,
+        textures: &'a HashMap<u32, Texture2D<'a>>,
+    ) -> Result<FragmentExecutor<'a>, ShaderError> {
+        let runtime = create_runtime(self, &self.fragment, textures)?;
+        Ok(FragmentExecutor {
+            program: self,
+            runtime,
+        })
     }
 }
 
@@ -580,6 +586,49 @@ fn zero_components(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Vec<f
         _ => 1,
     };
     vec![0.0; count]
+}
+
+fn fragment_arguments(
+    shader: &Shader,
+    inputs: &HashMap<String, Vec<f32>>,
+) -> Result<Vec<Value>, ShaderError> {
+    let entry = &shader.module.entry_points[0];
+    let mut args = Vec::with_capacity(entry.function.arguments.len());
+    for argument in &entry.function.arguments {
+        let name = argument.name.as_deref().unwrap_or_default();
+        let values = inputs
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| zero_components(&shader.module, argument.ty));
+        args.push(vector_argument(&shader.module, argument.ty, &values)?);
+    }
+    Ok(args)
+}
+
+fn fragment_color(
+    shader: &Shader,
+    entry: &naga::EntryPoint,
+    output: Option<Value>,
+) -> Result<Option<[f32; 4]>, ShaderError> {
+    let Some(output) = output else {
+        return Ok(None);
+    };
+    let fields = entry_result_fields(&shader.module, &entry.function, output);
+    let color = fields
+        .into_iter()
+        .find(|(name, _)| name.as_deref() == Some("__rw_fragColor"))
+        .map(|(_, value)| value)
+        .ok_or_else(|| ShaderError::Runtime("fragment shader produced no color".to_owned()))?;
+    let color = color.as_vector().ok_or_else(|| {
+        ShaderError::Runtime("fragment color is not a floating-point vector".to_owned())
+    })?;
+    if color.len() != 4 {
+        return Err(ShaderError::Runtime(format!(
+            "fragment color has {} components, expected 4",
+            color.len()
+        )));
+    }
+    Ok(Some([color[0], color[1], color[2], color[3]]))
 }
 
 fn vector_argument(

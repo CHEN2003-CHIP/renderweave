@@ -24,7 +24,7 @@ The Chrome boundary is intentionally closer to Rust's in-memory RGBA path than t
 GSAP benchmark's PNG capture boundary. Shader compilation occurs in the first timed frame
 in both implementations; page/renderer initialization is outside the frame loop.
 
-## Three trials
+## Baseline before optimization (`c2caaf0`)
 
 | Implementation | Trial | Init | 30 frames | Init + frames | Peak working set |
 |---|---:|---:|---:|---:|---:|
@@ -47,21 +47,52 @@ All three Rust trials produced 30 distinct frames and the same final FNV-1a hash
 holds after rendering. Chrome is the sampled peak sum of its reachable process tree; the
 accounting boundaries differ, so treat memory as an order-of-magnitude workflow result.
 
-Warm Rust frames are about 41 ms each; warm Chrome SwiftShader frames are roughly 1-2 ms
-after its first shader-compiling frame. With this fixture, Rust's shorter startup is
-overtaken after roughly ten frames. At 160x90 its per-pixel interpreter is already the
-bottleneck; increasing resolution increases that gap linearly with covered pixels.
+## After inline values and reusable fragment sessions
+
+Two hot-path changes were applied without changing shader semantics:
+
+- GLSL vectors now use an inline four-element `SmallVec` and matrices an inline
+  sixteen-element `SmallVec`; ordinary vector/matrix evaluation no longer allocates heap
+  vectors per expression.
+- `FragmentExecutor` reuses uniform globals, nested function call frames and expression
+  cache storage across all pixels of a draw, rather than constructing an interpreter
+  runtime for every fragment.
+
+The identical release benchmark, input hash, frame count and pixel-hash check then gave:
+
+| Rust trial | Init | 30 frames | Init + frames | Peak working set | Final pixel hash |
+|---:|---:|---:|---:|---:|---|
+| 1 | 58.08 ms | 944.68 ms | 1002.76 ms | 24.23 MB | `15bc5f018ee50dee` |
+| 2 | 67.91 ms | 962.85 ms | 1030.76 ms | 24.35 MB | `15bc5f018ee50dee` |
+| 3 | 49.59 ms | 933.12 ms | 982.71 ms | 24.59 MB | `15bc5f018ee50dee` |
+
+| Median comparison after optimization | Rust | Chrome SwiftShader | Result |
+|---|---:|---:|---|
+| Initialization | 58.08 ms | 401.35 ms | Rust **6.91x faster** |
+| 30 textured frames | 944.68 ms | 86.48 ms | Rust **10.92x slower** |
+| Init + 30 frames | 1002.76 ms | 487.57 ms | Rust **2.06x slower** |
+| Peak working set | 24.35 MB | 626.60 MB | **25.73x lower** |
+
+The optimization reduced Rust's same-workload 30-frame median from 1266.95 ms to
+944.68 ms, a **25.4% reduction (1.34x faster render loop)**, with identical final pixels
+and essentially unchanged peak memory. Warm Rust frames are now about 30 ms instead of
+41 ms; warm Chrome SwiftShader frames remain roughly 1-2 ms after its first
+shader-compiling frame. Rust's shorter startup is now overtaken after roughly twelve
+frames. The remaining gap is scalar IR dispatch, not allocation of vector storage or
+per-draw interpreter state; increasing resolution still increases the gap with covered
+pixels.
 
 ## Interpretation
 
 The general Rust IR path is valuable for deterministic execution, low memory and
 compatibility bring-up. It is not yet a performance replacement for a compiled shader
-GPU path. The scalar interpreter allocates a frame/cache for every executed fragment and
-walks typed IR values pixel by pixel. The next performance work is therefore explicit:
+GPU path. The reusable session removed whole-runtime allocation and inline values removed
+small vector/matrix allocation, but every pixel still walks typed IR one expression at a
+time. The next performance work is therefore explicit:
 
-1. lower generated shader programs to a compact bytecode/register form and remove
-   per-fragment heap allocation;
-2. evaluate constant/helper subgraphs once per draw;
+1. lower generated shader programs to a compact bytecode/register form with tight numeric
+   registers, so dispatch does not match full `Value` trees on every expression;
+2. evaluate constant/helper subgraphs once per draw where their inputs are invariant;
 3. move coverage, interpolation and fragments to a reusable GPU backend over the same
    validated shader IR, retaining the CPU path as the deterministic fallback;
 4. rerun this exact 160x90 gate and then a 1280x720 gate before publishing a general

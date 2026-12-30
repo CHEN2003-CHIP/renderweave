@@ -2672,6 +2672,7 @@ fn collect_glsl_fragments(
         (0, width, 0, height)
     };
     let mut writes = Vec::new();
+    let mut fragments = program.fragment_executor(textures)?;
     let left_i32 = i32::try_from(left).unwrap_or(i32::MAX);
     let top_i32 = i32::try_from(top_row).unwrap_or(i32::MAX);
     for triangle in vertices.chunks_exact(3) {
@@ -2744,9 +2745,7 @@ fn collect_glsl_fragments(
                         .collect();
                     inputs.insert(name.clone(), values);
                 }
-                if let Some(mut color) =
-                    program.execute_fragment_with_inputs(&inputs, textures, [px, py, 0.0, 1.0])?
-                {
+                if let Some(mut color) = fragments.execute(&inputs, [px, py, 0.0, 1.0])? {
                     for channel in &mut color {
                         *channel = channel.clamp(0.0, 1.0);
                     }

@@ -90,9 +90,10 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
 - 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **714 ms**，
   Chrome 捕获 **1554 ms**；峰值工作集 **130.8 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。
-- 160×90、30 帧的真实 Three.js 纹理页三组试验中，Rust 初始化快 **8.13×**、峰值内存
-  低 **25.60×**，但通用逐片元解释器总耗时比 Chrome SwiftShader 慢 **2.70×**。这是
-  当前 shader 后端需要 JIT/GPU 加速的实测依据，不外推为性能优势。
+- 160×90、30 帧的真实 Three.js 纹理页三组试验中，Rust 初始化快 **6.91×**、峰值内存
+  低 **25.73×**，复用执行会话与内联向量使 Rust 30 帧耗时从 1266.95 ms 降到
+  **944.68 ms（1.34×）**；但总耗时仍比 Chrome SwiftShader 慢 **2.06×**。这是当前
+  shader 后端需要字节码/GPU 加速的实测依据，不外推为性能优势。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap、光照阴影、
 深度/模板、Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -157,10 +158,12 @@ profiles or unrelated Chromium services:
   init + render versus **1554 ms** for Chrome warm CDP capture, **130.8 MB** versus
   **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing
   excludes video encoding and PPM writes; Chrome timing includes PNG capture.
-- On a 160x90, 30-frame Three.js `DataTexture` fixture, Rust initialized **8.13x faster**
-  and used **25.60x less** sampled peak memory, but its general per-pixel interpreter was
-  **2.70x slower** overall than Chrome SwiftShader. This is measured evidence for the next
-  bytecode/JIT and GPU-backend work, not a speed claim for arbitrary Three.js pages.
+- On a 160x90, 30-frame Three.js `DataTexture` fixture, Rust initialized **6.91x faster**
+  and used **25.73x less** sampled peak memory. Reusable fragment sessions and inline
+  vector/matrix values cut the Rust 30-frame loop from 1266.95 ms to **944.68 ms
+  (1.34x)**, but total time remains **2.06x slower** than Chrome SwiftShader. This is
+  measured evidence for the next bytecode and GPU-backend work, not a speed claim for
+  arbitrary Three.js pages.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the

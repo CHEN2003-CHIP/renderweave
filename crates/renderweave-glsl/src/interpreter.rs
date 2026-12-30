@@ -17,17 +17,57 @@ use crate::value::{Pointer, ScalarValue, Storage, Texture2D, Value, vector_len};
 
 const MAX_LOOP_ITERATIONS: usize = 1_000_000;
 
-struct Runtime<'a> {
+pub(crate) struct Runtime<'a> {
     globals: Vec<Value>,
     locals: Vec<Vec<Value>>,
     discarded: bool,
     textures: &'a HashMap<u32, Texture2D<'a>>,
+    frame_pools: HashMap<FrameKey, Vec<Frame>>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum FrameKey {
+    Entry,
+    Function(usize),
 }
 
 struct Frame {
     depth: usize,
     args: Vec<Value>,
     cache: Vec<Option<Value>>,
+}
+
+impl Frame {
+    fn take(
+        runtime: &mut Runtime<'_>,
+        key: FrameKey,
+        depth: usize,
+        args: Vec<Value>,
+        cache_len: usize,
+    ) -> Self {
+        if let Some(mut frame) = runtime.frame_pools.get_mut(&key).and_then(Vec::pop) {
+            frame.depth = depth;
+            frame.args.clear();
+            frame.args.extend(args);
+            frame.cache.clear();
+            frame.cache.resize(cache_len, None);
+            frame
+        } else {
+            Frame {
+                depth,
+                args,
+                cache: vec![None; cache_len],
+            }
+        }
+    }
+
+    fn recycle(mut self, runtime: &mut Runtime<'_>, key: FrameKey) {
+        self.args.clear();
+        for value in &mut self.cache {
+            *value = None;
+        }
+        runtime.frame_pools.entry(key).or_default().push(self);
+    }
 }
 
 #[derive(Debug)]
@@ -45,11 +85,16 @@ pub(crate) fn execute_entry(
     args: Vec<Value>,
     textures: &HashMap<u32, Texture2D<'_>>,
 ) -> Result<Option<Value>, ShaderError> {
+    let mut runtime = create_runtime(program, shader, textures)?;
+    run_entry(&mut runtime, &shader.module, args)
+}
+
+pub(crate) fn create_runtime<'a>(
+    program: &Program,
+    shader: &Shader,
+    textures: &'a HashMap<u32, Texture2D<'a>>,
+) -> Result<Runtime<'a>, ShaderError> {
     let module = &shader.module;
-    let entry = module
-        .entry_points
-        .first()
-        .ok_or_else(|| ShaderError::Runtime("compiled shader has no entry point".to_owned()))?;
     let globals = module
         .global_variables
         .iter()
@@ -60,6 +105,7 @@ pub(crate) fn execute_entry(
         locals: Vec::new(),
         discarded: false,
         textures,
+        frame_pools: HashMap::new(),
     };
     for (handle, global) in module.global_variables.iter() {
         let sampled_texture = global.space == AddressSpace::Handle
@@ -80,7 +126,20 @@ pub(crate) fn execute_entry(
         })?;
         runtime.globals[handle.index()] = converted;
     }
-    let output = call_function(&mut runtime, module, &entry.function, args, Some(program))?;
+    Ok(runtime)
+}
+
+pub(crate) fn run_entry(
+    runtime: &mut Runtime<'_>,
+    module: &Module,
+    args: Vec<Value>,
+) -> Result<Option<Value>, ShaderError> {
+    let entry = module
+        .entry_points
+        .first()
+        .ok_or_else(|| ShaderError::Runtime("compiled shader has no entry point".to_owned()))?;
+    runtime.discarded = false;
+    let output = call_function(runtime, module, &entry.function, args, FrameKey::Entry)?;
     if runtime.discarded {
         Ok(None)
     } else {
@@ -93,7 +152,7 @@ fn call_function(
     module: &Module,
     function: &Function,
     args: Vec<Value>,
-    _entry_program: Option<&Program>,
+    key: FrameKey,
 ) -> Result<Option<Value>, ShaderError> {
     let depth = runtime.locals.len();
     runtime.locals.push(
@@ -103,11 +162,7 @@ fn call_function(
             .map(|(_, local)| Value::zero(module, local.ty))
             .collect(),
     );
-    let mut frame = Frame {
-        depth,
-        args,
-        cache: vec![None; function.expressions.len()],
-    };
+    let mut frame = Frame::take(runtime, key, depth, args, function.expressions.len());
     for (index, (_, local)) in function.local_variables.iter().enumerate() {
         if let Some(init) = local.init {
             let value =
@@ -120,6 +175,7 @@ fn call_function(
     let flow = exec_block(module, runtime, function, &mut frame, &function.body)
         .map_err(|error| function_error(function.name.as_deref(), frame.args.len(), error))?;
     runtime.locals.pop();
+    frame.recycle(runtime, key);
     match flow {
         Flow::Return(value) => Ok(value),
         Flow::Kill | Flow::Normal | Flow::Break | Flow::Continue => Ok(None),
@@ -279,8 +335,15 @@ fn exec_statement(
             for argument in arguments {
                 values.push(eval_expr(module, runtime, function, frame, *argument)?);
             }
-            let callee = &module.functions[*callee];
-            let returned = call_function(runtime, module, callee, values, None)?;
+            let callee_handle = *callee;
+            let callee = &module.functions[callee_handle];
+            let returned = call_function(
+                runtime,
+                module,
+                callee,
+                values,
+                FrameKey::Function(callee_handle.index()),
+            )?;
             if let Some(result) = result {
                 frame.cache[result.index()] = returned;
             }
@@ -342,7 +405,7 @@ fn eval_expr(
             let value = eval_expr(module, runtime, function, frame, *value)?
                 .as_scalar()
                 .ok_or_else(|| ShaderError::Runtime("splat input is not scalar".to_owned()))?;
-            Value::Vector(vec![value; vector_len(*size)])
+            Value::Vector(vec![value; vector_len(*size)].into())
         }
         Expression::Swizzle {
             size,
@@ -360,7 +423,7 @@ fn eval_expr(
                     ShaderError::Runtime("swizzle component is out of range".to_owned())
                 })?));
             }
-            Value::Vector(result)
+            Value::Vector(result.into())
         }
         Expression::FunctionArgument(index) => {
             frame.args.get(*index as usize).cloned().ok_or_else(|| {
@@ -453,10 +516,10 @@ fn eval_expr(
                     // instead of fabricating a derivative; derivative-dependent effects will use
                     // the future 2x2 fragment-quad evaluator.
                     if value.as_vector().is_some() {
-                        Value::Vector(vec![
-                            ScalarValue::Float(0.0);
-                            value.as_vector().map_or(0, |v| v.len())
-                        ])
+                        Value::Vector(
+                            vec![ScalarValue::Float(0.0); value.as_vector().map_or(0, |v| v.len())]
+                                .into(),
+                        )
                     } else {
                         Value::Scalar(ScalarValue::Float(0.0))
                     }
@@ -547,7 +610,7 @@ fn compose_value(
                     "vector constructor arity mismatch".to_owned(),
                 ));
             }
-            Ok(Value::Vector(values))
+            Ok(Value::Vector(values.into()))
         }
         TypeInner::Matrix { columns, rows, .. } => {
             let columns_len = vector_len(*columns);
@@ -577,7 +640,7 @@ fn compose_value(
             Ok(Value::Matrix {
                 columns: columns_len,
                 rows: rows_len,
-                values,
+                values: values.into(),
             })
         }
         TypeInner::Struct { .. } => Ok(Value::Struct(components)),
@@ -863,7 +926,7 @@ fn binary(operator: BinaryOperator, left: Value, right: Value) -> Result<Value, 
                 .zip(right)
                 .map(|(left, right)| binary_scalar(operator, left, right))
                 .collect::<Result<Vec<_>, _>>()?;
-            Ok(Value::Vector(values))
+            Ok(Value::Vector(values.into()))
         }
         (
             Value::Matrix {
@@ -892,7 +955,7 @@ fn binary(operator: BinaryOperator, left: Value, right: Value) -> Result<Value, 
             Ok(Value::Matrix {
                 columns: lc,
                 rows: lr,
-                values,
+                values: values.into(),
             })
         }
         _ => Err(ShaderError::Runtime(format!(
@@ -1135,7 +1198,7 @@ fn multiply(left: Value, right: Value) -> Result<Value, ShaderError> {
             Ok(Value::Matrix {
                 columns: right_columns,
                 rows: left_rows,
-                values,
+                values: values.into(),
             })
         }
         _ => Err(ShaderError::Runtime("invalid multiply operands".to_owned())),
@@ -1188,7 +1251,7 @@ fn sample_texture(texture: &Texture2D<'_>, coordinate: &[f32]) -> Result<Value, 
         ));
     };
     if !u.is_finite() || !v.is_finite() {
-        return Ok(Value::Vector(vec![ScalarValue::Float(0.0); 4]));
+        return Ok(Value::Vector(vec![ScalarValue::Float(0.0); 4].into()));
     }
     let linear = matches!(texture.min_filter, 0x2601 | 0x2701 | 0x2703);
     if !linear {
@@ -1442,11 +1505,14 @@ fn math(
                     "cross requires vec3 operands".to_owned(),
                 ));
             }
-            return Ok(Value::Vector(vec![
-                ScalarValue::Float(a[1] * b[2] - a[2] * b[1]),
-                ScalarValue::Float(a[2] * b[0] - a[0] * b[2]),
-                ScalarValue::Float(a[0] * b[1] - a[1] * b[0]),
-            ]));
+            return Ok(Value::Vector(
+                vec![
+                    ScalarValue::Float(a[1] * b[2] - a[2] * b[1]),
+                    ScalarValue::Float(a[2] * b[0] - a[0] * b[2]),
+                    ScalarValue::Float(a[0] * b[1] - a[1] * b[0]),
+                ]
+                .into(),
+            ));
         }
         F::Transpose => {
             let Value::Matrix {
@@ -1468,7 +1534,7 @@ fn math(
             return Ok(Value::Matrix {
                 columns: rows,
                 rows: columns,
-                values: result,
+                values: result.into(),
             });
         }
         _ => {}
@@ -1559,7 +1625,7 @@ impl ZipMapArgs for Value {
         if matches!(self, Value::Scalar(_)) {
             Ok(Value::Scalar(result[0]))
         } else {
-            Ok(Value::Vector(result))
+            Ok(Value::Vector(result.into()))
         }
     }
 }
@@ -1624,7 +1690,7 @@ fn eval_global_expr(module: &Module, handle: Handle<Expression>) -> Result<Value
                 .ok_or_else(|| {
                     ShaderError::Runtime("global splat input is not scalar".to_owned())
                 })?;
-            Ok(Value::Vector(vec![value; vector_len(*size)]))
+            Ok(Value::Vector(vec![value; vector_len(*size)].into()))
         }
         Expression::Unary { op, expr } => unary(*op, eval_global_expr(module, *expr)?),
         Expression::Binary { op, left, right } => binary(
