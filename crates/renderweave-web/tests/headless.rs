@@ -1054,6 +1054,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.enableVertexAttribArray(0);
             const vertex = gl.createShader(gl.VERTEX_SHADER);
             gl.shaderSource(vertex, 'attribute vec2 a_position; uniform vec2 u_offset; uniform mat4 u_matrix; void main() { gl_Position = u_matrix * vec4(a_position + u_offset, 0.0, 1.0); }');
+            if (!gl.getShaderSource(vertex).includes('uniform mat4 u_matrix')) throw new Error('getShaderSource failed');
             gl.compileShader(vertex);
             const fragment = gl.createShader(gl.FRAGMENT_SHADER);
             gl.shaderSource(fragment, 'precision mediump float; uniform vec4 u_color; void main() { gl_FragColor = u_color; }');
@@ -1061,6 +1062,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS) || !gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error('supported shader did not compile: ' + gl.getShaderInfoLog(vertex) + gl.getShaderInfoLog(fragment));
             const program = gl.createProgram();
             gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+            if (gl.getAttachedShaders(program).join(',') !== [vertex, fragment].join(',')) throw new Error('getAttachedShaders failed');
             if (!gl.isProgram(program) || !gl.isShader(vertex)) throw new Error('program/shader predicates failed');
             gl.bindAttribLocation(program, 0, 'a_position'); gl.linkProgram(program);
             if (!gl.getProgramParameter(program, gl.LINK_STATUS) || gl.getAttribLocation(program, 'a_position') !== 0) throw new Error('shader link failed');

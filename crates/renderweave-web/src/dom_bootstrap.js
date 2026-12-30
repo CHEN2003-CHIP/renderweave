@@ -835,6 +835,7 @@ class __RWWebGLRenderingContext {
     }
     getShaderParameter(shader, parameter) { return parameter === this.COMPILE_STATUS ? !!shader?.__compiled : null; }
     getShaderInfoLog(shader) { return shader?.__log || ''; }
+    getShaderSource(shader) { return shader instanceof __RWWebGLShader ? shader.__source : null; }
     deleteShader(shader) { if (shader instanceof __RWWebGLShader) { shader.__compiled = false; shader.__source = ''; } }
     createProgram() { return new __RWWebGLProgram(); }
     attachShader(program, shader) {
@@ -860,6 +861,10 @@ class __RWWebGLRenderingContext {
         return null;
     }
     getProgramInfoLog(program) { return program?.__log || ''; }
+    getAttachedShaders(program) {
+        if (!(program instanceof __RWWebGLProgram)) return null;
+        return [program.__vertex, program.__fragment].filter(Boolean);
+    }
     validateProgram(program) { if (program instanceof __RWWebGLProgram) program.__validated = program.__linked; }
     isProgram(program) { return program instanceof __RWWebGLProgram; }
     isShader(shader) { return shader instanceof __RWWebGLShader; }

@@ -234,7 +234,9 @@ source storage, compile/link status, attrib/uniform locations, `uniform4f` and
 pixels. A `uniform vec3` with `gl_FragColor = vec4(u_rgb, 1.0)` and `uniform3f` is also
 supported and reflected as `FLOAT_VEC3`. `getProgramParameter` handles `LINK_STATUS`, active
 attribute/uniform counts, while `getActiveAttrib`/`getActiveUniform` expose names, sizes
-and types for the supported vec2, vec4 and mat4 declarations. Supported `drawArrays`
+and types for the supported vec2, vec4 and mat4 declarations. `getShaderSource` returns
+stored GLSL source and `getAttachedShaders` enumerates the
+vertex/fragment shaders attached to a program. Supported `drawArrays`
 `TRIANGLES` calls read typed `vec2` attributes from Rust buffers, apply the offset and
 rasterize an anti-aliased triangle into the Vello page surface. `uniform2f`/`uniform2fv`,
 `uniform3f`/`uniform3fv` and `uniform4f`/`uniform4fv` feed scalars or typed arrays into the
