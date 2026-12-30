@@ -114,7 +114,7 @@ unpack state.
 
 This is still a single-material gate. RGBA8 mip generation is stored by the texture object;
 remaining work includes LOD/minification sampler selection and more sampler/pixel formats,
-stencil/framebuffer attachments, general blend
+framebuffer attachments, general blend
 equations/topology edge handling, broader GLSL built-ins, WebGL2/WebGPU, GPU acceleration
 and a larger Three.js corpus.
 

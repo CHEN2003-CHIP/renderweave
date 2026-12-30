@@ -73,13 +73,15 @@ levels 4x4 -> 2x2 -> 1x1 byte values and rejects non-power-of-two generation.
 - The typed raster path has a real per-pixel depth buffer: `DEPTH_TEST`, all standard
   comparison functions, `depthMask`, `clearDepth`/`clear(DEPTH_BUFFER_BIT)`, and front/back
   face culling all alter `readPixels` and final Vello pixels in an end-to-end WebGL test.
+- The same typed path owns a stencil buffer with scissored clear/write masks, separate
+  front/back comparison functions, and `KEEP/ZERO/REPLACE/INCR/DECR/INVERT` update operations.
 
 ## What remains before a general Three.js claim
 
 - Mip-LOD/minification selection (generated levels are stored), compressed/wider texture
   formats and the broader sampler API.
-- Stencil raster semantics; depth and culling are implemented on the typed GLSL path but
-  are not yet mirrored by the compact legacy fast path.
+- Depth, culling and stencil are implemented on the typed GLSL path but are not yet
+  mirrored by the compact legacy fast path.
 - Framebuffer/render-target passes, lights, shadows, materials beyond the unlit slice,
   instancing, skinning, morphtargets, GLSL extensions and WebGL2/WebGPU.
 - A multi-scene Three.js corpus and an end-to-end Three.js performance/resource benchmark.

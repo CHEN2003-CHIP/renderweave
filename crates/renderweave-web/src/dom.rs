@@ -1102,6 +1102,72 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_enable_stencil",
+                Function::new(context.clone(), move |handle: i64, enabled: bool| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.webgl_enable_stencil(enabled);
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_stencil_func",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64,
+                          face: u32,
+                          function: u32,
+                          reference: i32,
+                          mask: u32|
+                          -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_stencil_func(face, function, reference, mask)
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_stencil_mask",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, face: u32, mask: u32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_stencil_mask(face, mask))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_stencil_op",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, face: u32, fail: u32, depth_fail: u32, pass: u32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_stencil_op(face, fail, depth_fail, pass)
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_clear_stencil",
+                Function::new(context.clone(), move |handle: i64, value: i32| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.webgl_clear_stencil(value);
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_blend_func",
                 Function::new(
                     context.clone(),

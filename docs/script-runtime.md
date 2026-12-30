@@ -315,8 +315,8 @@ SourceOver and additive pixels; unsupported factor pairs enter `INVALID_ENUM`.
 `blendEquation(FUNC_ADD)` is accepted; subtract/reverse-subtract equations remain
 unsupported and enter `INVALID_ENUM`.
 `enable`/`disable` retain the standard WebGL 1 capability state needed by Three.js during
-initialization. `SCISSOR_TEST`, `BLEND`, `DEPTH_TEST` and `CULL_FACE` change typed GLSL
-rasterization; stencil and related fixed-function state remain open gates below.
+initialization. `SCISSOR_TEST`, `BLEND`, `DEPTH_TEST`, `CULL_FACE` and `STENCIL_TEST`
+change typed GLSL rasterization; remaining fixed-function gates are listed below.
 
 ## Typed Rust GLSL execution and Three.js gate
 
@@ -358,7 +358,13 @@ cull modes and `CW`/`CCW` `frontFace` are evaluated from post-projection triangl
 An end-to-end test verifies red/green/blue/yellow depth ordering, masked depth writes,
 depth test disable, front-face retention and front-face culling through `readPixels`.
 
-This slice remains deliberately narrow. Stencil, framebuffers,
+The stencil attachment supports scissored `clear(STENCIL_BUFFER_BIT)`, `clearStencil`,
+front/back comparison functions and value masks, independent front/back write masks, and
+`KEEP`, `ZERO`, `REPLACE`, saturating/wrapping increment/decrement and invert operations.
+Stencil failure suppresses color output; depth failure applies the z-fail operation before
+suppressing color. Tests cover `REPLACE`, `EQUAL`, `NOTEQUAL` and `stencilMask(0)` behavior.
+
+This slice remains deliberately narrow. Framebuffers,
 mipmaps and broader texture formats, broad GLSL built-ins, multiple materials/lights/
 shadows, WebGL2/WebGPU and a larger Three.js corpus remain open. Passing one unlit material
 with one texture is evidence of a working Rust shader/raster slice, not general Three.js or

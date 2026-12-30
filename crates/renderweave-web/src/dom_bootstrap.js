@@ -835,6 +835,7 @@ class __RWWebGLRenderingContext {
         if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, true);
         if (capability === this.DEPTH_TEST) __rw_webgl_enable_depth(this.__handle, true);
         if (capability === this.CULL_FACE) __rw_webgl_enable_cull(this.__handle, true);
+        if (capability === this.STENCIL_TEST) __rw_webgl_enable_stencil(this.__handle, true);
     }
     disable(capability) {
         const capabilities = [this.SCISSOR_TEST, this.BLEND, this.DEPTH_TEST, this.CULL_FACE,
@@ -846,6 +847,7 @@ class __RWWebGLRenderingContext {
         if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, false);
         if (capability === this.DEPTH_TEST) __rw_webgl_enable_depth(this.__handle, false);
         if (capability === this.CULL_FACE) __rw_webgl_enable_cull(this.__handle, false);
+        if (capability === this.STENCIL_TEST) __rw_webgl_enable_stencil(this.__handle, false);
     }
     isEnabled(capability) { return this.__enabled.has(capability); }
     __setError(error) { if (this.__error === this.NO_ERROR) this.__error = error; }
@@ -887,13 +889,19 @@ class __RWWebGLRenderingContext {
     clearDepth(depth) {
         if (!__rw_webgl_clear_depth(this.__handle, Number(depth))) this.__setError(this.INVALID_VALUE);
     }
-    clearStencil() {}
-    stencilFunc() {}
-    stencilFuncSeparate() {}
-    stencilMask() {}
-    stencilMaskSeparate() {}
-    stencilOp() {}
-    stencilOpSeparate() {}
+    clearStencil(value) { __rw_webgl_clear_stencil(this.__handle, Number(value) | 0); }
+    stencilFunc(comparison, reference, mask) { this.stencilFuncSeparate(this.FRONT_AND_BACK, comparison, reference, mask); }
+    stencilFuncSeparate(face, comparison, reference, mask) {
+        if (!__rw_webgl_stencil_func(this.__handle, face >>> 0, comparison >>> 0, reference | 0, mask >>> 0)) this.__setError(this.INVALID_ENUM);
+    }
+    stencilMask(mask) { this.stencilMaskSeparate(this.FRONT_AND_BACK, mask); }
+    stencilMaskSeparate(face, mask) {
+        if (!__rw_webgl_stencil_mask(this.__handle, face >>> 0, mask >>> 0)) this.__setError(this.INVALID_ENUM);
+    }
+    stencilOp(fail, depthFail, pass) { this.stencilOpSeparate(this.FRONT_AND_BACK, fail, depthFail, pass); }
+    stencilOpSeparate(face, fail, depthFail, pass) {
+        if (!__rw_webgl_stencil_op(this.__handle, face >>> 0, fail >>> 0, depthFail >>> 0, pass >>> 0)) this.__setError(this.INVALID_ENUM);
+    }
     cullFace(mode) {
         if (!__rw_webgl_cull_face(this.__handle, Number(mode) >>> 0)) this.__setError(this.INVALID_ENUM);
     }

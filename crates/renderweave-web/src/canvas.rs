@@ -139,6 +139,21 @@ struct WebGlState {
     cull_enabled: bool,
     cull_mode: u32,
     front_face: u32,
+    stencil_enabled: bool,
+    stencil_front_func: u32,
+    stencil_back_func: u32,
+    stencil_ref: i32,
+    stencil_value_mask: u32,
+    stencil_write_mask: u32,
+    stencil_back_write_mask: u32,
+    stencil_fail: u32,
+    stencil_depth_fail: u32,
+    stencil_pass: u32,
+    stencil_back_fail: u32,
+    stencil_back_depth_fail: u32,
+    stencil_back_pass: u32,
+    stencil_clear: i32,
+    stencil_buffer: Vec<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -191,6 +206,7 @@ struct GlslFragment {
     y: u32,
     color: [f32; 4],
     depth: f32,
+    front: bool,
 }
 
 impl Default for WebGlAttribute {
@@ -248,6 +264,21 @@ impl WebGlState {
             cull_enabled: false,
             cull_mode: 0x0405,
             front_face: 0x0901,
+            stencil_enabled: false,
+            stencil_front_func: 0x0207,
+            stencil_back_func: 0x0207,
+            stencil_ref: 0,
+            stencil_value_mask: 0xFFFF_FFFF,
+            stencil_write_mask: 0xFFFF_FFFF,
+            stencil_back_write_mask: 0xFFFF_FFFF,
+            stencil_fail: 0x1E00,
+            stencil_depth_fail: 0x1E00,
+            stencil_pass: 0x1E00,
+            stencil_back_fail: 0x1E00,
+            stencil_back_depth_fail: 0x1E00,
+            stencil_back_pass: 0x1E00,
+            stencil_clear: 0,
+            stencil_buffer: vec![0; width as usize * height as usize],
         }
     }
 }
@@ -428,6 +459,75 @@ impl CanvasSurface {
         true
     }
 
+    pub(crate) fn webgl_enable_stencil(&self, enabled: bool) {
+        self.lock().webgl.stencil_enabled = enabled;
+    }
+
+    pub(crate) fn webgl_stencil_func(
+        &self,
+        face: u32,
+        function: u32,
+        reference: i32,
+        mask: u32,
+    ) -> bool {
+        if !matches!(face, 0x0404 | 0x0405 | 0x0408) || !matches!(function, 0x0200..=0x0207) {
+            return false;
+        }
+        let mut inner = self.lock();
+        if matches!(face, 0x0404 | 0x0408) {
+            inner.webgl.stencil_front_func = function;
+        }
+        if matches!(face, 0x0405 | 0x0408) {
+            inner.webgl.stencil_back_func = function;
+        }
+        inner.webgl.stencil_ref = reference;
+        inner.webgl.stencil_value_mask = mask;
+        true
+    }
+
+    pub(crate) fn webgl_stencil_mask(&self, face: u32, mask: u32) -> bool {
+        let mut inner = self.lock();
+        match face {
+            0x0404 => inner.webgl.stencil_write_mask = mask,
+            0x0405 => inner.webgl.stencil_back_write_mask = mask,
+            0x0408 => {
+                inner.webgl.stencil_write_mask = mask;
+                inner.webgl.stencil_back_write_mask = mask;
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    pub(crate) fn webgl_stencil_op(
+        &self,
+        face: u32,
+        fail: u32,
+        depth_fail: u32,
+        pass: u32,
+    ) -> bool {
+        let valid = |op| matches!(op, 0x1E00..=0x1E03 | 0x150A | 0x8507 | 0x8508);
+        if !valid(fail) || !valid(depth_fail) || !valid(pass) {
+            return false;
+        }
+        let mut inner = self.lock();
+        if matches!(face, 0x0404 | 0x0408) {
+            inner.webgl.stencil_fail = fail;
+            inner.webgl.stencil_depth_fail = depth_fail;
+            inner.webgl.stencil_pass = pass;
+        }
+        if matches!(face, 0x0405 | 0x0408) {
+            inner.webgl.stencil_back_fail = fail;
+            inner.webgl.stencil_back_depth_fail = depth_fail;
+            inner.webgl.stencil_back_pass = pass;
+        }
+        matches!(face, 0x0404 | 0x0405 | 0x0408)
+    }
+
+    pub(crate) fn webgl_clear_stencil(&self, value: i32) {
+        self.lock().webgl.stencil_clear = value;
+    }
+
     pub(crate) fn webgl_blend_func(&self, source: u32, destination: u32) -> bool {
         let additive = match (source, destination) {
             (0x0302 | 0x0001, 0x0303) => false, // straight/premultiplied SourceOver
@@ -452,10 +552,12 @@ impl CanvasSurface {
 
     /// Clears the color attachment. Depth/stencil bits are accepted but those buffers do not
     /// exist yet; the color bit performs a real straight-alpha write with premultiplied storage.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn webgl_clear(&self, mask: u32) {
         const COLOR_BUFFER_BIT: u32 = 0x4000;
         const DEPTH_BUFFER_BIT: u32 = 0x0100;
-        if mask & (COLOR_BUFFER_BIT | DEPTH_BUFFER_BIT) == 0 {
+        const STENCIL_BUFFER_BIT: u32 = 0x0400;
+        if mask & (COLOR_BUFFER_BIT | DEPTH_BUFFER_BIT | STENCIL_BUFFER_BIT) == 0 {
             return;
         }
         let mut inner = self.lock();
@@ -480,6 +582,19 @@ impl CanvasSurface {
         let left_column = usize::try_from(left).unwrap_or(0);
         let right_column = usize::try_from(right).unwrap_or(0);
         let stride = usize::try_from(inner.width).unwrap_or(0);
+        if mask & STENCIL_BUFFER_BIT != 0 {
+            let write_mask = inner.webgl.stencil_write_mask;
+            let clear = inner.webgl.stencil_clear.cast_unsigned();
+            for row in top_row..bottom_row {
+                for column in left_column..right_column {
+                    let index = row * stride + column;
+                    let old = u32::from(inner.webgl.stencil_buffer[index]);
+                    inner.webgl.stencil_buffer[index] =
+                        u8::try_from(((old & !write_mask) | (clear & write_mask)) & 0xFF)
+                            .unwrap_or_default();
+                }
+            }
+        }
         if mask & DEPTH_BUFFER_BIT != 0 && inner.webgl.depth_mask {
             let depth = inner.webgl.depth_clear;
             for row in top_row..bottom_row {
@@ -2778,18 +2893,21 @@ fn downsample_mipmap(source: &WebGlTextureLevel) -> WebGlTextureLevel {
     }
 }
 
-fn triangle_is_culled(state: &WebGlState, a: &GlslVertex, b: &GlslVertex, c: &GlslVertex) -> bool {
-    if !state.cull_enabled {
-        return false;
-    }
+fn triangle_is_front(state: &WebGlState, a: &GlslVertex, b: &GlslVertex, c: &GlslVertex) -> bool {
     let area = (b.ndc[0] - a.ndc[0]) * (c.ndc[1] - a.ndc[1])
         - (b.ndc[1] - a.ndc[1]) * (c.ndc[0] - a.ndc[0]);
     let counter_clockwise = area > 0.0;
-    let front = if state.front_face == 0x0901 {
+    if state.front_face == 0x0901 {
         counter_clockwise
     } else {
         !counter_clockwise
-    };
+    }
+}
+
+fn triangle_is_culled(state: &WebGlState, front: bool) -> bool {
+    if !state.cull_enabled {
+        return false;
+    }
     match state.cull_mode {
         0x0404 => front,
         0x0405 => !front,
@@ -2810,6 +2928,38 @@ fn depth_passes(function: u32, incoming: f32, stored: f32) -> bool {
         0x0207 => true,
         _ => false,
     }
+}
+
+const fn comparison_passes_u32(function: u32, incoming: u32, stored: u32) -> bool {
+    match function {
+        0x0201 => incoming < stored,
+        0x0202 => incoming == stored,
+        0x0203 => incoming <= stored,
+        0x0204 => incoming > stored,
+        0x0205 => incoming != stored,
+        0x0206 => incoming >= stored,
+        0x0207 => true,
+        _ => false,
+    }
+}
+
+const fn apply_stencil_op(operation: u32, stored: u32, reference: u32, mask: u32) -> u32 {
+    let replacement = match operation {
+        0x1E01 => reference,
+        0x1E02 => {
+            if stored == 0xFF {
+                0xFF
+            } else {
+                stored + 1
+            }
+        }
+        0x1E03 => stored.saturating_sub(1),
+        0x150A => !stored & 0xFF,
+        0x8507 => stored.wrapping_add(1) & 0xFF,
+        0x8508 => stored.wrapping_sub(1) & 0xFF,
+        _ => stored,
+    };
+    (stored & !mask) | (replacement & mask)
 }
 
 fn build_glsl_textures<'a>(
@@ -2883,7 +3033,8 @@ fn collect_glsl_fragments(
     let top_i32 = i32::try_from(top_row).unwrap_or(i32::MAX);
     for triangle in vertices.chunks_exact(3) {
         let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
-        if triangle_is_culled(state, a, b, c) {
+        let front = triangle_is_front(state, a, b, c);
+        if triangle_is_culled(state, front) {
             continue;
         }
         let (ax, ay) = a.screen;
@@ -2964,6 +3115,7 @@ fn collect_glsl_fragments(
                         y: y as u32,
                         color,
                         depth,
+                        front,
                     });
                 }
             }
@@ -2988,13 +3140,53 @@ fn apply_glsl_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFragment]) 
     for fragment in writes {
         let (x, y, color, depth) = (fragment.x, fragment.y, fragment.color, fragment.depth);
         let index = y as usize * stride + x as usize;
-        if depth_enabled {
-            if !depth_passes(depth_func, depth, inner.webgl.depth_buffer[index]) {
-                continue;
-            }
-            if depth_writes {
-                inner.webgl.depth_buffer[index] = depth;
-            }
+        let depth_pass =
+            !depth_enabled || depth_passes(depth_func, depth, inner.webgl.depth_buffer[index]);
+        let stencil_pass = if inner.webgl.stencil_enabled {
+            let (function, fail, depth_fail, pass, write_mask) = if fragment.front {
+                (
+                    inner.webgl.stencil_front_func,
+                    inner.webgl.stencil_fail,
+                    inner.webgl.stencil_depth_fail,
+                    inner.webgl.stencil_pass,
+                    inner.webgl.stencil_write_mask,
+                )
+            } else {
+                (
+                    inner.webgl.stencil_back_func,
+                    inner.webgl.stencil_back_fail,
+                    inner.webgl.stencil_back_depth_fail,
+                    inner.webgl.stencil_back_pass,
+                    inner.webgl.stencil_back_write_mask,
+                )
+            };
+            let stored = u32::from(inner.webgl.stencil_buffer[index]);
+            let mask = inner.webgl.stencil_value_mask;
+            let reference = inner.webgl.stencil_ref.cast_unsigned() & mask;
+            let passes = comparison_passes_u32(function, reference, stored & mask);
+            let operation = if !passes {
+                fail
+            } else if !depth_pass {
+                depth_fail
+            } else {
+                pass
+            };
+            let updated = apply_stencil_op(
+                operation,
+                stored,
+                inner.webgl.stencil_ref.cast_unsigned(),
+                write_mask,
+            );
+            inner.webgl.stencil_buffer[index] = u8::try_from(updated & 0xFF).unwrap_or_default();
+            passes
+        } else {
+            true
+        };
+        if !stencil_pass || !depth_pass {
+            continue;
+        }
+        if depth_enabled && depth_writes {
+            inner.webgl.depth_buffer[index] = depth;
         }
         let existing = inner.pixmap.pixels()[index];
         let straight = [

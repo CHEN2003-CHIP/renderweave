@@ -1402,7 +1402,7 @@ fn webgl_rust_glsl_interpreter_executes_vec3_and_matrix_program() {
 
 #[test]
 #[allow(clippy::too_many_lines)]
-fn webgl_glsl_depth_mask_clear_and_culling_change_pixels() {
+fn webgl_glsl_depth_mask_clear_culling_and_stencil_change_pixels() {
     let html = r#"<!doctype html><html><head><style>
         html, body { margin: 0; width: 100%; height: 100%; background: #000; }
         canvas { display: block; width: 32px; height: 32px; }
@@ -1459,7 +1459,20 @@ fn webgl_glsl_depth_mask_clear_and_culling_change_pixels() {
         setDepth(0); draw(0, 1, 1, 1); expect([0,255,255,255], 'front-facing CCW triangle was culled');
         gl.clear(gl.COLOR_BUFFER_BIT); gl.cullFace(gl.FRONT); draw(1, 0, 1, 1); expect([0,0,0,255], 'FRONT culling kept CCW triangle');
         gl.disable(gl.CULL_FACE);
-        if (gl.getError() !== gl.NO_ERROR) throw new Error('depth or culling path set a WebGL error');
+
+        gl.enable(gl.STENCIL_TEST); gl.clearStencil(0); gl.stencilMask(0xff);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        draw(0, 1, 0, 1); expect([0,255,0,255], 'stencil REPLACE did not draw');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(1, 0, 0, 1); expect([255,0,0,255], 'stencil EQUAL did not see stored reference');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilMask(0); gl.stencilFunc(gl.ALWAYS, 3, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        draw(0, 0, 1, 1); expect([0,0,255,255], 'write-masked stencil draw did not color');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilMask(0xff); gl.stencilFunc(gl.EQUAL, 1, 0xff);
+        draw(0, 1, 0, 1); expect([0,255,0,255], 'stencilMask(false) changed stored stencil');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilFunc(gl.NOTEQUAL, 1, 0xff); draw(1, 0, 1, 1); expect([0,0,0,255], 'failing stencil test still colored');
+        gl.disable(gl.STENCIL_TEST);
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('depth, culling or stencil path set a WebGL error');
     </script></body></html>"#;
     let mut document = ScriptedWebDocument::new(
         html,
