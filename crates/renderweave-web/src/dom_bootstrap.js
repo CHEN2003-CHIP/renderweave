@@ -851,9 +851,9 @@ class __RWWebGLRenderingContext {
         if (type !== this.VERTEX_SHADER && type !== this.FRAGMENT_SHADER) { this.__setError(this.INVALID_ENUM); return null; }
         return new __RWWebGLShader(type);
     }
-    shaderSource(shader, source) { if (shader instanceof __RWWebGLShader) shader.__source = String(source); }
+    shaderSource(shader, source) { if (shader instanceof __RWWebGLShader) shader.__source = String(source); else this.__setError(this.INVALID_OPERATION); }
     compileShader(shader) {
-        if (!(shader instanceof __RWWebGLShader)) return;
+        if (!(shader instanceof __RWWebGLShader)) { this.__setError(this.INVALID_OPERATION); return; }
         const descriptor = __rw_compile_simple_shader(shader);
         shader.__compiled = descriptor !== null;
         shader.__descriptor = descriptor;
@@ -875,7 +875,8 @@ class __RWWebGLRenderingContext {
     }
     bindAttribLocation(program, index, name) { if (program instanceof __RWWebGLProgram) program.__bindings.set(String(name), index | 0); }
     linkProgram(program) {
-        if (!(program instanceof __RWWebGLProgram) || !program.__vertex?.__compiled || !program.__fragment?.__compiled) { if (program) program.__linked = false; return; }
+        if (!(program instanceof __RWWebGLProgram)) { this.__setError(this.INVALID_OPERATION); return; }
+        if (!program.__vertex?.__compiled || !program.__fragment?.__compiled) { program.__linked = false; return; }
         program.__linked = true;
         program.__attribute = program.__bindings.get(program.__vertex.__descriptor.attribute) ?? 0;
         program.__offset = program.__vertex.__descriptor.offset ? (program.__bindings.get(program.__vertex.__descriptor.offset) ?? 10) : null;

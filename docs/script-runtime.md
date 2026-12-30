@@ -247,9 +247,10 @@ vertex/fragment shader enums; other types return null and set `INVALID_ENUM`.
 Unknown shader/program parameter enums likewise return null with `INVALID_ENUM`.
 Supported metadata pnames include shader `SHADER_TYPE`, `DELETE_STATUS`, program
 `DELETE_STATUS` and `ATTACHED_SHADERS`.
-`getShaderSource` returns
-stored GLSL source and `getAttachedShaders` enumerates the
+`getShaderSource` returns stored GLSL source and `getAttachedShaders` enumerates the
 vertex/fragment shaders attached to a program. `detachShader` removes an attached stage
+`shaderSource`, `compileShader` and `linkProgram` reject wrong object types with
+`INVALID_OPERATION`.
 and invalidates the program link. `useProgram` accepts only linked programs (or null);
 using a detached/unlinked program enters `INVALID_OPERATION`. `attachShader` and
 `detachShader` reject non-program or non-shader objects with `INVALID_OPERATION`.

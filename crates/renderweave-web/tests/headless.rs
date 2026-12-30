@@ -1074,6 +1074,8 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.compileShader(fragment);
             if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS) || !gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error('supported shader did not compile: ' + gl.getShaderInfoLog(vertex) + gl.getShaderInfoLog(fragment));
             const program = gl.createProgram();
+            gl.shaderSource({}, 'void main() {}');
+            if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('invalid shaderSource target was accepted');
             gl.attachShader(program, {});
             if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('non-shader attachment was accepted');
             gl.attachShader(program, vertex); gl.attachShader(program, fragment);
