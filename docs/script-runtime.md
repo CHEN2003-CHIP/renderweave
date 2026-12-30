@@ -301,9 +301,10 @@ object overload for Canvas backing stores, `ImageData`, standalone `Image` and D
 The Rust canvas/image backend converts those sources to RGBA8; `pixelStorei` tracks
 `UNPACK_ALIGNMENT`, `UNPACK_FLIP_Y_WEBGL`, `UNPACK_PREMULTIPLY_ALPHA_WEBGL` and color-space
 conversion state, and object uploads apply row flipping and alpha premultiplication.
-`texSubImage2D` accepts the 9-argument RGBA8 typed-array/`ArrayBuffer` overload and copies a
-validated sub-rectangle into an existing texture level without replacing the other texels;
-the DOM-source `texSubImage2D` overload remains pending.
+`texSubImage2D` accepts both the 9-argument typed-array/`ArrayBuffer` overload and the
+7-argument Canvas/ImageData/Image object overload. Both copy a validated RGBA8
+sub-rectangle into an existing texture level without replacing other texels; object updates
+share the flip-Y and premultiply-alpha unpack rules.
 `viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
 the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
 triangle into a right-side viewport and verifies its final yellow pixels.

@@ -87,7 +87,7 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   顶点/片元程序与三角形光栅化测试，并进一步通过 `DataTexture + UV + map` 的 varying
   透视插值与纹理采样测试。`texImage2D` 的 DOM 来源重载已支持 Canvas、ImageData、
   `Image`/`<img>`，并处理 `UNPACK_FLIP_Y_WEBGL` 与预乘 Alpha；`texSubImage2D` 已支持
-  RGBA8 typed-array 局部更新。当前仍是单材质、单个
+  RGBA8 typed-array 与 DOM 来源的局部更新。当前仍是单材质、单个
   无光照纹理的纵向切片，尚不等于完整
   Three.js 或 WebGL 兼容。
 - 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **714 ms**，

@@ -110,7 +110,7 @@ triangle on the Vello surface are verified by `tests/three.rs`. The same gate no
 real `DataTexture`, uses the generated `USE_MAP` shader, interpolates UV varyings with
 perspective correction and samples RGBA8 texels through sampler unit bindings. DOM texture
 uploads accept Canvas, ImageData and decoded Image sources with flip-Y and premultiply-alpha
-unpack state, and RGBA8 typed-array `texSubImage2D` updates arbitrary sub-rectangles.
+unpack state, and RGBA8 typed-array/DOM-source `texSubImage2D` updates arbitrary sub-rectangles.
 
 This is still a single-material gate. RGBA8 mip generation is stored by the texture object;
 remaining work includes LOD/minification sampler selection and more sampler/pixel formats,

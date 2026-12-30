@@ -1532,6 +1532,10 @@ fn webgl_tex_image_accepts_canvas_imagedata_flip_and_premultiply() {
             new Uint8Array([255,0,255,255, 0,255,255,128]));
         const updated = raw();
         if (updated.slice(20, 28).join(',') !== '255,0,255,255,0,255,255,128') throw new Error('texSubImage2D bytes mismatch');
+        const subImage = new ImageData(new Uint8ClampedArray([255,0,0,255, 0,0,255,255]), 1, 2);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, subImage);
+        const domUpdated = raw();
+        if (domUpdated.slice(40, 44).join(',') !== '255,0,0,255' || domUpdated.slice(56, 60).join(',') !== '0,0,255,255') throw new Error('DOM-source texSubImage2D bytes mismatch');
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 3, 0, 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(8));
         if (gl.getError() !== gl.INVALID_VALUE) throw new Error('out-of-bounds texSubImage2D did not fail');
         const npot = new ImageData(new Uint8ClampedArray(12), 3, 1);

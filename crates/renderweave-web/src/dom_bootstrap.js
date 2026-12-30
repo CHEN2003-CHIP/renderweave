@@ -1144,8 +1144,38 @@ class __RWWebGLRenderingContext {
         }
     }
     texSubImage2D(...args) {
-        if (args.length !== 9) { this.__setError(this.INVALID_OPERATION); return; }
-        let [target, level, xOffset, yOffset, width, height, format, type, pixels] = args;
+        if (args.length !== 9 && args.length !== 7) { this.__setError(this.INVALID_OPERATION); return; }
+        let target, level, xOffset, yOffset, width, height, format, type, pixels;
+        if (args.length === 9) {
+            ([target, level, xOffset, yOffset, width, height, format, type, pixels] = args);
+        } else {
+            ([target, level, xOffset, yOffset, format, type, pixels] = args);
+            let bytes;
+            if (pixels instanceof __RWImageData) {
+                width = pixels.width; height = pixels.height; bytes = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.byteLength);
+            } else if (pixels instanceof __RWCanvasElement) {
+                width = pixels.width; height = pixels.height; bytes = new Uint8ClampedArray(__rw_canvas_get_image_data(pixels.__handle, 0, 0, width, height));
+            } else if (pixels instanceof __RWImageElement || pixels instanceof __RWImage) {
+                width = pixels.naturalWidth || pixels.width; height = pixels.naturalHeight || pixels.height;
+                bytes = new Uint8ClampedArray(__rw_decoded_image_rgba(pixels.__imageId));
+            } else { this.__setError(this.INVALID_VALUE); return; }
+            if (width <= 0 || height <= 0 || bytes.length !== width * height * 4) { this.__setError(this.INVALID_VALUE); return; }
+            if (this.__unpackPremultiplyAlpha) {
+                bytes = new Uint8ClampedArray(bytes);
+                for (let offset = 0; offset < bytes.length; offset += 4) {
+                    const alpha = bytes[offset + 3];
+                    bytes[offset] = Math.round(bytes[offset] * alpha / 255);
+                    bytes[offset + 1] = Math.round(bytes[offset + 1] * alpha / 255);
+                    bytes[offset + 2] = Math.round(bytes[offset + 2] * alpha / 255);
+                }
+            }
+            if (this.__unpackFlipY) {
+                const flipped = new Uint8Array(bytes.length), stride = width * 4;
+                for (let row = 0; row < height; row++) flipped.set(bytes.subarray(row * stride, (row + 1) * stride), (height - 1 - row) * stride);
+                bytes = flipped;
+            }
+            pixels = bytes;
+        }
         target >>>= 0; format >>>= 0; type >>>= 0;
         level |= 0; xOffset |= 0; yOffset |= 0; width |= 0; height |= 0;
         const texture = this.__boundTextureForUpload(target);
@@ -1155,7 +1185,7 @@ class __RWWebGLRenderingContext {
         let bytes;
         if (pixels instanceof ArrayBuffer) bytes = Array.from(new Uint8Array(pixels));
         else if (ArrayBuffer.isView(pixels)) bytes = Array.from(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength));
-        else throw new TypeError('texSubImage2D expects an ArrayBufferView or ArrayBuffer');
+        else throw new TypeError('texSubImage2D expects typed pixels, ImageData, Image or Canvas');
         if (!__rw_webgl_tex_sub_image_2d(this.__handle, texture.__id,
             [target, level, xOffset, yOffset, width, height, format, type], bytes)) {
             this.__setError(this.INVALID_VALUE);
