@@ -281,6 +281,8 @@ limits `MAX_VERTEX_ATTRIBS=16` and `MAX_VIEWPORT_DIMS=[16384,16384]`.
 Unknown `getParameter` pnames return null and set `INVALID_ENUM`.
 `getShaderPrecisionFormat` reports f32-compatible range/precision values for the six
 lowp/mediump/highp float/int precision enums and rejects unknown enums.
+Texture limits and `MAX_VARYING_VECTORS` report 0 until those features exist;
+vertex/fragment uniform vector capacity reports the four implemented slots.
 `viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
 the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
 triangle into a right-side viewport and verifies its final yellow pixels.

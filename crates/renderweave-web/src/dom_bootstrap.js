@@ -704,6 +704,9 @@ class __RWWebGLRenderingContext {
             FUNC_ADD: 0x8006, FUNC_SUBTRACT: 0x800A, FUNC_REVERSE_SUBTRACT: 0x800B,
             LOW_FLOAT: 0x8DF0, MEDIUM_FLOAT: 0x8DF1, HIGH_FLOAT: 0x8DF2,
             LOW_INT: 0x8DF3, MEDIUM_INT: 0x8DF4, HIGH_INT: 0x8DF5,
+            MAX_TEXTURE_SIZE: 0x0D33, MAX_TEXTURE_IMAGE_UNITS: 0x8872,
+            MAX_COMBINED_TEXTURE_IMAGE_UNITS: 0x8B4D, MAX_VARYING_VECTORS: 0x8DFC,
+            MAX_VERTEX_UNIFORM_VECTORS: 0x8DFB, MAX_FRAGMENT_UNIFORM_VECTORS: 0x8DFD,
             VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
             SHADER_TYPE: 0x8B4F, DELETE_STATUS: 0x8B80, ATTACHED_SHADERS: 0x8B85,
@@ -768,6 +771,8 @@ class __RWWebGLRenderingContext {
         if (parameter === this.MAX_VIEWPORT_DIMS) return [16384, 16384];
         if (parameter === this.IMPLEMENTATION_COLOR_READ_FORMAT) return this.RGBA;
         if (parameter === this.IMPLEMENTATION_COLOR_READ_TYPE) return this.UNSIGNED_BYTE;
+        if (parameter === this.MAX_TEXTURE_SIZE || parameter === this.MAX_TEXTURE_IMAGE_UNITS || parameter === this.MAX_COMBINED_TEXTURE_IMAGE_UNITS || parameter === this.MAX_VARYING_VECTORS) return 0;
+        if (parameter === this.MAX_VERTEX_UNIFORM_VECTORS || parameter === this.MAX_FRAGMENT_UNIFORM_VECTORS) return 4;
         this.__setError(this.INVALID_ENUM);
         return null;
     }
