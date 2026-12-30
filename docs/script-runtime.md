@@ -269,6 +269,9 @@ test redraws the same geometry green through a `Uint16Array` index buffer. Arbit
 `drawArrays(TRIANGLE_STRIP, ...)` submits overlapping sliding triples and is verified by
 a four-vertex rectangle; because triangles are currently submitted separately, shared
 edges may double-blend when `BLEND` is enabled. Other primitive topologies remain open.
+`drawArrays(TRIANGLE_FAN, ...)` expands to a temporary unsigned-short element buffer,
+reuses indexed triangle rasterization, restores the previous element binding and deletes
+the temporary buffer. A four-vertex fan rectangle is verified in final-page pixels.
 multiple attributes, varyings, arbitrary matrices,
 textures, matrices, textures, framebuffers and depth/stencil remain
 unsupported and fail compile or explicit WebGL error paths. Three.js remains unsupported.

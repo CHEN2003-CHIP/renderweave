@@ -997,6 +997,23 @@ class __RWWebGLRenderingContext {
             }
             return;
         }
+        if (mode === this.TRIANGLE_FAN) {
+            if (count < 3 || count > 65535) { this.__setError(this.INVALID_VALUE); return; }
+            const indices = new Uint16Array((count - 2) * 3);
+            for (let index = 0; index < count - 2; index++) {
+                indices[index * 3] = first;
+                indices[index * 3 + 1] = first + index + 1;
+                indices[index * 3 + 2] = first + index + 2;
+            }
+            const previous = this.__elementArrayBuffer;
+            const temporary = this.createBuffer();
+            this.bindBuffer(this.ELEMENT_ARRAY_BUFFER, temporary);
+            this.bufferData(this.ELEMENT_ARRAY_BUFFER, indices, this.STATIC_DRAW);
+            this.drawElements(this.TRIANGLES, indices.length, this.UNSIGNED_SHORT, 0);
+            this.bindBuffer(this.ELEMENT_ARRAY_BUFFER, previous);
+            this.deleteBuffer(temporary);
+            return;
+        }
         this.__setError(this.INVALID_ENUM);
     }
     drawElements(mode, count, type, offset) {

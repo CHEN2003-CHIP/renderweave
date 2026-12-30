@@ -1290,11 +1290,27 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
     );
     document
         .execute(
+            r"
+            const previousElement = gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, previousElement);
+            gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('triangle fan draw failed');
+            ",
+        )
+        .unwrap();
+    let fan_pixel = document.render_at_time(12.0).unwrap().pixel(4, 9).unwrap();
+    assert!(
+        fan_pixel[0] > 180 && fan_pixel[1] < 10 && fan_pixel[2] > 180,
+        "TRIANGLE_FAN coverage pixel: {fan_pixel:?}"
+    );
+    document
+        .execute(
             "gl.clearColor(NaN, 2, -1, Infinity); gl.clear(gl.COLOR_BUFFER_BIT); if (gl.getError() !== gl.NO_ERROR) throw new Error('clearColor normalization failed');",
         )
         .unwrap();
     assert_eq!(
-        document.render_at_time(11.0).unwrap().pixel(8, 6),
+        document.render_at_time(13.0).unwrap().pixel(8, 6),
         Some([0, 0, 0, 255])
     );
     document
