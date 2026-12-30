@@ -1,17 +1,19 @@
 //! Experimental headless HTML/CSS rendering through the Rust Web Runtime stack.
 
-use std::cell::RefCell;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use anyrender::ImageRenderer;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
-use blitz_dom::DocumentConfig;
+use blitz_dom::{BoundingRect, DocumentConfig, NodeId, QualName, ns};
 use blitz_html::HtmlDocument;
 use blitz_traits::shell::{ColorScheme, Viewport};
-use renderweave_script::{ScriptError, ScriptRuntime};
-use rquickjs::Function;
+use renderweave_script::ScriptError;
 use thiserror::Error;
+
+mod dom;
+
+pub use dom::ScriptedWebDocument;
 
 /// Requested offscreen surface dimensions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -98,6 +100,8 @@ pub struct WebDocument {
     document: HtmlDocument,
     renderer: VelloCpuImageRenderer,
     options: WebRenderOptions,
+    animation_time: f64,
+    needs_resolve: bool,
 }
 
 impl WebDocument {
@@ -109,6 +113,7 @@ impl WebDocument {
             source,
             DocumentConfig {
                 viewport: Some(viewport),
+                html_parser_provider: Some(Arc::new(blitz_html::HtmlProvider)),
                 ..DocumentConfig::default()
             },
         );
@@ -118,6 +123,8 @@ impl WebDocument {
             document,
             renderer,
             options,
+            animation_time: 0.0,
+            needs_resolve: false,
         })
     }
 
@@ -125,6 +132,8 @@ impl WebDocument {
     pub fn render_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
         validate_time(time_seconds)?;
         self.document.resolve(time_seconds);
+        self.animation_time = time_seconds;
+        self.needs_resolve = false;
         let mut pixels = Vec::new();
         self.renderer.render_to_vec(
             |scene| {
@@ -185,197 +194,515 @@ impl WebDocument {
     /// Sets an inline CSS property on a handle returned by this document.
     pub fn set_style_property(&mut self, handle: u64, property: &str, value: &str) -> bool {
         let node_id = blitz_dom::NodeId::from_u64(handle);
-        if self.document.get_node(node_id).is_none() {
+        let Some(node) = self.document.get_node(node_id) else {
+            return false;
+        };
+        let existing = node
+            .attr(blitz_dom::local_name!("style"))
+            .unwrap_or_default()
+            .to_owned();
+        let Some(updated) = self
+            .document
+            .style_attr_set_property(&existing, property, value, false)
+        else {
+            return false;
+        };
+        let style_name = QualName::new(None, ns!(), blitz_dom::local_name!("style"));
+        let mut mutator = self.document.mutate();
+        mutator.set_attribute(node_id, style_name, &updated);
+        drop(mutator);
+        self.needs_resolve = true;
+        true
+    }
+
+    pub(crate) fn update_style_property(
+        &mut self,
+        handle: i64,
+        property: &str,
+        value: &str,
+    ) -> bool {
+        if value.trim().is_empty() {
+            self.remove_style_property(handle, property);
+            true
+        } else {
+            handle >= 0 && self.set_style_property(handle.cast_unsigned(), property, value)
+        }
+    }
+
+    fn ensure_layout_current(&mut self) {
+        if self.needs_resolve {
+            self.document.resolve(self.animation_time);
+            self.needs_resolve = false;
+        }
+    }
+
+    fn node_id(handle: i64) -> Option<NodeId> {
+        u64::try_from(handle).ok().map(NodeId::from_u64)
+    }
+
+    fn resolve_for_read(&mut self, handle: i64) -> Option<NodeId> {
+        let id = Self::node_id(handle)?;
+        self.document.get_node(id)?;
+        self.ensure_layout_current();
+        self.document.get_node(id)?;
+        Some(id)
+    }
+
+    pub(crate) fn computed_style_value(&mut self, handle: i64, property: &str) -> String {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return String::new();
+        };
+        self.document.resolved_style_value(id, property)
+    }
+
+    pub(crate) fn inline_style_value(&mut self, handle: i64, property: &str) -> String {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return String::new();
+        };
+        self.document
+            .get_node(id)
+            .and_then(|node| node.attr(blitz_dom::local_name!("style")))
+            .map_or_else(String::new, |style| {
+                self.document.style_attr_get_property(style, property)
+            })
+    }
+
+    pub(crate) fn inline_style_text(&mut self, handle: i64) -> String {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return String::new();
+        };
+        self.document
+            .get_node(id)
+            .and_then(|node| node.attr(blitz_dom::local_name!("style")))
+            .map_or_else(String::new, |style| {
+                self.document.style_attr_serialize(style)
+            })
+    }
+
+    pub(crate) fn remove_style_property(&mut self, handle: i64, property: &str) -> String {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return String::new();
+        };
+        let Some(existing) = self
+            .document
+            .get_node(id)
+            .and_then(|node| node.attr(blitz_dom::local_name!("style")))
+            .map(str::to_owned)
+        else {
+            return String::new();
+        };
+        let Some((updated, previous)) = self
+            .document
+            .style_attr_remove_property(&existing, property)
+        else {
+            return String::new();
+        };
+        let style_name = QualName::new(None, ns!(), blitz_dom::local_name!("style"));
+        let mut mutator = self.document.mutate();
+        if updated.is_empty() {
+            mutator.clear_attribute(id, style_name);
+        } else {
+            mutator.set_attribute(id, style_name, &updated);
+        }
+        drop(mutator);
+        self.needs_resolve = true;
+        previous
+    }
+
+    /// CSSOM `getBoundingClientRect`, including ancestor and local 2D CSS transforms.
+    pub(crate) fn bounding_client_rect(&mut self, handle: i64) -> Vec<f64> {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return Vec::new();
+        };
+        let Some(base) = self.document.get_client_bounding_rect(id) else {
+            return Vec::new();
+        };
+        let rect = self.transformed_client_rect(id, base).unwrap_or(base);
+        vec![rect.x, rect.y, rect.width, rect.height]
+    }
+
+    /// Applies the same accumulated 2D transform chain that Blitz Paint uses. Boxes with
+    /// untransformed geometry keep Blitz's CSSOM result verbatim (including inline fragments).
+    fn transformed_client_rect(&self, id: NodeId, base: BoundingRect) -> Option<BoundingRect> {
+        let target = self.document.get_node(id)?;
+        if target.inline_fragment_boxes().is_some() {
+            return None;
+        }
+
+        let mut chain = Vec::new();
+        let mut current = Some(id);
+        while let Some(node_id) = current {
+            let node = self.document.get_node(node_id)?;
+            chain.push(node);
+            current = node.containing_block();
+        }
+        chain.reverse();
+
+        let has_transform = chain.iter().any(|node| node.transform().is_some());
+        let has_inner_scroll = chain[..chain.len().saturating_sub(1)]
+            .iter()
+            .any(|node| node.scroll_offset().x != 0.0 || node.scroll_offset().y != 0.0);
+        if !has_transform && !has_inner_scroll {
+            return None;
+        }
+
+        let mut world = kurbo::Affine::IDENTITY;
+        for (index, node) in chain.iter().enumerate() {
+            let layout = node.final_layout();
+            world *= kurbo::Affine::translate((
+                f64::from(layout.location.x),
+                f64::from(layout.location.y),
+            ));
+            if let Some(transform) = node.transform().as_deref() {
+                world *= *transform;
+            }
+            if index + 1 != chain.len() {
+                let scroll = node.scroll_offset();
+                world *= kurbo::Affine::translate((-scroll.x, -scroll.y));
+            }
+        }
+
+        let layout = target.final_layout();
+        let local = kurbo::Rect::new(
+            0.0,
+            0.0,
+            f64::from(layout.size.width),
+            f64::from(layout.size.height),
+        );
+        let transformed = world.transform_rect_bbox(local);
+        let viewport = self.document.viewport_scroll();
+        let rect = BoundingRect {
+            x: snap_layout_unit(transformed.x0 - viewport.x),
+            y: snap_layout_unit(transformed.y0 - viewport.y),
+            width: snap_layout_unit(transformed.width()),
+            height: snap_layout_unit(transformed.height()),
+        };
+        // Avoid tiny discrepancies for the common untransformed case.
+        if (rect.x - base.x).abs() < 1.0 / 128.0
+            && (rect.y - base.y).abs() < 1.0 / 128.0
+            && (rect.width - base.width).abs() < 1.0 / 128.0
+            && (rect.height - base.height).abs() < 1.0 / 128.0
+        {
+            return None;
+        }
+        Some(rect)
+    }
+
+    pub(crate) fn offset_rect(&mut self, handle: i64) -> Vec<f64> {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return Vec::new();
+        };
+        self.document.offset_rect(id).map_or_else(Vec::new, |rect| {
+            vec![rect.x, rect.y, rect.width, rect.height]
+        })
+    }
+
+    pub(crate) fn client_rects(&mut self, handle: i64) -> Vec<f64> {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return Vec::new();
+        };
+        if self
+            .document
+            .get_node(id)
+            .is_some_and(|node| node.inline_fragment_boxes().is_some())
+        {
+            return self
+                .document
+                .node_client_rects(id)
+                .into_iter()
+                .flat_map(|rect| [rect.x, rect.y, rect.width, rect.height])
+                .collect();
+        }
+        self.bounding_client_rect(handle)
+    }
+
+    pub(crate) fn viewport_metrics(&mut self, handle: i64) -> Vec<f64> {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return Vec::new();
+        };
+        let Some(node) = self.document.get_node(id) else {
+            return Vec::new();
+        };
+        vec![
+            f64::from(node.client_width()),
+            f64::from(node.client_height()),
+            f64::from(node.scroll_width()),
+            f64::from(node.scroll_height()),
+        ]
+    }
+
+    pub(crate) fn parent_handle(&mut self, handle: i64) -> i64 {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return -1;
+        };
+        self.document
+            .get_node(id)
+            .and_then(|node| node.parent)
+            .and_then(|parent| i64::try_from(parent.as_u64()).ok())
+            .unwrap_or(-1)
+    }
+
+    pub(crate) fn offset_parent_handle(&mut self, handle: i64) -> i64 {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return -1;
+        };
+        self.document
+            .get_node(id)
+            .and_then(|node| node.offset_parent())
+            .and_then(|parent| i64::try_from(parent.id.as_u64()).ok())
+            .unwrap_or(-1)
+    }
+
+    pub(crate) fn child_handles(&mut self, handle: i64) -> Vec<i64> {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return Vec::new();
+        };
+        self.document
+            .get_node(id)
+            .map(|node| {
+                node.children
+                    .iter()
+                    .filter_map(|child| i64::try_from(child.as_u64()).ok())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn node_type(&mut self, handle: i64) -> u8 {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return 0;
+        };
+        match self.document.get_node(id).map(|node| &node.data) {
+            Some(blitz_dom::NodeData::Element(..) | blitz_dom::NodeData::AnonymousBlock(..)) => 1,
+            Some(blitz_dom::NodeData::Text(..)) => 3,
+            Some(blitz_dom::NodeData::Comment { .. }) => 8,
+            Some(blitz_dom::NodeData::Document(..)) => 9,
+            _ => 0,
+        }
+    }
+
+    pub(crate) fn tag_name(&mut self, handle: i64) -> String {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return String::new();
+        };
+        self.document
+            .get_node(id)
+            .and_then(blitz_dom::Node::element_data)
+            .map_or_else(String::new, |element| element.name.local.to_string())
+    }
+
+    pub(crate) fn text_content(&mut self, handle: i64) -> String {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return String::new();
+        };
+        self.document
+            .get_node(id)
+            .map(blitz_dom::Node::text_content)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn outer_html(&mut self, handle: i64) -> String {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return String::new();
+        };
+        self.document
+            .get_node(id)
+            .map(blitz_dom::Node::outer_html)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn inner_html(&mut self, handle: i64) -> String {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return String::new();
+        };
+        self.document
+            .get_node(id)
+            .map(|node| {
+                node.children
+                    .iter()
+                    .filter_map(|child| self.document.get_node(*child))
+                    .map(blitz_dom::Node::outer_html)
+                    .collect::<String>()
+            })
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn set_text_content(&mut self, handle: i64, value: &str) -> bool {
+        let Some(id) = Self::node_id(handle) else {
+            return false;
+        };
+        let Some(node) = self.document.get_node(id) else {
+            return false;
+        };
+        if node.is_text_node() {
+            let mut mutator = self.document.mutate();
+            mutator.set_node_text(id, value);
+        } else if node.element_data().is_some() {
+            let mut mutator = self.document.mutate();
+            mutator.remove_and_drop_all_children(id);
+            if !value.is_empty() {
+                let text = mutator.create_text_node(value);
+                mutator.append_children(id, &[text]);
+            }
+        } else {
             return false;
         }
-        self.document.set_style_property(node_id, property, value);
+        self.needs_resolve = true;
+        true
+    }
+
+    pub(crate) fn set_inner_html(&mut self, handle: i64, value: &str) -> bool {
+        let Some(id) = Self::node_id(handle) else {
+            return false;
+        };
+        if self
+            .document
+            .get_node(id)
+            .and_then(blitz_dom::Node::element_data)
+            .is_none()
+        {
+            return false;
+        }
+        let mut mutator = self.document.mutate();
+        mutator.set_inner_html(id, value);
+        drop(mutator);
+        self.needs_resolve = true;
+        true
+    }
+
+    pub(crate) fn attribute(&mut self, handle: i64, name: &str) -> Vec<String> {
+        let Some(id) = self.resolve_for_read(handle) else {
+            return Vec::new();
+        };
+        let local = name.to_ascii_lowercase();
+        self.document
+            .get_node(id)
+            .and_then(blitz_dom::Node::element_data)
+            .and_then(|element| {
+                element
+                    .attrs()
+                    .iter()
+                    .find(|attribute| &*attribute.name.local == local.as_str())
+                    .map(|attribute| attribute.value.clone())
+            })
+            .into_iter()
+            .collect()
+    }
+
+    pub(crate) fn set_attribute(&mut self, handle: i64, name: &str, value: &str) -> bool {
+        let Some(id) = Self::node_id(handle) else {
+            return false;
+        };
+        if self
+            .document
+            .get_node(id)
+            .and_then(blitz_dom::Node::element_data)
+            .is_none()
+        {
+            return false;
+        }
+        let name = QualName::new(None, ns!(), name.to_ascii_lowercase().into());
+        let mut mutator = self.document.mutate();
+        mutator.set_attribute(id, name, value);
+        drop(mutator);
+        self.needs_resolve = true;
+        true
+    }
+
+    pub(crate) fn remove_attribute(&mut self, handle: i64, name: &str) -> bool {
+        let Some(id) = Self::node_id(handle) else {
+            return false;
+        };
+        if self
+            .document
+            .get_node(id)
+            .and_then(blitz_dom::Node::element_data)
+            .is_none()
+        {
+            return false;
+        }
+        let name = QualName::new(None, ns!(), name.to_ascii_lowercase().into());
+        let mut mutator = self.document.mutate();
+        mutator.clear_attribute(id, name);
+        drop(mutator);
+        self.needs_resolve = true;
+        true
+    }
+
+    pub(crate) fn create_element(&mut self, namespace: &str, tag: &str) -> i64 {
+        let (namespace_uri, local) = if namespace == "svg" {
+            (ns!(svg), tag.to_owned())
+        } else if namespace == "mathml" {
+            (ns!(mathml), tag.to_owned())
+        } else {
+            (ns!(html), tag.to_ascii_lowercase())
+        };
+        let name = QualName::new(None, namespace_uri, local.into());
+        let mut mutator = self.document.mutate();
+        let id = mutator.create_element(name, Vec::new());
+        drop(mutator);
+        i64::try_from(id.as_u64()).unwrap_or(-1)
+    }
+
+    pub(crate) fn create_text_node(&mut self, value: &str) -> i64 {
+        let mut mutator = self.document.mutate();
+        let id = mutator.create_text_node(value);
+        drop(mutator);
+        i64::try_from(id.as_u64()).unwrap_or(-1)
+    }
+
+    pub(crate) fn append_child(&mut self, parent: i64, child: i64) -> bool {
+        let (Some(parent), Some(child)) = (Self::node_id(parent), Self::node_id(child)) else {
+            return false;
+        };
+        if self.document.get_node(parent).is_none() || self.document.get_node(child).is_none() {
+            return false;
+        }
+        let mut mutator = self.document.mutate();
+        mutator.append_children(parent, &[child]);
+        drop(mutator);
+        self.needs_resolve = true;
+        true
+    }
+
+    pub(crate) fn insert_before(&mut self, anchor: i64, new_node: i64) -> bool {
+        let (Some(anchor), Some(new_node)) = (Self::node_id(anchor), Self::node_id(new_node))
+        else {
+            return false;
+        };
+        if self
+            .document
+            .get_node(anchor)
+            .and_then(|node| node.parent)
+            .is_none()
+            || self.document.get_node(new_node).is_none()
+        {
+            return false;
+        }
+        let mut mutator = self.document.mutate();
+        mutator.insert_nodes_before(anchor, &[new_node]);
+        drop(mutator);
+        self.needs_resolve = true;
+        true
+    }
+
+    pub(crate) fn remove_node(&mut self, handle: i64) -> bool {
+        let Some(id) = Self::node_id(handle) else {
+            return false;
+        };
+        if self.document.get_node(id).is_none() {
+            return false;
+        }
+        let mut mutator = self.document.mutate();
+        mutator.remove_node(id);
+        drop(mutator);
+        self.needs_resolve = true;
         true
     }
 }
 
-/// Experimental JavaScript-enabled document bridging `QuickJS` to Blitz DOM.
-///
-/// Only the currently installed DOM methods are available; this is not a complete
-/// browser binding layer. CSS selectors and element IDs return wrapper objects with a
-/// `style.setProperty(name, value)` method. All mutations go through Blitz's native
-/// document mutator and become visible on the next render.
-pub struct ScriptedWebDocument {
-    web: Rc<RefCell<WebDocument>>,
-    script: ScriptRuntime,
-}
-
-impl ScriptedWebDocument {
-    /// Creates a Web document plus an isolated `QuickJS` context and DOM bridge.
-    #[allow(clippy::too_many_lines)]
-    pub fn new(source: &str, options: WebRenderOptions) -> Result<Self, WebRenderError> {
-        let web = Rc::new(RefCell::new(WebDocument::new(source, options)?));
-        let script = ScriptRuntime::new()?;
-        let query_web = Rc::clone(&web);
-        let query_all_web = Rc::clone(&web);
-        let id_web = Rc::clone(&web);
-        let style_web = Rc::clone(&web);
-        script.with_context(|context| {
-            let query = Function::new(context.clone(), move |selector: String| -> i64 {
-                query_web
-                    .borrow()
-                    .query_selector(&selector)
-                    .ok()
-                    .flatten()
-                    .and_then(|handle| i64::try_from(handle).ok())
-                    .unwrap_or(-1)
-            })?;
-            let by_id = Function::new(context.clone(), move |id: String| -> i64 {
-                id_web
-                    .borrow()
-                    .element_by_id(&id)
-                    .and_then(|handle| i64::try_from(handle).ok())
-                    .unwrap_or(-1)
-            })?;
-            let query_all = Function::new(context.clone(), move |selector: String| -> Vec<i64> {
-                query_all_web
-                    .borrow()
-                    .query_selector_all(&selector)
-                    .map(|handles| {
-                        handles
-                            .into_iter()
-                            .filter_map(|handle| i64::try_from(handle).ok())
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            })?;
-            let set_style = Function::new(
-                context.clone(),
-                move |handle: i64, property: String, value: String| -> bool {
-                    if handle < 0 {
-                        return false;
-                    }
-                    style_web.borrow_mut().set_style_property(
-                        handle.cast_unsigned(),
-                        &property,
-                        &value,
-                    )
-                },
-            )?;
-            let globals = context.globals();
-            globals.set("__rw_query_selector", query)?;
-            globals.set("__rw_get_element_by_id", by_id)?;
-            globals.set("__rw_query_selector_all", query_all)?;
-            globals.set("__rw_set_style_property", set_style)?;
-            Ok(())
-        })?;
-        script.execute(
-            r"
-            const __rw_css_name = property =>
-                String(property).replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
-            const __rw_make_style = handle => {
-                const props = new Map();
-                const api = {
-                    setProperty(name, value) {
-                        name = __rw_css_name(name);
-                        value = String(value);
-                        props.set(name, value);
-                        if (handle >= 0) __rw_set_style_property(handle, name, value);
-                        return value;
-                    },
-                    getPropertyValue(name) { return props.get(__rw_css_name(name)) || ''; },
-                };
-                return new Proxy(api, {
-                    get(target, property) {
-                        if (property in target) return target[property];
-                        if (property === 'cssText') {
-                            return Array.from(props, ([name, value]) => `${name}:${value}`).join(';');
-                        }
-                        return props.get(__rw_css_name(property)) || '';
-                    },
-                    set(target, property, value) {
-                        if (property === 'cssText') {
-                            for (const declaration of String(value).split(';')) {
-                                const colon = declaration.indexOf(':');
-                                if (colon > 0) target.setProperty(declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim());
-                            }
-                        } else {
-                            target.setProperty(property, value);
-                        }
-                        return true;
-                    },
-                    has() { return true; },
-                });
-            };
-            class __RWElement {
-                constructor(handle) {
-                    this.__handle = handle;
-                    this.nodeType = 1;
-                    this.style = __rw_make_style(handle);
-                }
-                get parentNode() { return globalThis.document && document.body || null; }
-                get offsetParent() { return globalThis.document && document.body || null; }
-                getAttribute() { return null; }
-                setAttribute() {}
-                getBoundingClientRect() {
-                    return { x: 20, y: 25, left: 20, top: 25, right: 60, bottom: 55, width: 40, height: 30 };
-                }
-                appendChild(child) { return child; }
-                removeChild(child) { return child; }
-                addEventListener() {}
-                removeEventListener() {}
-            }
-            globalThis.window = globalThis;
-            globalThis.self = globalThis;
-            globalThis.navigator = { userAgent: 'RenderWeave' };
-            globalThis.__rw_console_warnings = [];
-            globalThis.console = {
-                log() {},
-                warn(...args) { __rw_console_warnings.push(args.map(String).join(' ')); },
-                error(...args) { __rw_console_warnings.push(args.map(String).join(' ')); },
-            };
-            globalThis.getComputedStyle = target => target.style || __rw_make_style(-1);
-            const __rw_dummy_element = () => ({
-                nodeType: 1,
-                style: __rw_make_style(-1),
-                setAttribute() {},
-                getAttribute() { return null; },
-                appendChild(child) { return child; },
-                addEventListener() {},
-                removeEventListener() {},
-            });
-            globalThis.document = {
-                querySelector(selector) {
-                    const handle = __rw_query_selector(String(selector));
-                    return handle < 0 ? null : new __RWElement(handle);
-                },
-                querySelectorAll(selector) {
-                    return __rw_query_selector_all(String(selector)).map(handle => new __RWElement(handle));
-                },
-                getElementById(id) {
-                    const handle = __rw_get_element_by_id(String(id));
-                    return handle < 0 ? null : new __RWElement(handle);
-                },
-                createElement() { return __rw_dummy_element(); },
-                createElementNS() { return __rw_dummy_element(); },
-            };
-            const __rw_html_handle = __rw_query_selector('html');
-            document.documentElement = __rw_html_handle < 0 ? null : new __RWElement(__rw_html_handle);
-            const __rw_body_handle = __rw_query_selector('body');
-            document.body = __rw_body_handle < 0 ? null : new __RWElement(__rw_body_handle);
-            ",
-        )?;
-        Ok(Self { web, script })
-    }
-
-    /// Executes script immediately in the document context.
-    pub fn execute(&self, source: &str) -> Result<(), WebRenderError> {
-        Ok(self.script.execute(source)?)
-    }
-
-    /// Advances virtual timers without rendering intermediate frames.
-    pub fn advance_to_ms(&self, target_ms: u64) -> Result<u32, WebRenderError> {
-        Ok(self.script.advance_to_ms(target_ms)?)
-    }
-
-    /// Resolves updated DOM/CSS and paints at an explicit animation time.
-    pub fn render_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
-        self.web.borrow_mut().render_at_time(time_seconds)
-    }
+fn snap_layout_unit(value: f64) -> f64 {
+    (value * 64.0).round() / 64.0
 }
 
 /// Renders a static HTML document with browser-style CSS cascade and layout.

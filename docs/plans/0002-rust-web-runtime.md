@@ -129,19 +129,24 @@ deterministic due-time ordering, cancellation and a bounded callback count. DOM 
 microtask draining and GSAP remain next; the adapter boundary allows later V8 evaluation
 without coupling scripts to the renderer.
 
-An initial Blitz DOM bridge is now live: QuickJS can resolve selectors and IDs and mutate
-inline styles through Blitz's document mutator. A virtual 50 ms timer changes element
-state between renders; the integration test confirms the resulting Vello pixels differ.
-The bridge is intentionally narrow and is not yet a `Node`/`HTMLElement` or GSAP
-compatibility layer.
+The Blitz DOM bridge now covers tree mutation, attributes/classes, text and HTML
+serialization, inline declarations, dynamic computed styles and CSSOM geometry. The
+implementation is split between host functions in `src/dom.rs` and browser-shaped
+wrappers in `src/dom_bootstrap.js`. Inline writes update the canonical `style` attribute
+through Blitz's CSSOM parser, so computed style, serialization and paint remain one
+source of truth. Eight headless integration tests cover real layout, transformed
+ancestor/descendant geometry and DOM mutation.
 
-The first real GSAP gate now passes: unmodified `gsap.min.js` 3.15.0 loads, creates a
-paused timeline, and `seek(0)`, `seek(0.5)`, `seek(1)` drive `x:90` into Blitz style and
-three distinct Vello frames. Capability shims and their limits are documented in
-`docs/script-runtime.md`. General GSAP/plugin/DOM compatibility remains active work.
+The first real GSAP gate now passes: unmodified `gsap.min.js` 3.15.0 loads, reads the
+cascading computed `translateX(10px)`, and a paused timeline targeting `x:90` moves the
+laid-out CSSOM box `30 -> 70 -> 110` while producing three distinct Vello frames.
+`tests/gsap.rs` runs this gate against a SHA-256-verified external download in CI.
+General GSAP plugins, callbacks, ticker, SVG and text effects remain active work.
 
 `WebDocument` now retains parsing, styled/layout DOM, font state and the Vello CPU
 renderer across explicit timestamp samples. A 1280x720, 30-frame CSS animation probe
 measured 5.9 ms initialization and about 16.4 ms warm render time per frame (excluding
-disk writes and video encoding). The next work item is cross-backend frame capture under
-the same protocol, not interpreting this number as an MP4 speed-up.
+disk writes and video encoding). Those figures predate the full DOM bridge and are not
+an MP4 or HyperFrames speed-up claim. The next work item is Canvas 2D and then a
+same-protocol Chrome/HyperFrames corpus baseline with process-tree memory and output
+quality gates.

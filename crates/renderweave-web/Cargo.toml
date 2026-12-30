@@ -16,6 +16,7 @@ blitz-traits = "=0.3.0-beta.6"
 thiserror.workspace = true
 renderweave-script = { path = "../renderweave-script" }
 rquickjs = "0.15.0"
+kurbo = "=0.13.2"
 
 [lints]
 workspace = true

@@ -41,27 +41,47 @@ connects it to one `WebDocument`. Exposing raw QuickJS as web compatibility woul
 misleading. It also has no Promise host-job pump or V8-grade optimization/spec coverage
 yet; those must be tested before selecting a final engine.
 
-## Initial Blitz DOM bridge
+## Blitz DOM and CSSOM bridge
 
-`ScriptedWebDocument` now connects the script context to a real Blitz document. The
-current bootstrap exposes:
+`ScriptedWebDocument` owns one `WebDocument`, one `QuickJS` context and a browser-shaped
+JavaScript wrapper layer. `crates/renderweave-web/src/dom.rs` contains only host
+functions; `dom_bootstrap.js` contains the wrappers. The separation is deliberate:
+JavaScript cannot maintain a shadow DOM or shadow layout that drifts from rendering.
 
-- `document.querySelector(selector)`
-- `document.getElementById(id)`
-- returned element's `style.setProperty(name, value)`
+The implemented surface currently includes:
 
-Handles are validated against the current Blitz document. Style writes use Blitz's
-native document mutator, and the next explicit render call performs style/layout damage
-resolution and Vello CPU paint. Virtual timer callbacks can call the same DOM methods.
+- selector and ID lookup, cached wrapper identity, `parentNode`, child traversal,
+  `appendChild`, `insertBefore`, `removeChild`, `contains`, `createElement`,
+  `createElementNS` and `createTextNode`;
+- `textContent`, `innerHTML`, `outerHTML`, attributes, `id`, `className`, `classList`,
+  event-listener registration and synchronous `dispatchEvent`/`click` for registered
+  listeners;
+- inline `CSSStyleDeclaration` reads and writes, dynamic `getComputedStyle`, custom
+  properties and shorthand-aware canonical `cssText`;
+- `getBoundingClientRect`, `getClientRects`, `offsetParent`, offset geometry,
+  `clientWidth/Height` and `scrollWidth/Height`;
+- `window`, `navigator`, `location`, `screen`, `matchMedia`, viewport size and console
+  capture, alongside the deterministic timer/animation-frame queue.
 
-An integration test changes a `.box` transform immediately, schedules a background
-colour mutation for virtual `t=50 ms`, advances time, and verifies that the initial,
-moved and recoloured Vello frames differ. No wall-clock delay is used.
+Geometry and CSSOM values come from Blitz. `getBoundingClientRect` uses Blitz's unrounded
+layout geometry, applies the same accumulated 2D CSS transform chain as Blitz Paint and
+snaps to CSSOM's 1/64 px unit. Tests cover an initial cascade transform, an inline style
+relayout, a computed transform matrix and nested ancestor/child transforms. `offset*`
+uses Blitz's CSSOM offset calculation; it intentionally does not include CSS transforms,
+matching the specified offset geometry model.
 
-This is only the first DOM surface. It does not yet expose `textContent`, `classList`,
-attribute APIs, layout measurements, events, CSSOM, Canvas methods or the full
-`HTMLElement`/`Node` inheritance model. GSAP and arbitrary web scripts are therefore not
-yet compatible.
+Inline property writes go through Blitz's CSSOM declaration parser and are written back
+to the element's canonical `style` attribute. This avoids depending on Blitz's lower-level
+`set_style_property`, which in 0.3.0-beta.6 mutates an internal declaration block without
+updating the serialized attribute. Invalid values are ignored; empty values remove the
+property. Mutations set one dirty bit, and the next geometry/style read performs one
+incremental Blitz resolve. A render always resolves at the explicit sample time.
+
+This is still an incremental Web IDL implementation. It does not yet implement the full
+Node/DOM event model, MutationObserver, layout observers, forms, selection, Shadow DOM,
+Canvas/WebGL, media elements or complete CSS parsing. Listeners currently fire only for
+explicit synchronous `dispatchEvent`/`click` calls; there is no capture/bubble phase or
+automatic event generation from a browser process.
 
 ## Real GSAP probe
 
@@ -73,9 +93,16 @@ timeline.to('.box', { x: 90, duration: 1, ease: 'none' }, 0);
 timeline.seek(0);
 ```
 
-The probe then renders after `seek(0)`, `seek(0.5)` and `seek(1)` and requires three
-distinct Vello frames. GSAP 3.15.0 was downloaded from jsDelivr and was not modified;
-SHA-256 of the probed `gsap.min.js` was
+The fixture starts with a cascading `transform: translateX(10px)` and an absolute box at
+`(20, 25)`. GSAP reads the real computed matrix from Blitz; after a timeline targeting
+`x: 90`, the CSSOM box moves `30 -> 70 -> 110` at `t=0`, `0.5`, `1`. The probe renders each
+sample and requires three distinct Vello frames. The automated external test is
+`tests/gsap.rs`, ignored by default because the GSAP distribution is downloaded rather
+than redistributed.
+
+GSAP 3.15.0 is fetched from the pinned npm tarball in a separate CI job. Both the tarball
+and extracted `gsap.min.js` are SHA-256 verified. The tarball hash is
+`d2e33ad202d4811e9084883f7ff9a27967ac4095caef51ca4c9d20697a253b1c` and the script hash is
 `92bb9a96476f983d212a2bc4f54c889039c1696dd4461d40a736860938570fbb`.
 
 This required concrete browser shims rather than mock pixels: `document.createElement`
@@ -85,6 +112,6 @@ Blitz inline CSS. A paused GSAP timeline advancing by `seek()` now changes real 
 pixels.
 
 The compatibility surface is still intentionally small. Auto-playing ticker behaviour,
-other plugins, SVG transforms, event callbacks, text/DOM mutation families and arbitrary
-GSAP effects have not been admitted. Passing this probe is evidence of a real vertical
-slice, not general web-script compatibility.
+other plugins, SVG transforms, timeline callbacks, text effects and arbitrary GSAP
+effects have not been admitted. Passing this probe is evidence of a real vertical slice,
+not general web-script compatibility.

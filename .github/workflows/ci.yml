@@ -77,3 +77,25 @@ jobs:
           path: /tmp/poster.mp4
           if-no-files-found: error
           retention-days: 7
+
+  gsap:
+    name: External GSAP 3.15.0 compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gsap-linux
+      - name: Fetch pinned external distribution
+        run: |
+          mkdir -p /tmp/gsap
+          curl --fail --location --silent --show-error \
+            https://registry.npmjs.org/gsap/-/gsap-3.15.0.tgz -o /tmp/gsap/gsap.tgz
+          echo 'd2e33ad202d4811e9084883f7ff9a27967ac4095caef51ca4c9d20697a253b1c  /tmp/gsap/gsap.tgz' | sha256sum --check
+          tar -xzf /tmp/gsap/gsap.tgz -C /tmp/gsap
+          echo '92bb9a96476f983d212a2bc4f54c889039c1696dd4461d40a736860938570fbb  /tmp/gsap/package/dist/gsap.min.js' | sha256sum --check
+      - name: Run unmodified GSAP over Blitz and Vello
+        env:
+          RW_GSAP_PATH: /tmp/gsap/package/dist/gsap.min.js
+        run: cargo test --locked -p renderweave-web --test gsap -- --ignored --nocapture

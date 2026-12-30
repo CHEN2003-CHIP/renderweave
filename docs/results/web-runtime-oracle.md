@@ -38,12 +38,15 @@ Proven on this probe:
 
 - Ordinary class/CSS-variable/Flex/Grid HTML renders headlessly with no browser process.
 - CSS animations sample deterministically at explicit times without wall-clock sleeps.
+- QuickJS reads Blitz computed styles and CSSOM geometry through the DOM bridge; an
+  unmodified GSAP 3.15 timeline drives a real box from 30 to 70 to 110 px with distinct
+  Vello output at each sample.
 - One simple page uses drastically less process memory than full Chrome on this machine.
 
 Not yet proven:
 
 - complete HTML/CSS conformance;
-- JavaScript, GSAP, Canvas, WebGL, Three.js or video layers;
+- full JavaScript/GSAP plugin coverage, Canvas, WebGL, Three.js or video layers;
 - multi-frame throughput against HyperFrames' warm browser worker model;
 - GPU memory, long-running leaks or concurrency scaling;
 - whole-project replacement. This experimental runtime is not yet selected by the default
