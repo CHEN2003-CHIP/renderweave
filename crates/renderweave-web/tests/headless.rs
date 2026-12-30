@@ -1269,4 +1269,9 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         rgb_pixel[0] > 180 && rgb_pixel[1] < 10 && rgb_pixel[2] > 180,
         "vec3 color pixel: {rgb_pixel:?}"
     );
+    document
+        .execute(
+            "gl.detachShader(program, vertex); if (gl.getAttachedShaders(program).length !== 1 || gl.getProgramParameter(program, gl.LINK_STATUS) !== false) throw new Error('detachShader did not invalidate program');",
+        )
+        .unwrap();
 }

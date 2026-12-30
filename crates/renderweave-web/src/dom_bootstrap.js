@@ -891,6 +891,12 @@ class __RWWebGLRenderingContext {
     }
     useProgram(program) { if (program === null || program instanceof __RWWebGLProgram) this.__program = program; }
     deleteProgram(program) { if (program) program.__linked = false; }
+    detachShader(program, shader) {
+        if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) return;
+        if (program.__vertex === shader) program.__vertex = null;
+        if (program.__fragment === shader) program.__fragment = null;
+        program.__linked = false;
+    }
     getAttribLocation(program, name) { return program?.__linked && name === program.__vertex.__descriptor.attribute ? program.__attribute : -1; }
     getUniformLocation(program, name) {
         if (!program?.__linked) return null;
