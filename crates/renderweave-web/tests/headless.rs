@@ -404,19 +404,14 @@ fn canvas_2d_preserves_transform_clip_and_resize_semantics() {
             if (canvas.width !== 40 || canvas.height !== 30) throw new Error('resize dimensions');
             ctx.fillStyle = '#ffff00';
             ctx.fillRect(0, 0, 40, 30);
-            const unsupported = canvas.getContext('webgl');
-            if (unsupported !== null) throw new Error('webgl must not be fabricated');
+            const mixedContext = canvas.getContext('webgl');
+            if (mixedContext !== null) throw new Error('a canvas returned a second context kind');
             ",
         )
         .unwrap();
     let resized = document.render_at_time(0.0).unwrap();
     // The CSS box remains 100x60, so the 40x30 backing store is sampled across it.
     assert_eq!(resized.pixel(90, 50), Some([255, 255, 0, 255]));
-    document
-        .execute(
-            "if (!__rw_console_messages.some(message => message.includes(\"'webgl' is not implemented\"))) throw new Error('missing webgl capability report');",
-        )
-        .unwrap();
 }
 
 #[test]
@@ -955,4 +950,66 @@ fn deferred_static_modules_import_relative_graphs_and_complete_before_domcontent
     let frame = document.render_at_time(0.0).unwrap();
     assert_eq!(frame.pixel(35, 15), Some([249, 115, 22, 255]));
     assert_eq!(frame.pixel(15, 15), Some([0, 0, 0, 255]));
+}
+
+#[test]
+fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 16px; height: 12px; }
+    </style></head><body><canvas width="16" height="12"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 12,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const canvas = document.querySelector('canvas');
+            const gl = canvas.getContext('webgl');
+            if (!(gl instanceof WebGLRenderingContext) || gl.canvas !== canvas) throw new Error('bad WebGL context');
+            if (canvas.getContext('2d') !== null) throw new Error('canvas returned two context kinds');
+            if (gl.getParameter(gl.VERSION) !== 'WebGL 1.0 RenderWeave' || gl.getExtension('OES_texture_float') !== null) throw new Error('bad WebGL metadata');
+            gl.clearColor(0.2, 0.4, 0.6, 1.0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            let unsupported = false;
+            try { gl.drawArrays(gl.TRIANGLES, 0, 3); } catch (error) { unsupported = error.name === 'NotSupportedError'; }
+            if (!unsupported) throw new Error('drawArrays was silently accepted');
+            ",
+        )
+        .unwrap();
+    let cleared = document.render_at_time(0.0).unwrap();
+    assert_eq!(cleared.pixel(5, 5), Some([51, 102, 153, 255]));
+
+    document
+        .execute(
+            r"
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(4, 2, 6, 5);
+            gl.clearColor(1, 0, 0, 0.5);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            ",
+        )
+        .unwrap();
+    let scissored = document.render_at_time(1.0).unwrap();
+    assert_eq!(scissored.pixel(5, 6), Some([128, 0, 0, 255]));
+    assert_eq!(scissored.pixel(12, 2), Some([51, 102, 153, 255]));
+
+    document
+        .execute(
+            r"
+            gl.disable(gl.SCISSOR_TEST);
+            gl.colorMask(false, true, false, false);
+            gl.clearColor(1, 1, 1, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            ",
+        )
+        .unwrap();
+    let masked = document.render_at_time(2.0).unwrap();
+    assert_eq!(masked.pixel(5, 6), Some([128, 128, 0, 255]));
+    assert_eq!(masked.pixel(12, 2), Some([51, 255, 153, 255]));
 }

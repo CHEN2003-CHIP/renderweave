@@ -186,7 +186,7 @@ clipping, canvas/image blits, backing-store resize and sampling.
 The adapter is intentionally fail-closed: `strokeText`, DOM `<img>`/video/ImageData
 `drawImage` sources, nine-argument source-rectangle `drawImage`, network/blob image
 fetching, non-base64 data URLs, patterns,
-non-zero-radius radial gradients, `arcTo` and WebGL currently throw or report that they
+non-zero-radius radial gradients and `arcTo` currently throw or report that they
 are unsupported instead of returning fabricated pixels. Canvas text is a first local-font
 slice: web fonts, CSS `FontFace` loading, bidi/complex shaping, color glyphs, fallback
 across multiple fonts, gradient-filled text, shadows and Path2D remain open gates.
@@ -206,6 +206,22 @@ final-page RGB pixels, a subsequent data-URL replacement and changed CSS geometr
 Network/blob image fetching, `srcset`/`picture`, background images, SVG rasterization,
 cross-origin policies, lazy loading and HTML `object-fit/position` semantics beyond the
 widget box remain open.
+
+## WebGL 1 context foundation
+
+`canvas.getContext('webgl')` now creates a real `WebGLRenderingContext` bound to the same
+Rust/Vello backing surface as Canvas 2D. The implemented WebGL state layer includes
+validated `clearColor`, four-channel `colorMask`, bottom-left-origin scissor rectangles,
+`enable/disable(SCISSOR_TEST)`, color clears, context attributes and common metadata
+constants. `clear(COLOR_BUFFER_BIT)` writes premultiplied Rust pixels and is composited by
+the real page widget; a test verifies opaque blue clear, a half-alpha scissored clear and
+green-only color masking at exact final-page pixels.
+
+This is only context/output infrastructure, not shader/geometry compatibility. Shader
+and program objects, buffers, vertex attributes, uniforms, textures, framebuffers,
+transform feedback, drawArrays/drawElements and depth/stencil operations are not
+implemented; unknown WebGL methods throw `NotSupportedError` instead of no-oping. Three.js
+therefore remains unsupported until the drawing pipeline and GLSL compatibility are live.
 
 ## Real GSAP probe
 

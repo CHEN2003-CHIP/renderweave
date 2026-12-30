@@ -106,6 +106,30 @@ struct DrawState {
     line_dash_offset: f32,
 }
 
+#[derive(Clone, Debug)]
+struct WebGlState {
+    clear_color: [f32; 4],
+    color_mask: [bool; 4],
+    scissor: [i32; 4],
+    scissor_enabled: bool,
+}
+
+impl WebGlState {
+    fn new(width: u32, height: u32) -> Self {
+        Self {
+            clear_color: [0.0, 0.0, 0.0, 0.0],
+            color_mask: [true; 4],
+            scissor: [
+                0,
+                0,
+                i32::try_from(width).unwrap_or(i32::MAX),
+                i32::try_from(height).unwrap_or(i32::MAX),
+            ],
+            scissor_enabled: false,
+        }
+    }
+}
+
 impl Default for DrawState {
     fn default() -> Self {
         Self {
@@ -153,6 +177,7 @@ struct CanvasInner {
     snapshot: Option<(u64, Arc<PixelBuffer>)>,
     gradients: HashMap<u32, CanvasGradient>,
     next_gradient_id: u32,
+    webgl: WebGlState,
 }
 
 struct PixelBuffer(Vec<u8>);
@@ -198,6 +223,121 @@ impl CanvasSurface {
         "source-over".clone_into(&mut inner.composite);
         inner.touch();
         true
+    }
+
+    pub(crate) fn webgl_clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) -> bool {
+        if [red, green, blue, alpha]
+            .iter()
+            .any(|value| !value.is_finite())
+        {
+            return false;
+        }
+        self.lock().webgl.clear_color = [red, green, blue, alpha];
+        true
+    }
+
+    pub(crate) fn webgl_color_mask(&self, mask: [bool; 4]) {
+        self.lock().webgl.color_mask = mask;
+    }
+
+    pub(crate) fn webgl_scissor(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
+        if width < 0 || height < 0 {
+            return false;
+        }
+        self.lock().webgl.scissor = [x, y, width, height];
+        true
+    }
+
+    pub(crate) fn webgl_enable_scissor(&self, enabled: bool) {
+        self.lock().webgl.scissor_enabled = enabled;
+    }
+
+    /// Clears the color attachment. Depth/stencil bits are accepted but those buffers do not
+    /// exist yet; the color bit performs a real straight-alpha write with premultiplied storage.
+    pub(crate) fn webgl_clear(&self, mask: u32) {
+        const COLOR_BUFFER_BIT: u32 = 0x4000;
+        if mask & COLOR_BUFFER_BIT == 0 {
+            return;
+        }
+        let mut inner = self.lock();
+        let width = i32::try_from(inner.width).unwrap_or(i32::MAX);
+        let height = i32::try_from(inner.height).unwrap_or(i32::MAX);
+        let (left, right, bottom, top) = if inner.webgl.scissor_enabled {
+            let [x, y, scissor_width, scissor_height] = inner.webgl.scissor;
+            (
+                x.max(0).min(width),
+                x.saturating_add(scissor_width).max(0).min(width),
+                y.max(0).min(height),
+                y.saturating_add(scissor_height).max(0).min(height),
+            )
+        } else {
+            (0, width, 0, height)
+        };
+        if left >= right || bottom >= top {
+            return;
+        }
+        let top_row = usize::try_from(height - top).unwrap_or(0);
+        let bottom_row = usize::try_from(height - bottom).unwrap_or(0);
+        let left_column = usize::try_from(left).unwrap_or(0);
+        let right_column = usize::try_from(right).unwrap_or(0);
+        let clear = [
+            channel_from_unit(inner.webgl.clear_color[0]),
+            channel_from_unit(inner.webgl.clear_color[1]),
+            channel_from_unit(inner.webgl.clear_color[2]),
+            channel_from_unit(inner.webgl.clear_color[3]),
+        ];
+        let mask = inner.webgl.color_mask;
+        let stride = usize::try_from(inner.width).unwrap_or(0);
+        for row in top_row..bottom_row {
+            for column in left_column..right_column {
+                let index = row * stride + column;
+                let existing = inner.pixmap.pixels()[index];
+                let alpha = if mask[3] { clear[3] } else { existing.alpha() };
+                let existing_alpha = existing.alpha();
+                let unpremultiply = |channel: u8| -> u8 {
+                    if existing_alpha == 0 {
+                        0
+                    } else {
+                        u8::try_from(
+                            ((u16::from(channel) * 255 + u16::from(existing_alpha) / 2)
+                                / u16::from(existing_alpha))
+                            .min(255),
+                        )
+                        .unwrap_or(255)
+                    }
+                };
+                let straight = [
+                    if mask[0] {
+                        clear[0]
+                    } else {
+                        unpremultiply(existing.red())
+                    },
+                    if mask[1] {
+                        clear[1]
+                    } else {
+                        unpremultiply(existing.green())
+                    },
+                    if mask[2] {
+                        clear[2]
+                    } else {
+                        unpremultiply(existing.blue())
+                    },
+                    alpha,
+                ];
+                let premultiply = |channel: u8| -> u8 {
+                    u8::try_from((u16::from(channel) * u16::from(alpha) + 127) / 255).unwrap_or(0)
+                };
+                if let Some(pixel) = PremultipliedColorU8::from_rgba(
+                    premultiply(straight[0]).min(alpha),
+                    premultiply(straight[1]).min(alpha),
+                    premultiply(straight[2]).min(alpha),
+                    alpha,
+                ) {
+                    inner.pixmap.pixels_mut()[index] = pixel;
+                }
+            }
+        }
+        inner.touch();
     }
 
     pub(crate) fn set_fill_style(&self, value: &str) -> bool {
@@ -494,6 +634,7 @@ impl CanvasInner {
             snapshot: None,
             gradients: HashMap::new(),
             next_gradient_id: 1,
+            webgl: WebGlState::new(width, height),
         })
     }
 

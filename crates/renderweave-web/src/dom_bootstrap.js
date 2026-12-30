@@ -636,10 +636,66 @@ class __RWCanvasRenderingContext2D {
     arcTo() { throw new Error('RenderWeave Canvas2D.arcTo is not implemented'); }
 }
 
+class __RWWebGLRenderingContext {
+    constructor(canvas, handle) {
+        Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
+        this.canvas = canvas;
+        this.__enabled = new Set();
+        this.__viewport = [0, 0, canvas.width, canvas.height];
+        Object.assign(this, {
+            COLOR_BUFFER_BIT: 0x4000, DEPTH_BUFFER_BIT: 0x100, STENCIL_BUFFER_BIT: 0x400,
+            SCISSOR_TEST: 0x0C11, DEPTH_TEST: 0x0B71, CULL_FACE: 0x0B44, BLEND: 0x0BE2,
+            VERSION: 0x1F02, VENDOR: 0x1F00, RENDERER: 0x1F01,
+            SHADING_LANGUAGE_VERSION: 0x8B8C,
+            ARRAY_BUFFER: 0x8892, ELEMENT_ARRAY_BUFFER: 0x8893, STATIC_DRAW: 0x88E4,
+            TRIANGLES: 0x0004, TRIANGLE_STRIP: 0x0005, TRIANGLE_FAN: 0x0006, POINTS: 0x0000,
+            LINES: 0x0001, LINE_STRIP: 0x0003, LINE_LOOP: 0x0002,
+            FLOAT: 0x1406, UNSIGNED_SHORT: 0x1403, UNSIGNED_INT: 0x1405, UNSIGNED_BYTE: 0x1401,
+            NO_ERROR: 0,
+        });
+        return new Proxy(this, {
+            get(target, property, receiver) {
+                if (property in target || typeof property === 'symbol') return Reflect.get(target, property, receiver);
+                if (/^(?:[A-Z][A-Z0-9_]*)$/.test(String(property))) return 0;
+                return () => {
+                    const error = new Error(`WebGL method '${String(property)}' is not implemented yet`);
+                    error.name = 'NotSupportedError'; throw error;
+                };
+            },
+        });
+    }
+    get drawingBufferWidth() { return this.canvas.width; }
+    get drawingBufferHeight() { return this.canvas.height; }
+    clearColor(red, green, blue, alpha) { __rw_webgl_clear_color(this.__handle, Number(red), Number(green), Number(blue), Number(alpha)); }
+    colorMask(red, green, blue, alpha) { __rw_webgl_color_mask(this.__handle, !!red, !!green, !!blue, !!alpha); }
+    scissor(x, y, width, height) { __rw_webgl_scissor(this.__handle, Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0); }
+    viewport(x, y, width, height) { this.__viewport = [Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0]; }
+    enable(capability) { this.__enabled.add(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true); }
+    disable(capability) { this.__enabled.delete(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false); }
+    isEnabled(capability) { return this.__enabled.has(capability); }
+    clear(mask) { __rw_webgl_clear(this.__handle, Number(mask) >>> 0); }
+    getParameter(parameter) {
+        if (parameter === this.VERSION) return 'WebGL 1.0 RenderWeave';
+        if (parameter === this.VENDOR || parameter === this.RENDERER) return 'RenderWeave';
+        if (parameter === this.SHADING_LANGUAGE_VERSION) return 'WebGL GLSL ES 1.0 (not implemented)';
+        if (parameter === 0x0BA2) return this.__viewport.slice(); // VIEWPORT
+        if (parameter === 0x0C10) return this.__enabled.has(this.SCISSOR_TEST) ? [0, 0, 0, 0] : [0, 0, this.canvas.width, this.canvas.height];
+        return null;
+    }
+    getExtension() { return null; }
+    getSupportedExtensions() { return []; }
+    getContextAttributes() { return { alpha: true, antialias: false, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true }; }
+    isContextLost() { return false; }
+    getError() { return this.NO_ERROR; }
+    flush() {}
+    finish() {}
+}
+
 class __RWCanvasElement extends __RWElement {
     constructor(handle) {
         super(handle);
         Object.defineProperty(this, '__context', { value: null, writable: true, enumerable: false });
+        Object.defineProperty(this, '__contextType', { value: '', writable: true, enumerable: false });
         const parseDimension = (value, fallback) => {
             const number = Number.parseInt(value == null ? '' : value, 10);
             return Number.isFinite(number) && number > 0 ? Math.min(number, 16384) : fallback;
@@ -663,13 +719,23 @@ class __RWCanvasElement extends __RWElement {
     }
     getContext(type) {
         type = String(type).toLowerCase();
+        if (type === '2d') {
+            if (this.__context && this.__contextType !== '2d') return null;
+            if (!__rw_canvas_create(this.__handle, this.__width, this.__height)) return null;
+            if (!this.__context) { this.__context = new __RWCanvasRenderingContext2D(this, this.__handle); this.__contextType = '2d'; }
+            return this.__context;
+        }
+        if (type === 'webgl' || type === 'experimental-webgl') {
+            if (this.__context && this.__contextType !== 'webgl') return null;
+            if (!__rw_canvas_create(this.__handle, this.__width, this.__height)) return null;
+            if (!this.__context) { this.__context = new __RWWebGLRenderingContext(this, this.__handle); this.__contextType = 'webgl'; }
+            return this.__context;
+        }
         if (type !== '2d') {
             __rw_console_messages.push(`RenderWeave canvas context '${type}' is not implemented`);
             return null;
         }
-        if (!__rw_canvas_create(this.__handle, this.__width, this.__height)) return null;
-        if (!this.__context) this.__context = new __RWCanvasRenderingContext2D(this, this.__handle);
-        return this.__context;
+        return null;
     }
     toDataURL() { throw new Error('RenderWeave HTMLCanvasElement.toDataURL is not implemented'); }
     toBlob() { throw new Error('RenderWeave HTMLCanvasElement.toBlob is not implemented'); }
@@ -825,4 +891,5 @@ globalThis.ImageData = __RWImageData;
 globalThis.CanvasGradient = __RWCanvasGradient;
 globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;
+globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
 

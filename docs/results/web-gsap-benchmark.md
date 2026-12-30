@@ -31,19 +31,19 @@ toolchain build cache were warm.
 
 | Implementation | Trial | Init | 30 frames | Peak working set |
 |---|---:|---:|---:|---:|
-| Rust + Blitz + Vello CPU | 1 | 19.52 ms | 696.32 ms | 130.92 MB |
-| Rust + Blitz + Vello CPU | 2 | 15.63 ms | 723.21 ms | 130.59 MB |
-| Rust + Blitz + Vello CPU | 3 | 15.87 ms | 704.61 ms | 130.55 MB |
+| Rust + Blitz + Vello CPU | 1 | 20.11 ms | 697.11 ms | 130.95 MB |
+| Rust + Blitz + Vello CPU | 2 | 16.23 ms | 701.43 ms | 131.00 MB |
+| Rust + Blitz + Vello CPU | 3 | 16.80 ms | 697.15 ms | 130.89 MB |
 | Chrome 159 + CDP PNG capture | 1 | 51.04 ms | 1490.35 ms | 559.20 MB |
 | Chrome 159 + CDP PNG capture | 2 | 50.99 ms | 1503.12 ms | 555.40 MB |
 | Chrome 159 + CDP PNG capture | 3 | 51.51 ms | 1505.13 ms | 548.80 MB |
 
 | Median comparison | Rust | Chrome | Ratio |
 |---|---:|---:|---:|
-| Initialization | 15.87 ms | 51.04 ms | **3.22x faster** |
-| 30-frame loop | 704.61 ms | 1503.12 ms | **2.13x faster** |
-| Init + frame loop | 720.48 ms | 1554.16 ms | **2.16x faster** |
-| Peak working set | 130.59 MB | 555.40 MB | **4.25x lower** |
+| Initialization | 16.80 ms | 51.04 ms | **3.04x faster** |
+| 30-frame loop | 697.15 ms | 1503.12 ms | **2.16x faster** |
+| Init + frame loop | 713.95 ms | 1554.16 ms | **2.18x faster** |
+| Peak working set | 130.95 MB | 555.40 MB | **4.24x lower** |
 
 The frame loop reduces wall time by about 53%; peak working set is about 76% lower on
 this page. All three Rust processes produced 30 distinct frames and the same FNV-1a

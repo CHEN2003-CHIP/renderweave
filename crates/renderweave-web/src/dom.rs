@@ -941,6 +941,65 @@ impl ScriptedWebDocument {
                 )?,
             )?;
 
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_clear_color",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, red: f32, green: f32, blue: f32, alpha: f32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_clear_color(red, green, blue, alpha)
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_color_mask",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, red: bool, green: bool, blue: bool, alpha: bool| {
+                        if let Some(surface) = state.borrow().canvas_surface(handle) {
+                            surface.webgl_color_mask([red, green, blue, alpha]);
+                        }
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_scissor",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, x: i32, y: i32, width: i32, height: i32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_scissor(x, y, width, height))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_enable_scissor",
+                Function::new(context.clone(), move |handle: i64, enabled: bool| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.webgl_enable_scissor(enabled);
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_clear",
+                Function::new(context.clone(), move |handle: i64, mask: u32| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.webgl_clear(mask);
+                    }
+                })?,
+            )?;
+
             Ok(())
         })?;
 
