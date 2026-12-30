@@ -663,8 +663,11 @@ function __rw_compile_simple_shader(shader) {
     }
     if (shader.__type === 0x8B30) { // FRAGMENT_SHADER
         const color = /uniform\s+vec4\s+(\w+)\s*;/.exec(source);
-        if (!color || !/void\s+main\s*\(\s*\)/.test(source) || !new RegExp(`gl_FragColor\\s*=\\s*${color[1]}\\s*;`).test(source)) return null;
-        return { color: color[1] };
+        if (!/void\s+main\s*\(\s*\)/.test(source)) return null;
+        if (color && new RegExp(`gl_FragColor\\s*=\\s*${color[1]}\\s*;`).test(source)) return { color: color[1], literal: null };
+        const literal = /gl_FragColor\s*=\s*vec4\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)\s*;/.exec(source);
+        if (literal) return { color: null, literal: literal.slice(1, 5).map(Number) };
+        return null;
     }
     return null;
 }
@@ -831,6 +834,7 @@ class __RWWebGLRenderingContext {
         program.__attribute = program.__bindings.get(program.__vertex.__descriptor.attribute) ?? 0;
         program.__offset = program.__vertex.__descriptor.offset ? (program.__bindings.get(program.__vertex.__descriptor.offset) ?? 10) : null;
         program.__color = program.__fragment.__descriptor.color ? (program.__bindings.get(program.__fragment.__descriptor.color) ?? 11) : null;
+        program.__literal = program.__fragment.__descriptor.literal;
         program.__matrix = program.__vertex.__descriptor.matrix ? (program.__bindings.get(program.__vertex.__descriptor.matrix) ?? 12) : null;
         program.__log = '';
     }
@@ -864,7 +868,7 @@ class __RWWebGLRenderingContext {
     getUniformLocation(program, name) {
         if (!program?.__linked) return null;
         if (name === program.__vertex.__descriptor.offset) return { __index: program.__offset };
-        if (name === program.__fragment.__descriptor.color) return { __index: program.__color };
+        if (program.__fragment.__descriptor.color && name === program.__fragment.__descriptor.color) return { __index: program.__color };
         if (name === program.__vertex.__descriptor.matrix) return { __index: program.__matrix };
         return null;
     }
@@ -895,14 +899,14 @@ class __RWWebGLRenderingContext {
     drawArrays(mode, first, count) {
         if (mode !== this.TRIANGLES || !this.__program?.__linked) { this.__error = this.INVALID_OPERATION; return; }
         const p = this.__program;
-        if (!__rw_webgl_draw_simple_triangles(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, first | 0, count | 0, p.__matrix ?? -1], [1, 1, 1, 1])) this.__error = this.INVALID_OPERATION;
+        if (!__rw_webgl_draw_simple_triangles(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, first | 0, count | 0, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) this.__error = this.INVALID_OPERATION;
     }
     drawElements(mode, count, type, offset) {
         const p = this.__program;
         const indices = this.__elementArrayBuffer;
         if (mode !== this.TRIANGLES || !p?.__linked || !indices) { this.__error = this.INVALID_OPERATION; return; }
         if (type !== this.UNSIGNED_BYTE && type !== this.UNSIGNED_SHORT) { this.__error = this.INVALID_ENUM; return; }
-        if (!__rw_webgl_draw_simple_elements(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, type >>> 0, count | 0, offset | 0, indices.__id, p.__matrix ?? -1], [1, 1, 1, 1])) this.__error = this.INVALID_OPERATION;
+        if (!__rw_webgl_draw_simple_elements(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, type >>> 0, count | 0, offset | 0, indices.__id, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) this.__error = this.INVALID_OPERATION;
     }
     readPixels(x, y, width, height, format, type, pixels, destinationOffset = 0) {
         x |= 0; y |= 0; width |= 0; height |= 0; destinationOffset >>>= 0;

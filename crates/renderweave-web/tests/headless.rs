@@ -1191,4 +1191,27 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         normalized[0] < 10 && normalized[1] > 245 && normalized[2] > 245,
         "normalized UNSIGNED_BYTE vertex pixel: {normalized:?}"
     );
+    document
+        .execute(
+            r"
+            const literalFragment = gl.createShader(gl.FRAGMENT_SHADER);
+            gl.shaderSource(literalFragment, 'precision mediump float; void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }');
+            gl.compileShader(literalFragment);
+            const literalProgram = gl.createProgram();
+            gl.attachShader(literalProgram, vertex); gl.attachShader(literalProgram, literalFragment);
+            gl.bindAttribLocation(literalProgram, 0, 'a_position'); gl.linkProgram(literalProgram);
+            if (!gl.getProgramParameter(literalProgram, gl.LINK_STATUS)) throw new Error('literal color shader failed');
+            gl.useProgram(literalProgram);
+            gl.uniform4f(gl.getUniformLocation(literalProgram, 'u_offset'), 0, 0, 0, 0);
+            gl.uniformMatrix4fv(gl.getUniformLocation(literalProgram, 'u_matrix'), false, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
+            gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('literal color draw failed');
+            ",
+        )
+        .unwrap();
+    assert_eq!(
+        document.render_at_time(8.0).unwrap().pixel(13, 2),
+        Some([255, 0, 255, 255])
+    );
 }
