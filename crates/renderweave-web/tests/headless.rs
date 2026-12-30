@@ -1050,7 +1050,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
             gl.enableVertexAttribArray(0);
             const vertex = gl.createShader(gl.VERTEX_SHADER);
-            gl.shaderSource(vertex, 'attribute vec2 a_position; uniform vec2 u_offset; void main() { gl_Position = vec4(a_position + u_offset, 0.0, 1.0); }');
+            gl.shaderSource(vertex, 'attribute vec2 a_position; uniform vec2 u_offset; uniform mat4 u_matrix; void main() { gl_Position = u_matrix * vec4(a_position + u_offset, 0.0, 1.0); }');
             gl.compileShader(vertex);
             const fragment = gl.createShader(gl.FRAGMENT_SHADER);
             gl.shaderSource(fragment, 'precision mediump float; uniform vec4 u_color; void main() { gl_FragColor = u_color; }');
@@ -1062,6 +1062,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             if (!gl.getProgramParameter(program, gl.LINK_STATUS) || gl.getAttribLocation(program, 'a_position') !== 0) throw new Error('shader link failed');
             gl.useProgram(program);
             gl.uniform4f(gl.getUniformLocation(program, 'u_offset'), 0, 0, 0, 0);
+            gl.uniformMatrix4fv(gl.getUniformLocation(program, 'u_matrix'), false, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
             gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 1, 0, 0, 1);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('simple triangle draw failed');
@@ -1071,6 +1072,10 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 0, 1, 0, 1);
             gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_SHORT, 0);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('indexed triangle draw failed');
+            gl.uniformMatrix4fv(gl.getUniformLocation(program, 'u_matrix'), false, new Float32Array([0.5,0,0,0, 0,0.5,0,0, 0,0,1,0, 0,0,0,1]));
+            gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 1, 0, 0, 1);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('matrix-transformed triangle draw failed');
             gl.deleteBuffer(indexBuffer);
             gl.deleteBuffer(buffer);
             ",
@@ -1078,5 +1083,10 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         .unwrap();
     let drawn = document.render_at_time(3.0).unwrap();
     assert_eq!(drawn.pixel(3, 8), Some([0, 255, 0, 255]));
+    let transformed = drawn.pixel(6, 7).unwrap();
+    assert!(
+        transformed[0] > 160 && transformed[1] < 100 && transformed[2] < 10,
+        "matrix-transformed triangle pixel: {transformed:?}"
+    );
     assert_eq!(drawn.pixel(12, 3), Some([51, 255, 153, 255]));
 }

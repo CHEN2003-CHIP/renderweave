@@ -116,6 +116,7 @@ struct WebGlState {
     next_buffer_id: u32,
     attributes: [WebGlAttribute; 16],
     uniforms: HashMap<i32, [f32; 4]>,
+    matrices: HashMap<i32, [f32; 16]>,
 }
 
 #[derive(Clone, Debug)]
@@ -161,6 +162,7 @@ impl WebGlState {
             next_buffer_id: 1,
             attributes: std::array::from_fn(|_| WebGlAttribute::default()),
             uniforms: HashMap::new(),
+            matrices: HashMap::new(),
         }
     }
 }
@@ -493,6 +495,14 @@ impl CanvasSurface {
         true
     }
 
+    pub(crate) fn webgl_uniform_matrix4fv(&self, location: i32, value: &[f32; 16]) -> bool {
+        if value.iter().any(|component| !component.is_finite()) {
+            return false;
+        }
+        self.lock().webgl.matrices.insert(location, *value);
+        true
+    }
+
     /// Minimal shader-pipeline slice: `GL_TRIANGLES`, float vec2 position attributes,
     /// optional vec2 uniform offset and a unary vec4 fragment color uniform.
     #[allow(
@@ -506,6 +516,7 @@ impl CanvasSurface {
         offset_uniform: i32,
         color_uniform: i32,
         literal_color: [f32; 4],
+        matrix_uniform: i32,
         first: i32,
         count: i32,
     ) -> bool {
@@ -553,6 +564,7 @@ impl CanvasSurface {
             .get(&color_uniform)
             .copied()
             .unwrap_or(literal_color);
+        let matrix = inner.webgl.matrices.get(&matrix_uniform).copied();
         if color.iter().any(|component| !component.is_finite()) {
             return false;
         }
@@ -570,9 +582,9 @@ impl CanvasSurface {
             let x = f32::from_le_bytes(buffer[start..start + 4].try_into().unwrap()) + offset[0];
             let y =
                 f32::from_le_bytes(buffer[start + 4..start + 8].try_into().unwrap()) + offset[1];
-            if !x.is_finite() || !y.is_finite() {
+            let Some((x, y)) = webgl_clip_position(matrix.as_ref(), x, y) else {
                 return false;
-            }
+            };
             let width = inner.width as f32;
             let height = inner.height as f32;
             vertices.push(((x + 1.0) * 0.5 * width, (1.0 - y) * 0.5 * height));
@@ -624,6 +636,7 @@ impl CanvasSurface {
         offset_uniform: i32,
         color_uniform: i32,
         literal_color: [f32; 4],
+        matrix_uniform: i32,
         index_kind: u32,
         count: i32,
         index_offset: i32,
@@ -686,6 +699,7 @@ impl CanvasSurface {
             .get(&color_uniform)
             .copied()
             .unwrap_or(literal_color);
+        let matrix = inner.webgl.matrices.get(&matrix_uniform).copied();
         let mut positions = Vec::with_capacity(count);
         for item in 0..count {
             let byte = index_offset + item * element_size;
@@ -707,6 +721,9 @@ impl CanvasSurface {
                 + offset[0];
             let y = f32::from_le_bytes(position_buffer[start + 4..start + 8].try_into().unwrap())
                 + offset[1];
+            let Some((x, y)) = webgl_clip_position(matrix.as_ref(), x, y) else {
+                return false;
+            };
             positions.push((
                 (x + 1.0) * 0.5 * inner.width as f32,
                 (1.0 - y) * 0.5 * inner.height as f32,
@@ -1835,6 +1852,23 @@ fn clamp_dimensions(width: u32, height: u32) -> Option<(u32, u32)> {
         return None;
     }
     Some((width.min(16_384), height.min(16_384)))
+}
+
+fn webgl_clip_position(matrix: Option<&[f32; 16]>, x: f32, y: f32) -> Option<(f32, f32)> {
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    let Some(m) = matrix else {
+        return Some((x, y));
+    };
+    let clip_x = m[0] * x + m[4] * y + m[12];
+    let clip_y = m[1] * x + m[5] * y + m[13];
+    let w = m[3] * x + m[7] * y + m[15];
+    if !w.is_finite() || w.abs() < f32::EPSILON {
+        return None;
+    }
+    let result = (clip_x / w, clip_y / w);
+    (result.0.is_finite() && result.1.is_finite()).then_some(result)
 }
 
 fn normalize_rect(x: f32, y: f32, width: f32, height: f32) -> (f32, f32, f32, f32) {
