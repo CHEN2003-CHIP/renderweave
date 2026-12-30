@@ -766,6 +766,7 @@ class __RWWebGLRenderingContext {
         if (parameter === this.MAX_VIEWPORT_DIMS) return [16384, 16384];
         if (parameter === this.IMPLEMENTATION_COLOR_READ_FORMAT) return this.RGBA;
         if (parameter === this.IMPLEMENTATION_COLOR_READ_TYPE) return this.UNSIGNED_BYTE;
+        this.__setError(this.INVALID_ENUM);
         return null;
     }
     getExtension() { return null; }
