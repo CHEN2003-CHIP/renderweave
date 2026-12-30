@@ -1066,6 +1066,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.shaderSource(vertex, 'attribute vec2 a_position; uniform vec2 u_offset; uniform mat4 u_matrix; void main() { gl_Position = u_matrix * vec4(a_position + u_offset, 0.0, 1.0); }');
             if (!gl.getShaderSource(vertex).includes('uniform mat4 u_matrix')) throw new Error('getShaderSource failed');
             gl.compileShader(vertex);
+            if (gl.getShaderParameter(vertex, gl.SHADER_TYPE) !== gl.VERTEX_SHADER || gl.getShaderParameter(vertex, gl.DELETE_STATUS) !== false) throw new Error('shader metadata queries failed');
             const fragment = gl.createShader(gl.FRAGMENT_SHADER);
             gl.shaderSource(fragment, 'precision mediump float; uniform vec4 u_color; void main() { gl_FragColor = u_color; }');
             gl.compileShader(fragment);
@@ -1077,6 +1078,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.bindAttribLocation(program, 0, 'a_position'); gl.linkProgram(program);
             if (gl.getProgramParameter(program, 0x1234) !== null || gl.getError() !== gl.INVALID_ENUM) throw new Error('invalid program pname was accepted');
             if (!gl.getProgramParameter(program, gl.LINK_STATUS) || gl.getAttribLocation(program, 'a_position') !== 0) throw new Error('shader link failed');
+            if (gl.getProgramParameter(program, gl.ATTACHED_SHADERS) !== 2 || gl.getProgramParameter(program, gl.DELETE_STATUS) !== false) throw new Error('program metadata queries failed');
             if (gl.getActiveAttrib(program, 0).name !== 'a_position' || gl.getActiveAttrib(program, 0).type !== gl.FLOAT_VEC2) throw new Error('active attribute reflection failed');
             if (gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) !== 3) throw new Error('wrong active uniform count');
             const uniformNames = [0, 1, 2].map(index => gl.getActiveUniform(program, index).name).sort().join(',');

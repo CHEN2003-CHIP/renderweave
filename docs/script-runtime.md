@@ -244,6 +244,8 @@ attribute/uniform counts, while `getActiveAttrib`/`getActiveUniform` expose name
 and types for the supported vec2, vec4 and mat4 declarations. `createShader` accepts only
 vertex/fragment shader enums; other types return null and set `INVALID_ENUM`.
 Unknown shader/program parameter enums likewise return null with `INVALID_ENUM`.
+Supported metadata pnames include shader `SHADER_TYPE`, `DELETE_STATUS`, program
+`DELETE_STATUS` and `ATTACHED_SHADERS`.
 `getShaderSource` returns
 stored GLSL source and `getAttachedShaders` enumerates the
 vertex/fragment shaders attached to a program. `detachShader` removes an attached stage

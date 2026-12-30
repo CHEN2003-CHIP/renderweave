@@ -704,6 +704,7 @@ class __RWWebGLRenderingContext {
             FUNC_ADD: 0x8006, FUNC_SUBTRACT: 0x800A, FUNC_REVERSE_SUBTRACT: 0x800B,
             VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
+            SHADER_TYPE: 0x8B4F, DELETE_STATUS: 0x8B80, ATTACHED_SHADERS: 0x8B85,
             VALIDATE_STATUS: 0x8B83,
             MAX_VERTEX_ATTRIBS: 0x8869, MAX_VIEWPORT_DIMS: 0x0D3A, SCISSOR_BOX: 0x0C10,
             IMPLEMENTATION_COLOR_READ_FORMAT: 0x8B9B, IMPLEMENTATION_COLOR_READ_TYPE: 0x8B9A,
@@ -856,6 +857,8 @@ class __RWWebGLRenderingContext {
         shader.__log = descriptor ? '' : 'RenderWeave supports only pass-through vec2 attributes, optional vec2 offset uniform and unary vec4 color uniform';
     }
     getShaderParameter(shader, parameter) {
+        if (parameter === this.SHADER_TYPE) return shader?.__type ?? null;
+        if (parameter === this.DELETE_STATUS) return !!shader?.__deleted;
         if (parameter !== this.COMPILE_STATUS) { this.__setError(this.INVALID_ENUM); return null; }
         return !!shader?.__compiled;
     }
@@ -883,6 +886,8 @@ class __RWWebGLRenderingContext {
         if (parameter === this.ACTIVE_ATTRIBUTES) return program?.__linked ? 1 : 0;
         if (parameter === this.ACTIVE_UNIFORMS) return program?.__linked ? (program.__offset ? 1 : 0) + (program.__matrix ? 1 : 0) + (program.__color ? 1 : 0) : 0;
         if (parameter === this.VALIDATE_STATUS) return !!program?.__validated;
+        if (parameter === this.DELETE_STATUS) return !!program?.__deleted;
+        if (parameter === this.ATTACHED_SHADERS) return program?.__linked ? [program.__vertex, program.__fragment].filter(Boolean).length : 0;
         this.__setError(this.INVALID_ENUM);
         return null;
     }
