@@ -93,10 +93,10 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
 - 160×90、30 帧的真实 Three.js 纹理页三组试验中，Rust 初始化快 **6.91×**、峰值内存
   低 **25.73×**，复用执行会话与内联向量使 Rust 30 帧耗时从 1266.95 ms 降到
   **944.68 ms（1.34×）**；但总耗时仍比 Chrome SwiftShader 慢 **2.06×**。这是当前
-  shader 后端需要字节码/GPU 加速的实测依据，不外推为性能优势。
+  shader 后端需要字节码/GPU 加速的实测依据（测量提交 `eb24e12`），不外推为性能优势。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap、光照阴影、
-深度/模板、Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
+模板、Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
 [Web Runtime 基准](docs/results/web-gsap-benchmark.md)、
 [Three.js Rust 着色器门槛](docs/results/three-rust-gate.md)、
 [Three.js 纹理性能对照](docs/results/three-webgl-benchmark.md) 与

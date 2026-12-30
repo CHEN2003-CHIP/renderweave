@@ -47,7 +47,7 @@ All three Rust trials produced 30 distinct frames and the same final FNV-1a hash
 holds after rendering. Chrome is the sampled peak sum of its reachable process tree; the
 accounting boundaries differ, so treat memory as an order-of-magnitude workflow result.
 
-## After inline values and reusable fragment sessions
+## After inline values and reusable fragment sessions (`eb24e12`)
 
 Two hot-path changes were applied without changing shader semantics:
 

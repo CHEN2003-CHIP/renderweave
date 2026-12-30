@@ -310,9 +310,8 @@ SourceOver and additive pixels; unsupported factor pairs enter `INVALID_ENUM`.
 `blendEquation(FUNC_ADD)` is accepted; subtract/reverse-subtract equations remain
 unsupported and enter `INVALID_ENUM`.
 `enable`/`disable` retain the standard WebGL 1 capability state needed by Three.js during
-initialization. Only `SCISSOR_TEST` and `BLEND` currently change rasterization; depth,
-stencil, culling and related state are not yet consumed by the raster stage and are named
-as open gates below.
+initialization. `SCISSOR_TEST`, `BLEND`, `DEPTH_TEST` and `CULL_FACE` change typed GLSL
+rasterization; stencil and related fixed-function state remain open gates below.
 
 ## Typed Rust GLSL execution and Three.js gate
 
@@ -346,7 +345,15 @@ applies repeat/clamp/mirrored wrapping and samples the stored RGBA8 base level (
 basic bilinear). The real Three.js gate uploads a `DataTexture`, executes the generated
 `USE_MAP` shader and verifies that both red and blue texture regions reach the Vello frame.
 
-This slice remains deliberately narrow. Depth testing, culling, stencil, framebuffers,
+The typed rasterizer also owns a real depth buffer. `clear(DEPTH_BUFFER_BIT)` and
+`clearDepth` honor scissor and `depthMask`; all WebGL 1 comparison functions (`NEVER`
+through `ALWAYS`) are evaluated per fragment before color blending. `depthMask(false)`
+lets a nearer fragment write color without replacing stored depth. `CULL_FACE`, all three
+cull modes and `CW`/`CCW` `frontFace` are evaluated from post-projection triangle winding.
+An end-to-end test verifies red/green/blue/yellow depth ordering, masked depth writes,
+depth test disable, front-face retention and front-face culling through `readPixels`.
+
+This slice remains deliberately narrow. Stencil, framebuffers,
 mipmaps and broader texture formats, broad GLSL built-ins, multiple materials/lights/
 shadows, WebGL2/WebGPU and a larger Three.js corpus remain open. Passing one unlit material
 with one texture is evidence of a working Rust shader/raster slice, not general Three.js or

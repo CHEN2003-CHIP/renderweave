@@ -110,6 +110,7 @@ struct DrawState {
     line_dash_offset: f32,
 }
 
+#[allow(clippy::struct_excessive_bools)]
 struct WebGlState {
     clear_color: [f32; 4],
     color_mask: [bool; 4],
@@ -130,6 +131,14 @@ struct WebGlState {
     viewport: [i32; 4],
     blend_enabled: bool,
     blend_additive: bool,
+    depth_enabled: bool,
+    depth_func: u32,
+    depth_mask: bool,
+    depth_clear: f32,
+    depth_buffer: Vec<f32>,
+    cull_enabled: bool,
+    cull_mode: u32,
+    front_face: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -170,8 +179,18 @@ struct WebGlShaderObject {
 
 struct GlslVertex {
     screen: (f32, f32),
+    ndc: [f32; 2],
+    depth: f32,
     clip_w: f32,
     varyings: HashMap<String, Vec<f32>>,
+}
+
+#[derive(Clone, Copy)]
+struct GlslFragment {
+    x: u32,
+    y: u32,
+    color: [f32; 4],
+    depth: f32,
 }
 
 impl Default for WebGlAttribute {
@@ -221,6 +240,14 @@ impl WebGlState {
             ],
             blend_enabled: false,
             blend_additive: false,
+            depth_enabled: false,
+            depth_func: 0x0201,
+            depth_mask: true,
+            depth_clear: 1.0,
+            depth_buffer: vec![1.0; width as usize * height as usize],
+            cull_enabled: false,
+            cull_mode: 0x0405,
+            front_face: 0x0901,
         }
     }
 }
@@ -357,6 +384,50 @@ impl CanvasSurface {
         self.lock().webgl.blend_enabled = enabled;
     }
 
+    pub(crate) fn webgl_enable_depth(&self, enabled: bool) {
+        self.lock().webgl.depth_enabled = enabled;
+    }
+
+    pub(crate) fn webgl_depth_func(&self, function: u32) -> bool {
+        if !matches!(function, 0x0200..=0x0207) {
+            return false;
+        }
+        self.lock().webgl.depth_func = function;
+        true
+    }
+
+    pub(crate) fn webgl_depth_mask(&self, enabled: bool) {
+        self.lock().webgl.depth_mask = enabled;
+    }
+
+    pub(crate) fn webgl_clear_depth(&self, depth: f32) -> bool {
+        if !depth.is_finite() {
+            return false;
+        }
+        self.lock().webgl.depth_clear = depth.clamp(0.0, 1.0);
+        true
+    }
+
+    pub(crate) fn webgl_enable_cull(&self, enabled: bool) {
+        self.lock().webgl.cull_enabled = enabled;
+    }
+
+    pub(crate) fn webgl_cull_face(&self, mode: u32) -> bool {
+        if !matches!(mode, 0x0404 | 0x0405 | 0x0408) {
+            return false;
+        }
+        self.lock().webgl.cull_mode = mode;
+        true
+    }
+
+    pub(crate) fn webgl_front_face(&self, mode: u32) -> bool {
+        if !matches!(mode, 0x0900 | 0x0901) {
+            return false;
+        }
+        self.lock().webgl.front_face = mode;
+        true
+    }
+
     pub(crate) fn webgl_blend_func(&self, source: u32, destination: u32) -> bool {
         let additive = match (source, destination) {
             (0x0302 | 0x0001, 0x0303) => false, // straight/premultiplied SourceOver
@@ -383,7 +454,8 @@ impl CanvasSurface {
     /// exist yet; the color bit performs a real straight-alpha write with premultiplied storage.
     pub(crate) fn webgl_clear(&self, mask: u32) {
         const COLOR_BUFFER_BIT: u32 = 0x4000;
-        if mask & COLOR_BUFFER_BIT == 0 {
+        const DEPTH_BUFFER_BIT: u32 = 0x0100;
+        if mask & (COLOR_BUFFER_BIT | DEPTH_BUFFER_BIT) == 0 {
             return;
         }
         let mut inner = self.lock();
@@ -407,6 +479,17 @@ impl CanvasSurface {
         let bottom_row = usize::try_from(height - bottom).unwrap_or(0);
         let left_column = usize::try_from(left).unwrap_or(0);
         let right_column = usize::try_from(right).unwrap_or(0);
+        let stride = usize::try_from(inner.width).unwrap_or(0);
+        if mask & DEPTH_BUFFER_BIT != 0 && inner.webgl.depth_mask {
+            let depth = inner.webgl.depth_clear;
+            for row in top_row..bottom_row {
+                let start = row * stride + left_column;
+                inner.webgl.depth_buffer[start..start + right_column - left_column].fill(depth);
+            }
+        }
+        if mask & COLOR_BUFFER_BIT == 0 {
+            return;
+        }
         let clear = [
             channel_from_unit(inner.webgl.clear_color[0]),
             channel_from_unit(inner.webgl.clear_color[1]),
@@ -414,7 +497,6 @@ impl CanvasSurface {
             channel_from_unit(inner.webgl.clear_color[3]),
         ];
         let mask = inner.webgl.color_mask;
-        let stride = usize::try_from(inner.width).unwrap_or(0);
         for row in top_row..bottom_row {
             for column in left_column..right_column {
                 let index = row * stride + column;
@@ -854,6 +936,8 @@ impl CanvasSurface {
                         clip[0] / clip[3],
                         clip[1] / clip[3],
                     ),
+                    ndc: [clip[0] / clip[3], clip[1] / clip[3]],
+                    depth: (clip[2] / clip[3] * 0.5 + 0.5).clamp(0.0, 1.0),
                     clip_w: clip[3],
                     varyings: output.varyings.into_iter().collect(),
                 });
@@ -2606,6 +2690,40 @@ fn read_webgl_attribute(
     Some(result)
 }
 
+fn triangle_is_culled(state: &WebGlState, a: &GlslVertex, b: &GlslVertex, c: &GlslVertex) -> bool {
+    if !state.cull_enabled {
+        return false;
+    }
+    let area = (b.ndc[0] - a.ndc[0]) * (c.ndc[1] - a.ndc[1])
+        - (b.ndc[1] - a.ndc[1]) * (c.ndc[0] - a.ndc[0]);
+    let counter_clockwise = area > 0.0;
+    let front = if state.front_face == 0x0901 {
+        counter_clockwise
+    } else {
+        !counter_clockwise
+    };
+    match state.cull_mode {
+        0x0404 => front,
+        0x0405 => !front,
+        0x0408 => true,
+        _ => false,
+    }
+}
+
+#[allow(clippy::float_cmp)]
+fn depth_passes(function: u32, incoming: f32, stored: f32) -> bool {
+    match function {
+        0x0201 => incoming < stored,
+        0x0202 => incoming == stored,
+        0x0203 => incoming <= stored,
+        0x0204 => incoming > stored,
+        0x0205 => incoming != stored,
+        0x0206 => incoming >= stored,
+        0x0207 => true,
+        _ => false,
+    }
+}
+
 fn build_glsl_textures<'a>(
     state: &'a WebGlState,
     program: &GlslProgram,
@@ -2651,7 +2769,7 @@ fn collect_glsl_fragments(
     vertices: &[GlslVertex],
     canvas_width: u32,
     canvas_height: u32,
-) -> Result<Vec<(u32, u32, [f32; 4])>, GlslShaderError> {
+) -> Result<Vec<GlslFragment>, GlslShaderError> {
     let width = canvas_width as usize;
     let height = canvas_height as usize;
     let (left, right, top_row, bottom_row) = if state.scissor_enabled {
@@ -2677,6 +2795,9 @@ fn collect_glsl_fragments(
     let top_i32 = i32::try_from(top_row).unwrap_or(i32::MAX);
     for triangle in vertices.chunks_exact(3) {
         let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
+        if triangle_is_culled(state, a, b, c) {
+            continue;
+        }
         let (ax, ay) = a.screen;
         let (bx, by) = b.screen;
         let (cx, cy) = c.screen;
@@ -2722,6 +2843,7 @@ fn collect_glsl_fragments(
                     continue;
                 }
                 let weights = [p0 / perspective, p1 / perspective, p2 / perspective];
+                let depth = l0 * a.depth + l1 * b.depth + l2 * c.depth;
                 let mut inputs = HashMap::new();
                 for (name, first) in &a.varyings {
                     let second = b.varyings.get(name);
@@ -2749,7 +2871,12 @@ fn collect_glsl_fragments(
                     for channel in &mut color {
                         *channel = channel.clamp(0.0, 1.0);
                     }
-                    writes.push((x as u32, y as u32, color));
+                    writes.push(GlslFragment {
+                        x: x as u32,
+                        y: y as u32,
+                        color,
+                        depth,
+                    });
                 }
             }
         }
@@ -2758,7 +2885,8 @@ fn collect_glsl_fragments(
 }
 
 #[allow(clippy::cast_precision_loss)]
-fn apply_glsl_fragment_writes(inner: &mut CanvasInner, writes: &[(u32, u32, [f32; 4])]) {
+#[allow(clippy::too_many_lines)]
+fn apply_glsl_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFragment]) {
     if writes.is_empty() {
         return;
     }
@@ -2766,8 +2894,20 @@ fn apply_glsl_fragment_writes(inner: &mut CanvasInner, writes: &[(u32, u32, [f32
     let mask = inner.webgl.color_mask;
     let blend_enabled = inner.webgl.blend_enabled;
     let additive = inner.webgl.blend_additive;
-    for &(x, y, color) in writes {
+    let depth_enabled = inner.webgl.depth_enabled;
+    let depth_writes = inner.webgl.depth_mask;
+    let depth_func = inner.webgl.depth_func;
+    for fragment in writes {
+        let (x, y, color, depth) = (fragment.x, fragment.y, fragment.color, fragment.depth);
         let index = y as usize * stride + x as usize;
+        if depth_enabled {
+            if !depth_passes(depth_func, depth, inner.webgl.depth_buffer[index]) {
+                continue;
+            }
+            if depth_writes {
+                inner.webgl.depth_buffer[index] = depth;
+            }
+        }
         let existing = inner.pixmap.pixels()[index];
         let straight = [
             channel_from_unit(color[0]),

@@ -1001,6 +1001,73 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_enable_depth",
+                Function::new(context.clone(), move |handle: i64, enabled: bool| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.webgl_enable_depth(enabled);
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_depth_func",
+                Function::new(context.clone(), move |handle: i64, function: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_depth_func(function))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_depth_mask",
+                Function::new(context.clone(), move |handle: i64, enabled: bool| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.webgl_depth_mask(enabled);
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_clear_depth",
+                Function::new(context.clone(), move |handle: i64, depth: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_clear_depth(depth))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_enable_cull",
+                Function::new(context.clone(), move |handle: i64, enabled: bool| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.webgl_enable_cull(enabled);
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_cull_face",
+                Function::new(context.clone(), move |handle: i64, mode: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_cull_face(mode))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_front_face",
+                Function::new(context.clone(), move |handle: i64, mode: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_front_face(mode))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_blend_func",
                 Function::new(
                     context.clone(),

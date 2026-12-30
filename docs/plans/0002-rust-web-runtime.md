@@ -111,7 +111,7 @@ real `DataTexture`, uses the generated `USE_MAP` shader, interpolates UV varying
 perspective correction and samples RGBA8 texels through sampler unit bindings.
 
 This is still a single-material gate. Remaining work includes mipmaps/more sampler and
-pixel formats, depth/stencil/cull raster semantics, framebuffers, general blend
+pixel formats, stencil/framebuffer attachments, general blend
 equations/topology edge handling, broader GLSL built-ins, WebGL2/WebGPU, GPU acceleration
 and a larger Three.js corpus.
 

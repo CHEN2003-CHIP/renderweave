@@ -1399,3 +1399,78 @@ fn webgl_rust_glsl_interpreter_executes_vec3_and_matrix_program() {
     assert!(pixel[2].abs_diff(76) <= 2, "blue: {pixel:?}");
     assert_eq!(pixel[3], 255);
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn webgl_glsl_depth_mask_clear_and_culling_change_pixels() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 32px; height: 32px; }
+    </style></head><body><canvas id="stage" width="32" height="32"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const vertex = gl.createShader(gl.VERTEX_SHADER);
+        gl.shaderSource(vertex, `precision highp float;
+            attribute vec2 position;
+            attribute float depth;
+            uniform vec2 offset;
+            void main() { gl_Position = vec4(position + offset, depth, 1.0); }`);
+        gl.compileShader(vertex);
+        if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(vertex));
+        const fragment = gl.createShader(gl.FRAGMENT_SHADER);
+        gl.shaderSource(fragment, 'precision highp float; uniform vec4 tint; void main(){ gl_FragColor = tint; }');
+        gl.compileShader(fragment);
+        if (!gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(fragment));
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+        gl.bindAttribLocation(program, 0, 'position'); gl.bindAttribLocation(program, 1, 'depth');
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        gl.uniform2f(gl.getUniformLocation(program, 'offset'), 0, 0);
+        const tint = gl.getUniformLocation(program, 'tint');
+        const positions = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.9,-0.9, 0.9,-0.9, 0,0.9]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        const depths = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, depths);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(3), gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
+        const setDepth = value => {
+            gl.bindBuffer(gl.ARRAY_BUFFER, depths);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array([value, value, value]));
+        };
+        const draw = (r, g, b, a) => { gl.uniform4f(tint, r, g, b, a); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+        const expect = (expected, label) => {
+            const pixel = new Uint8Array(4);
+            gl.readPixels(16, 11, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            if (pixel.join(',') !== expected.join(',')) throw new Error(label + ': ' + pixel.join(','));
+        };
+        gl.clearColor(0, 0, 0, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+        setDepth(0); draw(1, 0, 0, 1); expect([255,0,0,255], 'far red did not write');
+        setDepth(-0.5); draw(0, 1, 0, 1); expect([0,255,0,255], 'nearer green did not pass');
+        setDepth(-0.9); gl.depthMask(false); draw(0, 0, 1, 1); expect([0,0,255,255], 'masked blue was not drawn');
+        setDepth(-0.2); gl.depthMask(true); draw(1, 1, 0, 1); expect([0,0,255,255], 'depth writes ignored depthMask false');
+        gl.disable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT);
+        setDepth(0.8); draw(1, 0, 0, 1); expect([255,0,0,255], 'disabled depth test rejected fragment');
+
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.CULL_FACE); gl.frontFace(gl.CCW); gl.cullFace(gl.BACK);
+        setDepth(0); draw(0, 1, 1, 1); expect([0,255,255,255], 'front-facing CCW triangle was culled');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.cullFace(gl.FRONT); draw(1, 0, 1, 1); expect([0,0,0,255], 'FRONT culling kept CCW triangle');
+        gl.disable(gl.CULL_FACE);
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('depth or culling path set a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 32,
+            height: 32,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        document.render_at_time(0.0).unwrap().pixel(16, 20),
+        Some([0, 0, 0, 255])
+    );
+}

@@ -62,12 +62,15 @@ the same varying/sampler path without Three.js.
   vertex buffers, vertex evaluation and final triangle pixels.
 - Perspective-correct varyings, per-pixel fragment evaluation and typed texture-unit
   sampling run for an unmodified Three.js `DataTexture` material.
+- The typed raster path has a real per-pixel depth buffer: `DEPTH_TEST`, all standard
+  comparison functions, `depthMask`, `clearDepth`/`clear(DEPTH_BUFFER_BIT)`, and front/back
+  face culling all alter `readPixels` and final Vello pixels in an end-to-end WebGL test.
 
 ## What remains before a general Three.js claim
 
 - Mipmaps, compressed/wider texture formats and the broader sampler API.
-- Depth/stencil/cull raster semantics; capability state is retained for initialization but
-  does not yet alter depth fragments or cull triangles.
+- Stencil raster semantics; depth and culling are implemented on the typed GLSL path but
+  are not yet mirrored by the compact legacy fast path.
 - Framebuffer/render-target passes, lights, shadows, materials beyond the unlit slice,
   instancing, skinning, morphtargets, GLSL extensions and WebGL2/WebGPU.
 - A multi-scene Three.js corpus and an end-to-end Three.js performance/resource benchmark.

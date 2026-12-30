@@ -829,6 +829,8 @@ class __RWWebGLRenderingContext {
         this.__enabled.add(capability);
         if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true);
         if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, true);
+        if (capability === this.DEPTH_TEST) __rw_webgl_enable_depth(this.__handle, true);
+        if (capability === this.CULL_FACE) __rw_webgl_enable_cull(this.__handle, true);
     }
     disable(capability) {
         const capabilities = [this.SCISSOR_TEST, this.BLEND, this.DEPTH_TEST, this.CULL_FACE,
@@ -838,6 +840,8 @@ class __RWWebGLRenderingContext {
         this.__enabled.delete(capability);
         if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false);
         if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, false);
+        if (capability === this.DEPTH_TEST) __rw_webgl_enable_depth(this.__handle, false);
+        if (capability === this.CULL_FACE) __rw_webgl_enable_cull(this.__handle, false);
     }
     isEnabled(capability) { return this.__enabled.has(capability); }
     __setError(error) { if (this.__error === this.NO_ERROR) this.__error = error; }
@@ -872,9 +876,13 @@ class __RWWebGLRenderingContext {
         this.blendFunc(sourceRGB, destinationRGB);
     }
     blendColor() { /* A later custom-blend stage consumes this color. */ }
-    depthFunc() { /* Depth testing is enabled when the Rust depth attachment lands. */ }
-    depthMask() {}
-    clearDepth() {}
+    depthFunc(comparison) {
+        if (!__rw_webgl_depth_func(this.__handle, Number(comparison) >>> 0)) this.__setError(this.INVALID_ENUM);
+    }
+    depthMask(enabled) { __rw_webgl_depth_mask(this.__handle, !!enabled); }
+    clearDepth(depth) {
+        if (!__rw_webgl_clear_depth(this.__handle, Number(depth))) this.__setError(this.INVALID_VALUE);
+    }
     clearStencil() {}
     stencilFunc() {}
     stencilFuncSeparate() {}
@@ -882,8 +890,12 @@ class __RWWebGLRenderingContext {
     stencilMaskSeparate() {}
     stencilOp() {}
     stencilOpSeparate() {}
-    cullFace() {}
-    frontFace() {}
+    cullFace(mode) {
+        if (!__rw_webgl_cull_face(this.__handle, Number(mode) >>> 0)) this.__setError(this.INVALID_ENUM);
+    }
+    frontFace(mode) {
+        if (!__rw_webgl_front_face(this.__handle, Number(mode) >>> 0)) this.__setError(this.INVALID_ENUM);
+    }
     lineWidth() {}
     polygonOffset() {}
     pixelStorei() {}
