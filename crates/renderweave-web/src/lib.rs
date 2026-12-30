@@ -73,6 +73,9 @@ pub enum WebRenderError {
         /// Byte count returned by the renderer.
         actual: usize,
     },
+    /// Animation sample time was negative or non-finite.
+    #[error("invalid animation sample time: {0}")]
+    InvalidTime(f64),
 }
 
 /// Renders a static HTML document with browser-style CSS cascade and layout.
@@ -84,6 +87,22 @@ pub fn render_static_html(
     source: &str,
     options: WebRenderOptions,
 ) -> Result<WebFrame, WebRenderError> {
+    render_html_at_time(source, options, 0.0)
+}
+
+/// Renders ordinary HTML/CSS at an explicit animation time in seconds.
+///
+/// The document is first resolved at time zero to establish CSS animations and then
+/// sampled at `time_seconds`. No wall clock, sleep, browser frame callback or real-time
+/// playback participates in this path.
+pub fn render_html_at_time(
+    source: &str,
+    options: WebRenderOptions,
+    time_seconds: f64,
+) -> Result<WebFrame, WebRenderError> {
+    if !time_seconds.is_finite() || time_seconds < 0.0 {
+        return Err(WebRenderError::InvalidTime(time_seconds));
+    }
     if options.width == 0
         || options.height == 0
         || options.width > u32::from(u16::MAX)
@@ -103,6 +122,9 @@ pub fn render_static_html(
         },
     );
     document.resolve(0.0);
+    if time_seconds > 0.0 {
+        document.resolve(time_seconds);
+    }
 
     let mut renderer = VelloCpuImageRenderer::new(options.width, options.height);
     let mut pixels = Vec::new();

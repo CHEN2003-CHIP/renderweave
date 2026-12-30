@@ -1,6 +1,6 @@
 #![allow(missing_docs)]
 
-use renderweave_web::{WebRenderOptions, render_static_html};
+use renderweave_web::{WebRenderOptions, render_html_at_time, render_static_html};
 
 #[test]
 fn ordinary_classes_variables_and_flex_render_without_a_window() {
@@ -58,4 +58,27 @@ fn invalid_surface_is_rejected() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn css_animation_is_sampled_at_explicit_deterministic_times() {
+    let html = r#"<!doctype html><html><head><style>
+      @keyframes slide { from { transform: translateX(0px); } to { transform: translateX(90px); } }
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      .box {
+        position: absolute; left: 10px; top: 20px; width: 30px; height: 20px;
+        background: #ff0000; animation: slide 1s linear 0s both;
+      }
+    </style></head><body><div class="box"></div></body></html>"#;
+    let options = WebRenderOptions {
+        width: 140,
+        height: 60,
+    };
+    let start = render_html_at_time(html, options, 0.0).unwrap();
+    let middle = render_html_at_time(html, options, 0.5).unwrap();
+    let end = render_html_at_time(html, options, 1.0).unwrap();
+    assert_ne!(start.pixels(), middle.pixels());
+    assert_ne!(middle.pixels(), end.pixels());
+    assert_eq!(start, render_html_at_time(html, options, 0.0).unwrap());
+    assert!(render_html_at_time(html, options, f64::NAN).is_err());
 }

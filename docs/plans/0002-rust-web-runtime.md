@@ -102,3 +102,16 @@ changes.
 
 The existing explicit-subset importer remains a deterministic reference path. It is not
 the compatibility target and must not be marketed as a HyperFrames replacement.
+
+## Implementation status
+
+Phase A spike is implemented in `crates/renderweave-web`: ordinary HTML with class
+selectors, CSS variables, Flex, Grid, border radius, box shadow and installed fonts is
+laid out by Blitz/Stylo/Taffy/Parley and painted offscreen by Vello CPU. `rw-web-probe`
+emits its RGBA result as a probe PPM and reports the selected backend.
+
+Phase B begins with `render_html_at_time`: the document is initialized at time zero and
+CSS animations are sampled at an explicit seconds value without real-time playback.
+Tests assert different pixels at 0, 0.5 and 1 second and byte-identical re-rendering at
+the same timestamp. Memory figures remain provisional until process-tree and GPU
+accounting are compared against a pinned Chromium oracle.
