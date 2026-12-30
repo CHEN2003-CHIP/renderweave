@@ -1158,12 +1158,15 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         .execute(
             r"
             gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+            gl.blendEquation(gl.FUNC_ADD);
             gl.clearColor(0.2, 0.4, 0.6, 1); gl.clear(gl.COLOR_BUFFER_BIT);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             const blendError = gl.getError();
             if (blendError !== gl.NO_ERROR) throw new Error('additive blend draw failed: ' + blendError);
             gl.blendFunc(gl.ZERO, gl.ONE);
             if (gl.getError() !== gl.INVALID_ENUM) throw new Error('unsupported blendFunc was accepted');
+            gl.blendEquation(gl.FUNC_SUBTRACT);
+            if (gl.getError() !== gl.INVALID_ENUM) throw new Error('unsupported blendEquation was accepted');
             ",
         )
         .unwrap();

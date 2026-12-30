@@ -263,6 +263,8 @@ ranges, and default stride is derived from component size × attribute size. A n
 use `SourceOver` for `blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` and additive `Plus` for
 `blendFunc(SRC_ALPHA, ONE)` / `(ONE, ONE)`. Half-alpha triangle tests verify replacement,
 SourceOver and additive pixels; unsupported factor pairs enter `INVALID_ENUM`.
+`blendEquation(FUNC_ADD)` is accepted; subtract/reverse-subtract equations remain
+unsupported and enter `INVALID_ENUM`.
 
 ## Real GSAP probe
 

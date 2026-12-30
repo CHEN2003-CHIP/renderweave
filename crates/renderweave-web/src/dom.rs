@@ -1034,6 +1034,15 @@ impl ScriptedWebDocument {
                     }
                 })?,
             )?;
+            globals.set(
+                "__rw_webgl_blend_equation",
+                Function::new(
+                    context.clone(),
+                    move |_handle: i64, equation: u32| -> bool {
+                        crate::canvas::CanvasSurface::webgl_blend_equation(equation)
+                    },
+                )?,
+            )?;
             let state = Rc::clone(&web);
             globals.set(
                 "__rw_webgl_read_pixels",

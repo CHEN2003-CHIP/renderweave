@@ -699,6 +699,7 @@ class __RWWebGLRenderingContext {
             BUFFER_SIZE: 0x8764, DYNAMIC_DRAW: 0x88E8, STREAM_DRAW: 0x88E0,
             BYTE: 0x1400, SHORT: 0x1402, INT: 0x1404,
             ZERO: 0, ONE: 1, SRC_ALPHA: 0x0302, ONE_MINUS_SRC_ALPHA: 0x0303,
+            FUNC_ADD: 0x8006, FUNC_SUBTRACT: 0x800A, FUNC_REVERSE_SUBTRACT: 0x800B,
             VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
             VALIDATE_STATUS: 0x8B83,
@@ -735,6 +736,9 @@ class __RWWebGLRenderingContext {
     isEnabled(capability) { return this.__enabled.has(capability); }
     blendFunc(source, destination) {
         if (!__rw_webgl_blend_func(this.__handle, source >>> 0, destination >>> 0)) this.__error = this.INVALID_ENUM;
+    }
+    blendEquation(mode) {
+        if (!__rw_webgl_blend_equation(this.__handle, mode >>> 0)) this.__error = this.INVALID_ENUM;
     }
     clear(mask) { __rw_webgl_clear(this.__handle, Number(mask) >>> 0); }
     getParameter(parameter) {

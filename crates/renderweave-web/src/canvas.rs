@@ -314,6 +314,10 @@ impl CanvasSurface {
         true
     }
 
+    pub(crate) const fn webgl_blend_equation(equation: u32) -> bool {
+        equation == 0x8006 // FUNC_ADD
+    }
+
     pub(crate) fn webgl_viewport(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
         if width < 0 || height < 0 {
             return false;
