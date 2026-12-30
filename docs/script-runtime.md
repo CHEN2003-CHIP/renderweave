@@ -224,7 +224,8 @@ WebGL errors are sticky: the first unread error wins, later errors are discarded
 `WebGLBuffer` objects and target bindings are live for `ARRAY_BUFFER` and
 `ELEMENT_ARRAY_BUFFER`: `bufferData`, `bufferSubData`, `getBufferParameter(BUFFER_SIZE)`
 and deletion store and update byte data in Rust with bounds checks; `BUFFER_USAGE`
-reports the last storage hint. `bufferData` rejects invalid targets or usage enums and
+reports the last storage hint. Unknown buffer target/parameter enums return null and set
+`INVALID_ENUM`. `bufferData` rejects invalid targets or usage enums and
 `bufferSubData` rejects invalid targets with `INVALID_ENUM` before touching stored data.
 Deleted buffer handles cannot be rebound; `bindBuffer` validates live object identity and
 reports `INVALID_OPERATION`.

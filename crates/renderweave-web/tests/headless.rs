@@ -1049,6 +1049,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, 0, 3]), gl.STATIC_DRAW);
             if (gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) !== 24) throw new Error('wrong uploaded buffer size');
             if (gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_USAGE) !== gl.STATIC_DRAW) throw new Error('wrong buffer usage');
+            if (gl.getBufferParameter(gl.ARRAY_BUFFER, 0x1234) !== null || gl.getError() !== gl.INVALID_ENUM) throw new Error('invalid buffer pname was accepted');
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array([2]));
             gl.bufferSubData(gl.ARRAY_BUFFER, 24, new Float32Array([1]));
             if (gl.getError() !== gl.INVALID_VALUE) throw new Error('out-of-range bufferSubData did not fail');

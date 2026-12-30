@@ -819,7 +819,9 @@ class __RWWebGLRenderingContext {
         if (!__rw_webgl_buffer_sub_data(this.__handle, buffer.__id, offset, Array.from(bytes))) this.__setError(this.INVALID_VALUE);
     }
     getBufferParameter(target, parameter) {
-        const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : target === this.ELEMENT_ARRAY_BUFFER ? this.__elementArrayBuffer : null;
+        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__setError(this.INVALID_ENUM); return null; }
+        if (parameter !== this.BUFFER_SIZE && parameter !== this.BUFFER_USAGE) { this.__setError(this.INVALID_ENUM); return null; }
+        const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : this.__elementArrayBuffer;
         if (!buffer) return null;
         if (parameter === this.BUFFER_SIZE) {
             const size = __rw_webgl_buffer_size(this.__handle, buffer.__id);
