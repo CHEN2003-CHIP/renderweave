@@ -253,6 +253,8 @@ vertex/fragment shaders attached to a program. `detachShader` removes an attache
 `INVALID_OPERATION`.
 Replacing shader source clears compiled state/descriptor/log until the next successful
 compile, preventing stale program data from being reused.
+Attaching a shader or changing an attribute binding invalidates an existing link;
+`LINK_STATUS` remains false until `linkProgram` succeeds again.
 and invalidates the program link. `useProgram` accepts only linked programs (or null);
 using a detached/unlinked program enters `INVALID_OPERATION`. `attachShader` and
 `detachShader` reject non-program or non-shader objects with `INVALID_OPERATION`.

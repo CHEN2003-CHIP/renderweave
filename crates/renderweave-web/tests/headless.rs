@@ -1321,7 +1321,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         .unwrap();
     document
         .execute(
-            "gl.deleteProgram(rgbProgram); if (gl.isProgram(rgbProgram)) throw new Error('deleted program still valid'); gl.deleteShader(rgbFragment); if (gl.isShader(rgbFragment)) throw new Error('deleted shader still valid');",
+            "gl.bindAttribLocation(rgbProgram, 0, 'a_position'); if (gl.getProgramParameter(rgbProgram, gl.LINK_STATUS) !== false) throw new Error('bindAttribLocation did not invalidate link'); gl.linkProgram(rgbProgram); gl.deleteProgram(rgbProgram); if (gl.isProgram(rgbProgram)) throw new Error('deleted program still valid'); gl.deleteShader(rgbFragment); if (gl.isShader(rgbFragment)) throw new Error('deleted shader still valid');",
         )
         .unwrap();
 }

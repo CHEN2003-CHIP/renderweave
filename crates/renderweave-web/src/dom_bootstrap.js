@@ -896,8 +896,13 @@ class __RWWebGLRenderingContext {
     attachShader(program, shader) {
         if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) { this.__setError(this.INVALID_OPERATION); return; }
         if (shader.__type === this.VERTEX_SHADER) program.__vertex = shader; else program.__fragment = shader;
+        program.__linked = false;
     }
-    bindAttribLocation(program, index, name) { if (program instanceof __RWWebGLProgram) program.__bindings.set(String(name), index | 0); }
+    bindAttribLocation(program, index, name) {
+        if (!(program instanceof __RWWebGLProgram)) { this.__setError(this.INVALID_OPERATION); return; }
+        program.__bindings.set(String(name), index | 0);
+        program.__linked = false;
+    }
     linkProgram(program) {
         if (!(program instanceof __RWWebGLProgram)) { this.__setError(this.INVALID_OPERATION); return; }
         if (!program.__vertex?.__compiled || !program.__fragment?.__compiled) { program.__linked = false; return; }
