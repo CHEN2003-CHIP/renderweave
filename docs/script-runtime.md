@@ -162,15 +162,19 @@ Implemented Canvas 2D behavior includes:
   families), with left/center/right alignment, baseline modes and current CTM/clip;
 - backing-store `getImageData`, `putImageData` with dirty rectangles, `createImageData`
   and the `ImageData` constructor.
-- `drawImage(canvas, dx, dy)` and `(canvas, dx, dy, dw, dh)` for canvas-to-canvas blits and
-  scaling through Rust-owned backing stores, including transforms, clips, alpha and blend
+- `new Image()` loading for local PNG/JPEG/GIF/WebP files and base64 `data:` URLs, with
+  decoded Rust-owned pixels, natural dimensions and microtask-delivered `load`/`error`
+  events;
+- `drawImage(source, dx, dy)` and `(source, dx, dy, dw, dh)` for canvas-to-canvas blits and
+  decoded `Image` sources, including scaling, transforms, clips, alpha and blend
   compositing.
 
-Six integration tests verify exact page pixels after 2D fills, circle paths, pixel
+Seven integration tests verify exact page pixels after 2D fills, circle paths, pixel
 readback/writeback, gradients, dashes, system-font text, save/restore, transforms,
-clipping, canvas blits, backing-store resize and sampling.
-The adapter is intentionally fail-closed: `strokeText`, image/video/ImageData `drawImage`
-sources, nine-argument source-rectangle `drawImage`, patterns,
+clipping, canvas/image blits, backing-store resize and sampling.
+The adapter is intentionally fail-closed: `strokeText`, DOM `<img>`/video/ImageData
+`drawImage` sources, nine-argument source-rectangle `drawImage`, network/blob image
+fetching, non-base64 data URLs, patterns,
 non-zero-radius radial gradients, `arcTo` and WebGL currently throw or report that they
 are unsupported instead of returning fabricated pixels. Canvas text is a first local-font
 slice: web fonts, CSS `FontFace` loading, bidi/complex shaping, color glyphs, fallback

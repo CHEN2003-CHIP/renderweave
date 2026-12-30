@@ -187,6 +187,28 @@ function __rw_dispatch_event(target, map, event) {
     return !event.defaultPrevented;
 }
 
+function __rw_dispatch_local_target(target, map, event) {
+    if (!(event instanceof __RWEvent)) throw new TypeError('dispatchEvent expects an Event');
+    if (event.__dispatching) throw new Error('InvalidStateError: event is already being dispatched');
+    event.__dispatching = true;
+    event.target = target;
+    event.currentTarget = target;
+    event.eventPhase = 2;
+    event.__path = [target];
+    __rw_invoke_listeners(target, map, event.type, event);
+    if (!event.__immediateStopped) {
+        const handler = target['on' + event.type];
+        if (typeof handler === 'function') {
+            try { if (handler.call(target, event) === false && event.cancelable) event.preventDefault(); }
+            catch (error) { __rw_console_messages.push('Uncaught event listener: ' + String(error)); }
+        }
+    }
+    event.currentTarget = null;
+    event.eventPhase = 0;
+    event.__dispatching = false;
+    return !event.defaultPrevented;
+}
+
 class __RWNode {
     constructor(handle, nodeType) {
         Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
@@ -371,6 +393,45 @@ class __RWCanvasGradient {
     }
 }
 
+class __RWImage {
+    constructor(width, height) {
+        this.__listeners = new Map();
+        this.__imageId = -1;
+        this.__src = '';
+        this.naturalWidth = 0;
+        this.naturalHeight = 0;
+        this.width = Number(width) || 0;
+        this.height = Number(height) || 0;
+        this.complete = false;
+        this.onload = null;
+        this.onerror = null;
+        this.crossOrigin = null;
+    }
+    get src() { return this.__src; }
+    set src(value) {
+        this.__src = String(value);
+        this.complete = false;
+        const result = __rw_load_image(this.__src);
+        if (result && result[0] === 0) {
+            this.__imageId = result[1];
+            this.naturalWidth = result[2];
+            this.naturalHeight = result[3];
+            if (!this.width) this.width = this.naturalWidth;
+            if (!this.height) this.height = this.naturalHeight;
+            this.complete = true;
+            queueMicrotask(() => this.dispatchEvent(new __RWEvent('load')));
+        } else {
+            this.__imageId = -1;
+            this.naturalWidth = 0; this.naturalHeight = 0;
+            this.complete = true;
+            queueMicrotask(() => this.dispatchEvent(new __RWEvent('error')));
+        }
+    }
+    addEventListener(type, listener, options) { __rw_add_listener(this.__listeners, String(type), listener, options); }
+    removeEventListener(type, listener, options) { __rw_remove_listener(this.__listeners, String(type), listener, options); }
+    dispatchEvent(event) { return __rw_dispatch_local_target(this, this.__listeners, event); }
+}
+
 class __RWCanvasRenderingContext2D {
     constructor(canvas, handle) {
         Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
@@ -490,20 +551,28 @@ class __RWCanvasRenderingContext2D {
         };
     }
     drawImage(source, ...position) {
-        if (!(source instanceof __RWCanvasElement)) {
-            const error = new Error('RenderWeave Canvas2D.drawImage currently supports HTMLCanvasElement sources only');
-            error.name = 'NotSupportedError'; throw error;
-        }
         if (position.length !== 2 && position.length !== 4) {
             const error = new Error('source-rectangle drawImage is not implemented yet');
             error.name = 'NotSupportedError'; throw error;
         }
-        if (!source.__context) source.getContext('2d');
         const values = position.map(Number);
         if (values.some(value => !Number.isFinite(value))) throw new TypeError('drawImage coordinates must be finite');
-        const status = __rw_canvas_draw_canvas(this.__handle, source.__handle, values);
+        let status;
+        if (source instanceof __RWCanvasElement) {
+            if (!source.__context) source.getContext('2d');
+            status = __rw_canvas_draw_canvas(this.__handle, source.__handle, values);
+        } else if (source instanceof __RWImage) {
+            if (!source.complete || source.__imageId < 0) {
+                const error = new Error('image has not loaded successfully');
+                error.name = 'InvalidStateError'; throw error;
+            }
+            status = __rw_canvas_draw_decoded_image(this.__handle, source.__imageId, values);
+        } else {
+            const error = new Error('RenderWeave Canvas2D.drawImage supports canvas and decoded Image sources');
+            error.name = 'NotSupportedError'; throw error;
+        }
         if (status === 0) return;
-        const error = new Error(status === 1 ? 'drawImage canvas surface is unavailable' : 'invalid drawImage geometry');
+        const error = new Error(status === 1 ? 'drawImage source surface is unavailable' : 'invalid drawImage geometry');
         error.name = status === 1 ? 'InvalidStateError' : 'IndexSizeError';
         throw error;
     }
@@ -716,4 +785,5 @@ globalThis.HTMLCanvasRenderingContext2D = __RWCanvasRenderingContext2D;
 globalThis.CanvasRenderingContext2D = __RWCanvasRenderingContext2D;
 globalThis.ImageData = __RWImageData;
 globalThis.CanvasGradient = __RWCanvasGradient;
+globalThis.Image = __RWImage;
 

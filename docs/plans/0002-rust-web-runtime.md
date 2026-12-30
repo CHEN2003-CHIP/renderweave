@@ -88,10 +88,11 @@ readback and encoder paths pinned by adapter profile.
 Current status: the first Canvas 2D vertical slice is live through `tiny-skia` and the
 Blitz custom-widget path. It supports solid-color rectangles, paths, arcs, transforms,
 save/restore, clipping, compositing, ImageData read/write, linear gradients,
-zero-inner-radius radial gradients, dashed strokes, canvas-to-canvas `drawImage` and
-one-line solid system-font `fillText`/`measureText`, with exact-pixel tests in `headless.rs`.
-It does not yet cover web fonts/complex shaping/stroked or gradient text, image/video
-sources, source-rectangle drawImage, non-zero radial inner radii,
+zero-inner-radius radial gradients, dashed strokes, canvas/image `drawImage`, local and
+base64 data-URL image decoding, and one-line solid system-font `fillText`/`measureText`,
+with exact-pixel tests in `headless.rs`. It does not yet cover DOM `<img>` painting, web
+fonts/complex shaping/stroked or gradient text, video/ImageData drawImage sources,
+source-rectangle drawImage, network/blob images, non-zero radial inner radii,
 shadows, patterns or Path2D, and WebGL/WebGL2/WebGPU remain unimplemented. `getContext('webgl')`
 returns `null` and records an explicit capability warning. These are real gates, not an
 implied replacement for browser Canvas/Three.js compatibility.
@@ -168,8 +169,8 @@ WebGL/WebGL2.
 
 The first multi-frame scripted page gate is recorded in
 `docs/results/web-gsap-benchmark.md`: 1280x720, 30 frames, real GSAP 3.15. Across three
-warm trials Rust median init + render was 740 ms versus 1554 ms for Chrome warm CDP
-capture (2.10x), with 130.6 MB versus 555.4 MB sampled peak working set and SSIM
+warm trials Rust median init + render was 709 ms versus 1554 ms for Chrome warm CDP
+capture (2.19x), with 130.4 MB versus 555.4 MB sampled peak working set and SSIM
 0.992999 / average PSNR 34.26 dB. This is a Chrome capture comparison on one page. It
 does not include video encoding for Rust, excludes HyperFrames/Node overhead on the
 Chrome side, and is not evidence of whole-tool superiority or complete compatibility.

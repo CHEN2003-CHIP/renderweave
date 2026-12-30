@@ -996,14 +996,26 @@ impl CanvasSurface {
     /// Draws another canvas's backing store. `args` is `[dx, dy]` or
     /// `[dx, dy, dw, dh]`; source-rectangle drawImage remains an explicit unsupported form.
     pub(crate) fn draw_canvas_from(&self, source: &Self, args: &[f32]) -> u8 {
+        let (source_width, source_height, pixels) = source.snapshot();
+        self.draw_premultiplied_from(source_width, source_height, pixels.0.clone(), args)
+    }
+
+    /// Draws decoded premultiplied RGBA pixels using the same geometry and compositing as
+    /// `drawImage(canvas, ...)`.
+    pub(crate) fn draw_premultiplied_from(
+        &self,
+        source_width: u32,
+        source_height: u32,
+        pixels: Vec<u8>,
+        args: &[f32],
+    ) -> u8 {
         if !matches!(args.len(), 2 | 4) || args.iter().any(|value| !value.is_finite()) {
             return 2;
         }
-        let (source_width, source_height, pixels) = source.snapshot();
         let Some(size) = IntSize::from_wh(source_width, source_height) else {
             return 1;
         };
-        let Some(source_pixmap) = Pixmap::from_vec(pixels.0.clone(), size) else {
+        let Some(source_pixmap) = Pixmap::from_vec(pixels, size) else {
             return 1;
         };
         let (destination_x, destination_y) = (args[0], args[1]);

@@ -10,6 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use base64::Engine as _;
 use renderweave_script::ScriptRuntime;
 use rquickjs::Function;
 
@@ -105,6 +106,33 @@ impl ScriptedWebDocument {
                         pending_script_state
                             .borrow_mut()
                             .push_back(handle.cast_unsigned());
+                    }
+                })?,
+            )?;
+
+            let image_state = Rc::clone(&web);
+            let image_diagnostics = Rc::clone(&diagnostics);
+            let image_base = base_dir.map(Path::to_owned);
+            globals.set(
+                "__rw_load_image",
+                Function::new(context.clone(), move |source: String| -> Vec<i64> {
+                    match decode_image_source(&source, image_base.as_deref()) {
+                        Ok((width, height, rgba)) => {
+                            let Some(id) = image_state
+                                .borrow_mut()
+                                .register_rgba_image(width, height, &rgba)
+                            else {
+                                image_diagnostics
+                                    .borrow_mut()
+                                    .push("decoded image dimensions/bytes were invalid".to_owned());
+                                return vec![-5];
+                            };
+                            vec![0, i64::from(id), i64::from(width), i64::from(height)]
+                        }
+                        Err((status, message)) => {
+                            image_diagnostics.borrow_mut().push(message);
+                            vec![status]
+                        }
                     }
                 })?,
             )?;
@@ -860,6 +888,28 @@ impl ScriptedWebDocument {
                     },
                 )?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_draw_decoded_image",
+                Function::new(
+                    context.clone(),
+                    move |destination: i64, image_id: u32, args: Vec<f32>| -> u8 {
+                        let web = state.borrow();
+                        let Some(surface) = web.canvas_surface(destination) else {
+                            return 1;
+                        };
+                        let Some((width, height, pixels)) = web.decoded_image(image_id) else {
+                            return 1;
+                        };
+                        surface.draw_premultiplied_from(
+                            width,
+                            height,
+                            pixels.as_ref().clone(),
+                            &args,
+                        )
+                    },
+                )?,
+            )?;
 
             Ok(())
         })?;
@@ -1019,4 +1069,63 @@ fn resolve_local_script(base_dir: Option<&Path>, source: &str) -> Option<PathBuf
         return Some(PathBuf::from(file_path));
     }
     base_dir.map(|directory| directory.join(path))
+}
+
+fn decode_image_source(
+    source: &str,
+    base_dir: Option<&Path>,
+) -> Result<(u32, u32, Vec<u8>), (i64, String)> {
+    let source = source.trim();
+    let lower = source.to_ascii_lowercase();
+    let label = if lower.starts_with("data:") {
+        "data URL".to_owned()
+    } else {
+        format!("'{source}'")
+    };
+    let bytes = if lower.starts_with("data:") {
+        let Some((metadata, payload)) = source[5..].split_once(',') else {
+            return Err((
+                -4,
+                "image data URL is missing its comma separator".to_owned(),
+            ));
+        };
+        if metadata.to_ascii_lowercase().ends_with(";base64") {
+            base64::engine::general_purpose::STANDARD
+                .decode(payload.trim())
+                .map_err(|error| (-4, format!("invalid image data URL base64: {error}")))?
+        } else {
+            return Err((
+                -4,
+                "non-base64 image data URLs are not decoded yet".to_owned(),
+            ));
+        }
+    } else if lower.starts_with("http:")
+        || lower.starts_with("https:")
+        || lower.starts_with("//")
+        || lower.starts_with("blob:")
+    {
+        return Err((
+            -1,
+            format!("image source '{source}' requires network/blob fetching, which is unsupported"),
+        ));
+    } else {
+        let Some(path) = resolve_local_script(base_dir, source) else {
+            return Err((
+                -2,
+                format!(
+                    "image source {label} was skipped: no local document directory is available"
+                ),
+            ));
+        };
+        fs::read(&path).map_err(|error| {
+            (
+                -2,
+                format!("failed to read image {}: {error}", path.display()),
+            )
+        })?
+    };
+    let image = image::load_from_memory(&bytes)
+        .map_err(|error| (-3, format!("failed to decode image {label}: {error}")))?;
+    let rgba = image.to_rgba8();
+    Ok((rgba.width(), rgba.height(), rgba.into_raw()))
 }

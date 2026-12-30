@@ -854,3 +854,41 @@ fn canvas_draw_image_blits_and_scales_another_canvas_backing_store() {
     assert_eq!(frame.pixel(60, 25), Some([249, 115, 22, 255]));
     assert_eq!(frame.pixel(95, 25), Some([16, 16, 16, 255]));
 }
+
+#[test]
+fn canvas_draw_image_decodes_local_and_data_url_images_with_load_and_error_events() {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/image-source.html");
+    let mut document = ScriptedWebDocument::from_file(
+        fixture,
+        WebRenderOptions {
+            width: 80,
+            height: 50,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const expected = 'listener-load,property-load,data-load,remote-error';
+            if (__imageEvents.join(',') !== expected) throw new Error('wrong image events: ' + __imageEvents.join(','));
+            if (__localImageSize !== '2x2') throw new Error('wrong decoded dimensions: ' + __localImageSize);
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    for (x, y) in [(5, 5), (25, 25), (50, 10)] {
+        let pixel = frame.pixel(x, y).unwrap();
+        assert!(
+            pixel[0] > 230 && (100..=130).contains(&pixel[1]) && pixel[2] < 40 && pixel[3] == 255,
+            "decoded image pixel at {x},{y}: {pixel:?}"
+        );
+    }
+    assert_eq!(frame.pixel(70, 30), Some([0, 0, 0, 255]));
+    assert!(
+        document
+            .diagnostics()
+            .iter()
+            .any(|message| message.contains("requires network/blob fetching"))
+    );
+}

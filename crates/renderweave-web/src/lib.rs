@@ -149,6 +149,14 @@ pub struct WebDocument {
     animation_time: f64,
     needs_resolve: bool,
     canvases: HashMap<u64, Arc<canvas::CanvasSurface>>,
+    images: HashMap<u32, DecodedImage>,
+    next_image_id: u32,
+}
+
+struct DecodedImage {
+    width: u32,
+    height: u32,
+    premultiplied_rgba: Arc<Vec<u8>>,
 }
 
 impl WebDocument {
@@ -173,6 +181,8 @@ impl WebDocument {
             animation_time: 0.0,
             needs_resolve: false,
             canvases: HashMap::new(),
+            images: HashMap::new(),
+            next_image_id: 1,
         })
     }
 
@@ -298,6 +308,53 @@ impl WebDocument {
     pub(crate) fn resize_canvas(&mut self, handle: i64, width: u32, height: u32) -> bool {
         self.canvas_surface(handle)
             .is_some_and(|surface| surface.resize(width, height))
+    }
+
+    pub(crate) fn register_rgba_image(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+    ) -> Option<u32> {
+        if width == 0 || height == 0 || width > 16_384 || height > 16_384 {
+            return None;
+        }
+        let expected = usize::try_from(width)
+            .ok()?
+            .checked_mul(usize::try_from(height).ok()?)?
+            .checked_mul(4)?;
+        if rgba.len() != expected {
+            return None;
+        }
+        let mut premultiplied = Vec::with_capacity(expected);
+        for pixel in rgba.chunks_exact(4) {
+            let alpha = u16::from(pixel[3]);
+            for channel in &pixel[..3] {
+                let value = (u16::from(*channel) * alpha + 127) / 255;
+                premultiplied.push(u8::try_from(value).unwrap_or(255));
+            }
+            premultiplied.push(pixel[3]);
+        }
+        let id = self.next_image_id;
+        self.next_image_id = self.next_image_id.wrapping_add(1).max(1);
+        self.images.insert(
+            id,
+            DecodedImage {
+                width,
+                height,
+                premultiplied_rgba: Arc::new(premultiplied),
+            },
+        );
+        Some(id)
+    }
+
+    pub(crate) fn decoded_image(&self, id: u32) -> Option<(u32, u32, Arc<Vec<u8>>)> {
+        let image = self.images.get(&id)?;
+        Some((
+            image.width,
+            image.height,
+            Arc::clone(&image.premultiplied_rgba),
+        ))
     }
 
     pub(crate) fn document_scripts(&self) -> Vec<DocumentScript> {
