@@ -713,7 +713,11 @@ class __RWWebGLRenderingContext {
     clearColor(red, green, blue, alpha) { __rw_webgl_clear_color(this.__handle, Number(red), Number(green), Number(blue), Number(alpha)); }
     colorMask(red, green, blue, alpha) { __rw_webgl_color_mask(this.__handle, !!red, !!green, !!blue, !!alpha); }
     scissor(x, y, width, height) { __rw_webgl_scissor(this.__handle, Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0); }
-    viewport(x, y, width, height) { this.__viewport = [Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0]; }
+    viewport(x, y, width, height) {
+        const values = [Number(x) | 0, Number(y) | 0, Number(width) | 0, Number(height) | 0];
+        if (!__rw_webgl_viewport(this.__handle, ...values)) { this.__error = this.INVALID_VALUE; return; }
+        this.__viewport = values;
+    }
     enable(capability) { this.__enabled.add(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true); }
     disable(capability) { this.__enabled.delete(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false); }
     isEnabled(capability) { return this.__enabled.has(capability); }

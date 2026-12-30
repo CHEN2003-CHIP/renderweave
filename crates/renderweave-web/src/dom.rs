@@ -992,6 +992,19 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_viewport",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, x: i32, y: i32, width: i32, height: i32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_viewport(x, y, width, height))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_clear",
                 Function::new(context.clone(), move |handle: i64, mask: u32| {
                     if let Some(surface) = state.borrow().canvas_surface(handle) {

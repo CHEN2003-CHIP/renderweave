@@ -240,6 +240,9 @@ textures, matrices, textures, framebuffers and depth/stencil remain
 unsupported and fail compile or explicit WebGL error paths. Three.js remains unsupported.
 `SCISSOR_TEST` and `colorMask` apply to both clears and triangle fragment writes; partial
 masks preserve disabled RGBA channels and re-premultiply the resulting pixel.
+`viewport(x, y, width, height)` is stored in Rust and maps post-divide NDC vertices into
+the selected bottom-origin sub-rectangle before rasterization; a test shifts the same
+triangle into a right-side viewport and verifies its final yellow pixels.
 
 ## Real GSAP probe
 

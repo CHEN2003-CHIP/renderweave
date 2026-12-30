@@ -1090,6 +1090,10 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             gl.colorMask(true, true, true, true);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('color-masked triangle draw failed');
+            gl.viewport(8, 0, 8, 12);
+            gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 1, 1, 0, 1);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('viewport-transformed triangle draw failed');
             gl.deleteBuffer(indexBuffer);
             gl.deleteBuffer(buffer);
             ",
@@ -1101,6 +1105,11 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
     assert!(
         transformed[0] > 160 && transformed[1] < 100 && transformed[2] < 10,
         "matrix-transformed triangle pixel: {transformed:?}"
+    );
+    let viewport_pixel = drawn.pixel(9, 6).unwrap();
+    assert!(
+        viewport_pixel[0] > 220 && viewport_pixel[1] > 220 && viewport_pixel[2] < 20,
+        "viewport-transformed triangle pixel: {viewport_pixel:?}"
     );
     assert_eq!(drawn.pixel(12, 3), Some([51, 255, 153, 255]));
 }

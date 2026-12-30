@@ -117,6 +117,7 @@ struct WebGlState {
     attributes: [WebGlAttribute; 16],
     uniforms: HashMap<i32, [f32; 4]>,
     matrices: HashMap<i32, [f32; 16]>,
+    viewport: [i32; 4],
 }
 
 #[derive(Clone, Debug)]
@@ -163,6 +164,12 @@ impl WebGlState {
             attributes: std::array::from_fn(|_| WebGlAttribute::default()),
             uniforms: HashMap::new(),
             matrices: HashMap::new(),
+            viewport: [
+                0,
+                0,
+                i32::try_from(width).unwrap_or(i32::MAX),
+                i32::try_from(height).unwrap_or(i32::MAX),
+            ],
         }
     }
 }
@@ -287,6 +294,14 @@ impl CanvasSurface {
 
     pub(crate) fn webgl_enable_scissor(&self, enabled: bool) {
         self.lock().webgl.scissor_enabled = enabled;
+    }
+
+    pub(crate) fn webgl_viewport(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
+        if width < 0 || height < 0 {
+            return false;
+        }
+        self.lock().webgl.viewport = [x, y, width, height];
+        true
     }
 
     /// Clears the color attachment. Depth/stencil bits are accepted but those buffers do not
@@ -585,9 +600,12 @@ impl CanvasSurface {
             let Some((x, y)) = webgl_clip_position(matrix.as_ref(), x, y) else {
                 return false;
             };
-            let width = inner.width as f32;
-            let height = inner.height as f32;
-            vertices.push(((x + 1.0) * 0.5 * width, (1.0 - y) * 0.5 * height));
+            vertices.push(webgl_viewport_position(
+                inner.webgl.viewport,
+                inner.height,
+                x,
+                y,
+            ));
         }
         let mut paint = Paint::default();
         let alpha = channel_from_unit(color[3]);
@@ -729,9 +747,11 @@ impl CanvasSurface {
             let Some((x, y)) = webgl_clip_position(matrix.as_ref(), x, y) else {
                 return false;
             };
-            positions.push((
-                (x + 1.0) * 0.5 * inner.width as f32,
-                (1.0 - y) * 0.5 * inner.height as f32,
+            positions.push(webgl_viewport_position(
+                inner.webgl.viewport,
+                inner.height,
+                x,
+                y,
             ));
         }
         let mut paint = Paint::default();
@@ -1950,6 +1970,20 @@ fn webgl_clip_position(matrix: Option<&[f32; 16]>, x: f32, y: f32) -> Option<(f3
     }
     let result = (clip_x / w, clip_y / w);
     (result.0.is_finite() && result.1.is_finite()).then_some(result)
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn webgl_viewport_position(
+    viewport: [i32; 4],
+    canvas_height: u32,
+    ndc_x: f32,
+    ndc_y: f32,
+) -> (f32, f32) {
+    let [x, y, width, height] = viewport.map(|value| value as f32);
+    (
+        x + (ndc_x + 1.0) * 0.5 * width,
+        canvas_height as f32 - (y + (ndc_y + 1.0) * 0.5 * height),
+    )
 }
 
 fn normalize_rect(x: f32, y: f32, width: f32, height: f32) -> (f32, f32, f32, f32) {
