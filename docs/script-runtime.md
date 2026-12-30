@@ -248,8 +248,10 @@ rasterize an anti-aliased triangle into the Vello page surface. `uniform2f`/`uni
 `uniform3f`/`uniform3fv` and `uniform4f`/`uniform4fv` feed scalars or typed arrays into the
 vec2 offset and vec4/vec3 color uniforms;
 `validateProgram`/`VALIDATE_STATUS` and `isProgram`/`isShader`/`isBuffer` report object
-validity, including deletion of buffers. A test verifies red
-inside and unchanged background outside. `drawElements` supports indexed `TRIANGLES`
+validity, including deletion of buffers. Deleted shaders/programs are retained only as
+inert references: `isShader`/`isProgram` return false, links clear, and deleting the
+active program unbinds it. A test verifies red inside and unchanged background outside.
+`drawElements` supports indexed `TRIANGLES`
 through `ELEMENT_ARRAY_BUFFER` with unsigned byte/short indices and byte offsets; a second
 test redraws the same geometry green through a `Uint16Array` index buffer. Arbitrary GLSL,
 `drawArrays(TRIANGLE_STRIP, ...)` submits overlapping sliding triples and is verified by

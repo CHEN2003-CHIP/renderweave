@@ -641,11 +641,11 @@ class __RWWebGLBuffer {
 }
 
 class __RWWebGLShader {
-    constructor(type) { this.__type = type; this.__source = ''; this.__compiled = false; this.__log = ''; }
+    constructor(type) { this.__type = type; this.__source = ''; this.__compiled = false; this.__log = ''; this.__deleted = false; }
 }
 
 class __RWWebGLProgram {
-    constructor() { this.__vertex = null; this.__fragment = null; this.__linked = false; this.__log = ''; this.__attribute = null; this.__offset = null; this.__color = null; this.__bindings = new Map(); }
+    constructor() { this.__vertex = null; this.__fragment = null; this.__linked = false; this.__log = ''; this.__attribute = null; this.__offset = null; this.__color = null; this.__bindings = new Map(); this.__deleted = false; }
 }
 
 function __rw_compile_simple_shader(shader) {
@@ -844,7 +844,7 @@ class __RWWebGLRenderingContext {
     getShaderParameter(shader, parameter) { return parameter === this.COMPILE_STATUS ? !!shader?.__compiled : null; }
     getShaderInfoLog(shader) { return shader?.__log || ''; }
     getShaderSource(shader) { return shader instanceof __RWWebGLShader ? shader.__source : null; }
-    deleteShader(shader) { if (shader instanceof __RWWebGLShader) { shader.__compiled = false; shader.__source = ''; } }
+    deleteShader(shader) { if (shader instanceof __RWWebGLShader) { shader.__compiled = false; shader.__deleted = true; shader.__source = ''; } }
     createProgram() { return new __RWWebGLProgram(); }
     attachShader(program, shader) {
         if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) return;
@@ -874,8 +874,8 @@ class __RWWebGLRenderingContext {
         return [program.__vertex, program.__fragment].filter(Boolean);
     }
     validateProgram(program) { if (program instanceof __RWWebGLProgram) program.__validated = program.__linked; }
-    isProgram(program) { return program instanceof __RWWebGLProgram; }
-    isShader(shader) { return shader instanceof __RWWebGLShader; }
+    isProgram(program) { return program instanceof __RWWebGLProgram && !program.__deleted; }
+    isShader(shader) { return shader instanceof __RWWebGLShader && !shader.__deleted; }
     isBuffer(buffer) { return buffer instanceof __RWWebGLBuffer && this.__buffers.has(buffer.__id); }
     getActiveAttrib(program, index) {
         if (!program?.__linked || index !== 0) return null;
@@ -894,7 +894,7 @@ class __RWWebGLRenderingContext {
         if (!(program instanceof __RWWebGLProgram) || !program.__linked) { this.__error = this.INVALID_OPERATION; return; }
         this.__program = program;
     }
-    deleteProgram(program) { if (program) program.__linked = false; }
+    deleteProgram(program) { if (program) { program.__linked = false; program.__deleted = true; if (this.__program === program) this.__program = null; } }
     detachShader(program, shader) {
         if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) return;
         if (program.__vertex === shader) program.__vertex = null;
