@@ -665,6 +665,8 @@ function __rw_compile_simple_shader(shader) {
         const color = /uniform\s+vec4\s+(\w+)\s*;/.exec(source);
         if (!/void\s+main\s*\(\s*\)/.test(source)) return null;
         if (color && new RegExp(`gl_FragColor\\s*=\\s*${color[1]}\\s*;`).test(source)) return { color: color[1], literal: null };
+        const rgb = /uniform\s+vec3\s+(\w+)\s*;/.exec(source);
+        if (rgb && new RegExp(`gl_FragColor\\s*=\\s*vec4\\s*\\(\\s*${rgb[1]}\\s*,\\s*1\\.0\\s*\\)`).test(source)) return { color: rgb[1], rgb: true, literal: null };
         const literal = /gl_FragColor\s*=\s*vec4\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)\s*;/.exec(source);
         if (literal) return { color: null, literal: literal.slice(1, 5).map(Number) };
         return null;
@@ -704,7 +706,7 @@ class __RWWebGLRenderingContext {
             LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
             VALIDATE_STATUS: 0x8B83,
             MAX_VERTEX_ATTRIBS: 0x8869, MAX_VIEWPORT_DIMS: 0x0D3A, SCISSOR_BOX: 0x0C10,
-            FLOAT_VEC2: 0x8B50, FLOAT_VEC4: 0x8B52, FLOAT_MAT4: 0x8B5A,
+            FLOAT_VEC2: 0x8B50, FLOAT_VEC3: 0x8B51, FLOAT_VEC4: 0x8B52, FLOAT_MAT4: 0x8B5A,
         });
         return new Proxy(this, {
             get(target, property, receiver) {
@@ -871,7 +873,7 @@ class __RWWebGLRenderingContext {
         const entries = [];
         if (program.__vertex.__descriptor.offset) entries.push({ name: program.__vertex.__descriptor.offset, size: 1, type: this.FLOAT_VEC2 });
         if (program.__vertex.__descriptor.matrix) entries.push({ name: program.__vertex.__descriptor.matrix, size: 1, type: this.FLOAT_MAT4 });
-        if (program.__fragment.__descriptor.color) entries.push({ name: program.__fragment.__descriptor.color, size: 1, type: this.FLOAT_VEC4 });
+        if (program.__fragment.__descriptor.color) entries.push({ name: program.__fragment.__descriptor.color, size: 1, type: program.__fragment.__descriptor.rgb ? this.FLOAT_VEC3 : this.FLOAT_VEC4 });
         return entries[index] || null;
     }
     useProgram(program) { if (program === null || program instanceof __RWWebGLProgram) this.__program = program; }
@@ -891,6 +893,7 @@ class __RWWebGLRenderingContext {
         if (!location || !Number.isInteger(location.__index)) { this.__error = this.INVALID_OPERATION; return; }
         if (!__rw_webgl_uniform4f(this.__handle, location.__index, Number(x), Number(y), Number(z), Number(w))) this.__error = this.INVALID_VALUE;
     }
+    uniform3f(location, x, y, z) { this.uniform4f(location, x, y, z, 1); }
     uniform2fv(location, value) {
         if (!location || !Number.isInteger(location.__index) || value.length < 2) { this.__error = this.INVALID_VALUE; return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), 0, 0);

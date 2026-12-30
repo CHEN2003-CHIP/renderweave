@@ -1236,4 +1236,29 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         strip_pixel[0] > 180 && strip_pixel[1] < 10 && strip_pixel[2] > 180,
         "TRIANGLE_STRIP coverage pixel: {strip_pixel:?}"
     );
+    document
+        .execute(
+            r"
+            const rgbFragment = gl.createShader(gl.FRAGMENT_SHADER);
+            gl.shaderSource(rgbFragment, 'precision mediump float; uniform vec3 u_rgb; void main() { gl_FragColor = vec4(u_rgb, 1.0); }');
+            gl.compileShader(rgbFragment);
+            const rgbProgram = gl.createProgram();
+            gl.attachShader(rgbProgram, vertex); gl.attachShader(rgbProgram, rgbFragment);
+            gl.bindAttribLocation(rgbProgram, 0, 'a_position'); gl.linkProgram(rgbProgram);
+            if (!gl.getProgramParameter(rgbProgram, gl.LINK_STATUS)) throw new Error('vec3 color program failed: ' + gl.getShaderInfoLog(rgbFragment));
+            gl.useProgram(rgbProgram);
+            gl.uniform4f(gl.getUniformLocation(rgbProgram, 'u_offset'), 0, 0, 0, 0);
+            gl.uniformMatrix4fv(gl.getUniformLocation(rgbProgram, 'u_matrix'), false, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
+            gl.uniform3f(gl.getUniformLocation(rgbProgram, 'u_rgb'), 1, 0, 1);
+            gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('vec3 color draw failed');
+            ",
+        )
+        .unwrap();
+    let rgb_pixel = document.render_at_time(10.0).unwrap().pixel(4, 9).unwrap();
+    assert!(
+        rgb_pixel[0] > 180 && rgb_pixel[1] < 10 && rgb_pixel[2] > 180,
+        "vec3 color pixel: {rgb_pixel:?}"
+    );
 }

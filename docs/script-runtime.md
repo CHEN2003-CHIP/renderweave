@@ -231,7 +231,8 @@ clip transform and one unary `uniform vec4` fragment color. Shader/program creat
 source storage, compile/link status, attrib/uniform locations, `uniform4f` and
 `uniformMatrix4fv` are live. The fragment color may alternatively be a literal
 `gl_FragColor = vec4(r,g,b,a)`; a literal-magenta program is verified at final-page
-pixels. `getProgramParameter` handles `LINK_STATUS`, active
+pixels. A `uniform vec3` with `gl_FragColor = vec4(u_rgb, 1.0)` and `uniform3f` is also
+supported and reflected as `FLOAT_VEC3`. `getProgramParameter` handles `LINK_STATUS`, active
 attribute/uniform counts, while `getActiveAttrib`/`getActiveUniform` expose names, sizes
 and types for the supported vec2, vec4 and mat4 declarations. Supported `drawArrays`
 `TRIANGLES` calls read typed `vec2` attributes from Rust buffers, apply the offset and
