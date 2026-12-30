@@ -953,6 +953,7 @@ fn deferred_static_modules_import_relative_graphs_and_complete_before_domcontent
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }
@@ -976,9 +977,12 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             if (gl.getParameter(gl.VERSION) !== 'WebGL 1.0 RenderWeave' || gl.getExtension('OES_texture_float') !== null) throw new Error('bad WebGL metadata');
             gl.clearColor(0.2, 0.4, 0.6, 1.0);
             gl.clear(gl.COLOR_BUFFER_BIT);
-            let unsupported = false;
-            try { gl.drawArrays(gl.TRIANGLES, 0, 3); } catch (error) { unsupported = error.name === 'NotSupportedError'; }
-            if (!unsupported) throw new Error('drawArrays was silently accepted');
+            const unsupported = gl.createShader(gl.VERTEX_SHADER);
+            gl.shaderSource(unsupported, 'attribute vec3 position; void main(){ gl_Position = vec4(position, 1.0); }');
+            gl.compileShader(unsupported);
+            if (gl.getShaderParameter(unsupported, gl.COMPILE_STATUS) !== false) throw new Error('unsupported GLSL compiled silently');
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('drawArrays without a program did not fail');
             ",
         )
         .unwrap();
@@ -1042,8 +1046,30 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.disableVertexAttribArray(0);
             gl.enableVertexAttribArray(16);
             if (gl.getError() !== gl.INVALID_VALUE) throw new Error('invalid vertex attribute index did not fail');
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.75, -0.5, -0.25, -0.5, -0.75, 0.5]), gl.STATIC_DRAW);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+            gl.enableVertexAttribArray(0);
+            const vertex = gl.createShader(gl.VERTEX_SHADER);
+            gl.shaderSource(vertex, 'attribute vec2 a_position; uniform vec2 u_offset; void main() { gl_Position = vec4(a_position + u_offset, 0.0, 1.0); }');
+            gl.compileShader(vertex);
+            const fragment = gl.createShader(gl.FRAGMENT_SHADER);
+            gl.shaderSource(fragment, 'precision mediump float; uniform vec4 u_color; void main() { gl_FragColor = u_color; }');
+            gl.compileShader(fragment);
+            if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS) || !gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error('supported shader did not compile: ' + gl.getShaderInfoLog(vertex) + gl.getShaderInfoLog(fragment));
+            const program = gl.createProgram();
+            gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+            gl.bindAttribLocation(program, 0, 'a_position'); gl.linkProgram(program);
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS) || gl.getAttribLocation(program, 'a_position') !== 0) throw new Error('shader link failed');
+            gl.useProgram(program);
+            gl.uniform4f(gl.getUniformLocation(program, 'u_offset'), 0, 0, 0, 0);
+            gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 1, 0, 0, 1);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('simple triangle draw failed');
             gl.deleteBuffer(buffer);
             ",
         )
         .unwrap();
+    let drawn = document.render_at_time(3.0).unwrap();
+    assert_eq!(drawn.pixel(3, 8), Some([255, 0, 0, 255]));
+    assert_eq!(drawn.pixel(12, 3), Some([51, 255, 153, 255]));
 }

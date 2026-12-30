@@ -640,6 +640,32 @@ class __RWWebGLBuffer {
     constructor(id) { Object.defineProperty(this, '__id', { value: id, enumerable: false }); }
 }
 
+class __RWWebGLShader {
+    constructor(type) { this.__type = type; this.__source = ''; this.__compiled = false; this.__log = ''; }
+}
+
+class __RWWebGLProgram {
+    constructor() { this.__vertex = null; this.__fragment = null; this.__linked = false; this.__log = ''; this.__attribute = null; this.__offset = null; this.__color = null; this.__bindings = new Map(); }
+}
+
+function __rw_compile_simple_shader(shader) {
+    const source = shader.__source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ').trim();
+    if (shader.__type === 0x8B31) { // VERTEX_SHADER
+        const attribute = /attribute\s+vec2\s+(\w+)\s*;/.exec(source);
+        const uniform = /uniform\s+vec2\s+(\w+)\s*;/.exec(source);
+        if (!attribute || !/void\s+main\s*\(\s*\)/.test(source) || !source.includes('gl_Position')) return null;
+        const offset = uniform && new RegExp(`vec4\\s*\\(\\s*${attribute[1]}\\s*\\+\\s*${uniform[1]}`).test(source) ? uniform[1] : null;
+        if (uniform && !offset) return null;
+        return { attribute: attribute[1], offset };
+    }
+    if (shader.__type === 0x8B30) { // FRAGMENT_SHADER
+        const color = /uniform\s+vec4\s+(\w+)\s*;/.exec(source);
+        if (!color || !/void\s+main\s*\(\s*\)/.test(source) || !new RegExp(`gl_FragColor\\s*=\\s*${color[1]}\\s*;`).test(source)) return null;
+        return { color: color[1] };
+    }
+    return null;
+}
+
 class __RWWebGLRenderingContext {
     constructor(canvas, handle) {
         Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
@@ -649,6 +675,7 @@ class __RWWebGLRenderingContext {
         this.__buffers = new Map();
         this.__arrayBuffer = null;
         this.__elementArrayBuffer = null;
+        this.__program = null;
         this.__viewport = [0, 0, canvas.width, canvas.height];
         Object.assign(this, {
             COLOR_BUFFER_BIT: 0x4000, DEPTH_BUFFER_BIT: 0x100, STENCIL_BUFFER_BIT: 0x400,
@@ -664,6 +691,8 @@ class __RWWebGLRenderingContext {
             INVALID_ENUM: 0x0500, INVALID_VALUE: 0x0501, INVALID_OPERATION: 0x0502,
             BUFFER_SIZE: 0x8764, DYNAMIC_DRAW: 0x88E8, STREAM_DRAW: 0x88E0,
             BYTE: 0x1400, SHORT: 0x1402, INT: 0x1404,
+            VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, COMPILE_STATUS: 0x8B81,
+            LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89, ACTIVE_UNIFORMS: 0x8B86,
         });
         return new Proxy(this, {
             get(target, property, receiver) {
@@ -764,6 +793,60 @@ class __RWWebGLRenderingContext {
     }
     vertexAttrib4f(index, x, y, z, w) {
         if (!__rw_webgl_vertex_attrib_constant(this.__handle, index | 0, Number(x), Number(y), Number(z), Number(w))) this.__error = this.INVALID_VALUE;
+    }
+    createShader(type) { return (type === this.VERTEX_SHADER || type === this.FRAGMENT_SHADER) ? new __RWWebGLShader(type) : null; }
+    shaderSource(shader, source) { if (shader instanceof __RWWebGLShader) shader.__source = String(source); }
+    compileShader(shader) {
+        if (!(shader instanceof __RWWebGLShader)) return;
+        const descriptor = __rw_compile_simple_shader(shader);
+        shader.__compiled = descriptor !== null;
+        shader.__descriptor = descriptor;
+        shader.__log = descriptor ? '' : 'RenderWeave supports only pass-through vec2 attributes, optional vec2 offset uniform and unary vec4 color uniform';
+    }
+    getShaderParameter(shader, parameter) { return parameter === this.COMPILE_STATUS ? !!shader?.__compiled : null; }
+    getShaderInfoLog(shader) { return shader?.__log || ''; }
+    deleteShader(shader) { if (shader instanceof __RWWebGLShader) { shader.__compiled = false; shader.__source = ''; } }
+    createProgram() { return new __RWWebGLProgram(); }
+    attachShader(program, shader) {
+        if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) return;
+        if (shader.__type === this.VERTEX_SHADER) program.__vertex = shader; else program.__fragment = shader;
+    }
+    bindAttribLocation(program, index, name) { if (program instanceof __RWWebGLProgram) program.__bindings.set(String(name), index | 0); }
+    linkProgram(program) {
+        if (!(program instanceof __RWWebGLProgram) || !program.__vertex?.__compiled || !program.__fragment?.__compiled) { if (program) program.__linked = false; return; }
+        program.__linked = true;
+        program.__attribute = program.__bindings.get(program.__vertex.__descriptor.attribute) ?? 0;
+        program.__offset = program.__vertex.__descriptor.offset ? (program.__bindings.get(program.__vertex.__descriptor.offset) ?? 10) : null;
+        program.__color = program.__fragment.__descriptor.color ? (program.__bindings.get(program.__fragment.__descriptor.color) ?? 11) : null;
+        program.__log = '';
+    }
+    getProgramParameter(program, parameter) {
+        if (parameter === this.LINK_STATUS) return !!program?.__linked;
+        if (parameter === this.ACTIVE_ATTRIBUTES) return program?.__linked ? 1 : 0;
+        if (parameter === this.ACTIVE_UNIFORMS) return program?.__linked ? (program.__offset ? 1 : 0) + (program.__color ? 1 : 0) : 0;
+        return null;
+    }
+    getProgramInfoLog(program) { return program?.__log || ''; }
+    useProgram(program) { if (program === null || program instanceof __RWWebGLProgram) this.__program = program; }
+    deleteProgram(program) { if (program) program.__linked = false; }
+    getAttribLocation(program, name) { return program?.__linked && name === program.__vertex.__descriptor.attribute ? program.__attribute : -1; }
+    getUniformLocation(program, name) {
+        if (!program?.__linked) return null;
+        if (name === program.__vertex.__descriptor.offset) return { __index: program.__offset };
+        if (name === program.__fragment.__descriptor.color) return { __index: program.__color };
+        return null;
+    }
+    enableVertexAttribArray(index) {
+        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, true)) this.__error = this.INVALID_VALUE;
+    }
+    uniform4f(location, x, y, z, w) {
+        if (!location || !Number.isInteger(location.__index)) { this.__error = this.INVALID_OPERATION; return; }
+        if (!__rw_webgl_uniform4f(this.__handle, location.__index, Number(x), Number(y), Number(z), Number(w))) this.__error = this.INVALID_VALUE;
+    }
+    drawArrays(mode, first, count) {
+        if (mode !== this.TRIANGLES || !this.__program?.__linked) { this.__error = this.INVALID_OPERATION; return; }
+        const p = this.__program;
+        if (!__rw_webgl_draw_simple_triangles(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, first | 0, count | 0], [1, 1, 1, 1])) this.__error = this.INVALID_OPERATION;
     }
     readPixels(x, y, width, height, format, type, pixels, destinationOffset = 0) {
         x |= 0; y |= 0; width |= 0; height |= 0; destinationOffset >>>= 0;

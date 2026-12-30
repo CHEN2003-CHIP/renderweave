@@ -115,10 +115,10 @@ struct WebGlState {
     buffers: HashMap<u32, Vec<u8>>,
     next_buffer_id: u32,
     attributes: [WebGlAttribute; 16],
+    uniforms: HashMap<i32, [f32; 4]>,
 }
 
 #[derive(Clone, Debug)]
-#[allow(dead_code)]
 struct WebGlAttribute {
     enabled: bool,
     buffer: Option<u32>,
@@ -160,6 +160,7 @@ impl WebGlState {
             buffers: HashMap::new(),
             next_buffer_id: 1,
             attributes: std::array::from_fn(|_| WebGlAttribute::default()),
+            uniforms: HashMap::new(),
         }
     }
 }
@@ -481,6 +482,133 @@ impl CanvasSurface {
             return false;
         };
         attribute.constant = value;
+        true
+    }
+
+    pub(crate) fn webgl_uniform4f(&self, location: i32, value: [f32; 4]) -> bool {
+        if value.iter().any(|component| !component.is_finite()) {
+            return false;
+        }
+        self.lock().webgl.uniforms.insert(location, value);
+        true
+    }
+
+    /// Minimal shader-pipeline slice: `GL_TRIANGLES`, float vec2 position attributes,
+    /// optional vec2 uniform offset and a unary vec4 fragment color uniform.
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::too_many_lines,
+        clippy::cast_precision_loss
+    )]
+    pub(crate) fn webgl_draw_simple_triangles(
+        &self,
+        position_attribute: i32,
+        offset_uniform: i32,
+        color_uniform: i32,
+        literal_color: [f32; 4],
+        first: i32,
+        count: i32,
+    ) -> bool {
+        let Ok(attribute_index) = usize::try_from(position_attribute) else {
+            return false;
+        };
+        let (Ok(first), Ok(count)) = (usize::try_from(first), usize::try_from(count)) else {
+            return false;
+        };
+        if count < 3 || first.checked_add(count).is_none() {
+            return false;
+        }
+        let mut inner = self.lock();
+        let attribute = inner.webgl.attributes.get(attribute_index).cloned();
+        let Some(attribute) = attribute else {
+            return false;
+        };
+        let Some(buffer_id) = attribute.buffer else {
+            return false;
+        };
+        if !attribute.enabled
+            || attribute.size < 2
+            || attribute.kind != 0x1406
+            || attribute.normalized
+        {
+            return false;
+        }
+        let Some(buffer) = inner.webgl.buffers.get(&buffer_id) else {
+            return false;
+        };
+        let stride = if attribute.stride == 0 {
+            8
+        } else {
+            attribute.stride
+        };
+        let offset = inner
+            .webgl
+            .uniforms
+            .get(&offset_uniform)
+            .copied()
+            .unwrap_or([0.0, 0.0, 0.0, 0.0]);
+        let color = inner
+            .webgl
+            .uniforms
+            .get(&color_uniform)
+            .copied()
+            .unwrap_or(literal_color);
+        if color.iter().any(|component| !component.is_finite()) {
+            return false;
+        }
+        let mut vertices = Vec::with_capacity(count);
+        for vertex in first..first + count {
+            let start = vertex
+                .checked_mul(stride)
+                .and_then(|base| base.checked_add(attribute.offset));
+            let Some(start) = start else {
+                return false;
+            };
+            if start + 8 > buffer.len() {
+                return false;
+            }
+            let x = f32::from_le_bytes(buffer[start..start + 4].try_into().unwrap()) + offset[0];
+            let y =
+                f32::from_le_bytes(buffer[start + 4..start + 8].try_into().unwrap()) + offset[1];
+            if !x.is_finite() || !y.is_finite() {
+                return false;
+            }
+            let width = inner.width as f32;
+            let height = inner.height as f32;
+            vertices.push(((x + 1.0) * 0.5 * width, (1.0 - y) * 0.5 * height));
+        }
+        let mut paint = Paint::default();
+        let alpha = channel_from_unit(color[3]);
+        paint.set_color_rgba8(
+            channel_from_unit(color[0]),
+            channel_from_unit(color[1]),
+            channel_from_unit(color[2]),
+            alpha,
+        );
+        paint.blend_mode = BlendMode::SourceOver;
+        paint.anti_alias = true;
+        let mut changed = false;
+        for triangle in vertices.chunks_exact(3) {
+            let mut builder = PathBuilder::new();
+            builder.move_to(triangle[0].0, triangle[0].1);
+            builder.line_to(triangle[1].0, triangle[1].1);
+            builder.line_to(triangle[2].0, triangle[2].1);
+            builder.close();
+            let Some(path) = builder.finish() else {
+                continue;
+            };
+            inner.pixmap.fill_path(
+                &path,
+                &paint,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+            changed = true;
+        }
+        if changed {
+            inner.touch();
+        }
         true
     }
 

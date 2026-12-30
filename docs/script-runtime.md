@@ -225,11 +225,15 @@ attribute slots retain enabled state, bound buffer, component size/type, normali
 stride/offset and four-component constant values. These buffers and attributes are ready
 for the vertex pipeline but cannot be drawn until programs/GLSL are implemented.
 
-This is only context/output infrastructure, not shader/geometry compatibility. Shader
-and program objects, vertex attributes, uniforms, textures, framebuffers,
-transform feedback, drawArrays/drawElements and depth/stencil operations are not
-implemented; unknown WebGL methods throw `NotSupportedError` instead of no-oping. Three.js
-therefore remains unsupported until the drawing pipeline and GLSL compatibility are live.
+The first drawing vertical slice accepts a deliberately small GLSL ES 1.0 program shape:
+one `attribute vec2` attribute, optional additive `uniform vec2` offset and one unary
+`uniform vec4` fragment color. Shader/program creation, source storage, compile/link
+status, attrib/uniform locations and `uniform4f` are live; supported `drawArrays`
+`TRIANGLES` calls read float `vec2` attributes from Rust buffers, apply the offset and
+rasterize an anti-aliased triangle into the Vello page surface. A test verifies red
+inside and unchanged background outside. Arbitrary GLSL, multiple attributes, varyings,
+textures, matrices, textures, framebuffers, drawElements and depth/stencil remain
+unsupported and fail compile or explicit WebGL error paths. Three.js remains unsupported.
 
 ## Real GSAP probe
 

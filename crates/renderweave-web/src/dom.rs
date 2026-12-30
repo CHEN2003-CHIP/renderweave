@@ -1141,6 +1141,45 @@ impl ScriptedWebDocument {
                 )?,
             )?;
 
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_uniform4f",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, location: i32, x: f32, y: f32, z: f32, w: f32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_uniform4f(location, [x, y, z, w]))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_draw_simple_triangles",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, values: Vec<i64>, color: Vec<f32>| -> bool {
+                        if values.len() != 5 || color.len() != 4 {
+                            return false;
+                        }
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_draw_simple_triangles(
+                                    i32::try_from(values[0]).unwrap_or(-1),
+                                    i32::try_from(values[1]).unwrap_or(-1),
+                                    i32::try_from(values[2]).unwrap_or(-1),
+                                    [color[0], color[1], color[2], color[3]],
+                                    i32::try_from(values[3]).unwrap_or(-1),
+                                    i32::try_from(values[4]).unwrap_or(-1),
+                                )
+                            })
+                    },
+                )?,
+            )?;
+
             Ok(())
         })?;
 
