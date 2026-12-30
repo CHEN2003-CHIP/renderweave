@@ -11,6 +11,7 @@ members = [
   "crates/renderweave-agent",
   "crates/renderweave-mcp",
   "crates/renderweave-web",
+  "crates/renderweave-script",
 ]
 
 [workspace.package]

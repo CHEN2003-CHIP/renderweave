@@ -121,6 +121,12 @@ On the 1280x720 ordinary Flex/Grid page the Rust probe peaked at 17.2 MB working
 versus 518–565 MB for Chromium's sampled process tree; SSIM was 0.9807. These CPU
 single-frame results do not yet establish video throughput or JavaScript compatibility.
 
+Phase C begins with the isolated `renderweave-script` crate. RQuickJS/QuickJS-NG executes
+ordinary synchronous ECMAScript and exposes both `performance.now()` and `Date.now()`
+through one explicit virtual millisecond clock. DOM bindings, timers, promises and GSAP
+are not admitted yet; the adapter boundary allows later V8 evaluation without coupling
+scripts to the renderer.
+
 `WebDocument` now retains parsing, styled/layout DOM, font state and the Vello CPU
 renderer across explicit timestamp samples. A 1280x720, 30-frame CSS animation probe
 measured 5.9 ms initialization and about 16.4 ms warm render time per frame (excluding

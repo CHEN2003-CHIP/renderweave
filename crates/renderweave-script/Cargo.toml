@@ -1,0 +1,15 @@
+[package]
+name = "renderweave-script"
+description = "Deterministic JavaScript runtime boundary for RenderWeave"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rquickjs = "0.15.0"
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
