@@ -1214,4 +1214,22 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         document.render_at_time(8.0).unwrap().pixel(13, 2),
         Some([255, 0, 255, 255])
     );
+    document
+        .execute(
+            r"
+            const stripBuffer = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, stripBuffer);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('triangle strip draw failed');
+            ",
+        )
+        .unwrap();
+    let strip_pixel = document.render_at_time(9.0).unwrap().pixel(8, 6).unwrap();
+    assert!(
+        strip_pixel[0] > 180 && strip_pixel[1] < 10 && strip_pixel[2] > 180,
+        "TRIANGLE_STRIP coverage pixel: {strip_pixel:?}"
+    );
 }

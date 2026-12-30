@@ -242,6 +242,9 @@ validity, including deletion of buffers. A test verifies red
 inside and unchanged background outside. `drawElements` supports indexed `TRIANGLES`
 through `ELEMENT_ARRAY_BUFFER` with unsigned byte/short indices and byte offsets; a second
 test redraws the same geometry green through a `Uint16Array` index buffer. Arbitrary GLSL,
+`drawArrays(TRIANGLE_STRIP, ...)` submits overlapping sliding triples and is verified by
+a four-vertex rectangle; because triangles are currently submitted separately, shared
+edges may double-blend when `BLEND` is enabled. Other primitive topologies remain open.
 multiple attributes, varyings, arbitrary matrices,
 textures, matrices, textures, framebuffers and depth/stencil remain
 unsupported and fail compile or explicit WebGL error paths. Three.js remains unsupported.

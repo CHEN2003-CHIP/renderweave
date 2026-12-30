@@ -897,9 +897,19 @@ class __RWWebGLRenderingContext {
         if (!__rw_webgl_uniform_matrix4fv(this.__handle, location.__index, matrix)) this.__error = this.INVALID_VALUE;
     }
     drawArrays(mode, first, count) {
-        if (mode !== this.TRIANGLES || !this.__program?.__linked) { this.__error = this.INVALID_OPERATION; return; }
+        if (!this.__program?.__linked) { this.__error = this.INVALID_OPERATION; return; }
         const p = this.__program;
-        if (!__rw_webgl_draw_simple_triangles(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, first | 0, count | 0, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) this.__error = this.INVALID_OPERATION;
+        first |= 0; count |= 0;
+        if (mode === this.TRIANGLES || mode === this.TRIANGLE_STRIP) {
+            if (count < 3) return;
+            const steps = mode === this.TRIANGLES ? 1 : count - 2;
+            for (let step = 0; step < steps; step++) {
+                const start = mode === this.TRIANGLES ? first : first + step;
+                if (!__rw_webgl_draw_simple_triangles(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, start, 3, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) { this.__error = this.INVALID_OPERATION; return; }
+            }
+            return;
+        }
+        this.__error = this.INVALID_ENUM;
     }
     drawElements(mode, count, type, offset) {
         const p = this.__program;
