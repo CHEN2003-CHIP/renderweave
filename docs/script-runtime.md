@@ -62,3 +62,29 @@ This is only the first DOM surface. It does not yet expose `textContent`, `class
 attribute APIs, layout measurements, events, CSSOM, Canvas methods or the full
 `HTMLElement`/`Node` inheritance model. GSAP and arbitrary web scripts are therefore not
 yet compatible.
+
+## Real GSAP probe
+
+`rw-web-gsap-probe` loads an unmodified `gsap.min.js` distribution into QuickJS and runs:
+
+```js
+globalThis.timeline = gsap.timeline({ paused: true });
+timeline.to('.box', { x: 90, duration: 1, ease: 'none' }, 0);
+timeline.seek(0);
+```
+
+The probe then renders after `seek(0)`, `seek(0.5)` and `seek(1)` and requires three
+distinct Vello frames. GSAP 3.15.0 was downloaded from jsDelivr and was not modified;
+SHA-256 of the probed `gsap.min.js` was
+`92bb9a96476f983d212a2bc4f54c889039c1696dd4461d40a736860938570fbb`.
+
+This required concrete browser shims rather than mock pixels: `document.createElement`
+feature probes, `querySelectorAll`, `getComputedStyle`, `parentNode`/`offsetParent`,
+element geometry probes, and a style Proxy that translates cascading property names to
+Blitz inline CSS. A paused GSAP timeline advancing by `seek()` now changes real rendered
+pixels.
+
+The compatibility surface is still intentionally small. Auto-playing ticker behaviour,
+other plugins, SVG transforms, event callbacks, text/DOM mutation families and arbitrary
+GSAP effects have not been admitted. Passing this probe is evidence of a real vertical
+slice, not general web-script compatibility.

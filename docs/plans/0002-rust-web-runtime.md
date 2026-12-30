@@ -135,6 +135,11 @@ state between renders; the integration test confirms the resulting Vello pixels 
 The bridge is intentionally narrow and is not yet a `Node`/`HTMLElement` or GSAP
 compatibility layer.
 
+The first real GSAP gate now passes: unmodified `gsap.min.js` 3.15.0 loads, creates a
+paused timeline, and `seek(0)`, `seek(0.5)`, `seek(1)` drive `x:90` into Blitz style and
+three distinct Vello frames. Capability shims and their limits are documented in
+`docs/script-runtime.md`. General GSAP/plugin/DOM compatibility remains active work.
+
 `WebDocument` now retains parsing, styled/layout DOM, font state and the Vello CPU
 renderer across explicit timestamp samples. A 1280x720, 30-frame CSS animation probe
 measured 5.9 ms initialization and about 16.4 ms warm render time per frame (excluding

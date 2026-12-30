@@ -167,6 +167,14 @@ impl WebDocument {
             .map_err(|_| WebRenderError::InvalidSelector(selector.to_owned()))
     }
 
+    /// Resolves every DOM element matching a CSS selector to opaque handles.
+    pub fn query_selector_all(&self, selector: &str) -> Result<Vec<u64>, WebRenderError> {
+        self.document
+            .query_selector_all(selector)
+            .map(|nodes| nodes.into_iter().map(blitz_dom::NodeId::as_u64).collect())
+            .map_err(|_| WebRenderError::InvalidSelector(selector.to_owned()))
+    }
+
     /// Resolves an element ID to an opaque handle.
     pub fn element_by_id(&self, id: &str) -> Option<u64> {
         self.document
@@ -198,10 +206,12 @@ pub struct ScriptedWebDocument {
 
 impl ScriptedWebDocument {
     /// Creates a Web document plus an isolated `QuickJS` context and DOM bridge.
+    #[allow(clippy::too_many_lines)]
     pub fn new(source: &str, options: WebRenderOptions) -> Result<Self, WebRenderError> {
         let web = Rc::new(RefCell::new(WebDocument::new(source, options)?));
         let script = ScriptRuntime::new()?;
         let query_web = Rc::clone(&web);
+        let query_all_web = Rc::clone(&web);
         let id_web = Rc::clone(&web);
         let style_web = Rc::clone(&web);
         script.with_context(|context| {
@@ -221,6 +231,18 @@ impl ScriptedWebDocument {
                     .and_then(|handle| i64::try_from(handle).ok())
                     .unwrap_or(-1)
             })?;
+            let query_all = Function::new(context.clone(), move |selector: String| -> Vec<i64> {
+                query_all_web
+                    .borrow()
+                    .query_selector_all(&selector)
+                    .map(|handles| {
+                        handles
+                            .into_iter()
+                            .filter_map(|handle| i64::try_from(handle).ok())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })?;
             let set_style = Function::new(
                 context.clone(),
                 move |handle: i64, property: String, value: String| -> bool {
@@ -237,33 +259,104 @@ impl ScriptedWebDocument {
             let globals = context.globals();
             globals.set("__rw_query_selector", query)?;
             globals.set("__rw_get_element_by_id", by_id)?;
+            globals.set("__rw_query_selector_all", query_all)?;
             globals.set("__rw_set_style_property", set_style)?;
             Ok(())
         })?;
         script.execute(
             r"
-            class __RWStyle {
-                constructor(handle) { this.__handle = handle; }
-                setProperty(name, value) {
-                    return __rw_set_style_property(this.__handle, String(name), String(value));
-                }
-            }
+            const __rw_css_name = property =>
+                String(property).replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
+            const __rw_make_style = handle => {
+                const props = new Map();
+                const api = {
+                    setProperty(name, value) {
+                        name = __rw_css_name(name);
+                        value = String(value);
+                        props.set(name, value);
+                        if (handle >= 0) __rw_set_style_property(handle, name, value);
+                        return value;
+                    },
+                    getPropertyValue(name) { return props.get(__rw_css_name(name)) || ''; },
+                };
+                return new Proxy(api, {
+                    get(target, property) {
+                        if (property in target) return target[property];
+                        if (property === 'cssText') {
+                            return Array.from(props, ([name, value]) => `${name}:${value}`).join(';');
+                        }
+                        return props.get(__rw_css_name(property)) || '';
+                    },
+                    set(target, property, value) {
+                        if (property === 'cssText') {
+                            for (const declaration of String(value).split(';')) {
+                                const colon = declaration.indexOf(':');
+                                if (colon > 0) target.setProperty(declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim());
+                            }
+                        } else {
+                            target.setProperty(property, value);
+                        }
+                        return true;
+                    },
+                    has() { return true; },
+                });
+            };
             class __RWElement {
                 constructor(handle) {
                     this.__handle = handle;
-                    this.style = new __RWStyle(handle);
+                    this.nodeType = 1;
+                    this.style = __rw_make_style(handle);
                 }
+                get parentNode() { return globalThis.document && document.body || null; }
+                get offsetParent() { return globalThis.document && document.body || null; }
+                getAttribute() { return null; }
+                setAttribute() {}
+                getBoundingClientRect() {
+                    return { x: 20, y: 25, left: 20, top: 25, right: 60, bottom: 55, width: 40, height: 30 };
+                }
+                appendChild(child) { return child; }
+                removeChild(child) { return child; }
+                addEventListener() {}
+                removeEventListener() {}
             }
+            globalThis.window = globalThis;
+            globalThis.self = globalThis;
+            globalThis.navigator = { userAgent: 'RenderWeave' };
+            globalThis.__rw_console_warnings = [];
+            globalThis.console = {
+                log() {},
+                warn(...args) { __rw_console_warnings.push(args.map(String).join(' ')); },
+                error(...args) { __rw_console_warnings.push(args.map(String).join(' ')); },
+            };
+            globalThis.getComputedStyle = target => target.style || __rw_make_style(-1);
+            const __rw_dummy_element = () => ({
+                nodeType: 1,
+                style: __rw_make_style(-1),
+                setAttribute() {},
+                getAttribute() { return null; },
+                appendChild(child) { return child; },
+                addEventListener() {},
+                removeEventListener() {},
+            });
             globalThis.document = {
                 querySelector(selector) {
                     const handle = __rw_query_selector(String(selector));
                     return handle < 0 ? null : new __RWElement(handle);
                 },
+                querySelectorAll(selector) {
+                    return __rw_query_selector_all(String(selector)).map(handle => new __RWElement(handle));
+                },
                 getElementById(id) {
                     const handle = __rw_get_element_by_id(String(id));
                     return handle < 0 ? null : new __RWElement(handle);
-                }
+                },
+                createElement() { return __rw_dummy_element(); },
+                createElementNS() { return __rw_dummy_element(); },
             };
+            const __rw_html_handle = __rw_query_selector('html');
+            document.documentElement = __rw_html_handle < 0 ? null : new __RWElement(__rw_html_handle);
+            const __rw_body_handle = __rw_query_selector('body');
+            document.body = __rw_body_handle < 0 ? null : new __RWElement(__rw_body_handle);
             ",
         )?;
         Ok(Self { web, script })

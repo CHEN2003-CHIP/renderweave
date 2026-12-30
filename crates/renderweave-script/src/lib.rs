@@ -10,6 +10,9 @@ pub enum ScriptError {
     /// `QuickJS` compilation or execution failed.
     #[error(transparent)]
     Engine(#[from] rquickjs::Error),
+    /// JavaScript threw an exception with a printable message and stack.
+    #[error("JavaScript exception: {0}")]
+    JavaScript(String),
     /// One virtual-time advance exceeded its deterministic callback budget.
     #[error("virtual time exceeded {0} callback steps")]
     VirtualTimeOverrun(u32),
@@ -64,8 +67,14 @@ impl ScriptRuntime {
 
     /// Executes a script for its side effects.
     pub fn execute(&self, source: &str) -> Result<(), ScriptError> {
-        self.context.with(|context| context.eval::<(), _>(source))?;
-        Ok(())
+        self.context
+            .with(|context| match context.eval::<(), _>(source) {
+                Ok(()) => Ok(()),
+                Err(rquickjs::Error::Exception) => {
+                    Err(ScriptError::JavaScript(format!("{:?}", context.catch())))
+                }
+                Err(error) => Err(ScriptError::Engine(error)),
+            })
     }
 
     /// Runs a closure with the underlying `QuickJS` context for host API registration.
