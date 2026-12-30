@@ -1271,7 +1271,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
     );
     document
         .execute(
-            "gl.detachShader(program, vertex); if (gl.getAttachedShaders(program).length !== 1 || gl.getProgramParameter(program, gl.LINK_STATUS) !== false) throw new Error('detachShader did not invalidate program');",
+            "gl.detachShader(program, vertex); if (gl.getAttachedShaders(program).length !== 1 || gl.getProgramParameter(program, gl.LINK_STATUS) !== false) throw new Error('detachShader did not invalidate program'); gl.useProgram(program); if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('detached program became current');",
         )
         .unwrap();
 }

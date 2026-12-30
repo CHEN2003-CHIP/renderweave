@@ -889,7 +889,11 @@ class __RWWebGLRenderingContext {
         if (program.__fragment.__descriptor.color) entries.push({ name: program.__fragment.__descriptor.color, size: 1, type: program.__fragment.__descriptor.rgb ? this.FLOAT_VEC3 : this.FLOAT_VEC4 });
         return entries[index] || null;
     }
-    useProgram(program) { if (program === null || program instanceof __RWWebGLProgram) this.__program = program; }
+    useProgram(program) {
+        if (program === null) { this.__program = null; return; }
+        if (!(program instanceof __RWWebGLProgram) || !program.__linked) { this.__error = this.INVALID_OPERATION; return; }
+        this.__program = program;
+    }
     deleteProgram(program) { if (program) program.__linked = false; }
     detachShader(program, shader) {
         if (!(program instanceof __RWWebGLProgram) || !(shader instanceof __RWWebGLShader)) return;
