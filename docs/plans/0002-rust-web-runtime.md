@@ -145,9 +145,10 @@ virtual millisecond clock. Virtual timers and animation-frame queues use determi
 due-time ordering, cancellation and a bounded callback count. Promise and
 `queueMicrotask` jobs drain after every script and timer callback; unhandled rejections
 surface with their stack. Document initialization now executes classic inline and local
-`<script src>` elements in order, and dynamically inserted classic scripts run from a
-bounded host queue with element load events. Module graphs, remote script fetching and
-the exact parser-blocking lifecycle remain open.
+`<script src>` elements in order, dynamically inserted classic scripts run from a bounded
+host queue with element load events, and deferred local ES modules load relative import
+graphs once in dependency order. Bare/remote modules, import maps and the exact
+parser-blocking/network lifecycle remain open.
 
 The Blitz DOM bridge now covers tree mutation, attributes/classes, text and HTML
 serialization, inline declarations, dynamic computed styles and CSSOM geometry. The
@@ -175,8 +176,8 @@ WebGL/WebGL2.
 
 The first multi-frame scripted page gate is recorded in
 `docs/results/web-gsap-benchmark.md`: 1280x720, 30 frames, real GSAP 3.15. Across three
-warm trials Rust median init + render was 705 ms versus 1554 ms for Chrome warm CDP
-capture (2.21x), with 130.9 MB versus 555.4 MB sampled peak working set and SSIM
+warm trials Rust median init + render was 720 ms versus 1554 ms for Chrome warm CDP
+capture (2.16x), with 130.6 MB versus 555.4 MB sampled peak working set and SSIM
 0.992999 / average PSNR 34.26 dB. This is a Chrome capture comparison on one page. It
 does not include video encoding for Rust, excludes HyperFrames/Node overhead on the
 Chrome side, and is not evidence of whole-tool superiority or complete compatibility.

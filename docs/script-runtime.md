@@ -116,23 +116,34 @@ resolve their local `src` from the document directory, fire element `load` for e
 sources and can enqueue further scripts. `fixtures/web/dynamic-loader.html` verifies an
 external script, inline script, nested inline script, element `onload`, then
 `DOMContentLoaded` and window `load`. A bounded queue rejects more than 10,000 scripts in
-one turn. `type=module` dynamic scripts are skipped with a diagnostic. Scripts inserted
+one turn. Dynamic `type=module` scripts enter the same module evaluator. Scripts inserted
 as inert markup through `innerHTML` remain non-executing and are reported.
 
 Unsupported loading shapes are visible rather than silently ignored:
 
-- `type=module`, import maps and module graphs are not executed and produce an entry in
-  `ScriptedWebDocument::diagnostics()`;
+- import maps, bare package specifiers, remote module URLs and JSON import attributes are
+  rejected explicitly;
 - remote `http(s)`/`data`/`blob` external scripts are not fetched and produce a diagnostic;
   missing local files return a typed `ReadFile` error;
 - scripts introduced through `innerHTML` are inert and produce a diagnostic;
   dynamically appended/inserted classic scripts execute through the queue described
   above;
 
+Relative local ES modules are implemented through QuickJS's native module loader. Static
+`<script type="module">` elements are deferred until classic scripts finish and then run
+in document order before `DOMContentLoaded`. Relative `import` paths resolve from the
+importing module, shared dependencies load once, named/default exports and strict module
+semantics come from the engine, and dynamic classic/module insertion shares the bounded
+host queue. Inline modules use deterministic virtual entry filenames under the document
+directory. `module-loader.html` verifies an external graph, a second inline importer of
+the cached module, DOM mutation, final pixels and lifecycle order.
+
 This is not yet the HTML parser's exact script lifecycle. Blitz has already built the
 complete DOM before scripts run, so parser-blocking `document.write` ordering, `defer`/
-`async` network scheduling, module imports and network script fetching are not modeled.
-Those are explicit next gates before arbitrary-site compatibility.
+`async` network scheduling and network module fetching are not modeled. Bare package
+specifiers, import maps, remote modules, JSON import attributes, WASM/native modules and
+web-worker module graphs are rejected explicitly. Those are next gates before
+arbitrary-site compatibility.
 
 ## Canvas 2D adapter
 

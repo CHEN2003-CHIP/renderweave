@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-rquickjs = "0.15.0"
+rquickjs = { version = "0.15.0", features = ["loader"] }
 serde_json.workspace = true
 thiserror.workspace = true
 

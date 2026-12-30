@@ -976,8 +976,18 @@ impl ScriptedWebDocument {
 
     fn run_document_scripts(&self) -> Result<(), WebRenderError> {
         let scripts = self.web.borrow().document_scripts();
+        let mut deferred_modules = Vec::new();
         for (index, script) in scripts.into_iter().enumerate() {
-            self.execute_script_element(&script, &format!("script[{index}]"))?;
+            let label = format!("script[{index}]");
+            if is_module_script(&script) {
+                deferred_modules.push((label, script));
+                continue;
+            }
+            self.execute_script_element(&script, &label)?;
+            self.run_pending_dynamic_scripts()?;
+        }
+        for (label, script) in deferred_modules {
+            self.execute_script_element(&script, &label)?;
             self.run_pending_dynamic_scripts()?;
         }
         self.script.execute(
@@ -999,6 +1009,9 @@ impl ScriptedWebDocument {
         if script.nomodule {
             return Ok(false);
         }
+        if is_module_script(script) {
+            return self.execute_module_script(script, label);
+        }
         let script_type = script
             .script_type
             .split(';')
@@ -1006,12 +1019,6 @@ impl ScriptedWebDocument {
             .unwrap_or_default()
             .trim()
             .to_ascii_lowercase();
-        if script_type == "module" {
-            self.diagnostics.borrow_mut().push(format!(
-                "{label} type=module is not executed yet (import maps, module graphs and async fetching are unsupported)"
-            ));
-            return Ok(false);
-        }
         let is_classic = script_type.is_empty()
             || script_type.contains("javascript")
             || script_type.contains("ecmascript");
@@ -1046,6 +1053,54 @@ impl ScriptedWebDocument {
         if external {
             self.script.execute(&format!(
                 "var __rw_loaded_script = __rw_node({}); if (__rw_loaded_script) __rw_loaded_script.dispatchEvent(new Event('load'));",
+                script.handle
+            ))?;
+        }
+        Ok(true)
+    }
+
+    fn execute_module_script(
+        &self,
+        script: &DocumentScript,
+        label: &str,
+    ) -> Result<bool, WebRenderError> {
+        let external = script.src.is_some();
+        let (entry_name, base_dir, source) = if let Some(source) = script.src.as_deref() {
+            let Some(path) = resolve_local_script(self.base_dir.as_deref(), source) else {
+                self.diagnostics.borrow_mut().push(format!(
+                    "{label} module source '{source}' was skipped: only local file modules are supported"
+                ));
+                return Ok(false);
+            };
+            let source = fs::read_to_string(&path).map_err(|source| WebRenderError::ReadFile {
+                path: path.clone(),
+                source,
+            })?;
+            let base = path.parent().unwrap_or_else(|| Path::new(".")).to_owned();
+            (path.to_string_lossy().into_owned(), base, source)
+        } else {
+            let base = if let Some(base) = &self.base_dir {
+                base.clone()
+            } else {
+                std::env::current_dir().map_err(|source| WebRenderError::ReadFile {
+                    path: PathBuf::from("."),
+                    source,
+                })?
+            };
+            (
+                format!("__rw_inline_module_{}.mjs", script.handle),
+                base,
+                script.source.clone(),
+            )
+        };
+        if source.trim().is_empty() {
+            return Ok(false);
+        }
+        self.script
+            .evaluate_module(&entry_name, &source, &base_dir)?;
+        if external {
+            self.script.execute(&format!(
+                "var __rw_loaded_module = __rw_node({}); if (__rw_loaded_module) __rw_loaded_module.dispatchEvent(new Event('load'));",
                 script.handle
             ))?;
         }
@@ -1117,6 +1172,16 @@ fn resolve_local_script(base_dir: Option<&Path>, source: &str) -> Option<PathBuf
         return Some(PathBuf::from(file_path));
     }
     base_dir.map(|directory| directory.join(path))
+}
+
+fn is_module_script(script: &DocumentScript) -> bool {
+    script
+        .script_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .eq_ignore_ascii_case("module")
 }
 
 fn decode_image_source(

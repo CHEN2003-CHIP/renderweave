@@ -142,3 +142,24 @@ fn unhandled_rejections_are_reported_but_handled_ones_are_not() {
         .unwrap();
     assert_eq!(runtime.eval_json("recovered").unwrap(), true);
 }
+
+#[test]
+fn relative_es_modules_load_once_in_dependency_order() {
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/modules");
+    let source = std::fs::read_to_string(directory.join("main.mjs")).unwrap();
+    let runtime = ScriptRuntime::new().unwrap();
+    runtime
+        .evaluate_module("main.mjs", &source, &directory)
+        .unwrap();
+    assert_eq!(runtime.eval_json("__moduleResult").unwrap(), 82);
+    assert_eq!(
+        runtime.eval_json("__moduleOrder").unwrap(),
+        serde_json::json!(["math", "dep", "main"])
+    );
+
+    let unsupported = ScriptRuntime::new().unwrap();
+    let error = unsupported
+        .evaluate_module("bad.mjs", "import value from 'some-package';", &directory)
+        .unwrap_err();
+    assert!(error.to_string().contains("some-package"), "{error}");
+}

@@ -24,7 +24,7 @@
 
     const moduleScript = document.createElement('script');
     moduleScript.type = 'module';
-    moduleScript.textContent = 'globalThis.__dynamicModuleRan = true';
+    moduleScript.textContent = "globalThis.__dynamicModuleRan = true; __scriptOrder.push('dynamic-module')";
     document.body.appendChild(moduleScript);
     __scriptOrder.push('after-append');
   </script>

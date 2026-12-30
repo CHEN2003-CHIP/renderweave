@@ -1,9 +1,12 @@
 //! Deterministic script boundary backed initially by QuickJS-NG.
 
 use std::collections::HashMap;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rquickjs::{Context, Ctx, Runtime};
+use rquickjs::loader::{ImportAttributes, Loader, Resolver};
+use rquickjs::{Context, Ctx, Module, Runtime};
 use serde_json::Value;
 use thiserror::Error;
 
@@ -22,6 +25,14 @@ pub enum ScriptError {
     /// A rejected Promise remained unhandled when the current script/task completed.
     #[error("unhandled Promise rejection: {0}")]
     UnhandledRejection(String),
+    /// An ES module graph could not be resolved, loaded, compiled or evaluated.
+    #[error("module evaluation failed for {module}: {message}")]
+    Module {
+        /// Entry module virtual filename.
+        module: String,
+        /// Engine exception or loader diagnostic.
+        message: String,
+    },
 }
 
 /// Isolated JavaScript context with an explicit virtual clock.
@@ -134,6 +145,58 @@ impl ScriptRuntime {
         Ok(())
     }
 
+    /// Compiles and evaluates one ES module and its relative local import graph.
+    ///
+    /// `base_dir` is used to turn the entry name into an absolute virtual filename; imports
+    /// inside modules resolve relative to their importing file. Bare package specifiers,
+    /// remote URLs, JSON import attributes and native modules are rejected explicitly.
+    pub fn evaluate_module(
+        &self,
+        name: &str,
+        source: &str,
+        base_dir: &Path,
+    ) -> Result<(), ScriptError> {
+        self.runtime.set_loader(ModuleResolver, LocalModuleLoader);
+        let entry = if Path::new(name).is_absolute() {
+            normalize_path(Path::new(name))
+        } else {
+            normalize_path(&base_dir.join(name))
+        };
+        let entry = entry.to_string_lossy().into_owned();
+        let result = self.context.with(|context| {
+            let module = match Module::declare(context.clone(), entry.as_str(), source) {
+                Ok(module) => module,
+                Err(rquickjs::Error::Exception) => {
+                    return Err(ScriptError::Module {
+                        module: entry.clone(),
+                        message: format!("{:?}", context.catch()),
+                    });
+                }
+                Err(error) => return Err(ScriptError::Engine(error)),
+            };
+            let (_evaluated, promise) = match module.eval() {
+                Ok(evaluated) => evaluated,
+                Err(rquickjs::Error::Exception) => {
+                    return Err(ScriptError::Module {
+                        module: entry.clone(),
+                        message: format!("{:?}", context.catch()),
+                    });
+                }
+                Err(error) => return Err(ScriptError::Engine(error)),
+            };
+            match promise.finish::<()>() {
+                Ok(()) => Ok(()),
+                Err(rquickjs::Error::Exception) => Err(ScriptError::Module {
+                    module: entry.clone(),
+                    message: format!("{:?}", context.catch()),
+                }),
+                Err(error) => Err(ScriptError::Engine(error)),
+            }
+        });
+        result?;
+        self.drain_jobs()
+    }
+
     /// Runs a closure with the underlying `QuickJS` context for host API registration.
     pub fn with_context<R>(
         &self,
@@ -231,4 +294,65 @@ impl ScriptRuntime {
         let _ = &self.runtime;
         1
     }
+}
+
+struct ModuleResolver;
+
+impl Resolver for ModuleResolver {
+    fn resolve<'js>(
+        &mut self,
+        _ctx: &Ctx<'js>,
+        base: &str,
+        name: &str,
+        attributes: Option<ImportAttributes<'js>>,
+    ) -> rquickjs::Result<String> {
+        if attributes
+            .as_ref()
+            .and_then(|value| value.get_type().ok().flatten())
+            .is_some()
+        {
+            return Err(rquickjs::Error::new_loading(name));
+        }
+        let path = Path::new(name);
+        let resolved = if path.is_absolute() {
+            normalize_path(path)
+        } else if name.starts_with("./") || name.starts_with("../") {
+            let parent = Path::new(base).parent().unwrap_or_else(|| Path::new("."));
+            normalize_path(&parent.join(path))
+        } else {
+            return Err(rquickjs::Error::new_loading(name));
+        };
+        Ok(resolved.to_string_lossy().into_owned())
+    }
+}
+
+struct LocalModuleLoader;
+
+impl Loader for LocalModuleLoader {
+    fn load<'js>(
+        &mut self,
+        context: &Ctx<'js>,
+        name: &str,
+        attributes: Option<ImportAttributes<'js>>,
+    ) -> rquickjs::Result<Module<'js, rquickjs::module::Declared>> {
+        if attributes.is_some() {
+            return Err(rquickjs::Error::new_loading(name));
+        }
+        let source = fs::read(name).map_err(|_| rquickjs::Error::new_loading(name))?;
+        Module::declare(context.clone(), name, source)
+    }
+}
+
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    normalized
 }

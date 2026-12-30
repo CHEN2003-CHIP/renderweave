@@ -444,7 +444,7 @@ fn document_classic_scripts_run_in_order_with_microtasks_and_local_sources() {
                 throw new Error('document.currentScript was wrong');
             }
             if (document.currentScript !== null) throw new Error('currentScript leaked after execution');
-            if (typeof __moduleRan !== 'undefined') throw new Error('module script was incorrectly run as classic');
+            if (__moduleRan !== true) throw new Error('static module script did not execute');
             if (document.getElementById('label').textContent !== 'loaded externally') {
                 throw new Error('external local script did not mutate the DOM');
             }
@@ -452,10 +452,10 @@ fn document_classic_scripts_run_in_order_with_microtasks_and_local_sources() {
         )
         .unwrap();
     assert!(
-        document
+        !document
             .diagnostics()
             .iter()
-            .any(|message| message.contains("type=module"))
+            .any(|message| message.contains("module"))
     );
     let initial = document.render_at_time(0.0).unwrap();
     assert_eq!(initial.pixel(30, 15), Some([249, 115, 22, 255]));
@@ -482,22 +482,17 @@ fn dynamic_classic_scripts_execute_in_queue_order_with_nested_insertions_and_loa
     document
         .execute(
             r"
-            const expected = 'initial:start,after-append,external-dynamic:loading,external-onload:dynamic-external,inline-dynamic:dynamic-inline,nested-dynamic:dynamic-nested,DOMContentLoaded,window-load';
+            const expected = 'initial:start,after-append,external-dynamic:loading,external-onload:dynamic-external,inline-dynamic:dynamic-inline,dynamic-module,nested-dynamic:dynamic-nested,DOMContentLoaded,window-load';
             if (__scriptOrder.join(',') !== expected) {
                 throw new Error('wrong dynamic script order: ' + __scriptOrder.join(','));
             }
             if (__externalDynamicId !== 'dynamic-external') throw new Error('dynamic external currentScript');
-            if (typeof __dynamicModuleRan !== 'undefined') throw new Error('dynamic module ran as classic');
+            if (__dynamicModuleRan !== true) throw new Error('dynamic module script did not execute');
             if (document.currentScript !== null) throw new Error('currentScript leaked after dynamic script');
             ",
         )
         .unwrap();
-    assert!(
-        document
-            .diagnostics()
-            .iter()
-            .any(|message| message.contains("dynamic script[3] type=module"))
-    );
+    assert!(document.diagnostics().is_empty());
 }
 
 #[test]
@@ -938,4 +933,26 @@ fn dom_image_elements_layout_paint_and_repaint_after_src_change() {
         "reloaded DOM image pixel: {resized:?}"
     );
     assert_eq!(reloaded.pixel(18, 7), Some([0, 0, 0, 255]));
+}
+
+#[test]
+fn deferred_static_modules_import_relative_graphs_and_complete_before_domcontentloaded() {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-loader.html");
+    let mut document = ScriptedWebDocument::from_file(
+        fixture,
+        WebRenderOptions {
+            width: 80,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            "if (__moduleWebOrder.join(',') !== 'classic,helper,main:42,inline:42,DOMContentLoaded') throw new Error('wrong module order: ' + __moduleWebOrder.join(','))",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(35, 15), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(15, 15), Some([0, 0, 0, 255]));
 }

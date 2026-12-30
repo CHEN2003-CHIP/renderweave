@@ -81,8 +81,8 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   未修改的 GSAP 3.15 能读取真实布局并驱动动画。Canvas 2D 已支持路径、变换、裁剪、
   渐变、虚线、系统字体填充文字、Canvas/本地及 data URL 图片 blit、缩放、DOM `<img>`
   固有尺寸布局与重绘，以及 ImageData。
-- 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **705 ms**，
-  Chrome 捕获 **1554 ms**；峰值工作集 **130.9 MB** 对 **555.4 MB**；SSIM **0.9930**。
+- 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **720 ms**，
+  Chrome 捕获 **1554 ms**；峰值工作集 **130.6 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Canvas 文本/图片/渐变、
@@ -135,9 +135,9 @@ profiles or unrelated Chromium services:
   system-font `fillText`, canvas/image `drawImage`, DOM `<img>` intrinsic-size layout and
   repaint with local/base64 data-URL decoding, plus ImageData read/write. Classic scripts, DOMContentLoaded/load
   and Promise microtasks run in order;
-  modules, remote fetching, advanced Canvas text/video and WebGL report explicit gaps.
-- On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **705 ms** for Rust
-  init + render versus **1554 ms** for Chrome warm CDP capture, **130.9 MB** versus
+  bare/remote modules, remote fetching, advanced Canvas text/video and WebGL report explicit gaps.
+- On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **720 ms** for Rust
+  init + render versus **1554 ms** for Chrome warm CDP capture, **130.6 MB** versus
   **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing
   excludes video encoding and PPM writes; Chrome timing includes PNG capture.
 
