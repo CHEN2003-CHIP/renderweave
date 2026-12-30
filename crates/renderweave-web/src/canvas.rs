@@ -118,6 +118,7 @@ struct WebGlState {
     uniforms: HashMap<i32, [f32; 4]>,
     matrices: HashMap<i32, [f32; 16]>,
     viewport: [i32; 4],
+    blend_enabled: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -170,6 +171,7 @@ impl WebGlState {
                 i32::try_from(width).unwrap_or(i32::MAX),
                 i32::try_from(height).unwrap_or(i32::MAX),
             ],
+            blend_enabled: false,
         }
     }
 }
@@ -294,6 +296,10 @@ impl CanvasSurface {
 
     pub(crate) fn webgl_enable_scissor(&self, enabled: bool) {
         self.lock().webgl.scissor_enabled = enabled;
+    }
+
+    pub(crate) fn webgl_enable_blend(&self, enabled: bool) {
+        self.lock().webgl.blend_enabled = enabled;
     }
 
     pub(crate) fn webgl_viewport(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
@@ -615,7 +621,11 @@ impl CanvasSurface {
             channel_from_unit(color[2]),
             alpha,
         );
-        paint.blend_mode = BlendMode::SourceOver;
+        paint.blend_mode = if inner.webgl.blend_enabled {
+            BlendMode::SourceOver
+        } else {
+            BlendMode::Source
+        };
         paint.anti_alias = true;
         let scissor = inner.webgl_scissor_mask();
         let original = (inner.webgl.color_mask != [true; 4]).then(|| inner.pixmap.clone());
@@ -761,7 +771,11 @@ impl CanvasSurface {
             channel_from_unit(color[2]),
             channel_from_unit(color[3]),
         );
-        paint.blend_mode = BlendMode::SourceOver;
+        paint.blend_mode = if inner.webgl.blend_enabled {
+            BlendMode::SourceOver
+        } else {
+            BlendMode::Source
+        };
         paint.anti_alias = true;
         let scissor = inner.webgl_scissor_mask();
         let original = (inner.webgl.color_mask != [true; 4]).then(|| inner.pixmap.clone());

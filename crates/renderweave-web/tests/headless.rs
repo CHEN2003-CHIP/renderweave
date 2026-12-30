@@ -1095,7 +1095,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('viewport-transformed triangle draw failed');
             gl.deleteBuffer(indexBuffer);
-            gl.deleteBuffer(buffer);
+            // Keep the position buffer alive for the blend-mode assertions below.
             ",
         )
         .unwrap();
@@ -1112,4 +1112,36 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
         "viewport-transformed triangle pixel: {viewport_pixel:?}"
     );
     assert_eq!(drawn.pixel(12, 3), Some([51, 255, 153, 255]));
+    document
+        .execute(
+            r"
+            gl.viewport(0, 0, 16, 12);
+            gl.disable(gl.BLEND);
+            gl.clearColor(0.2, 0.4, 0.6, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 1, 0, 0, 0.5);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('unblended draw failed');
+            ",
+        )
+        .unwrap();
+    let unblended = document.render_at_time(4.0).unwrap().pixel(3, 8).unwrap();
+    assert!(
+        (115..=140).contains(&unblended[0]) && unblended[1] < 10 && unblended[2] < 10,
+        "BLEND-disabled replacement pixel: {unblended:?}"
+    );
+    document
+        .execute(
+            r"
+            gl.enable(gl.BLEND);
+            gl.clearColor(0.2, 0.4, 0.6, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('blended draw failed');
+            ",
+        )
+        .unwrap();
+    let blended = document.render_at_time(5.0).unwrap().pixel(3, 8).unwrap();
+    assert!(
+        blended[0] > 140 && (35..=70).contains(&blended[1]) && (60..=95).contains(&blended[2]),
+        "BLEND-enabled SourceOver pixel: {blended:?}"
+    );
 }

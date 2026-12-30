@@ -992,6 +992,15 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_enable_blend",
+                Function::new(context.clone(), move |handle: i64, enabled: bool| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.webgl_enable_blend(enabled);
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_viewport",
                 Function::new(
                     context.clone(),

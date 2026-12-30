@@ -718,8 +718,8 @@ class __RWWebGLRenderingContext {
         if (!__rw_webgl_viewport(this.__handle, ...values)) { this.__error = this.INVALID_VALUE; return; }
         this.__viewport = values;
     }
-    enable(capability) { this.__enabled.add(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true); }
-    disable(capability) { this.__enabled.delete(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false); }
+    enable(capability) { this.__enabled.add(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, true); if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, true); }
+    disable(capability) { this.__enabled.delete(capability); if (capability === this.SCISSOR_TEST) __rw_webgl_enable_scissor(this.__handle, false); if (capability === this.BLEND) __rw_webgl_enable_blend(this.__handle, false); }
     isEnabled(capability) { return this.__enabled.has(capability); }
     clear(mask) { __rw_webgl_clear(this.__handle, Number(mask) >>> 0); }
     getParameter(parameter) {
