@@ -79,7 +79,113 @@ const __rw_make_computed_style = handle => {
 };
 
 const __rw_listeners = new Map();
+const __rw_document_listeners = new Map();
+const __rw_window_listeners = new Map();
 const __rw_listener_key = (handle, event) => `${handle}:${event}`;
+
+class __RWEvent {
+    constructor(type, init = {}) {
+        this.type = String(type);
+        this.bubbles = !!init.bubbles;
+        this.cancelable = !!init.cancelable;
+        this.composed = !!init.composed;
+        this.defaultPrevented = false;
+        this.target = null;
+        this.currentTarget = null;
+        this.eventPhase = 0;
+        this.isTrusted = false;
+        this.timeStamp = typeof performance !== 'undefined' ? performance.now() : 0;
+        this.__stopped = false;
+        this.__immediateStopped = false;
+        this.__dispatching = false;
+        this.__path = [];
+    }
+    preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
+    stopPropagation() { this.__stopped = true; }
+    stopImmediatePropagation() { this.__stopped = true; this.__immediateStopped = true; }
+    composedPath() { return this.__path.slice(); }
+}
+
+class __RWCustomEvent extends __RWEvent {
+    constructor(type, init = {}) { super(type, init); this.detail = init.detail === undefined ? null : init.detail; }
+}
+
+function __rw_add_listener(map, type, listener, options) {
+    if (listener == null) return;
+    type = String(type);
+    const once = typeof options === 'object' && options !== null ? !!options.once : false;
+    const capture = typeof options === 'object' && options !== null ? !!options.capture : !!options;
+    const records = map.get(type) || [];
+    if (!records.some(record => record.listener === listener && record.capture === capture)) {
+        records.push({ listener, once, capture });
+        map.set(type, records);
+    }
+}
+
+function __rw_remove_listener(map, type, listener, options) {
+    type = String(type);
+    const capture = typeof options === 'object' && options !== null ? !!options.capture : !!options;
+    const records = map.get(type);
+    if (!records) return;
+    const remaining = records.filter(record => record.listener !== listener || record.capture !== capture);
+    if (remaining.length) map.set(type, remaining); else map.delete(type);
+}
+
+function __rw_invoke_listeners(target, map, key, event) {
+    const records = (map.get(key) || []).slice();
+    for (const record of records) {
+        const current = map.get(key) || [];
+        if (!current.includes(record)) continue;
+        if (record.once) __rw_remove_listener(map, key, record.listener, record.capture);
+        try {
+            if (typeof record.listener === 'function') record.listener.call(target, event);
+            else if (typeof record.listener.handleEvent === 'function') record.listener.handleEvent(event);
+        } catch (error) {
+            __rw_console_messages.push('Uncaught event listener: ' + String(error));
+        }
+        if (event.__immediateStopped) break;
+    }
+}
+
+function __rw_parent_event_target(target) {
+    if (target === globalThis) return null;
+    if (target === globalThis.document) return globalThis;
+    return target.parentNode;
+}
+
+function __rw_dispatch_event(target, map, event) {
+    if (!(event instanceof __RWEvent)) throw new TypeError('dispatchEvent expects an Event');
+    if (event.__dispatching) throw new Error('InvalidStateError: event is already being dispatched');
+    event.__dispatching = true;
+    event.target = target;
+    event.__path = [];
+    let current = target;
+    let first = true;
+    while (current && (first || event.bubbles)) {
+        first = false;
+        if (event.__stopped) break;
+        event.currentTarget = current;
+        event.eventPhase = current === target ? 2 : 3;
+        event.__path.push(current);
+        const currentMap = current === globalThis ? __rw_window_listeners :
+            current === globalThis.document ? __rw_document_listeners : __rw_listeners;
+        const key = current === globalThis || current === globalThis.document ? event.type : __rw_listener_key(current.__handle, event.type);
+        __rw_invoke_listeners(current, currentMap, key, event);
+        if (!event.__immediateStopped) {
+            const handler = current['on' + event.type];
+            if (typeof handler === 'function') {
+                try { if (handler.call(current, event) === false && event.cancelable) event.preventDefault(); }
+                catch (error) { __rw_console_messages.push('Uncaught event listener: ' + String(error)); }
+            }
+        }
+        if (event.__stopped || !event.bubbles) break;
+        current = __rw_parent_event_target(current);
+    }
+    event.currentTarget = null;
+    event.eventPhase = 0;
+    event.__dispatching = false;
+    return !event.defaultPrevented;
+}
 
 class __RWNode {
     constructor(handle, nodeType) {
@@ -131,22 +237,13 @@ class __RWNode {
         return false;
     }
     addEventListener(type, listener) {
-        if (typeof listener !== 'function') return;
-        const key = __rw_listener_key(this.__handle, String(type));
-        const list = __rw_listeners.get(key) || [];
-        if (!list.includes(listener)) list.push(listener);
-        __rw_listeners.set(key, list);
+        __rw_add_listener(__rw_listeners, __rw_listener_key(this.__handle, String(type)), listener, arguments[2]);
     }
     removeEventListener(type, listener) {
-        const key = __rw_listener_key(this.__handle, String(type));
-        const list = __rw_listeners.get(key);
-        if (list) __rw_listeners.set(key, list.filter(candidate => candidate !== listener));
+        __rw_remove_listener(__rw_listeners, __rw_listener_key(this.__handle, String(type)), listener, arguments[2]);
     }
     dispatchEvent(event) {
-        if (!event) return true;
-        const list = (__rw_listeners.get(__rw_listener_key(this.__handle, String(event.type))) || []).slice();
-        for (const listener of list) listener.call(this, event);
-        return !event.defaultPrevented;
+        return __rw_dispatch_event(this, __rw_listeners, event);
     }
 }
 
@@ -228,7 +325,7 @@ class __RWElement extends __RWNode {
     }
     focus() {}
     blur() {}
-    click() { this.dispatchEvent({ type: 'click', target: this, currentTarget: this, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} }); }
+    click() { this.dispatchEvent(new __RWEvent('click', { bubbles: true, cancelable: true })); }
 }
 
 class __RWImageData {
@@ -535,7 +632,11 @@ globalThis.devicePixelRatio = 1;
 globalThis.navigator = { userAgent: 'RenderWeave (headless Rust Web Runtime)', language: 'en-US', languages: ['en-US'], platform: 'RenderWeave', hardwareConcurrency: 1 };
 globalThis.location = { href: 'about:blank', protocol: 'about:', host: '', hostname: '', pathname: 'blank', search: '', hash: '' };
 globalThis.screen = { width: innerWidth, height: innerHeight, availWidth: innerWidth, availHeight: innerHeight, colorDepth: 24, pixelDepth: 24 };
-Object.assign(globalThis, __rw_empty_handlers());
+globalThis.addEventListener = (type, listener, options) => __rw_add_listener(__rw_window_listeners, String(type), listener, options);
+globalThis.removeEventListener = (type, listener, options) => __rw_remove_listener(__rw_window_listeners, String(type), listener, options);
+globalThis.dispatchEvent = event => __rw_dispatch_event(globalThis, __rw_window_listeners, event);
+globalThis.Event = __RWEvent;
+globalThis.CustomEvent = __RWCustomEvent;
 globalThis.matchMedia = query => Object.assign({ matches: false, media: String(query), onchange: null }, __rw_empty_handlers());
 
 globalThis.__rw_console_messages = [];
@@ -555,7 +656,7 @@ globalThis.document = {
     nodeName: '#document',
     ownerDocument: null,
     defaultView: globalThis,
-    readyState: 'complete',
+    readyState: 'loading',
     visibilityState: 'visible',
     hidden: false,
     URL: 'about:blank',
@@ -569,7 +670,9 @@ globalThis.document = {
     createElement(tag) { return __rw_node(__rw_create_element(String(tag))); },
     createElementNS(namespace, tag) { return __rw_node(__rw_create_element_ns(String(namespace), String(tag))); },
     createTextNode(value) { return __rw_node(__rw_create_text_node(String(value))); },
-    addEventListener() {}, removeEventListener() {},
+    addEventListener(type, listener, options) { __rw_add_listener(__rw_document_listeners, String(type), listener, options); },
+    removeEventListener(type, listener, options) { __rw_remove_listener(__rw_document_listeners, String(type), listener, options); },
+    dispatchEvent(event) { return __rw_dispatch_event(globalThis.document, __rw_document_listeners, event); },
 };
 
 const __rw_html_handle = __rw_query_selector('html');

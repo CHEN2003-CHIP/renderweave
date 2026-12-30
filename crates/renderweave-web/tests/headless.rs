@@ -434,8 +434,11 @@ fn document_classic_scripts_run_in_order_with_microtasks_and_local_sources() {
     document
         .execute(
             r"
-            if (__scriptOrder.join(',') !== 'inline,microtask,external') {
+            if (__scriptOrder.join(',') !== 'inline,microtask,external,DOMContentLoaded,load') {
                 throw new Error('wrong script/microtask order: ' + __scriptOrder.join(','));
+            }
+            if (__readyStates.join(',') !== 'loading,loading,loading,interactive,complete') {
+                throw new Error('wrong document readyState progression: ' + __readyStates.join(','));
             }
             if (__inlineScriptId !== 'inline-script' || __externalScriptId !== 'external-script') {
                 throw new Error('document.currentScript was wrong');
@@ -460,7 +463,7 @@ fn document_classic_scripts_run_in_order_with_microtasks_and_local_sources() {
     let timer = document.render_at_time(0.025).unwrap();
     assert_eq!(timer.pixel(30, 15), Some([34, 197, 94, 255]));
     document
-        .execute("if (__scriptOrder.join(',') !== 'inline,microtask,external,timer') throw new Error('timer order')")
+        .execute("if (__scriptOrder.join(',') !== 'inline,microtask,external,DOMContentLoaded,load,timer') throw new Error('timer order')")
         .unwrap();
 }
 
@@ -713,4 +716,68 @@ fn canvas_2d_fill_text_uses_system_fonts_metrics_alignment_and_transforms() {
         (154..=166).contains(&doubled_center),
         "centered glyph doubled midpoint {doubled_center}"
     );
+}
+
+#[test]
+fn event_targets_bubble_once_handlers_and_default_actions_work() {
+    let html = r#"<!doctype html><html><body><div id="parent"><button id="child">go</button></div></body></html>"#;
+    let document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 80,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            if (document.readyState !== 'complete') throw new Error('document did not become complete');
+            const parent = document.getElementById('parent');
+            const child = document.getElementById('child');
+            globalThis.eventLog = [];
+            child.addEventListener('custom', event => {
+                eventLog.push('child:' + event.detail);
+                event.preventDefault();
+            });
+            child.addEventListener('custom', { handleEvent() { eventLog.push('once'); } }, { once: true });
+            parent.addEventListener('custom', event => {
+                eventLog.push('parent:' + (event.target === child) + ':' + (event.currentTarget === parent));
+            });
+            parent.oncustom = event => { eventLog.push('parent-property'); };
+            document.addEventListener('custom', event => eventLog.push('document:' + event.eventPhase));
+            window.addEventListener('custom', event => eventLog.push('window'));
+            const event = new CustomEvent('custom', { bubbles: true, cancelable: true, detail: 7 });
+            const accepted = child.dispatchEvent(event);
+            if (accepted !== false || event.defaultPrevented !== true || event.target !== child || event.currentTarget !== null) {
+                throw new Error('dispatch result or event fields are wrong');
+            }
+            const path = event.composedPath();
+            if (path[0] !== child || path[1] !== parent || path.indexOf(document) <= 1 || path[path.length - 1] !== window) {
+                throw new Error('wrong propagation path');
+            }
+            child.dispatchEvent(new Event('custom', { bubbles: false, cancelable: true }));
+
+            globalThis.stopLog = [];
+            parent.addEventListener('stopped', event => { stopLog.push('parent'); event.stopPropagation(); });
+            document.addEventListener('stopped', () => stopLog.push('document'));
+            child.dispatchEvent(new Event('stopped', { bubbles: true }));
+
+            globalThis.clicked = false;
+            parent.onclick = event => { clicked = event.target === child && event.currentTarget === parent; };
+            child.click();
+            ",
+        )
+        .unwrap();
+    document
+        .execute(
+            r"
+            if (eventLog.join(',') !== 'child:7,once,parent:true:true,parent-property,document:3,window,child:undefined') {
+                throw new Error('wrong bubbling/once order: ' + eventLog.join(','));
+            }
+            if (stopLog.join(',') !== 'parent') throw new Error('stopPropagation failed');
+            if (!clicked) throw new Error('onclick property did not receive bubbled click');
+            ",
+        )
+        .unwrap();
 }

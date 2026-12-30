@@ -58,8 +58,8 @@ The implemented surface currently includes:
   `appendChild`, `insertBefore`, `removeChild`, `contains`, `createElement`,
   `createElementNS` and `createTextNode`;
 - `textContent`, `innerHTML`, `outerHTML`, attributes, `id`, `className`, `classList`,
-  event-listener registration and synchronous `dispatchEvent`/`click` for registered
-  listeners;
+  `Event`/`CustomEvent`, listener objects, `once`, bubbling, `stopPropagation`,
+  `preventDefault` and `on<type>` handlers;
 - inline `CSSStyleDeclaration` reads and writes, dynamic `getComputedStyle`, custom
   properties and shorthand-aware canonical `cssText`;
 - `getBoundingClientRect`, `getClientRects`, `offsetParent`, offset geometry,
@@ -83,9 +83,10 @@ incremental Blitz resolve. A render always resolves at the explicit sample time.
 
 This is still an incremental Web IDL implementation. It does not yet implement the full
 Node/DOM event model, MutationObserver, layout observers, forms, selection, Shadow DOM,
-complete Canvas 2D/WebGL, media elements or complete CSS parsing. Listeners currently fire only for
-explicit synchronous `dispatchEvent`/`click` calls; there is no capture/bubble phase or
-automatic event generation from a browser process.
+complete Canvas 2D/WebGL, media elements or complete CSS parsing. Event bubbling and
+target/bubble handlers are implemented; capture-phase ordering, shadow/composed events,
+default activation behavior beyond `click()` dispatch, and browser-generated pointer,
+keyboard, media and network events remain open.
 
 ## Document scripts and microtask checkpoints
 
@@ -99,7 +100,15 @@ Inline and external classic scripts share one ordered queue. Each script complet
 microtask checkpoint before the next classic script runs. `fixtures/web/scripted-page.html`
 exercises inline code, a Promise microtask, an external local script, a timer, a skipped
 module script and JSON data in one document; tests verify DOM/Canvas-visible effects and
-the exact `inline -> microtask -> external -> timer` order.
+the exact `inline -> microtask -> external -> DOMContentLoaded -> load -> timer` order.
+
+`document.readyState` begins as `loading` while classic scripts run. After the script
+queue drains, the runtime changes it to `interactive` and dispatches a bubbling
+`DOMContentLoaded` event on `document`; it then changes to `complete` and dispatches
+`load` on `window`. `Event` and `CustomEvent` objects carry target/currentTarget/path,
+support bubbling through element parents to document and window, and honor `once`,
+preventDefault and stopPropagation. `<script>` execution is still synchronous host
+execution rather than a full browser task/rendering pipeline.
 
 Unsupported loading shapes are visible rather than silently ignored:
 

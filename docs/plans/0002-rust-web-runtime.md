@@ -146,7 +146,8 @@ implementation is split between host functions in `src/dom.rs` and browser-shape
 wrappers in `src/dom_bootstrap.js`. Inline writes update the canonical `style` attribute
 through Blitz's CSSOM parser, so computed style, serialization and paint remain one
 source of truth. The headless suite covers real layout, transformed ancestor/descendant
-geometry, DOM mutation, document script order, Canvas pixels and microtasks.
+geometry, DOM mutation, event bubbling, document lifecycle/script order, Canvas pixels
+and microtasks.
 
 The first real GSAP gate now passes: unmodified `gsap.min.js` 3.15.0 loads, reads the
 cascading computed `translateX(10px)`, and a paused timeline targeting `x:90` moves the
@@ -165,8 +166,8 @@ WebGL/WebGL2.
 
 The first multi-frame scripted page gate is recorded in
 `docs/results/web-gsap-benchmark.md`: 1280x720, 30 frames, real GSAP 3.15. Across three
-warm trials Rust median init + render was 726 ms versus 1554 ms for Chrome warm CDP
-capture (2.14x), with 130.6 MB versus 555.4 MB sampled peak working set and SSIM
+warm trials Rust median init + render was 712 ms versus 1554 ms for Chrome warm CDP
+capture (2.18x), with 130.7 MB versus 555.4 MB sampled peak working set and SSIM
 0.992999 / average PSNR 34.26 dB. This is a Chrome capture comparison on one page. It
 does not include video encoding for Rust, excludes HyperFrames/Node overhead on the
 Chrome side, and is not evidence of whole-tool superiority or complete compatibility.

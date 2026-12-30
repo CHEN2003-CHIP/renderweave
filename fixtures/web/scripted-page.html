@@ -11,10 +11,21 @@
   <div id="box"></div><div id="label">pending</div>
   <script id="inline-script">
     globalThis.__scriptOrder = ['inline'];
+    globalThis.__readyStates = [document.readyState];
     globalThis.__inlineScriptId = document.currentScript.id;
     const box = document.getElementById('box');
+    document.addEventListener('DOMContentLoaded', event => {
+      __scriptOrder.push('DOMContentLoaded');
+      __readyStates.push(document.readyState);
+      if (event.target !== document || event.bubbles !== true) throw new Error('wrong DOMContentLoaded event');
+    });
+    window.addEventListener('load', () => {
+      __scriptOrder.push('load');
+      __readyStates.push(document.readyState);
+    }, { once: true });
     Promise.resolve().then(() => {
       __scriptOrder.push('microtask');
+      __readyStates.push(document.readyState);
       box.style.transform = 'translateX(12px)';
     });
     setTimeout(() => {

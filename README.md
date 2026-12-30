@@ -77,11 +77,11 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
 
 - `renderweave-web` 已用 Blitz/Stylo/Taffy/Parley + Vello CPU 渲染普通 HTML/CSS，
   支持 Flex、Grid、字体和显式时间采样。
-- QuickJS 已接入真实 Blitz DOM、计算样式、CSSOM 几何、Promise 微任务与经典脚本加载；
+- QuickJS 已接入真实 Blitz DOM、计算样式、CSSOM 几何、事件冒泡、文档生命周期、Promise 微任务与经典脚本加载；
   未修改的 GSAP 3.15 能读取真实布局并驱动动画。Canvas 2D 已支持路径、变换、裁剪、
   渐变、虚线、系统字体填充文字和 ImageData。
-- 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **726 ms**，
-  Chrome 捕获 **1554 ms**；峰值工作集 **130.6 MB** 对 **555.4 MB**；SSIM **0.9930**。
+- 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **712 ms**，
+  Chrome 捕获 **1554 ms**；峰值工作集 **130.7 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Canvas 文本/图片/渐变、
@@ -130,11 +130,12 @@ profiles or unrelated Chromium services:
 - QuickJS reaches real Blitz DOM, computed CSSOM styles and layout geometry. Unmodified
   GSAP 3.15 reads a cascading transform and drives a laid-out box through a timeline.
 - Canvas 2D now has a Rust-owned `tiny-skia` surface rendered as a Blitz widget, with
-  solid colors, paths, arcs, transforms, clipping, gradients, dashed strokes, compositing
-  system-font `fillText` and ImageData read/write. Classic document scripts and Promise microtasks run in order;
-  modules, dynamic script insertion, Canvas text/images and WebGL report explicit gaps.
-- On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **726 ms** for Rust
-  init + render versus **1554 ms** for Chrome warm CDP capture, **130.5 MB** versus
+  solid colors, paths, arcs, transforms, clipping, gradients, dashed strokes, compositing,
+  system-font `fillText` and ImageData read/write. Classic scripts, DOMContentLoaded/load
+  and Promise microtasks run in order;
+  modules, dynamic script insertion, advanced Canvas text/images and WebGL report explicit gaps.
+- On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **712 ms** for Rust
+  init + render versus **1554 ms** for Chrome warm CDP capture, **130.7 MB** versus
   **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing
   excludes video encoding and PPM writes; Chrome timing includes PNG capture.
 

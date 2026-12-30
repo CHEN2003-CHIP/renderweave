@@ -892,6 +892,12 @@ impl ScriptedWebDocument {
             let _ = self.script.execute("document.currentScript = null;");
             execution?;
         }
+        self.script.execute(
+            "document.readyState = 'interactive'; document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));",
+        )?;
+        self.script.execute(
+            "document.readyState = 'complete'; window.dispatchEvent(new Event('load'));",
+        )?;
         Ok(())
     }
 
