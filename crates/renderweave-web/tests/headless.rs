@@ -1027,6 +1027,16 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             }
             gl.readPixels(-1, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
             if (gl.getError() !== gl.INVALID_VALUE || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL error state did not round-trip');
+
+            const buffer = gl.createBuffer();
+            if (!(buffer instanceof WebGLBuffer)) throw new Error('createBuffer did not return a buffer');
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, 0, 3]), gl.STATIC_DRAW);
+            if (gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) !== 24) throw new Error('wrong uploaded buffer size');
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array([2]));
+            gl.bufferSubData(gl.ARRAY_BUFFER, 24, new Float32Array([1]));
+            if (gl.getError() !== gl.INVALID_VALUE) throw new Error('out-of-range bufferSubData did not fail');
+            gl.deleteBuffer(buffer);
             ",
         )
         .unwrap();

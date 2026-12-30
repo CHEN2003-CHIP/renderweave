@@ -636,12 +636,19 @@ class __RWCanvasRenderingContext2D {
     arcTo() { throw new Error('RenderWeave Canvas2D.arcTo is not implemented'); }
 }
 
+class __RWWebGLBuffer {
+    constructor(id) { Object.defineProperty(this, '__id', { value: id, enumerable: false }); }
+}
+
 class __RWWebGLRenderingContext {
     constructor(canvas, handle) {
         Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
         this.canvas = canvas;
         this.__enabled = new Set();
         this.__error = 0;
+        this.__buffers = new Map();
+        this.__arrayBuffer = null;
+        this.__elementArrayBuffer = null;
         this.__viewport = [0, 0, canvas.width, canvas.height];
         Object.assign(this, {
             COLOR_BUFFER_BIT: 0x4000, DEPTH_BUFFER_BIT: 0x100, STENCIL_BUFFER_BIT: 0x400,
@@ -655,6 +662,7 @@ class __RWWebGLRenderingContext {
             NO_ERROR: 0,
             RGBA: 0x1908, RGB: 0x1907, UNSIGNED_BYTE: 0x1401,
             INVALID_ENUM: 0x0500, INVALID_VALUE: 0x0501, INVALID_OPERATION: 0x0502,
+            BUFFER_SIZE: 0x8764, DYNAMIC_DRAW: 0x88E8, STREAM_DRAW: 0x88E0,
         });
         return new Proxy(this, {
             get(target, property, receiver) {
@@ -690,6 +698,56 @@ class __RWWebGLRenderingContext {
     getContextAttributes() { return { alpha: true, antialias: false, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true }; }
     isContextLost() { return false; }
     getError() { const error = this.__error; this.__error = this.NO_ERROR; return error; }
+    createBuffer() {
+        const id = __rw_webgl_create_buffer(this.__handle);
+        if (!id) return null;
+        const buffer = new __RWWebGLBuffer(id);
+        this.__buffers.set(id, buffer);
+        return buffer;
+    }
+    deleteBuffer(buffer) {
+        if (!(buffer instanceof __RWWebGLBuffer)) return;
+        __rw_webgl_delete_buffer(this.__handle, buffer.__id);
+        this.__buffers.delete(buffer.__id);
+        if (this.__arrayBuffer === buffer) this.__arrayBuffer = null;
+        if (this.__elementArrayBuffer === buffer) this.__elementArrayBuffer = null;
+    }
+    bindBuffer(target, buffer) {
+        if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__error = this.INVALID_ENUM; return; }
+        if (buffer !== null && !(buffer instanceof __RWWebGLBuffer)) { this.__error = this.INVALID_OPERATION; return; }
+        if (target === this.ARRAY_BUFFER) this.__arrayBuffer = buffer;
+        else this.__elementArrayBuffer = buffer;
+    }
+    bufferData(target, data, usage) {
+        const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : target === this.ELEMENT_ARRAY_BUFFER ? this.__elementArrayBuffer : null;
+        if (!buffer) { this.__error = this.INVALID_OPERATION; return; }
+        let bytes;
+        if (typeof data === 'number') {
+            if (!Number.isFinite(data) || data < 0) { this.__error = this.INVALID_VALUE; return; }
+            bytes = new Uint8Array(Math.trunc(data));
+        } else if (ArrayBuffer.isView(data)) {
+            bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        } else if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
+        else throw new TypeError('bufferData expects a typed array, ArrayBuffer or byte length');
+        if (!__rw_webgl_buffer_data(this.__handle, buffer.__id, Array.from(bytes))) this.__error = this.INVALID_VALUE;
+    }
+    bufferSubData(target, offset, data) {
+        const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : target === this.ELEMENT_ARRAY_BUFFER ? this.__elementArrayBuffer : null;
+        if (!buffer || (!ArrayBuffer.isView(data) && !(data instanceof ArrayBuffer))) { this.__error = this.INVALID_OPERATION; return; }
+        offset = Number(offset);
+        if (!Number.isInteger(offset) || offset < 0) { this.__error = this.INVALID_VALUE; return; }
+        const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        if (!__rw_webgl_buffer_sub_data(this.__handle, buffer.__id, offset, Array.from(bytes))) this.__error = this.INVALID_VALUE;
+    }
+    getBufferParameter(target, parameter) {
+        const buffer = target === this.ARRAY_BUFFER ? this.__arrayBuffer : target === this.ELEMENT_ARRAY_BUFFER ? this.__elementArrayBuffer : null;
+        if (!buffer) return null;
+        if (parameter === this.BUFFER_SIZE) {
+            const size = __rw_webgl_buffer_size(this.__handle, buffer.__id);
+            return size && size.length ? size[0] : null;
+        }
+        return null;
+    }
     readPixels(x, y, width, height, format, type, pixels, destinationOffset = 0) {
         x |= 0; y |= 0; width |= 0; height |= 0; destinationOffset >>>= 0;
         if (format !== this.RGBA || type !== this.UNSIGNED_BYTE) {
@@ -915,4 +973,5 @@ globalThis.CanvasGradient = __RWCanvasGradient;
 globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
+globalThis.WebGLBuffer = __RWWebGLBuffer;
 

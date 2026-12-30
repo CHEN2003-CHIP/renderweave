@@ -1015,6 +1015,68 @@ impl ScriptedWebDocument {
                 )?,
             )?;
 
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_create_buffer",
+                Function::new(context.clone(), move |handle: i64| -> u32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0, |surface| surface.webgl_create_buffer())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_delete_buffer",
+                Function::new(context.clone(), move |handle: i64, id: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_delete_buffer(id))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_buffer_data",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, id: u32, data: Vec<u8>| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_buffer_data(id, data))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_buffer_sub_data",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, id: u32, offset: u32, data: Vec<u8>| -> bool {
+                        let Ok(offset) = usize::try_from(offset) else {
+                            return false;
+                        };
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.webgl_buffer_sub_data(id, offset, &data))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_buffer_size",
+                Function::new(context.clone(), move |handle: i64, id: u32| -> Vec<i64> {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .and_then(|surface| surface.webgl_buffer_size(id))
+                        .and_then(|size| i64::try_from(size).ok())
+                        .map_or_else(Vec::new, |size| vec![size])
+                })?,
+            )?;
+
             Ok(())
         })?;
 

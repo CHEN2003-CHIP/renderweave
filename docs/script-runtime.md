@@ -218,9 +218,13 @@ the real page widget; a test verifies opaque blue clear, a half-alpha scissored 
 green-only color masking at exact final-page pixels. `readPixels(RGBA, UNSIGNED_BYTE)`
 reads those pixels back in bottom-left WebGL coordinates as straight RGBA into a typed
 array, validates destination bounds, and maintains a clear-on-read `getError()` state.
+`WebGLBuffer` objects and target bindings are live for `ARRAY_BUFFER` and
+`ELEMENT_ARRAY_BUFFER`: `bufferData`, `bufferSubData`, `getBufferParameter(BUFFER_SIZE)`
+and deletion store and update byte data in Rust with bounds checks. These buffers are
+ready for the vertex pipeline but cannot be drawn until programs/GLSL are implemented.
 
 This is only context/output infrastructure, not shader/geometry compatibility. Shader
-and program objects, buffers, vertex attributes, uniforms, textures, framebuffers,
+and program objects, vertex attributes, uniforms, textures, framebuffers,
 transform feedback, drawArrays/drawElements and depth/stencil operations are not
 implemented; unknown WebGL methods throw `NotSupportedError` instead of no-oping. Three.js
 therefore remains unsupported until the drawing pipeline and GLSL compatibility are live.

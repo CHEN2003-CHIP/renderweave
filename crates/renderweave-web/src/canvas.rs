@@ -112,6 +112,8 @@ struct WebGlState {
     color_mask: [bool; 4],
     scissor: [i32; 4],
     scissor_enabled: bool,
+    buffers: HashMap<u32, Vec<u8>>,
+    next_buffer_id: u32,
 }
 
 impl WebGlState {
@@ -126,6 +128,8 @@ impl WebGlState {
                 i32::try_from(height).unwrap_or(i32::MAX),
             ],
             scissor_enabled: false,
+            buffers: HashMap::new(),
+            next_buffer_id: 1,
         }
     }
 }
@@ -338,6 +342,49 @@ impl CanvasSurface {
             }
         }
         inner.touch();
+    }
+
+    pub(crate) fn webgl_create_buffer(&self) -> u32 {
+        let mut inner = self.lock();
+        let id = inner.webgl.next_buffer_id;
+        inner.webgl.next_buffer_id = inner.webgl.next_buffer_id.wrapping_add(1).max(1);
+        inner.webgl.buffers.insert(id, Vec::new());
+        id
+    }
+
+    pub(crate) fn webgl_delete_buffer(&self, id: u32) -> bool {
+        self.lock().webgl.buffers.remove(&id).is_some()
+    }
+
+    pub(crate) fn webgl_buffer_data(&self, id: u32, data: Vec<u8>) -> bool {
+        if data.len() > 256 * 1024 * 1024 {
+            return false;
+        }
+        let mut inner = self.lock();
+        let Some(buffer) = inner.webgl.buffers.get_mut(&id) else {
+            return false;
+        };
+        *buffer = data;
+        true
+    }
+
+    pub(crate) fn webgl_buffer_sub_data(&self, id: u32, offset: usize, data: &[u8]) -> bool {
+        let mut inner = self.lock();
+        let Some(buffer) = inner.webgl.buffers.get_mut(&id) else {
+            return false;
+        };
+        let Some(end) = offset.checked_add(data.len()) else {
+            return false;
+        };
+        if end > buffer.len() {
+            return false;
+        }
+        buffer[offset..end].copy_from_slice(data);
+        true
+    }
+
+    pub(crate) fn webgl_buffer_size(&self, id: u32) -> Option<usize> {
+        self.lock().webgl.buffers.get(&id).map(Vec::len)
     }
 
     /// WebGL `readPixels`: bottom-left coordinates, straight RGBA bytes.
