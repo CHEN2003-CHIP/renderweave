@@ -612,6 +612,135 @@ impl CanvasSurface {
         true
     }
 
+    /// Minimal indexed companion to `webgl_draw_simple_triangles`.
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::too_many_lines,
+        clippy::cast_precision_loss
+    )]
+    pub(crate) fn webgl_draw_simple_elements(
+        &self,
+        position_attribute: i32,
+        offset_uniform: i32,
+        color_uniform: i32,
+        literal_color: [f32; 4],
+        index_kind: u32,
+        count: i32,
+        index_offset: i32,
+        index_buffer: u32,
+    ) -> bool {
+        let Ok(attribute_index) = usize::try_from(position_attribute) else {
+            return false;
+        };
+        let (Ok(count), Ok(index_offset)) = (usize::try_from(count), usize::try_from(index_offset))
+        else {
+            return false;
+        };
+        if count < 3 || !matches!(index_kind, 0x1401 | 0x1403) {
+            return false;
+        }
+        let mut inner = self.lock();
+        let Some(attribute) = inner.webgl.attributes.get(attribute_index).cloned() else {
+            return false;
+        };
+        let Some(position_buffer_id) = attribute.buffer else {
+            return false;
+        };
+        if !attribute.enabled
+            || attribute.size < 2
+            || attribute.kind != 0x1406
+            || attribute.normalized
+        {
+            return false;
+        }
+        let Some(position_buffer) = inner.webgl.buffers.get(&position_buffer_id).cloned() else {
+            return false;
+        };
+        let Some(indices) = inner.webgl.buffers.get(&index_buffer).cloned() else {
+            return false;
+        };
+        let element_size = if index_kind == 0x1403 { 2 } else { 1 };
+        let Some(index_bytes) = count.checked_mul(element_size) else {
+            return false;
+        };
+        if index_offset
+            .checked_add(index_bytes)
+            .is_none_or(|end| end > indices.len())
+        {
+            return false;
+        }
+        let stride = if attribute.stride == 0 {
+            8
+        } else {
+            attribute.stride
+        };
+        let offset = inner
+            .webgl
+            .uniforms
+            .get(&offset_uniform)
+            .copied()
+            .unwrap_or([0.0; 4]);
+        let color = inner
+            .webgl
+            .uniforms
+            .get(&color_uniform)
+            .copied()
+            .unwrap_or(literal_color);
+        let mut positions = Vec::with_capacity(count);
+        for item in 0..count {
+            let byte = index_offset + item * element_size;
+            let vertex = if element_size == 2 {
+                usize::from(u16::from_le_bytes([indices[byte], indices[byte + 1]]))
+            } else {
+                usize::from(indices[byte])
+            };
+            let Some(start) = vertex
+                .checked_mul(stride)
+                .and_then(|base| base.checked_add(attribute.offset))
+            else {
+                return false;
+            };
+            if start + 8 > position_buffer.len() {
+                return false;
+            }
+            let x = f32::from_le_bytes(position_buffer[start..start + 4].try_into().unwrap())
+                + offset[0];
+            let y = f32::from_le_bytes(position_buffer[start + 4..start + 8].try_into().unwrap())
+                + offset[1];
+            positions.push((
+                (x + 1.0) * 0.5 * inner.width as f32,
+                (1.0 - y) * 0.5 * inner.height as f32,
+            ));
+        }
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(
+            channel_from_unit(color[0]),
+            channel_from_unit(color[1]),
+            channel_from_unit(color[2]),
+            channel_from_unit(color[3]),
+        );
+        paint.blend_mode = BlendMode::SourceOver;
+        paint.anti_alias = true;
+        for triangle in positions.chunks_exact(3) {
+            let mut builder = PathBuilder::new();
+            builder.move_to(triangle[0].0, triangle[0].1);
+            builder.line_to(triangle[1].0, triangle[1].1);
+            builder.line_to(triangle[2].0, triangle[2].1);
+            builder.close();
+            if let Some(path) = builder.finish() {
+                inner.pixmap.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    None,
+                );
+            }
+        }
+        inner.touch();
+        true
+    }
+
     /// WebGL `readPixels`: bottom-left coordinates, straight RGBA bytes.
     #[allow(clippy::cast_possible_truncation)]
     pub(crate) fn webgl_read_pixels(&self, x: i32, y: i32, width: i32, height: i32) -> Vec<u8> {

@@ -231,8 +231,11 @@ one `attribute vec2` attribute, optional additive `uniform vec2` offset and one 
 status, attrib/uniform locations and `uniform4f` are live; supported `drawArrays`
 `TRIANGLES` calls read float `vec2` attributes from Rust buffers, apply the offset and
 rasterize an anti-aliased triangle into the Vello page surface. A test verifies red
-inside and unchanged background outside. Arbitrary GLSL, multiple attributes, varyings,
-textures, matrices, textures, framebuffers, drawElements and depth/stencil remain
+inside and unchanged background outside. `drawElements` supports indexed `TRIANGLES`
+through `ELEMENT_ARRAY_BUFFER` with unsigned byte/short indices and byte offsets; a second
+test redraws the same geometry green through a `Uint16Array` index buffer. Arbitrary GLSL,
+multiple attributes, varyings,
+textures, matrices, textures, framebuffers and depth/stencil remain
 unsupported and fail compile or explicit WebGL error paths. Three.js remains unsupported.
 
 ## Real GSAP probe

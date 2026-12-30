@@ -848,6 +848,13 @@ class __RWWebGLRenderingContext {
         const p = this.__program;
         if (!__rw_webgl_draw_simple_triangles(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, first | 0, count | 0], [1, 1, 1, 1])) this.__error = this.INVALID_OPERATION;
     }
+    drawElements(mode, count, type, offset) {
+        const p = this.__program;
+        const indices = this.__elementArrayBuffer;
+        if (mode !== this.TRIANGLES || !p?.__linked || !indices) { this.__error = this.INVALID_OPERATION; return; }
+        if (type !== this.UNSIGNED_BYTE && type !== this.UNSIGNED_SHORT) { this.__error = this.INVALID_ENUM; return; }
+        if (!__rw_webgl_draw_simple_elements(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, type >>> 0, count | 0, offset | 0, indices.__id], [1, 1, 1, 1])) this.__error = this.INVALID_OPERATION;
+    }
     readPixels(x, y, width, height, format, type, pixels, destinationOffset = 0) {
         x |= 0; y |= 0; width |= 0; height |= 0; destinationOffset >>>= 0;
         if (format !== this.RGBA || type !== this.UNSIGNED_BYTE) {

@@ -1065,11 +1065,18 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
             gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 1, 0, 0, 1);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('simple triangle draw failed');
+            const indexBuffer = gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2]), gl.STATIC_DRAW);
+            gl.uniform4f(gl.getUniformLocation(program, 'u_color'), 0, 1, 0, 1);
+            gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_SHORT, 0);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('indexed triangle draw failed');
+            gl.deleteBuffer(indexBuffer);
             gl.deleteBuffer(buffer);
             ",
         )
         .unwrap();
     let drawn = document.render_at_time(3.0).unwrap();
-    assert_eq!(drawn.pixel(3, 8), Some([255, 0, 0, 255]));
+    assert_eq!(drawn.pixel(3, 8), Some([0, 255, 0, 255]));
     assert_eq!(drawn.pixel(12, 3), Some([51, 255, 153, 255]));
 }

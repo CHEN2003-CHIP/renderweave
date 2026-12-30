@@ -82,7 +82,7 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   渐变、虚线、系统字体填充文字、Canvas/本地及 data URL 图片 blit、缩放、DOM `<img>`
   固有尺寸布局与重绘，以及 ImageData。
 - WebGL 1 已建立 Rust 后备的清屏、`readPixels`、缓冲、顶点属性与受限 passthrough
-  三角形着色/光栅化；完整 GLSL、纹理和 Three.js 仍尚未实现。
+  三角形着色/光栅化（含索引绘制）；完整 GLSL、纹理和 Three.js 仍尚未实现。
 - 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **714 ms**，
   Chrome 捕获 **1554 ms**；峰值工作集 **131.0 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。
