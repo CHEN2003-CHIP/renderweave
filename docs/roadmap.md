@@ -230,8 +230,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   asserted in rendered frames; the deterministic headless suite passes 41/41. Evidence is
   in `docs/results/canvas-round-rect.md`; no new performance or token claim.
 - An external 96x96 Chrome 159 software-render oracle on the radial/arc Canvas fixture
-  measured 55.162 dB PSNR, mean absolute channel difference 0.048358, maximum 34 and only
-  19 of 27,648 channels above four levels. Evidence is in
+  measured 55.960 dB PSNR, mean absolute channel difference 0.064959, maximum 13 and
+  73 of 27,648 channels above four levels and none above sixteen. Evidence is in
   `docs/results/chrome-canvas-oracle.md`; it is one visual fixture and adds no timing or
   token claim.
 - Canvas2D reset and active-path point hit testing are available. Fill hit tests use
@@ -302,6 +302,10 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   incorrect blur mapping; using the CSS length directly as Gaussian standard deviation
   raised agreement to 53.159 dB PSNR, mean absolute channel difference 0.082682, maximum
   14 and no channels above sixteen.
+- `scripts/canvas_oracle_suite.py` now reproduces radial/roundRect, shadows, color
+  filters and drop-shadow in one stable-screenshot gate. Across 110,592 RGB channels the
+  fixed-fixture aggregate is 52.432 dB PSNR, mean absolute difference 0.101481 and worst
+  channel difference 28; evidence is in `docs/results/canvas-oracle-suite.json`.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

@@ -1,0 +1,86 @@
+{
+  "suite": "renderweave-canvas-chrome-oracle-v1",
+  "generated_at": "2026-12-31T19:02:15Z",
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "chrome_flags": [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--hide-scrollbars",
+    "--force-device-scale-factor=1",
+    "--window-size=96,96",
+    "--run-all-compositor-stages-before-draw",
+    "--no-first-run",
+    "--disable-background-networking"
+  ],
+  "fixture_size": 96,
+  "seconds": 0.1,
+  "cases": [
+    {
+      "name": "radial-roundrect",
+      "fixture": "fixtures/web/canvas-ring-rounded.js",
+      "rust_pixel_hash_fnv64": "2ab950a62db517f2",
+      "channels": 27648,
+      "squared_error_sum": 4558,
+      "absolute_error_sum": 1796,
+      "mse": 0.1648582175925926,
+      "psnr_db": 55.95969760822353,
+      "mean_absolute_channel_difference": 0.06495949074074074,
+      "maximum_channel_difference": 13,
+      "channels_over_four_levels": 73,
+      "channels_over_sixteen_levels": 0
+    },
+    {
+      "name": "shadows",
+      "fixture": "fixtures/web/canvas-shadow-blur.js",
+      "rust_pixel_hash_fnv64": "1f0a37843085bd77",
+      "channels": 27648,
+      "squared_error_sum": 21211,
+      "absolute_error_sum": 4827,
+      "mse": 0.7671802662037037,
+      "psnr_db": 49.28182937702516,
+      "mean_absolute_channel_difference": 0.1745876736111111,
+      "maximum_channel_difference": 28,
+      "channels_over_four_levels": 145,
+      "channels_over_sixteen_levels": 10
+    },
+    {
+      "name": "filters",
+      "fixture": "fixtures/web/canvas-filter.js",
+      "rust_pixel_hash_fnv64": "421fa86c7228f50d",
+      "channels": 27648,
+      "squared_error_sum": 6620,
+      "absolute_error_sum": 2314,
+      "mse": 0.2394386574074074,
+      "psnr_db": 54.338860922270094,
+      "mean_absolute_channel_difference": 0.08369502314814815,
+      "maximum_channel_difference": 18,
+      "channels_over_four_levels": 83,
+      "channels_over_sixteen_levels": 1
+    },
+    {
+      "name": "drop-shadow",
+      "fixture": "fixtures/web/canvas-filter-drop-shadow.js",
+      "rust_pixel_hash_fnv64": "f84f63183c6af661",
+      "channels": 27648,
+      "squared_error_sum": 8686,
+      "absolute_error_sum": 2286,
+      "mse": 0.31416377314814814,
+      "psnr_db": 53.15924256640499,
+      "mean_absolute_channel_difference": 0.08268229166666667,
+      "maximum_channel_difference": 14,
+      "channels_over_four_levels": 104,
+      "channels_over_sixteen_levels": 0
+    }
+  ],
+  "aggregate": {
+    "cases": 4,
+    "channels": 110592,
+    "mse": 0.37141022858796297,
+    "psnr_db": 52.432265008875724,
+    "mean_absolute_channel_difference": 0.10148111979166667,
+    "maximum_channel_difference": 28,
+    "minimum_case_psnr_db": 49.28182937702516,
+    "boundary": "Channel-weighted aggregate of fixed 96x96 fixtures; not a timing, arbitrary-site or byte-identity claim"
+  }
+}

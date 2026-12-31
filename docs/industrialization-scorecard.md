@@ -100,9 +100,9 @@ ImageBitmap owns an immutable pixel snapshot and closed bitmaps reject later Can
 worker structured clone and cross-realm ownership transfer remain open browser work.
 
 An independent 96x96 radial-gradient/roundRect fixture compared with installed Chrome
-159 headless (`--disable-gpu`) measured **55.162 dB PSNR**, mean absolute channel
-difference **0.048358**, maximum 34, with 19 of 27,648 channels above four levels and
-four above sixteen. See [Chrome Canvas oracle](results/chrome-canvas-oracle.md). This is
+159 headless (`--disable-gpu`) measured **55.960 dB PSNR**, mean absolute channel
+difference **0.064959**, maximum 13, with 73 of 27,648 channels above four levels and
+none above sixteen. See [Chrome Canvas oracle](results/chrome-canvas-oracle.md). This is
 one external visual fixture; it is not arbitrary-site compatibility or byte identity.
 
 A second 96x96 shadow fixture compared against Chrome 159 measured **49.282 dB PSNR**,
@@ -125,6 +125,14 @@ remains separate from the color-only score. See
 [drop-shadow oracle](results/chrome-canvas-drop-shadow-oracle.md).
 URL and SVG-reference filters remain explicit syntax errors that
 retain prior state.
+
+The four 96x96 fixtures now run through
+[canvas_oracle_suite.py](../scripts/canvas_oracle_suite.py), which waits for stable
+screenshots and aggregates 110,592 RGB channels. Aggregate agreement is **52.432 dB
+PSNR**, mean absolute channel difference **0.101481**, with worst-case channel difference
+28. This is the reproducible regression gate for fixed fixtures, not a general site
+score. See [Canvas oracle suite](results/canvas-oracle-suite.md) and
+[raw suite JSON](results/canvas-oracle-suite.json).
 
 ## Token and workflow benefits
 

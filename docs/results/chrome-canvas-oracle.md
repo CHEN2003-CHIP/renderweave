@@ -7,12 +7,12 @@ WebRuntime and once by installed Chrome 159 headless with GPU disabled, then com
 ## Command boundary
 
 Rust produced `frame-0001.ppm` at explicit time 0.1 seconds through
-`rw-web-three-bench` using `fixtures/web/canvas-ring-rounded.js`. A matching HTML page
-invoked the same fixture at 0.1 seconds. Chrome 159 loaded that page with
-`--headless=new --no-sandbox --disable-gpu --force-device-scale-factor=1
---window-size=96,96 --screenshot=...`. Pillow 8.4.0 converted both images to RGB and
-computed absolute channel differences. This is one small visual oracle, not a timing or
-full-site compatibility claim.
+`rw-web-three-bench` using `fixtures/web/canvas-ring-rounded.js`. The reproducible
+`scripts/canvas_oracle_suite.py` generated a matching default-backing-store HTML page,
+waited for Chrome 159's screenshot to become stable, and used Pillow 8.4.0 plus NumPy to
+compare RGB channels. Chrome ran with `--headless=new --no-sandbox --disable-gpu
+--hide-scrollbars --force-device-scale-factor=1 --window-size=96,96` and the suite's
+compositor readiness flags. This supersedes the earlier manually captured geometry.
 
 ## Result
 
@@ -20,19 +20,17 @@ full-site compatibility claim.
 |---|---:|
 | Dimensions | 96x96 RGB |
 | Channels compared | 27,648 |
-| Mean squared error | **0.198098** |
-| PSNR | **55.162 dB** |
-| Mean absolute channel difference | **0.048358** |
-| Maximum channel difference | 34 |
-| Channels above four levels | 19 |
-| Channels above sixteen levels | 4 |
+| Mean squared error | **0.164858** |
+| PSNR | **55.960 dB** |
+| Mean absolute channel difference | **0.064959** |
+| Maximum channel difference | 13 |
+| Channels above four levels | 73 |
+| Channels above sixteen levels | 0 |
 
 The result establishes high overall visual agreement between the independent Rust and
 Chrome rasterizers on radial gradients, rounded paths, animated fill placement and
-background blending. Only 19 of 27,648 channels exceed four levels; the four larger
-differences are consistent with independent curve anti-alias coverage/system font edge
-rasterization rather than fill-color disagreement. The maximum value is retained, and
-the result does not claim byte identity.
+background blending. No channel exceeds sixteen levels. The maximum value and threshold
+counts are retained, and the result does not claim byte identity.
 
 Raw values are in [chrome-canvas-oracle.json](chrome-canvas-oracle.json). This evidence
 adds no performance or token claim.

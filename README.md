@@ -629,8 +629,8 @@ profiles or unrelated Chromium services:
   TinySkia path. The CPU suite passes **41/41** with direct rounded/sharp corner pixels;
   evidence is in [canvas-round-rect.md](docs/results/canvas-round-rect.md).
   An external 96x96 oracle against installed Chrome 159 (`--disable-gpu`) on the radial/
-  arc fixture measured **55.162 dB PSNR**, mean absolute channel difference 0.048358 and
-  maximum 34; only 19 of 27,648 channels exceeded four levels. Raw values are in
+  arc fixture measured **55.960 dB PSNR**, mean absolute channel difference 0.064959 and
+  maximum 13; 73 of 27,648 channels exceeded four levels and none exceeded sixteen. Raw values are in
   [chrome-canvas-oracle.json](docs/results/chrome-canvas-oracle.json).
   Canvas2D now implements `reset()`, `isContextLost()`, `isPointInPath()` and
   `isPointInStroke()` for the active path. Hit tests rasterize temporary TinySkia
@@ -668,6 +668,10 @@ profiles or unrelated Chromium services:
   fixture exposed and fixed the Gaussian blur mapping, then measured **53.159 dB PSNR**,
   mean absolute channel difference **0.082682**, maximum 14 and no channels above sixteen.
   Evidence is in [chrome-canvas-drop-shadow-oracle.md](docs/results/chrome-canvas-drop-shadow-oracle.md).
+  `python scripts/canvas_oracle_suite.py` now runs radial/roundRect, shadows,
+  color filters and drop-shadow together. Across 110,592 RGB channels the aggregate is
+  **52.432 dB PSNR**, mean absolute difference **0.101481**, worst channel difference 28;
+  evidence is in [canvas-oracle-suite.md](docs/results/canvas-oracle-suite.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
 `rweave render-web-preview` / `render_web` and MCP `render_web_preview` / `render_web`.

@@ -3,14 +3,24 @@
   "width": 96,
   "height": 96,
   "seconds": 0.1,
-  "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "chrome_flags": ["--headless=new", "--no-sandbox", "--disable-gpu", "--force-device-scale-factor=1", "--window-size=96,96"],
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "chrome_flags": [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--hide-scrollbars",
+    "--force-device-scale-factor=1",
+    "--window-size=96,96",
+    "--run-all-compositor-stages-before-draw",
+    "--no-first-run",
+    "--disable-background-networking"
+  ],
   "channels": 27648,
-  "mse": 0.198097512,
-  "psnr_db": 55.162013,
-  "mean_absolute_channel_difference": 0.048357928,
-  "maximum_channel_difference": 34,
-  "channels_over_four_levels": 19,
-  "channels_over_sixteen_levels": 4,
-  "boundary": "Rust PPM final frame versus real Chrome Page screenshot; independent system font rasterizers and antialias coverage engines"
+  "mse": 0.1648582175925926,
+  "psnr_db": 55.95969760822353,
+  "mean_absolute_channel_difference": 0.06495949074074074,
+  "maximum_channel_difference": 13,
+  "channels_over_four_levels": 73,
+  "channels_over_sixteen_levels": 0,
+  "boundary": "Rust PPM final frame versus real Chrome Page screenshot produced by scripts/canvas_oracle_suite.py; one fixed visual fixture, not timing or arbitrary-site compatibility"
 }
