@@ -648,8 +648,10 @@ profiles or unrelated Chromium services:
   signatures. The CPU WebRuntime headless suite passes **48/48**. Lossy WebP remains an
   explicit gap; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
   OffscreenCanvas exposes detached 2D/WebGL surfaces, convertToBlob and
-  transferToImageBitmap; OffscreenCanvas/ImageBitmap are accepted by drawImage,
-  createPattern and WebGL texImage2D. The CPU suite passes **49/49**; evidence is in
+  transferToImageBitmap. Transfers now clear the source and produce immutable snapshots;
+  createImageBitmap supports crop, resize and closed-source rejection. OffscreenCanvas
+  and ImageBitmap remain accepted by drawImage, createPattern and WebGL texImage2D. The
+  current CPU suite passes **54/54**; evidence is in
   [offscreen-canvas.md](docs/results/offscreen-canvas.md).
   Canvas shadows now render through an isolated source coverage mask with offset and
   blur, native save/restore and validated state for rectangles, paths, strokes, text and

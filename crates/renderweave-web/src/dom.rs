@@ -461,6 +461,15 @@ impl ScriptedWebDocument {
                     },
                 )?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_clear_backing",
+                Function::new(context.clone(), move |handle: i64| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.clear_backing_store();
+                    }
+                })?,
+            )?;
 
             macro_rules! canvas_string {
                 ($getter:literal, $setter:literal, $get:ident, $set:ident) => {{

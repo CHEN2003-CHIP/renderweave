@@ -93,11 +93,11 @@ the existing Blitz/TinySkia renderer includes:
 - deterministic PNG, JPEG and lossless WebP data-URL/Blob export with alpha/signature
   checks, plus UTF-8 Blob text/bytes interoperability;
 - detached OffscreenCanvas 2D/WebGL surfaces with dimensions, PNG/JPEG/WebP conversion,
-  ImageBitmap transfer, drawImage, CanvasPattern and WebGL texture interoperation.
+  immutable transfer snapshots, createImageBitmap crop/resize, drawImage, CanvasPattern
+  and WebGL texture interoperation.
 
-The OffscreenCanvas surface and ImageBitmap wrapper share their backing store in this
-stage; worker structured clone, ownership transfer and immutable ImageBitmap snapshots
-remain open browser-compatibility work.
+ImageBitmap owns an immutable pixel snapshot and closed bitmaps reject later Canvas use;
+worker structured clone and cross-realm ownership transfer remain open browser work.
 
 An independent 96x96 radial-gradient/roundRect fixture compared with installed Chrome
 159 headless (`--disable-gpu`) measured **55.162 dB PSNR**, mean absolute channel

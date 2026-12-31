@@ -954,6 +954,9 @@ class __RWCanvasRenderingContext2D {
         if (values.some(value => !Number.isFinite(value))) throw new TypeError('drawImage coordinates must be finite');
         let status;
         if (source instanceof __RWCanvasElement || source instanceof __RWOffscreenCanvas || source instanceof __RWImageBitmap) {
+            if (source instanceof __RWImageBitmap && source.closed) {
+                const error = new Error('closed ImageBitmap cannot be drawn'); error.name = 'InvalidStateError'; throw error;
+            }
             const surface = source.__canvas || source;
             if (!surface.__context) surface.getContext('2d');
             status = __rw_canvas_draw_canvas(this.__handle, surface.__handle, values);
@@ -1003,6 +1006,9 @@ class __RWCanvasRenderingContext2D {
         }
         let id;
         if (source instanceof __RWCanvasElement || source instanceof __RWOffscreenCanvas || source instanceof __RWImageBitmap) {
+            if (source instanceof __RWImageBitmap && source.closed) {
+                const error = new Error('closed ImageBitmap cannot create a pattern'); error.name = 'InvalidStateError'; throw error;
+            }
             const surface = source.__canvas || source;
             if (!surface.__context) surface.getContext('2d');
             id = __rw_canvas_create_pattern_canvas(this.__handle, surface.__handle, repetition);
@@ -2140,10 +2146,68 @@ class __RWCanvasElement extends __RWElement {
     }
 }
 
+function __rwCopyCanvasSurface(surface, width, height) {
+    if (!surface.__context) surface.getContext('2d');
+    const pixels = new Uint8ClampedArray(__rw_canvas_get_image_data(surface.__handle, 0, 0, width, height));
+    const copy = document.createElement('canvas');
+    copy.width = width; copy.height = height;
+    copy.getContext('2d').putImageData(new __RWImageData(pixels, width, height), 0, 0);
+    return copy;
+}
+
 class __RWImageBitmap {
-    constructor(canvas) { this.__canvas = canvas; this.width = canvas.width; this.height = canvas.height; this.closed = false; }
+    constructor(canvas, width = canvas.width, height = canvas.height) {
+        Object.defineProperties(this, {
+            __canvas: { value: canvas, enumerable: false },
+            width: { value: width, enumerable: true },
+            height: { value: height, enumerable: true },
+            closed: { value: false, writable: true, enumerable: true },
+        });
+    }
     close() { this.closed = true; }
 }
+
+function __rwSnapshotSource(source, options = {}) {
+    if (source instanceof __RWImageBitmap && source.closed) {
+        const error = new Error('closed ImageBitmap cannot be used as a source'); error.name = 'InvalidStateError'; throw error;
+    }
+    let base, sourceWidth, sourceHeight;
+    if (source instanceof __RWImageData) {
+        base = document.createElement('canvas'); base.width = source.width; base.height = source.height;
+        base.getContext('2d').putImageData(source, 0, 0);
+        sourceWidth = source.width; sourceHeight = source.height;
+    } else if (source instanceof __RWCanvasElement || source instanceof __RWOffscreenCanvas || source instanceof __RWImageBitmap) {
+        const surface = source instanceof __RWImageBitmap ? source.__canvas : source.__canvas || source;
+        sourceWidth = surface.width; sourceHeight = surface.height;
+        base = __rwCopyCanvasSurface(surface, sourceWidth, sourceHeight);
+    } else {
+        const error = new Error('createImageBitmap supports Canvas, OffscreenCanvas, ImageBitmap and ImageData'); error.name = 'TypeError'; throw error;
+    }
+    const sx = Math.trunc(Number(options.sx ?? 0)), sy = Math.trunc(Number(options.sy ?? 0));
+    const sw = Math.trunc(Number(options.sw ?? sourceWidth)), sh = Math.trunc(Number(options.sh ?? sourceHeight));
+    if (![sx, sy, sw, sh].every(Number.isFinite) || sx < 0 || sy < 0 || sw <= 0 || sh <= 0 || sx + sw > sourceWidth || sy + sh > sourceHeight) {
+        const error = new Error('createImageBitmap crop rectangle is outside the source'); error.name = 'IndexSizeError'; throw error;
+    }
+    const resizeWidth = options.resizeWidth === undefined ? sw : Math.trunc(Number(options.resizeWidth));
+    const resizeHeight = options.resizeHeight === undefined ? sh : Math.trunc(Number(options.resizeHeight));
+    if (!Number.isFinite(resizeWidth) || !Number.isFinite(resizeHeight) || resizeWidth <= 0 || resizeHeight <= 0) {
+        const error = new Error('createImageBitmap resize dimensions must be positive'); error.name = 'InvalidStateError'; throw error;
+    }
+    let result = base;
+    if (sx !== 0 || sy !== 0 || sw !== sourceWidth || sh !== sourceHeight || resizeWidth !== sw || resizeHeight !== sh) {
+        result = document.createElement('canvas'); result.width = resizeWidth; result.height = resizeHeight;
+        const resultContext = result.getContext('2d');
+        resultContext.imageSmoothingEnabled = options.resizeQuality !== 'pixelated';
+        resultContext.drawImage(base, sx, sy, sw, sh, 0, 0, resizeWidth, resizeHeight);
+    }
+    return new __RWImageBitmap(result, resizeWidth, resizeHeight);
+}
+
+globalThis.createImageBitmap = function(source, options = {}) {
+    return new Promise((resolve, reject) => queueMicrotask(() => {
+        try { resolve(__rwSnapshotSource(source, options)); } catch (error) { reject(error); }
+    }));
+};
 
 class __RWOffscreenCanvas {
     constructor(width, height) {
@@ -2163,7 +2227,9 @@ class __RWOffscreenCanvas {
     }
     transferToImageBitmap() {
         if (!this.__contextType) this.getContext('2d');
-        return new __RWImageBitmap(this.__canvas);
+        const bitmap = new __RWImageBitmap(__rwCopyCanvasSurface(this.__canvas, this.width, this.height));
+        __rw_canvas_clear_backing(this.__canvas.__handle);
+        return bitmap;
     }
 }
 

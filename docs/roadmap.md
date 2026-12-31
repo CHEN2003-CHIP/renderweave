@@ -265,9 +265,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   masked retention/write byte assertion. Evidence is in
   `docs/results/webgl-native-color-mask.md`; no new performance or token claim.
 - OffscreenCanvas provides detached 2D/WebGL surfaces, dimensions, convertToBlob and
-  transferToImageBitmap; ImageBitmap wrappers pass through drawImage, CanvasPattern and
-  WebGL texture upload. Rendered pixels and PNG conversion are asserted; the
-  deterministic headless suite passes 49/49. Evidence is in
+  transferToImageBitmap. ImageBitmap now owns an immutable snapshot, transfer clears the
+  source backing store, createImageBitmap supports crop/resize, and closed bitmaps reject
+  later Canvas use. Snapshots pass through drawImage, CanvasPattern and WebGL texture
+  upload. Rendered pixels, PNG conversion and lifecycle errors are asserted; the
+  deterministic headless suite passes 54/54. Evidence is in
   `docs/results/offscreen-canvas.md`; no performance or token claim.
 - Persistent native WebGL stencil now covers all eight update operations, separate
   front/back comparisons and write masks, winding, depth-fail updates, seeding and

@@ -651,6 +651,15 @@ impl CanvasSurface {
         true
     }
 
+    pub(crate) fn clear_backing_store(&self) {
+        let mut inner = self.lock();
+        inner
+            .pixmap
+            .pixels_mut()
+            .fill(PremultipliedColorU8::TRANSPARENT);
+        inner.touch();
+    }
+
     pub(crate) fn webgl_clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) -> bool {
         let normalize = |value: f32| {
             if value.is_finite() {

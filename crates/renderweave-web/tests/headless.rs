@@ -2985,8 +2985,14 @@ fn offscreen_canvas_draws_exports_and_transfers_bitmaps() {
             offctx.fillStyle = '#f97316'; offctx.fillRect(0, 0, 20, 20);
             ctx.drawImage(offscreen, 0, 0);
             const bitmap = offscreen.transferToImageBitmap();
+            globalThis.__transferredBitmap = bitmap;
             if (!(bitmap instanceof ImageBitmap) || bitmap.width !== 20 || bitmap.height !== 20) throw new Error('ImageBitmap transfer');
-            ctx.drawImage(bitmap, 20, 0); const pattern = ctx.createPattern(offscreen, 'repeat');
+            if (offctx.getImageData(10, 10, 1, 1).data[3] !== 0) throw new Error('transfer did not clear OffscreenCanvas');
+            offctx.fillStyle = '#2563eb'; offctx.fillRect(0, 0, 20, 20);
+            ctx.drawImage(bitmap, 20, 0); ctx.drawImage(offscreen, 40, 0);
+            globalThis.__createdBitmap = null;
+            createImageBitmap(bitmap, { sx: 2, sy: 4, sw: 12, sh: 10, resizeWidth: 6, resizeHeight: 5 }).then(value => { __createdBitmap = value; });
+            const pattern = ctx.createPattern(offscreen, 'repeat');
             if (!(pattern instanceof CanvasPattern)) throw new Error('offscreen pattern');
             const gl = document.createElement('canvas').getContext('webgl'); const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, offscreen);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('offscreen WebGL upload');
@@ -2995,11 +3001,12 @@ fn offscreen_canvas_draws_exports_and_transfers_bitmaps() {
         )
         .unwrap();
     document
-        .execute("if (!(__offscreenBlob instanceof Blob) || __offscreenBlob.type !== 'image/png' || __offscreenBlob.size < 40) throw new Error('OffscreenCanvas convertToBlob')")
+        .execute("if (!(__offscreenBlob instanceof Blob) || __offscreenBlob.type !== 'image/png' || __offscreenBlob.size < 40) throw new Error('OffscreenCanvas convertToBlob'); if (!(__createdBitmap instanceof ImageBitmap) || __createdBitmap.width !== 6 || __createdBitmap.height !== 5 || __createdBitmap.closed) throw new Error('createImageBitmap crop/resize'); __transferredBitmap.close(); let closedRejected = false; try { ctx.drawImage(__transferredBitmap, 0, 0); } catch (error) { closedRejected = error.name === 'InvalidStateError'; } if (!__transferredBitmap.closed || !closedRejected) throw new Error('closed ImageBitmap was accepted')")
         .unwrap();
     let frame = document.render_at_time(0.0).unwrap();
     assert_eq!(frame.pixel(10, 10), Some([249, 115, 22, 255]));
     assert_eq!(frame.pixel(30, 10), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(45, 10), Some([37, 99, 235, 255]));
 }
 
 #[test]
