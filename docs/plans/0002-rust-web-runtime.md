@@ -132,8 +132,9 @@ register frame before invariant analysis. Structured `if`/`else` and `discard` n
 to jumps; loops compile to bounded back-edges with `break`, `continue` and `break_if`.
 Plans with control flow conservatively disable cross-fragment caching. The interpreter
 fallback refreshes its expression cache on each loop iteration. Switches compile to
-case-dispatch jumps with ordered fall-through and a late default. Dynamic indexing, typed
-dynamic registers, the GPU backend and the 1280x720 gate remain open.
+case-dispatch jumps with ordered fall-through and a late default. Runtime indexing of
+vectors, matrices, structures and arrays compiles to dynamic-place loads and stores.
+Typed dynamic registers, the GPU backend and the 1280x720 gate remain open.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

@@ -282,17 +282,35 @@ falls through into a later case before exiting through `break`. A direct tree-in
 unit test also executes the same switch loop without the compiled backend, retaining
 coverage for the per-iteration cache refresh. No switch-shader speed-up is claimed.
 
+## After compiling dynamic places
+
+Runtime indexing no longer rejects a compiled plan. A pointer rooted at a local or global
+place now records a chain of static indices and register-backed indices. Loads resolve
+that path into the pooled value frame; stores resolve the same path and use the existing
+path-assignment semantics for composites, vectors and matrices. Register remapping during
+helper inlining includes both the destination register and every dynamic index register.
+
+Dependency analysis treats dynamic loads as external and marks any dynamically written
+local or global as non-invariant. This is conservative: plans containing runtime indexing
+do not reuse potentially aliased cached values, while unrelated pure uniform expressions
+can still participate in ordinary straight-line analysis.
+
+New compiled tests read different runtime-selected components of a uniform `vec4` and
+write then read a local `float[4]` by loop-controlled indices. They verify values across
+multiple channels and a non-constant selected element. No dynamic-indexing speed-up is
+claimed.
+
 ## Interpretation
 
 The general Rust IR path is valuable for deterministic execution, low memory and
 compatibility bring-up. It is not yet a performance replacement for a compiled shader
 GPU path. The straight-line plan and invariant cache now cover the common
 uniform/texture shader path in this fixture; structured branches, loops and switches now
-use the compiled plan without cross-fragment caching, while dynamic pointers and dynamic
-expressions still use either the tree interpreter or typed `Value` operations.
+use the compiled plan without cross-fragment caching, and local/global runtime indexing
+uses dynamic places. Dynamic arithmetic still executes through typed `Value` operations.
 The next performance work is therefore explicit:
 
-1. extend the compiled form to dynamic indexing and typed numeric registers so
+1. extend the compiled form to typed numeric registers so
    dynamic fragments stop boxing scalar/vector `Value`s on every operation;
 2. move coverage, interpolation and fragments to a reusable GPU backend over the same
    validated shader IR, retaining the CPU path as the deterministic fallback;

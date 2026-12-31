@@ -269,6 +269,59 @@ fn compiled_switch_supports_fallthrough_and_default_selection() {
 }
 
 #[test]
+fn compiled_dynamic_index_reads_uniform_vector_components() {
+    let mut program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        uniform vec4 palette;
+        uniform int channel;
+        void main() {
+            gl_FragColor = vec4(palette[channel], 0.25, 0.75, 1.0);
+        }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    set(
+        &mut program,
+        "palette",
+        UniformValue::FloatVector(vec![0.125, 0.25, 0.5, 0.875]),
+    );
+    let textures = HashMap::new();
+    for (channel, expected) in [(1, 0.25), (3, 0.875), (0, 0.125)] {
+        set(&mut program, "channel", UniformValue::Int(channel));
+        let mut executor = program.fragment_executor(&textures).unwrap();
+        assert_eq!(
+            executor.execute(&HashMap::new(), [0.0; 4]).unwrap(),
+            Some([expected, 0.25, 0.75, 1.0])
+        );
+    }
+}
+
+#[test]
+fn compiled_dynamic_index_writes_and_reads_local_arrays() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        void main() {
+            float values[4];
+            for (int index = 0; index < 4; index++) {
+                values[index] = float(index) * 0.25;
+            }
+            int selected = 3;
+            gl_FragColor = vec4(values[selected], 0.25, 0.75, 1.0);
+        }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    assert_eq!(
+        program.execute_fragment([0.0; 4]).unwrap(),
+        Some([0.75, 0.25, 0.75, 1.0])
+    );
+}
+
+#[test]
 fn compiled_loops_are_iteration_bounded() {
     let program = link(
         "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",

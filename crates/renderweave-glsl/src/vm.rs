@@ -251,6 +251,19 @@ fn analyze_function(
                 }
                 Dependency::default()
             }
+            OpKind::LoadDynamicPlace { dst, .. } | OpKind::Derivative { dst, .. } => {
+                destination = Some(*dst);
+                Dependency::external()
+            }
+            OpKind::StoreDynamicPlace { place, .. } => {
+                match &place.root {
+                    Place::Local { index, .. } => {
+                        locals[*index] = locals[*index].merge(Dependency::external());
+                    }
+                    Place::Global { .. } => side_effects = true,
+                }
+                Dependency::default()
+            }
             OpKind::InitLocal { local, src } => {
                 locals[*local as usize] = expressions[*src as usize];
                 Dependency::default()
@@ -335,10 +348,6 @@ fn analyze_function(
                 }
                 dependency
             }
-            OpKind::Derivative { dst, .. } => {
-                destination = Some(*dst);
-                Dependency::external()
-            }
             OpKind::ImageSample {
                 dst,
                 image,
@@ -410,6 +419,7 @@ fn cacheable_ops(function: &CompiledFunction, analysis: &FunctionAnalysis) -> Ve
                 | OpKind::ZeroValue { dst, .. }
                 | OpKind::GlobalValue { dst, .. }
                 | OpKind::LoadPlace { dst, .. }
+                | OpKind::LoadDynamicPlace { dst, .. }
                 | OpKind::Argument { dst, .. }
                 | OpKind::Compose { dst, .. }
                 | OpKind::AccessIndex { dst, .. }
@@ -428,6 +438,7 @@ fn cacheable_ops(function: &CompiledFunction, analysis: &FunctionAnalysis) -> Ve
                 | OpKind::ImageSample { dst, .. } => Some(*dst),
                 OpKind::Call { dst, .. } => *dst,
                 OpKind::StorePlace { .. }
+                | OpKind::StoreDynamicPlace { .. }
                 | OpKind::InitLocal { .. }
                 | OpKind::Return { .. }
                 | OpKind::Jump { .. }
@@ -474,6 +485,14 @@ enum OpKind {
     },
     StorePlace {
         place: Place,
+        src: u32,
+    },
+    LoadDynamicPlace {
+        dst: u32,
+        place: DynamicPlace,
+    },
+    StoreDynamicPlace {
+        place: DynamicPlace,
         src: u32,
     },
     InitLocal {
@@ -609,10 +628,48 @@ impl Place {
     }
 }
 
+#[derive(Clone, Debug)]
+struct DynamicPlace {
+    root: Place,
+    indices: Vec<PlaceIndex>,
+}
+
+impl DynamicPlace {
+    fn from_place(place: Place) -> Self {
+        let mut indices = Vec::new();
+        let path = match &place {
+            Place::Global { path, .. } | Place::Local { path, .. } => path,
+        };
+        indices.extend(path.iter().copied().map(PlaceIndex::Static));
+        let mut root = place;
+        match &mut root {
+            Place::Global { path, .. } | Place::Local { path, .. } => path.clear(),
+        }
+        Self { root, indices }
+    }
+
+    fn with_static(mut self, index: usize) -> Self {
+        self.indices.push(PlaceIndex::Static(index));
+        self
+    }
+
+    fn with_register(mut self, register: u32) -> Self {
+        self.indices.push(PlaceIndex::Register(register));
+        self
+    }
+}
+
+#[derive(Clone, Debug)]
+enum PlaceIndex {
+    Static(usize),
+    Register(u32),
+}
+
 #[derive(Clone)]
 enum Resolved {
     Slot(u32),
     Place(Place),
+    DynamicPlace(DynamicPlace),
 }
 
 struct Compiler<'module> {
@@ -732,13 +789,16 @@ impl FunctionBuilder<'_> {
                 Statement::Block(block) => self.block(compiler, block)?,
                 Statement::Store { pointer, value } => {
                     let target = self.resolve(*pointer)?;
-                    let Resolved::Place(place) = target else {
-                        return Err(());
-                    };
                     let source = self.value(*value)?;
-                    self.ops.push(Op {
-                        kind: OpKind::StorePlace { place, src: source },
-                    });
+                    match target {
+                        Resolved::Place(place) => self.ops.push(Op {
+                            kind: OpKind::StorePlace { place, src: source },
+                        }),
+                        Resolved::DynamicPlace(place) => self.ops.push(Op {
+                            kind: OpKind::StoreDynamicPlace { place, src: source },
+                        }),
+                        Resolved::Slot(_) => return Err(()),
+                    }
                 }
                 Statement::Call {
                     function,
@@ -977,6 +1037,13 @@ impl FunctionBuilder<'_> {
                 });
                 Ok(dst)
             }
+            Resolved::DynamicPlace(place) => {
+                let dst = u32::try_from(handle.index()).map_err(|_| ())?;
+                self.ops.push(Op {
+                    kind: OpKind::LoadDynamicPlace { dst, place },
+                });
+                Ok(dst)
+            }
         }
     }
 
@@ -994,6 +1061,10 @@ impl FunctionBuilder<'_> {
             Resolved::Place(place) => {
                 self.resolved[index] = Some(Resolved::Place(place.clone()));
                 Resolved::Place(place)
+            }
+            Resolved::DynamicPlace(place) => {
+                self.resolved[index] = Some(Resolved::DynamicPlace(place.clone()));
+                Resolved::DynamicPlace(place)
             }
         };
         Ok(resolved)
@@ -1023,15 +1094,25 @@ impl FunctionBuilder<'_> {
                 }
             }
             Expression::Access { base, index } => {
-                let Resolved::Slot(base) = self.resolve(*base)? else {
-                    return Err(());
-                };
                 let index = self.value(*index)?;
-                OpKind::Access { dst, base, index }
+                match self.resolve(*base)? {
+                    Resolved::Slot(base) => OpKind::Access { dst, base, index },
+                    Resolved::Place(place) => {
+                        return Ok(Resolved::DynamicPlace(
+                            DynamicPlace::from_place(place).with_register(index),
+                        ));
+                    }
+                    Resolved::DynamicPlace(place) => {
+                        return Ok(Resolved::DynamicPlace(place.with_register(index)));
+                    }
+                }
             }
             Expression::AccessIndex { base, index } => match self.resolve(*base)? {
                 Resolved::Place(place) => {
                     return Ok(Resolved::Place(place.with_index(*index as usize)));
+                }
+                Resolved::DynamicPlace(place) => {
+                    return Ok(Resolved::DynamicPlace(place.with_static(*index as usize)));
                 }
                 Resolved::Slot(base) => OpKind::AccessIndex {
                     dst,
@@ -1086,12 +1167,11 @@ impl FunctionBuilder<'_> {
                     path: Vec::new(),
                 }));
             }
-            Expression::Load { pointer } => {
-                let Resolved::Place(place) = self.resolve(*pointer)? else {
-                    return Err(());
-                };
-                OpKind::LoadPlace { dst, place }
-            }
+            Expression::Load { pointer } => match self.resolve(*pointer)? {
+                Resolved::Place(place) => OpKind::LoadPlace { dst, place },
+                Resolved::DynamicPlace(place) => OpKind::LoadDynamicPlace { dst, place },
+                Resolved::Slot(_) => return Err(()),
+            },
             Expression::ImageSample {
                 image, coordinate, ..
             } => OpKind::ImageSample {
@@ -1173,6 +1253,20 @@ fn remap_place(place: &mut Place, local_base: u32) -> Option<()> {
     Some(())
 }
 
+fn remap_dynamic_place(
+    place: &mut DynamicPlace,
+    register_base: u32,
+    local_base: u32,
+) -> Option<()> {
+    remap_place(&mut place.root, local_base)?;
+    for index in &mut place.indices {
+        if let PlaceIndex::Register(register) = index {
+            remap_register(register, register_base)?;
+        }
+    }
+    Some(())
+}
+
 fn remap_operation(kind: &mut OpKind, register_base: u32, local_base: u32) -> Option<()> {
     match kind {
         OpKind::Literal { dst, .. }
@@ -1186,6 +1280,14 @@ fn remap_operation(kind: &mut OpKind, register_base: u32, local_base: u32) -> Op
         }
         OpKind::StorePlace { place, src } => {
             remap_place(place, local_base)?;
+            remap_register(src, register_base)
+        }
+        OpKind::LoadDynamicPlace { dst, place } => {
+            remap_register(dst, register_base)?;
+            remap_dynamic_place(place, register_base, local_base)
+        }
+        OpKind::StoreDynamicPlace { place, src } => {
+            remap_dynamic_place(place, register_base, local_base)?;
             remap_register(src, register_base)
         }
         OpKind::InitLocal { local, src } => {
@@ -1392,6 +1494,7 @@ impl<'texture> Executor<'texture> {
                     | OpKind::ZeroValue { dst, .. }
                     | OpKind::GlobalValue { dst, .. }
                     | OpKind::LoadPlace { dst, .. }
+                    | OpKind::LoadDynamicPlace { dst, .. }
                     | OpKind::Argument { dst, .. }
                     | OpKind::Compose { dst, .. }
                     | OpKind::AccessIndex { dst, .. }
@@ -1448,6 +1551,25 @@ impl<'texture> Executor<'texture> {
                         Place::Global { path, .. } | Place::Local { path, .. } => path,
                     };
                     assign_path(target, path, value)?;
+                    continue;
+                }
+                OpKind::LoadDynamicPlace { dst, place } => {
+                    let value =
+                        self.load_dynamic_place(module, place, &frame.locals, &frame.values)?;
+                    frame.values[*dst as usize] = value;
+                    continue;
+                }
+                OpKind::StoreDynamicPlace { place, src } => {
+                    let path = resolve_dynamic_path(place, &frame.values)?;
+                    let value = frame.values[*src as usize].clone();
+                    match &place.root {
+                        Place::Global { index, .. } => {
+                            assign_path(&mut self.globals[*index], &path, value)?;
+                        }
+                        Place::Local { index, .. } => {
+                            assign_path(&mut frame.locals[*index], &path, value)?;
+                        }
+                    }
                     continue;
                 }
                 OpKind::InitLocal { local, src } => {
@@ -1697,6 +1819,7 @@ impl<'texture> Executor<'texture> {
                 | OpKind::ZeroValue { dst, .. }
                 | OpKind::GlobalValue { dst, .. }
                 | OpKind::LoadPlace { dst, .. }
+                | OpKind::LoadDynamicPlace { dst, .. }
                 | OpKind::Argument { dst, .. }
                 | OpKind::Compose { dst, .. }
                 | OpKind::AccessIndex { dst, .. }
@@ -1714,6 +1837,7 @@ impl<'texture> Executor<'texture> {
                 | OpKind::Derivative { dst, .. }
                 | OpKind::ImageSample { dst, .. } => *dst as usize,
                 OpKind::StorePlace { .. }
+                | OpKind::StoreDynamicPlace { .. }
                 | OpKind::InitLocal { .. }
                 | OpKind::Call { .. }
                 | OpKind::Return { .. }
@@ -1745,6 +1869,39 @@ impl<'texture> Executor<'texture> {
         }
         Ok(value)
     }
+
+    fn load_dynamic_place(
+        &self,
+        module: &Module,
+        place: &DynamicPlace,
+        locals: &[Value],
+        values: &[Value],
+    ) -> Result<Value, ShaderError> {
+        let path = resolve_dynamic_path(place, values)?;
+        let mut value = self.load_place(module, &place.root, locals)?;
+        for index in path {
+            value = access_value(module, value, index)?;
+        }
+        Ok(value)
+    }
+}
+
+fn resolve_dynamic_path(place: &DynamicPlace, values: &[Value]) -> Result<Vec<usize>, ShaderError> {
+    let mut path = match &place.root {
+        Place::Global { path, .. } | Place::Local { path, .. } => path.clone(),
+    };
+    for index in &place.indices {
+        match index {
+            PlaceIndex::Static(index) => path.push(*index),
+            PlaceIndex::Register(register) => {
+                let scalar = values[*register as usize].as_scalar().ok_or_else(|| {
+                    ShaderError::Runtime("dynamic access index is not scalar".to_owned())
+                })?;
+                path.push(usize::try_from(scalar.as_i32().max(0)).unwrap_or(0));
+            }
+        }
+    }
+    Ok(path)
 }
 
 pub(crate) fn compile(module: &Module, entry: &Function) -> Option<CompiledProgram> {
