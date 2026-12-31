@@ -173,7 +173,7 @@ fn compiled_conditionals_do_not_reuse_values_across_branches() {
 }
 
 #[test]
-fn compiled_path_still_falls_back_for_loops() {
+fn compiled_loops_execute_iterations_and_break() {
     let program = link(
         "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
         r#"
@@ -185,7 +185,79 @@ fn compiled_path_still_falls_back_for_loops() {
         }
         "#,
     );
+    assert!(program.uses_compiled_fragment_path());
+    assert_eq!(
+        program.execute_fragment([0.0; 4]).unwrap(),
+        Some([1.0, 0.5, 0.25, 1.0])
+    );
+}
+
+#[test]
+fn compiled_loops_support_nested_break_and_continue() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        void main() {
+            float sum = 0.0;
+            for (int index = 0; index < 6; index++) {
+                if (index == 1) continue;
+                if (index == 4) break;
+                sum += float(index);
+            }
+            gl_FragColor = vec4(sum / 10.0, 0.5, 0.25, 1.0);
+        }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    assert_eq!(
+        program.execute_fragment([0.0; 4]).unwrap(),
+        Some([0.5, 0.5, 0.25, 1.0])
+    );
+}
+
+#[test]
+fn interpreter_loops_refresh_expression_cache_for_fallback_functions() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        void main() {
+            float sum = 0.0;
+            for (int index = 0; index < 4; index++) {
+                switch (index) {
+                    case 0: sum += 1.0; break;
+                    case 1: sum += 2.0; break;
+                    default: sum += 3.0; break;
+                }
+            }
+            gl_FragColor = vec4(sum / 12.0, 0.5, 0.25, 1.0);
+        }
+        "#,
+    );
     assert!(!program.uses_compiled_fragment_path());
+    assert_eq!(
+        program.execute_fragment([0.0; 4]).unwrap(),
+        Some([0.75, 0.5, 0.25, 1.0])
+    );
+}
+
+#[test]
+fn compiled_loops_are_iteration_bounded() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        void main() {
+            int index = 0;
+            while (true) { index++; }
+            gl_FragColor = vec4(float(index));
+        }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    let error = program.execute_fragment([0.0; 4]).unwrap_err().to_string();
+    assert!(error.contains("exceeded 1000000 iterations"), "{error}");
 }
 
 #[test]

@@ -251,17 +251,36 @@ All five runs again produced 30 distinct frames and the final hash
 `15bc5f018ee50dee`. No conditional-shader speed-up is claimed without a separate matched
 interpreter benchmark.
 
+## After compiling loops and repairing fallback loop state
+
+Naga `Statement::Loop` now compiles to explicit back-edges. The compiler records `break`,
+`continue` and `break_if` targets, places the continuing block before the loop condition,
+and patches nested branches to the same loop exits. A per-invocation budget rejects more
+than 1,000,000 backward jumps.
+
+The tree interpreter keeps local-variable storage between iterations but previously kept
+SSA expression results too. That made a loaded or incremented loop variable reuse its
+first-iteration value and hit the iteration cap. Each interpreted loop iteration now
+clears only the expression cache; locals persist, and any cleared expression still in
+scope is recomputed from its operands.
+
+New correctness gates execute a four-iteration loop, a loop with conditional `continue`
+and `break`, a bounded infinite loop, and an unsupported switch-containing loop through
+the interpreter fallback. These are semantic and termination results, not a new speed
+claim for loop-heavy shaders.
+
 ## Interpretation
 
 The general Rust IR path is valuable for deterministic execution, low memory and
 compatibility bring-up. It is not yet a performance replacement for a compiled shader
 GPU path. The straight-line plan and invariant cache now cover the common
-uniform/texture shader path in this fixture; control-flow functions, dynamic pointers and
+uniform/texture shader path in this fixture; structured branches and loops now use the
+compiled plan without cross-fragment caching, while switches, dynamic pointers and
 dynamic expressions still use either the tree interpreter or typed `Value` operations.
 The next performance work is therefore explicit:
 
-1. extend the compiled form to branches, loops, dynamic indexing and typed numeric
-   registers so dynamic fragments stop boxing scalar/vector `Value`s on every operation;
+1. extend the compiled form to switches, dynamic indexing and typed numeric registers so
+   dynamic fragments stop boxing scalar/vector `Value`s on every operation;
 2. move coverage, interpolation and fragments to a reusable GPU backend over the same
    validated shader IR, retaining the CPU path as the deterministic fallback;
 3. rerun this exact 160x90 gate and then a 1280x720 gate before publishing a general

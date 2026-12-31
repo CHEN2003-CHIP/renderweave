@@ -278,6 +278,10 @@ fn exec_statement(
             break_if,
         } => {
             for _ in 0..MAX_LOOP_ITERATIONS {
+                // SSA expression handles are stable across loop iterations, but loads,
+                // conditions and arithmetic in one iteration can change in the next.
+                // Local-variable storage lives outside this cache and remains intact.
+                frame.cache.fill(None);
                 match exec_block(module, runtime, function, frame, body)? {
                     Flow::Normal | Flow::Continue => {}
                     Flow::Break => return Ok(Flow::Normal),

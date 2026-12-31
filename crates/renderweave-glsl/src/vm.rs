@@ -22,6 +22,8 @@ use crate::interpreter::{
 use crate::program::ShaderError;
 use crate::value::{ScalarValue, Texture2D, Value, vector_len};
 
+const MAX_VM_BACKWARD_JUMPS: u32 = 1_000_000;
+
 pub(crate) struct CompiledProgram {
     functions: Vec<Option<CompiledFunction>>,
 }
@@ -648,6 +650,7 @@ impl<'module> Compiler<'module> {
             function,
             resolved: vec![None; function.expressions.len()],
             ops: Vec::new(),
+            loops: Vec::new(),
         };
         for (index, (_, local)) in function.local_variables.iter().enumerate() {
             if let Some(init) = local.init {
@@ -682,6 +685,15 @@ struct FunctionBuilder<'module> {
     function: &'module Function,
     resolved: Vec<Option<Resolved>>,
     ops: Vec<Op>,
+    loops: Vec<LoopBuilder>,
+}
+
+#[derive(Default)]
+struct LoopBuilder {
+    breaks: Vec<usize>,
+    body_continues: Vec<usize>,
+    continuing_continues: Vec<usize>,
+    in_continuing: bool,
 }
 
 impl FunctionBuilder<'_> {
@@ -758,6 +770,78 @@ impl FunctionBuilder<'_> {
                     };
                     *target = end;
                 }
+                Statement::Loop {
+                    body,
+                    continuing,
+                    break_if,
+                } => {
+                    let loop_start = u32::try_from(self.ops.len()).map_err(|_| ())?;
+                    self.loops.push(LoopBuilder::default());
+                    self.block(compiler, body)?;
+                    let continuing_start = u32::try_from(self.ops.len()).map_err(|_| ())?;
+                    let body_continues = {
+                        let context = self.loops.last_mut().ok_or(())?;
+                        context.in_continuing = true;
+                        std::mem::take(&mut context.body_continues)
+                    };
+                    for jump in body_continues {
+                        self.patch_jump(jump, continuing_start)?;
+                    }
+                    self.block(compiler, continuing)?;
+                    let check = u32::try_from(self.ops.len()).map_err(|_| ())?;
+                    let context = self.loops.pop().ok_or(())?;
+                    for &jump in &context.continuing_continues {
+                        self.patch_jump(jump, check)?;
+                    }
+                    let exit = if let Some(condition) = break_if {
+                        let condition = self.value(*condition)?;
+                        let false_jump = self.ops.len();
+                        self.ops.push(Op {
+                            kind: OpKind::JumpIfFalse {
+                                condition,
+                                target: 0,
+                            },
+                        });
+                        let exit_jump = self.ops.len();
+                        self.ops.push(Op {
+                            kind: OpKind::Jump { target: 0 },
+                        });
+                        let after_exit = u32::try_from(self.ops.len()).map_err(|_| ())?;
+                        self.patch_jump(false_jump, after_exit)?;
+                        Some(exit_jump)
+                    } else {
+                        None
+                    };
+                    self.ops.push(Op {
+                        kind: OpKind::Jump { target: loop_start },
+                    });
+                    let loop_end = u32::try_from(self.ops.len()).map_err(|_| ())?;
+                    for jump in context.breaks {
+                        self.patch_jump(jump, loop_end)?;
+                    }
+                    if let Some(exit_jump) = exit {
+                        self.patch_jump(exit_jump, loop_end)?;
+                    }
+                }
+                Statement::Break => {
+                    let jump = self.ops.len();
+                    self.ops.push(Op {
+                        kind: OpKind::Jump { target: 0 },
+                    });
+                    self.loops.last_mut().ok_or(())?.breaks.push(jump);
+                }
+                Statement::Continue => {
+                    let jump = self.ops.len();
+                    self.ops.push(Op {
+                        kind: OpKind::Jump { target: 0 },
+                    });
+                    let context = self.loops.last_mut().ok_or(())?;
+                    if context.in_continuing {
+                        context.continuing_continues.push(jump);
+                    } else {
+                        context.body_continues.push(jump);
+                    }
+                }
                 Statement::Return { value } => {
                     let value = value.map(|handle| self.value(handle)).transpose()?;
                     self.ops.push(Op {
@@ -770,6 +854,14 @@ impl FunctionBuilder<'_> {
                 _ => return Err(()),
             }
         }
+        Ok(())
+    }
+
+    fn patch_jump(&mut self, index: usize, target: u32) -> Result<(), ()> {
+        let OpKind::Jump { target: slot } = &mut self.ops.get_mut(index).ok_or(())?.kind else {
+            return Err(());
+        };
+        *slot = target;
         Ok(())
     }
 
@@ -1186,6 +1278,7 @@ impl<'texture> Executor<'texture> {
         frame: &mut Frame,
     ) -> Result<Option<Value>, ShaderError> {
         let mut operation_index = 0_usize;
+        let mut backward_jumps = 0_u32;
         while operation_index < ops.len() {
             let op_index = operation_index;
             let op = &ops[op_index];
@@ -1437,6 +1530,14 @@ impl<'texture> Executor<'texture> {
                     continue;
                 }
                 OpKind::Jump { target } => {
+                    if *target as usize <= op_index {
+                        backward_jumps += 1;
+                        if backward_jumps > MAX_VM_BACKWARD_JUMPS {
+                            return Err(ShaderError::Runtime(format!(
+                                "shader loop exceeded {MAX_VM_BACKWARD_JUMPS} iterations"
+                            )));
+                        }
+                    }
                     operation_index = *target as usize;
                     continue;
                 }
@@ -1446,6 +1547,14 @@ impl<'texture> Executor<'texture> {
                             ShaderError::Runtime("if condition is not boolean".to_owned())
                         })?;
                     if !condition {
+                        if *target as usize <= op_index {
+                            backward_jumps += 1;
+                            if backward_jumps > MAX_VM_BACKWARD_JUMPS {
+                                return Err(ShaderError::Runtime(format!(
+                                    "shader loop exceeded {MAX_VM_BACKWARD_JUMPS} iterations"
+                                )));
+                            }
+                        }
                         operation_index = *target as usize;
                     }
                     continue;

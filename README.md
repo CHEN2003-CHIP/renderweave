@@ -167,9 +167,10 @@ profiles or unrelated Chromium services:
   remains a narrow single-material slice, not general Three.js compatibility. The 6-argument
   `texImage2D` overload accepts Canvas, ImageData and Image-backed sources with unpack row
   flipping and alpha premultiplication.
-- Straight-line GLSL `if`/`else` and `discard` now compile to jump instructions on the
-  pooled Rust executor; plans containing control flow disable cross-fragment caching,
-  and loops or unsupported statements retain the complete interpreter fallback.
+- GLSL `if`/`else`, `discard` and bounded loops now compile to jump instructions on the
+  pooled Rust executor, including `break`, `continue` and `break_if`; plans containing
+  control flow disable cross-fragment caching, the interpreter refreshes expression state
+  per loop iteration, and unsupported statements retain the complete fallback.
 - On a 1280x720, 30-frame real GSAP fixture, three-trial medians were **714 ms** for Rust
   init + render versus **1554 ms** for Chrome warm CDP capture, **130.8 MB** versus
   **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing
