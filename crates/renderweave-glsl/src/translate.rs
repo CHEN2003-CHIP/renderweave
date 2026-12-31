@@ -15,6 +15,7 @@ pub(crate) fn legacy_glsl_to_vulkan(stage: ShaderStage, source: &str) -> String 
         .replace("gl_FragDepthEXT", "gl_FragDepth");
     translated = strip_precision_qualifiers(&translated);
     translated = lower_boolean_uniforms(&translated);
+    translated = negate_d_fdy_calls(&translated);
     translated = match stage {
         ShaderStage::Vertex => translated.replace("varying ", "out "),
         ShaderStage::Fragment => translated
@@ -33,6 +34,70 @@ pub(crate) fn legacy_glsl_to_vulkan(stage: ShaderStage, source: &str) -> String 
     // Vulkan-style GLSL requires explicit bindings on every global uniform. Binding numbers
     // are local to this module; Program::link joins stages by uniform name and type.
     add_uniform_bindings(&translated)
+}
+
+fn negate_d_fdy_calls(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut output = String::with_capacity(source.len() + 16);
+    let mut cursor = 0_usize;
+    let mut block_comment = false;
+    while cursor < bytes.len() {
+        if block_comment {
+            if bytes.get(cursor..cursor + 2) == Some(b"*/") {
+                output.push_str("*/");
+                block_comment = false;
+                cursor += 2;
+            } else {
+                let character = source[cursor..].chars().next().expect("valid UTF-8");
+                output.push(character);
+                cursor += character.len_utf8();
+            }
+            continue;
+        }
+        if bytes.get(cursor..cursor + 2) == Some(b"//") {
+            let end = source[cursor..]
+                .find('\n')
+                .map_or(bytes.len(), |offset| cursor + offset);
+            output.push_str(&source[cursor..end]);
+            cursor = end;
+            continue;
+        }
+        if bytes.get(cursor..cursor + 2) == Some(b"/*") {
+            output.push_str("/*");
+            block_comment = true;
+            cursor += 2;
+            continue;
+        }
+        if bytes[cursor].is_ascii_alphabetic() || bytes[cursor] == b'_' {
+            let start = cursor;
+            cursor += 1;
+            while cursor < bytes.len()
+                && (bytes[cursor].is_ascii_alphanumeric() || bytes[cursor] == b'_')
+            {
+                cursor += 1;
+            }
+            if &source[start..cursor] == "dFdy" {
+                let mut probe = cursor;
+                while bytes.get(probe).is_some_and(u8::is_ascii_whitespace) {
+                    probe += 1;
+                }
+                if bytes.get(probe) == Some(&b'(') {
+                    if output.ends_with('-') {
+                        // Keep an existing unary minus separate so `-dFdy(x)` does not
+                        // become the decrement token `--dFdy(x)`.
+                        output.push(' ');
+                    }
+                    output.push('-');
+                }
+            }
+            output.push_str(&source[start..cursor]);
+            continue;
+        }
+        let character = source[cursor..].chars().next().expect("valid UTF-8");
+        output.push(character);
+        cursor += character.len_utf8();
+    }
+    output
 }
 
 fn lower_boolean_uniforms(source: &str) -> String {
@@ -308,5 +373,15 @@ mod tests {
         assert!(result.contains("uniform uint inverted;"));
         assert!(result.contains("if ((enabled != 0u) && !(inverted != 0u))"));
         assert!(!result.contains("uniform bool"));
+    }
+
+    #[test]
+    fn negates_d_fdy_calls_for_gl_window_y_direction() {
+        let source = "void main(){ float a = dFdy(uv); float b = dFdy (uv); float c = -dFdy(uv); // dFdy(comment)\n }";
+        let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
+        assert!(result.contains("= -dFdy(uv)"));
+        assert!(result.contains("= -dFdy (uv)"));
+        assert!(result.contains("= - -dFdy(uv)"));
+        assert!(result.contains("// dFdy(comment)"));
     }
 }

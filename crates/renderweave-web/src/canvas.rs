@@ -3126,6 +3126,68 @@ fn build_glsl_textures<'a>(
     textures
 }
 
+#[allow(clippy::similar_names)]
+fn varying_weight_derivatives(
+    weights: [f32; 3],
+    inverse_perspective: f32,
+    clip_w: [f32; 3],
+    barycentric_dx: [f32; 3],
+    barycentric_dy: [f32; 3],
+) -> ([f32; 3], [f32; 3]) {
+    let derivative = |barycentric: [f32; 3], weights: [f32; 3]| {
+        let perspective = [
+            barycentric[0] / clip_w[0],
+            barycentric[1] / clip_w[1],
+            barycentric[2] / clip_w[2],
+        ];
+        let perspective_derivative = perspective[0] + perspective[1] + perspective[2];
+        [
+            (perspective[0] - weights[0] * perspective_derivative) * inverse_perspective,
+            (perspective[1] - weights[1] * perspective_derivative) * inverse_perspective,
+            (perspective[2] - weights[2] * perspective_derivative) * inverse_perspective,
+        ]
+    };
+    (
+        derivative(barycentric_dx, weights),
+        derivative(barycentric_dy, weights),
+    )
+}
+
+#[allow(clippy::similar_names)]
+fn interpolate_varying_derivatives(
+    a: &GlslVertex,
+    b: &GlslVertex,
+    c: &GlslVertex,
+    weight_derivatives: ([f32; 3], [f32; 3]),
+    input_dx: &mut HashMap<String, Vec<f32>>,
+    input_dy: &mut HashMap<String, Vec<f32>>,
+) -> Result<(), GlslShaderError> {
+    let (weights_dx, weights_dy) = weight_derivatives;
+    for (name, first) in &a.varyings {
+        let second = b.varyings.get(name);
+        let third = c.varyings.get(name);
+        let dx = input_dx.get_mut(name).ok_or_else(|| {
+            GlslShaderError::Runtime(format!("varying derivative '{name}' was not initialized"))
+        })?;
+        let dy = input_dy.get_mut(name).ok_or_else(|| {
+            GlslShaderError::Runtime(format!("varying derivative '{name}' was not initialized"))
+        })?;
+        for (component, first) in first.iter().enumerate() {
+            let second = second
+                .and_then(|values| values.get(component))
+                .copied()
+                .unwrap_or(0.0);
+            let third = third
+                .and_then(|values| values.get(component))
+                .copied()
+                .unwrap_or(0.0);
+            dx[component] = first * weights_dx[0] + second * weights_dx[1] + third * weights_dx[2];
+            dy[component] = first * weights_dy[0] + second * weights_dy[1] + third * weights_dy[2];
+        }
+    }
+    Ok(())
+}
+
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -3278,30 +3340,13 @@ fn collect_glsl_fragments(
                 }
                 let weights = [p0 / perspective, p1 / perspective, p2 / perspective];
                 let inverse_perspective = 1.0 / perspective;
-                let dp0_dx = dl0_dx / a.clip_w;
-                let dp1_dx = dl1_dx / b.clip_w;
-                let dp2_dx = dl2_dx / c.clip_w;
-                let d_perspective_dx = dp0_dx + dp1_dx + dp2_dx;
-                let dp0_dy = dl0_dy / a.clip_w;
-                let dp1_dy = dl1_dy / b.clip_w;
-                let dp2_dy = dl2_dy / c.clip_w;
-                let d_perspective_dy = dp0_dy + dp1_dy + dp2_dy;
-                let weights_dx = [
-                    dp0_dx * inverse_perspective
-                        - weights[0] * d_perspective_dx * inverse_perspective,
-                    dp1_dx * inverse_perspective
-                        - weights[1] * d_perspective_dx * inverse_perspective,
-                    dp2_dx * inverse_perspective
-                        - weights[2] * d_perspective_dx * inverse_perspective,
-                ];
-                let weights_dy = [
-                    dp0_dy * inverse_perspective
-                        - weights[0] * d_perspective_dy * inverse_perspective,
-                    dp1_dy * inverse_perspective
-                        - weights[1] * d_perspective_dy * inverse_perspective,
-                    dp2_dy * inverse_perspective
-                        - weights[2] * d_perspective_dy * inverse_perspective,
-                ];
+                let (weights_dx, weights_dy) = varying_weight_derivatives(
+                    weights,
+                    inverse_perspective,
+                    [a.clip_w, b.clip_w, c.clip_w],
+                    [dl0_dx, dl1_dx, dl2_dx],
+                    [dl0_dy, dl1_dy, dl2_dy],
+                );
                 let depth = l0 * a.depth + l1 * b.depth + l2 * c.depth;
                 for (name, first) in &a.varyings {
                     let second = b.varyings.get(name);
@@ -3324,33 +3369,16 @@ fn collect_glsl_fragments(
                                 .unwrap_or(0.0)
                                 * weights[2];
                     }
-                    if !uses_derivatives {
-                        continue;
-                    }
-                    let dx = input_dx.get_mut(name).ok_or_else(|| {
-                        GlslShaderError::Runtime(format!(
-                            "varying derivative '{name}' was not initialized"
-                        ))
-                    })?;
-                    let dy = input_dy.get_mut(name).ok_or_else(|| {
-                        GlslShaderError::Runtime(format!(
-                            "varying derivative '{name}' was not initialized"
-                        ))
-                    })?;
-                    for (component, first) in first.iter().enumerate() {
-                        let second = second
-                            .and_then(|values| values.get(component))
-                            .copied()
-                            .unwrap_or(0.0);
-                        let third = third
-                            .and_then(|values| values.get(component))
-                            .copied()
-                            .unwrap_or(0.0);
-                        dx[component] =
-                            first * weights_dx[0] + second * weights_dx[1] + third * weights_dx[2];
-                        dy[component] =
-                            first * weights_dy[0] + second * weights_dy[1] + third * weights_dy[2];
-                    }
+                }
+                if uses_derivatives {
+                    interpolate_varying_derivatives(
+                        a,
+                        b,
+                        c,
+                        (weights_dx, weights_dy),
+                        &mut input_dx,
+                        &mut input_dy,
+                    )?;
                 }
                 let rendered = if uses_derivatives {
                     fragments.execute_with_derivatives(
@@ -3448,7 +3476,8 @@ fn gpu_vertices(vertices: &[GlslVertex]) -> Vec<renderweave_glsl::VertexOutput> 
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    clippy::many_single_char_names
+    clippy::many_single_char_names,
+    clippy::similar_names
 )]
 fn reconcile_gpu_coverage(
     program: &GlslProgram,
@@ -3510,6 +3539,16 @@ fn reconcile_gpu_coverage(
         .iter()
         .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
         .collect();
+    let uses_derivatives = executor.uses_derivatives();
+    let mut input_dx = if uses_derivatives {
+        inputs
+            .iter()
+            .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
+            .collect::<HashMap<_, _>>()
+    } else {
+        HashMap::new()
+    };
+    let mut input_dy = input_dx.clone();
     for (index, triangle_index) in missing {
         let triangle = &vertices[triangle_index * 3..triangle_index * 3 + 3];
         let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
@@ -3532,6 +3571,23 @@ fn reconcile_gpu_coverage(
             continue;
         }
         let weights = [p0 / perspective, p1 / perspective, p2 / perspective];
+        let derivative_weights = uses_derivatives.then(|| {
+            varying_weight_derivatives(
+                weights,
+                1.0 / perspective,
+                [a.clip_w, b.clip_w, c.clip_w],
+                [
+                    (by - cy) / denominator,
+                    (cy - ay) / denominator,
+                    (ay - by) / denominator,
+                ],
+                [
+                    (cx - bx) / denominator,
+                    (ax - cx) / denominator,
+                    (bx - ax) / denominator,
+                ],
+            )
+        });
         for (name, first) in &a.varyings {
             let second = b.varyings.get(name);
             let third = c.varyings.get(name);
@@ -3550,8 +3606,23 @@ fn reconcile_gpu_coverage(
                         * weights[2];
             }
         }
+        if let Some(weight_derivatives) = derivative_weights {
+            interpolate_varying_derivatives(
+                a,
+                b,
+                c,
+                weight_derivatives,
+                &mut input_dx,
+                &mut input_dy,
+            )?;
+        }
         let start = index * 4;
-        if let Some(color) = executor.execute(&inputs, [px, py, 0.0, 1.0])? {
+        let rendered = if uses_derivatives {
+            executor.execute_with_derivatives(&inputs, &input_dx, &input_dy, [px, py, 0.0, 1.0])?
+        } else {
+            executor.execute(&inputs, [px, py, 0.0, 1.0])?
+        };
+        if let Some(color) = rendered {
             for (target, value) in frame.pixels_mut()[start..start + 4].iter_mut().zip(color) {
                 *target = value.clamp(0.0, 1.0);
             }

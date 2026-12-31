@@ -653,20 +653,34 @@ at most one level across three 160x90 frames. The earlier all-black probe was re
 because it lacked lights; only the corrected fixture is reported here. The passing
 real-Three.js corpus is now 10 scenarios.
 
-A lit normal-map probe remains excluded, but its CPU derivative gap is substantially
-closed. Rasterization now computes analytic screen derivatives for perspective-correct
-varyings; the interpreter propagates them through private globals, locals and helper
-arguments. `dFdx`, `dFdy` and `fwidth` return real values for those flowing expressions,
-while shaders containing derivative instructions bypass the compiled VM.
+The lit normal-map admission took three measured corrections. First, rasterization began
+computing analytic screen derivatives for perspective-correct varyings, and the
+interpreter propagated them through private globals, locals and helper arguments.
+`dFdx`, `dFdy` and `fwidth` then returned real values for those expressions, while
+derivative shaders bypassed the compiled VM. CPU/GPU disagreement fell from
+1,310 / 1,297 / 1,302 pixels (up to 39 channel levels) to 68 / 70 / 72 pixels, with at
+most one-level rounding on the first two frames. Both backends still disagreed sharply
+with Chrome on the final frame (16.97 / 16.98 dB, 2,581 different pixels), so these
+numbers diagnosed a remaining semantic error rather than a passing result.
 
-Before this change CPU/GPU differed at 1,310 / 1,297 / 1,302 pixels by up to 39 levels.
-After it, 68 / 70 / 72 pixels differ: frames zero and one have maximum one-level rounding,
-and frame two has three edge pixels up to 28 levels. CPU and GPU now approximately agree,
-but both remain far from the Chrome SwiftShader screenshot oracle on this deliberately
-steep synthetic normal texture (CPU 16.97 dB, GPU 16.98 dB, 2,581 differing pixels). The
-remaining issue is no longer zero CPU derivatives; Chrome normal-map texture/derivative
-semantics and edge behavior need a separate conformance investigation. Normal maps,
-shadow maps and comparison samplers are therefore not yet part of the passing corpus.
+The tangent frame exposed WebGL window-space direction. GLSL defines `dFdy` with window
+Y increasing upward, while both physical fragment targets store rows Y-down. Negating
+`dFdy` calls in the shared legacy-GLSL translation gives the CPU interpreter and WebGPU
+shader the same WebGL semantics without backend-specific raster math. This moved CPU
+against Chrome from 2,581 differing pixels to 10 and from 16.973 to 48.315 dB. It also
+exposed a coverage-reconciliation bug: a GPU-missed edge fragment was evaluated by the
+CPU without derivative state, producing one large false color. GPU reconciliation now
+calls the same perspective-weight and varying-derivative helpers as full CPU raster.
+
+The final 160x90, three-frame comparison uses the last animated frame and Chrome
+SwiftShader's 160x90 screenshot. CPU/GPU+reconcile differ at 133 / 6 / 38 pixels by at
+most one channel level. Against Chrome, CPU differs at 10 pixels (mean absolute channel
+difference 0.016250, maximum 96, PSNR 48.315 dB); GPU+reconcile differs at 48 pixels
+(0.018889, maximum 96, PSNR 48.303 dB). Raw GPU without reconciliation reaches 47 pixels
+and 50.375 dB, while reconciliation preserves CPU/GPU internal agreement. The remaining
+outliers are coverage boundaries, so this admits lit normal maps with measured boundary
+tolerance rather than a pixel-identical claim. The real Three.js passing corpus is now
+11 scenarios; shadow maps and comparison samplers remain outside it.
 
 ## Rejected GPU changes and the admission boundary
 

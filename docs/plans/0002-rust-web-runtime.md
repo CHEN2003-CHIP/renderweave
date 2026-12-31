@@ -216,12 +216,18 @@ each interpreter/VM entry call. Physical clearcoat consequently matches GPU with
 level (202/200/196 differing pixels) and passes the real Three.js gate. Shadows/shadow
 samplers, WebGL2 and broader public corpora remain open. A lit textured Standard PBR
 gate combines DataTexture sampling, `vMapUv`, non-comparison sampler bindings and light
-structs with at most one-level CPU/GPU differences; the passing corpus is now ten
-scenarios. CPU rasterization now supplies analytic varying derivatives through Private
-globals, locals and helper arguments; derivative shaders bypass the compiled VM.
-Normal-map CPU/GPU disagreement fell from about 1,300 pixels to 68/70/72 pixels (only
-three edge outliers on frame two). CPU and GPU now approximately agree but both still
-diverge from the Chrome oracle on the steep fixture, so normal maps are not admitted.
+structs with at most one-level CPU/GPU differences. CPU rasterization now supplies
+analytic varying derivatives through Private globals, locals and helper arguments;
+derivative shaders bypass the compiled VM. The normal-map probe also exposed two
+backend integration faults: framebuffer derivatives are Y-down while WebGL `dFdy` is
+Y-up, and GPU coverage reconciliation evaluated recovered fragments without derivative
+state. Translating `dFdy(expr)` to `-dFdy(expr)` in the shared GLSL path and reusing the
+CPU perspective-derivative helpers in reconciliation make both backends agree within one
+channel level on every tested frame. At 160x90 the final frame reaches 48.315 dB (CPU,
+10 differing pixels) and 48.303 dB (GPU+reconcile, 48 differing pixels) against the
+Chrome SwiftShader screenshot; the residual is confined to coverage boundaries. Normal
+maps are admitted with that measured boundary tolerance, bringing the real Three.js
+passing corpus to eleven scenarios.
 End-to-end batching, persistent
 resources that beat reallocation and native GPU stencil/partial-depth pipelines also
 remain open.

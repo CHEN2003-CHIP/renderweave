@@ -50,5 +50,9 @@ function setupThreeBench(THREE, canvas, width, height) {
     renderer.render(scene, camera);
   };
   renderAt.gl = renderer.getContext();
+  renderAt.withoutNormalMap = () => {
+    material.normalMap = null;
+    material.needsUpdate = true;
+  };
   return renderAt;
 }

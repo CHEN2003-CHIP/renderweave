@@ -41,9 +41,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   reused CPU fragment invocations; resetting initialized globals per invocation brings
   clearcoat within one-level CPU/GPU agreement and adds a passing Physical gate.
   Textured Standard PBR with `vMapUv`, a non-comparison sampler and light structs stays
-  within one-level CPU/GPU rounding; the passing corpus now has ten scenarios. Analytic
-  varying derivatives now propagate through helpers and bring NormalMap CPU/GPU within
-  68–72 differing pixels, but Chrome-oracle discrepancies keep it excluded.
+  within one-level CPU/GPU rounding. Analytic varying derivatives propagate through
+  helpers, `dFdy` uses WebGL's Y-up window convention on both backends, and GPU coverage
+  reconciliation receives the same derivative state as full CPU rasterization. A real
+  lit NormalMap now agrees between CPU and GPU within one channel level on every frame.
+  Its 160x90 final frame reaches 48.315 / 48.303 dB against the Chrome SwiftShader
+  screenshot for CPU / GPU+reconcile; the small residual is at coverage boundaries. The
+  passing real Three.js corpus now has eleven scenarios.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

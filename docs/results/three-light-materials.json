@@ -15,6 +15,7 @@
       "fixtures/web/three-physical.js"
     ]
   },
+  "passing_real_three_scenarios": 11,
   "compatibility": {
     "phong": {
       "material": "MeshPhongMaterial color 0x44aa88, specular 0xffffff, shininess 80",
@@ -95,25 +96,61 @@
       "maximum_channel_difference": 1,
       "gpu_render_success": true
     },
-    "normal_map_failed_gate": {
-      "material": "MeshStandardMaterial with 2x2 nearest RGBA DataTexture normalMap, roughness 0.55, metalness 0.2",
+    "normal_map": {
+      "material": "MeshStandardMaterial with a 64x64 nearest RGBA checker DataTexture normalMap, roughness 0.55, metalness 0.2",
+      "fixture": "fixtures/web/three-normal-map.js",
       "lights": "ambient plus one directional",
       "resolution": "160x90",
       "frames": 3,
-      "pre_derivative_cpu_gpu_different_pixels": [1310, 1297, 1302],
-      "pre_derivative_maximum_channel_difference": [39, 37, 36],
-      "post_derivative_cpu_gpu_different_pixels": [68, 70, 72],
-      "post_derivative_maximum_channel_difference": [1, 1, 28],
-      "post_derivative_pixels_differing_by_more_than_one": [0, 0, 3],
-      "chrome_last_frame_oracle": {
-        "cpu_different_pixels": 2581,
-        "cpu_psnr_db": 16.9732,
-        "gpu_different_pixels": 2581,
-        "gpu_psnr_db": 16.9793
+      "derivative_history": {
+        "before_varying_derivatives": {
+          "cpu_gpu_different_pixels": [1310, 1297, 1302],
+          "maximum_channel_difference": [39, 37, 36]
+        },
+        "after_helper_propagation": {
+          "cpu_gpu_different_pixels": [68, 70, 72],
+          "maximum_channel_difference": [1, 1, 28],
+          "pixels_differing_by_more_than_one": [0, 0, 3],
+          "last_frame_chrome_cpu_psnr_db": 16.9732,
+          "last_frame_chrome_gpu_psnr_db": 16.9793,
+          "last_frame_chrome_different_pixels": 2581
+        }
       },
-      "cpu_change": "interpolated varying derivatives propagate through private globals, locals and helper arguments; derivative shaders bypass the compiled VM",
-      "remaining_gap": "CPU and GPU now approximately agree, but both still differ substantially from the Chrome SwiftShader screenshot oracle on this steep synthetic normal texture",
-      "status": "not admitted; CPU/GPU convergence improved, Chrome normal-map semantics and edge agreement remain unresolved"
+      "final": {
+        "cpu_gpu_different_pixels": [133, 6, 38],
+        "maximum_channel_difference": 1,
+        "channels_differing_by_more_than_one": 0,
+        "chrome_last_frame_oracle": {
+          "cpu": {
+            "different_pixels": 10,
+            "mean_absolute_channel_difference": 0.01625,
+            "maximum_channel_difference": 96,
+            "mse": 0.958426,
+            "psnr_db": 48.315
+          },
+          "gpu_reconcile": {
+            "different_pixels": 48,
+            "mean_absolute_channel_difference": 0.018889,
+            "maximum_channel_difference": 96,
+            "mse": 0.961065,
+            "psnr_db": 48.303
+          }
+        },
+        "gpu_raw_without_reconcile": {
+          "different_pixels": 47,
+          "mean_absolute_channel_difference": 0.013889,
+          "maximum_channel_difference": 96,
+          "mse": 0.596435,
+          "psnr_db": 50.375
+        }
+      },
+      "fixes": [
+        "interpolated varying derivatives propagate through private globals, locals and helper arguments; derivative shaders bypass the compiled VM",
+        "dFdy calls are negated in the backend-neutral GLSL path so framebuffer Y-down rates become WebGL window-space Y-up derivatives on both backends",
+        "GPU coverage reconciliation uses the same perspective weight derivatives and varying propagation helpers as the full CPU raster path"
+      ],
+      "remaining_gap": "The final frame is visually close but not pixel-identical to Chrome. Both backends retain a few coverage-boundary pixels; PSNR is 48.315 dB for CPU and 48.303 dB for GPU+reconcile, with a maximum channel difference of 96 on one contour pixel.",
+      "status": "passes CPU and GPU+reconcile gates; admitted to the real Three.js corpus with boundary quality reported explicitly"
     }
   },
   "release_multi_point_observation": {

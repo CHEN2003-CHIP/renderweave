@@ -719,3 +719,89 @@ globalThis.__rw_three_standard_map_ready = true;
         "textured Standard material was not sampled: {lit}"
     );
 }
+
+/// Normal-map gate: Three.js perturbs the surface normal from `dFdx`/`dFdy` when the mesh
+/// has no tangent attribute. Enable and disable the map on the same mesh so the test proves
+/// the tangent-space derivative path changes real pixels, rather than only compiling.
+#[test]
+#[ignore = "set RW_THREE_PATH to the SHA-256-verified Three.js 0.160.0 build/three.module.js"]
+fn three_renderer_draws_normal_mapped_standard_material() {
+    let path = env::var("RW_THREE_PATH").expect("RW_THREE_PATH must point to Three.js 0.160.0");
+    let module = path.replace('\\', "/");
+    let fixture = include_str!("../../../fixtures/web/three-normal-map.js");
+    let html = format!(
+        r#"<!doctype html><html><head><style>
+        html, body {{ margin: 0; width: 100%; height: 100%; background: #000; }}
+        canvas {{ display: block; width: 160px; height: 90px; }}
+        </style></head><body><canvas id="stage" width="160" height="90"></canvas>
+        <script type="module">
+import * as THREE from "{module}";
+{fixture}
+const render = setupThreeBench(THREE, document.querySelector('#stage'), 160, 90);
+globalThis.__rw_three_normal_map_render = render;
+globalThis.__rw_three_normal_map_ready = true;
+</script></body></html>"#
+    );
+    let mut document = ScriptedWebDocument::new(
+        &html,
+        WebRenderOptions {
+            width: 160,
+            height: 90,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            if (globalThis.__rw_three_normal_map_ready !== true) throw new Error('Three.js normal-map module did not finish');
+            const expectedWarnings = [
+                'THREE.WebGLRenderer: WebGL 1 support was deprecated in r153 and will be removed in r163.',
+                'THREE.WebGLRenderer: EXT_blend_minmax extension not supported.',
+                'THREE.WebGLRenderer: OES_vertex_array_object extension not supported.',
+            ];
+            const unexpected = __rw_console_messages.filter(message => !expectedWarnings.includes(message));
+            if (unexpected.length) throw new Error(unexpected.join(' | '));
+            ",
+        )
+        .unwrap();
+    document
+        .execute("globalThis.__rw_three_normal_map_render(0.0);")
+        .unwrap();
+    let mapped = document.render_at_time(0.0).unwrap();
+    document
+        .execute(
+            r"
+            const render = globalThis.__rw_three_normal_map_render;
+            const gl = render.gl;
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('normal-map draw produced a WebGL error');
+            render.withoutNormalMap();
+            render(0.0);
+            ",
+        )
+        .unwrap();
+    let flat = document.render_at_time(0.0).unwrap();
+    assert!(
+        document.diagnostics().is_empty(),
+        "{}",
+        document.diagnostics().join(" | ")
+    );
+    let mapped_pixels = mapped.pixels();
+    let flat_pixels = flat.pixels();
+    let visible = mapped_pixels
+        .chunks_exact(4)
+        .filter(|pixel| pixel[0] > 20 && pixel[1] > 40 && pixel[2] > 40)
+        .count();
+    let changed = mapped_pixels
+        .chunks_exact(4)
+        .zip(flat_pixels.chunks_exact(4))
+        .filter(|(mapped, flat)| (0..3).any(|channel| mapped[channel].abs_diff(flat[channel]) > 2))
+        .count();
+    assert!(
+        visible > 500,
+        "normal-mapped Standard material was not visible: {visible}"
+    );
+    assert!(
+        changed > 500,
+        "enabling normalMap did not exercise tangent derivatives: {changed} pixels changed"
+    );
+}

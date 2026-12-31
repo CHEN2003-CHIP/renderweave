@@ -652,7 +652,7 @@ fn interpreter_propagates_varying_derivatives_through_helpers() {
         .execute_with_derivatives(&inputs, &dx, &dy, [0.0; 4])
         .unwrap()
         .unwrap();
-    let expected = [-0.25, 0.5, 0.75, 0.625];
+    let expected = [-0.25, 0.5, -0.75, 0.625];
     for (actual, expected) in actual.into_iter().zip(expected) {
         assert!((actual - expected).abs() < 1.0e-6, "{actual} vs {expected}");
     }
