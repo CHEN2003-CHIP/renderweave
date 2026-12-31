@@ -24,6 +24,8 @@ Drop-shadow is a chain operation: it blurs the current premultiplied source alph
 bilinear-samples subpixel offsets, premultiplies the selected color, and outputs the
 shadow composited behind the processed source. This differs from the Canvas `shadow*`
 drawing attributes, which composite an offset shadow before a separate unfiltered source.
+The CSS drop-shadow blur length is used directly as Gaussian standard deviation; Canvas
+`shadowBlur` instead uses half that value.
 
 The shared isolated-source path applies filters to the same drawing operations as shadows,
 including rectangles, paths, strokes, text and drawImage. Filters are then shadowed and
@@ -64,7 +66,7 @@ fixture without claiming arbitrary-site
 filter compatibility or byte identity. No new performance or token claim is made.
 
 Drop-shadow has a separate 96x96 Chrome oracle in
-[chrome-canvas-drop-shadow-oracle.md](chrome-canvas-drop-shadow-oracle.md): it measured
-41.104 dB PSNR, mean absolute channel difference 0.276620, maximum 52 and 148 channels
-above sixteen. Its larger blur/antialias-tail boundary is recorded separately and does
-not reuse the color-only filter score.
+[chrome-canvas-drop-shadow-oracle.md](chrome-canvas-drop-shadow-oracle.md): after an
+oracle-driven fix that uses the drop-shadow blur length directly as Gaussian standard
+deviation, it measured 53.159 dB PSNR, mean absolute channel difference 0.082682, maximum
+14 and no channels above sixteen. It remains separate from the color-only filter score.

@@ -12,11 +12,11 @@
     "--window-size=96,96"
   ],
   "channels": 27648,
-  "mse": 5.042390046296297,
-  "psnr_db": 41.10443924049031,
-  "mean_absolute_channel_difference": 0.27662037037037035,
-  "maximum_channel_difference": 52,
-  "channels_over_four_levels": 429,
-  "channels_over_sixteen_levels": 148,
+  "mse": 0.31416377314814814,
+  "psnr_db": 53.15924256640499,
+  "mean_absolute_channel_difference": 0.08268229166666667,
+  "maximum_channel_difference": 14,
+  "channels_over_four_levels": 104,
+  "channels_over_sixteen_levels": 0,
   "boundary": "Rust PPM final frame versus real Chrome Page screenshot for fractional-offset, blurred and chained CSS drop-shadow filters with independent coverage and blur implementations"
 }

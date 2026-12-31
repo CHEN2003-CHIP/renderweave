@@ -118,10 +118,11 @@ channel difference **0.083695**, maximum 18, with 83 of 27,648 channels above fo
 and one above sixteen. The oracle caught and verified a corrected partial-sepia matrix.
 See [Canvas filters](results/canvas-filters.md) and
 [Chrome filter oracle](results/chrome-canvas-filter-oracle.md). The oracle fixture does
-not include drop-shadow. A separate drop-shadow fixture measured **41.104 dB PSNR**,
-mean absolute channel difference **0.276620**, maximum 52 and 148 channels above sixteen;
-its blurred/subpixel tails are a recorded quality boundary rather than being mixed into
-the color-only score. See [drop-shadow oracle](results/chrome-canvas-drop-shadow-oracle.md).
+not include drop-shadow. After fixing blur mapping to use the drop-shadow length directly
+as Gaussian standard deviation, a separate fixture measured **53.159 dB PSNR**, mean
+absolute channel difference **0.082682**, maximum 14 and no channels above sixteen. It
+remains separate from the color-only score. See
+[drop-shadow oracle](results/chrome-canvas-drop-shadow-oracle.md).
 URL and SVG-reference filters remain explicit syntax errors that
 retain prior state.
 

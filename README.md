@@ -663,9 +663,9 @@ profiles or unrelated Chromium services:
   96x96 Chrome 159 filter fixture measured **54.339 dB PSNR**, mean absolute channel
   difference **0.083695**, maximum 18 and one of 27,648 channels above sixteen. Evidence
   is in [canvas-filters.md](docs/results/canvas-filters.md). A separate drop-shadow
-  fixture measured **41.104 dB PSNR**, mean absolute channel difference **0.276620**,
-  maximum 52 and 148 channels above sixteen; its weaker blur-tail boundary is kept
-  separate in [chrome-canvas-drop-shadow-oracle.md](docs/results/chrome-canvas-drop-shadow-oracle.md).
+  fixture exposed and fixed the Gaussian blur mapping, then measured **53.159 dB PSNR**,
+  mean absolute channel difference **0.082682**, maximum 14 and no channels above sixteen.
+  Evidence is in [chrome-canvas-drop-shadow-oracle.md](docs/results/chrome-canvas-drop-shadow-oracle.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
 `rweave render-web-preview` / `render_web` and MCP `render_web_preview` / `render_web`.

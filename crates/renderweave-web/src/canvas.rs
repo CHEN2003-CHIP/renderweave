@@ -3322,7 +3322,7 @@ fn apply_drop_shadow_filter(
         .map(|pixel| f32::from(pixel.alpha()) / 255.0)
         .collect::<Vec<_>>();
     if blur > 0.0 {
-        alpha = blur_scalar(&alpha, width, height, blur * 0.5);
+        alpha = blur_scalar(&alpha, width, height, blur);
     }
     let sample = |x: f32, y: f32| {
         let x0 = x.floor() as isize;
