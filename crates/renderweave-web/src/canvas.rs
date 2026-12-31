@@ -212,7 +212,7 @@ struct GlslFragment {
 
 enum GlslRenderOutput {
     Fragments(Vec<GlslFragment>),
-    Gpu(renderweave_glsl::gpu::GpuFrame),
+    Gpu(renderweave_glsl::gpu::GpuFrame, bool),
 }
 
 impl Default for WebGlAttribute {
@@ -1209,7 +1209,7 @@ impl CanvasSurface {
             GlslRenderOutput::Fragments(fragment_writes) => {
                 apply_glsl_fragment_writes(&mut inner, &fragment_writes);
             }
-            GlslRenderOutput::Gpu(frame) => apply_gpu_frame(&mut inner, &frame),
+            GlslRenderOutput::Gpu(frame, front) => apply_gpu_frame(&mut inner, &frame, front),
         }
         true
     }
@@ -3145,7 +3145,9 @@ fn collect_glsl_fragments(
             if std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0") {
                 reconcile_gpu_coverage(program, textures, vertices, &mut frame)?;
             }
-            return Ok(GlslRenderOutput::Gpu(frame));
+            let front = vertices.len() == 3
+                && triangle_is_front(state, &vertices[0], &vertices[1], &vertices[2]);
+            return Ok(GlslRenderOutput::Gpu(frame, front));
         }
     }
     let mut writes = Vec::new();
@@ -3298,7 +3300,7 @@ fn gpu_fragment_admission(
             ]
         && depth_is_clear
         && cull_passes
-        && !state.stencil_enabled
+        && (!state.stencil_enabled || reconcile && vertices.len() == 3)
         && (reconcile
             || (!state.scissor_enabled && !state.blend_enabled && state.color_mask == [true; 4]))
 }
@@ -3439,7 +3441,7 @@ fn reconcile_gpu_coverage(
 }
 
 #[allow(clippy::cast_precision_loss, clippy::too_many_lines)]
-fn apply_gpu_frame(inner: &mut CanvasInner, frame: &renderweave_glsl::gpu::GpuFrame) {
+fn apply_gpu_frame(inner: &mut CanvasInner, frame: &renderweave_glsl::gpu::GpuFrame, front: bool) {
     if frame.width() != inner.width || frame.height() != inner.height {
         return;
     }
@@ -3476,9 +3478,50 @@ fn apply_gpu_frame(inner: &mut CanvasInner, frame: &renderweave_glsl::gpu::GpuFr
             }
             let pixel_index = y as usize * inner.width as usize + x as usize;
             let depth = frame.depths()[pixel_index];
-            if depth_enabled
-                && !depth_passes(depth_func, depth, inner.webgl.depth_buffer[pixel_index])
-            {
+            let depth_pass = !depth_enabled
+                || depth_passes(depth_func, depth, inner.webgl.depth_buffer[pixel_index]);
+            let stencil_pass = if inner.webgl.stencil_enabled {
+                let (function, fail, depth_fail, pass, write_mask) = if front {
+                    (
+                        inner.webgl.stencil_front_func,
+                        inner.webgl.stencil_fail,
+                        inner.webgl.stencil_depth_fail,
+                        inner.webgl.stencil_pass,
+                        inner.webgl.stencil_write_mask,
+                    )
+                } else {
+                    (
+                        inner.webgl.stencil_back_func,
+                        inner.webgl.stencil_back_fail,
+                        inner.webgl.stencil_back_depth_fail,
+                        inner.webgl.stencil_back_pass,
+                        inner.webgl.stencil_back_write_mask,
+                    )
+                };
+                let stored = u32::from(inner.webgl.stencil_buffer[pixel_index]);
+                let value_mask = inner.webgl.stencil_value_mask;
+                let reference = inner.webgl.stencil_ref.cast_unsigned() & value_mask;
+                let passes = comparison_passes_u32(function, reference, stored & value_mask);
+                let operation = if !passes {
+                    fail
+                } else if !depth_pass {
+                    depth_fail
+                } else {
+                    pass
+                };
+                let updated = apply_stencil_op(
+                    operation,
+                    stored,
+                    inner.webgl.stencil_ref.cast_unsigned(),
+                    write_mask,
+                );
+                inner.webgl.stencil_buffer[pixel_index] =
+                    u8::try_from(updated & 0xFF).unwrap_or_default();
+                passes
+            } else {
+                true
+            };
+            if !depth_pass || !stencil_pass {
                 continue;
             }
             if depth_enabled && depth_writes {

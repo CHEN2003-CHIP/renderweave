@@ -402,8 +402,9 @@ GPU output is not byte-identical to CPU output. At 160x90 across 30 frames, SSIM
 
 The hardware unit gates also verify an opaque uniform-color draw and Naga texture/sampler
 binding readback. Edge coverage and alpha/compositing conformance remain open, hence the
-explicit opt-in and CPU fallback. No claim is made yet for blended, multisampled,
-stencil-tested, multi-draw or arbitrary WebGL content.
+explicit opt-in and CPU fallback. No claim is made yet for multisampled, independent
+multi-draw or arbitrary WebGL content; blend, masks, scissor and single-triangle stencil
+are available through the strict reconciliation compositor below.
 
 ## Optional CPU coverage reconciliation
 
@@ -428,10 +429,18 @@ single-triangle fragment, while CPU applies the same premultiplied composition r
 the general path. The custom transfer vertex stage now converts GL clip-space depth with
 `(z + w) / 2` into WebGPU NDC depth, so a GPU draw updates the CPU depth buffer with the
 correct window depth for following draws. Under `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`,
-all 26 WebRuntime headless tests pass, including the original exact-pixel depth write /
-mask, culling, stencil fallback, blend, additive blend, color-mask and scissor assertions.
+all 27 WebRuntime headless tests pass, including the original exact-pixel depth write /
+mask, culling, stencil, blend, additive blend, color-mask and scissor assertions. In
+reconciled mode the CPU compositor applies single-triangle stencil comparisons,
+references, value/write masks, per-face operations, and stencil-fail updates after GPU
+fragment evaluation. The added exact-pixel test switches front/back classification and
+`FRONT`/`BACK` state, then checks REPLACE/INVERT, distinct write masks and a REPLACE fail
+operation. The depth-fail transition is encoded but is not claimed as validated: a normal
+fragment in an admitted depth-enabled draw passes the clear-depth comparison.
 The final reconciled release observation was 1,929.63 ms versus 1,764.53 ms for the fast
 default, both with hash `077d331341bbc782`.
+After the stencil extension, one default-mode release validation took 57.82 ms init and
+1,688.51 ms for 30 frames (1,746.33 ms total), again with hash `077d331341bbc782`.
 
 Coverage reconciliation also supports multiple triangles within one draw call (including
 the CPU-expanded strips and fans) when depth, blend and culling are disabled. CPU geometry
@@ -456,7 +465,7 @@ Two follow-up experiments were measured and deliberately not kept.
    rasterizer intentionally includes a boundary column required by the exact-pixel test.
    This is a top-left/inclusive-edge policy difference, not a Y-axis flip. The CPU
    coverage coordinator now reproduces the exact-pixel CPU policy, and reconciled mode
-   admits blend/color-mask/scissor states that pass the full 26-test headless suite. The
+   admits blend/color-mask/scissor states that pass the full 27-test headless suite. The
    unreconciled fast default retains the narrower admission; broader multi-draw corpora
    remain required before widening it.
 3. Using `Rgba8Unorm` instead of `Rgba16Float` for the fast target was slower despite

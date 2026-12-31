@@ -1533,6 +1533,94 @@ fn webgl_glsl_depth_mask_clear_culling_and_stencil_change_pixels() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
+fn webgl_stencil_separate_faces_apply_ref_masks_and_operations() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 16px; height: 16px; }
+    </style></head><body><canvas id="stage" width="16" height="16"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const vertex = gl.createShader(gl.VERTEX_SHADER);
+        gl.shaderSource(vertex, `precision highp float;
+            attribute vec2 position;
+            void main() { gl_Position = vec4(position, 0.0, 1.0); }`);
+        gl.compileShader(vertex);
+        if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(vertex));
+        const fragment = gl.createShader(gl.FRAGMENT_SHADER);
+        gl.shaderSource(fragment, 'precision highp float; uniform vec4 tint; void main(){ gl_FragColor = tint; }');
+        gl.compileShader(fragment);
+        if (!gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(fragment));
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+        gl.bindAttribLocation(program, 0, 'position');
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        const tint = gl.getUniformLocation(program, 'tint');
+        const positions = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.9,-0.9, 0.9,-0.9, 0,0.9]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        const draw = (r, g, b, a) => { gl.uniform4f(tint, r, g, b, a); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+        const expect = (expected, label) => {
+            const pixel = new Uint8Array(4);
+            gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            if (pixel.join(',') !== expected.join(',')) throw new Error(label + ': ' + pixel.join(','));
+        };
+
+        gl.clearColor(0, 0, 0, 1); gl.clearStencil(0); gl.stencilMask(0xff);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.enable(gl.STENCIL_TEST);
+        gl.stencilFuncSeparate(gl.FRONT, gl.ALWAYS, 0x11, 0xff);
+        gl.stencilFuncSeparate(gl.BACK, gl.NEVER, 0x22, 0xff);
+        gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.REPLACE);
+        gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.REPLACE);
+        gl.stencilMaskSeparate(gl.FRONT, 0xff); gl.stencilMaskSeparate(gl.BACK, 0xff);
+        gl.frontFace(gl.CW); draw(0, 1, 0, 1);
+        expect([0,0,0,255], 'back-facing triangle used front stencil comparison');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.frontFace(gl.CCW); draw(1, 0, 0, 1);
+        expect([255,0,0,255], 'front-facing triangle used back stencil comparison');
+
+        gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.frontFace(gl.CW);
+        gl.stencilMaskSeparate(gl.FRONT, 0xff); gl.stencilMaskSeparate(gl.BACK, 0x0f);
+        gl.stencilFuncSeparate(gl.FRONT, gl.ALWAYS, 0x03, 0xff);
+        gl.stencilFuncSeparate(gl.BACK, gl.ALWAYS, 0xab, 0xff);
+        gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.INVERT);
+        gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.REPLACE);
+        draw(0, 1, 0, 1); expect([0,255,0,255], 'back stencil pass rejected color');
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.stencilFuncSeparate(gl.BACK, gl.EQUAL, 0x0b, 0xff);
+        gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(1, 0, 0, 1);
+        expect([255,0,0,255], 'back stencil ref, operation or write mask was not applied');
+
+        gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.stencilMaskSeparate(gl.BACK, 0xff);
+        gl.stencilFuncSeparate(gl.BACK, gl.NEVER, 0x0d, 0xff);
+        gl.stencilOpSeparate(gl.BACK, gl.REPLACE, gl.KEEP, gl.KEEP);
+        draw(0, 1, 0, 1); expect([0,0,0,255], 'stencil-failing draw wrote color');
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.stencilFuncSeparate(gl.BACK, gl.EQUAL, 0x0d, 0xff);
+        gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(1, 0, 0, 1); expect([255,0,0,255], 'stencil-fail operation did not update storage');
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('separate stencil state set a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        document.render_at_time(0.0).unwrap().pixel(8, 8),
+        Some([255, 0, 0, 255])
+    );
+}
+
+#[test]
 fn webgl_tex_image_accepts_canvas_imagedata_flip_and_premultiply() {
     let html = r#"<!doctype html><html><body><canvas id="stage" width="8" height="8"></canvas><script>
         const gl = document.querySelector('#stage').getContext('webgl');

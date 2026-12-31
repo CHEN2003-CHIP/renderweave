@@ -157,11 +157,18 @@ shading only mismatched edge pixels, at roughly 3–5 ms per warm 1280x720 frame
 default remains GPU-native coverage until broader conformance expansion is ready.
 Reconciled mode now also admits blend, additive blend, color masks and scissor through
 the CPU compositor, and corrected GL-to-WebGPU depth conversion (`(z+w)/2`) lets later
-CPU draws compare against GPU-written depth. All 26 WebRuntime headless tests pass with
+CPU draws compare against GPU-written depth. All 27 WebRuntime headless tests pass with
 `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`; the narrow fast default remains unchanged.
 The coordinator also handles multiple triangles inside one draw (strip/fan-expanded) when
 depth, blend and culling are off, using CPU coverage union and last-covering-triangle
 replay only for edge mismatches. Independent multi-draw batching remains open.
+Single-triangle stencil references, value/write masks and per-face func/operations run in
+the reconciled CPU compositor after GPU fragment evaluation. A separate-face pixel test
+covers front/back selection, REPLACE/INVERT, stencil-fail updates and different write masks;
+the full 27-test headless suite passes under GPU+reconcile, while the fast default still
+rejects stencil. The depth-fail transition is encoded in the same state machine but normal
+admitted fragments pass a depth-enabled draw's clear-depth comparison, so that transition
+remains unvalidated and is not claimed as a current capability.
 An `Rgba8Unorm` fast-target experiment was also reverted: despite half the readback bytes,
 three 1280x720 runs regressed to 1,939.68–2,044.88 ms and 39–52 ms warm frames, so the
 RGBA16Float path remains faster on the measured adapter.
