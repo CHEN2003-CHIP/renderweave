@@ -427,6 +427,7 @@ struct QueuedNativeBlend {
     textures: HashMap<u32, OwnedNativeTexture>,
     blend: GpuBlendMode,
     depth: GpuDepthState,
+    color_mask: [bool; 4],
 }
 
 struct NativeBlendBatch {
@@ -4633,7 +4634,8 @@ fn collect_glsl_fragments(
         batch_active || std::env::var_os("RW_GPU_DEFER_BLEND").is_some_and(|value| value != "0");
     let native_blend = (native_destination.is_some() || batch_active)
         && gpu_native_composite_admission(state, canvas_width, canvas_height, vertices)
-        && (!state.depth_enabled || defer_requested);
+        && (!state.depth_enabled || defer_requested)
+        && (state.color_mask == [true; 4] || defer_requested);
     let gpu_admitted =
         native_blend || gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
     if std::env::var_os("RW_GPU_TRACE").is_some() {
@@ -4667,6 +4669,13 @@ fn collect_glsl_fragments(
                 GpuScissor::Disabled => None,
                 GpuScissor::Rect(rectangle) => Some(rectangle),
             };
+            let color_mask_bits = state
+                .color_mask
+                .iter()
+                .enumerate()
+                .fold(0_u8, |bits, (channel, enabled)| {
+                    bits | (u8::from(*enabled) << channel)
+                });
             let defer = defer_requested;
             if defer {
                 if gpu_blend.batch.is_none()
@@ -4686,13 +4695,14 @@ fn collect_glsl_fragments(
                     });
                 }
                 let pushed = gpu_blend.batch.as_mut().is_some_and(|batch| {
-                    batch.session.push_with_depth(
+                    batch.session.push_with_state(
                         program,
                         &hardware_vertices,
                         textures,
                         blend,
                         scissor,
                         native_depth,
+                        color_mask_bits,
                     )
                 });
                 if pushed {
@@ -4706,6 +4716,7 @@ fn collect_glsl_fragments(
                             .collect(),
                         blend,
                         depth: native_depth,
+                        color_mask: state.color_mask,
                     });
                     return Ok(GlslRenderOutput::DeferredGpu);
                 }
@@ -4999,7 +5010,6 @@ fn gpu_native_composite_state_admission(state: &WebGlState, width: u32, height: 
             || (GpuCompareFunction::from_webgl(state.depth_func).is_some()
                 && gpu_native_depth_target_supported(state, width, height)))
         && !state.stencil_enabled
-        && state.color_mask == [true; 4]
         && state.viewport
             == [
                 0,
@@ -5855,7 +5865,14 @@ fn replay_native_blend_pixel(
             channel_from_unit(color[2].clamp(0.0, 1.0)),
             channel_from_unit(color[3].clamp(0.0, 1.0)),
         ];
-        *result = blend_rgba(draw.blend, source, *result);
+        let previous = *result;
+        let mut blended = blend_rgba(draw.blend, source, previous);
+        for (channel, value) in blended.iter_mut().enumerate() {
+            if !draw.color_mask[channel] {
+                *value = previous[channel];
+            }
+        }
+        *result = blended;
         let alpha = result[3];
         for channel in &mut result[..3] {
             *channel = (*channel).min(alpha);

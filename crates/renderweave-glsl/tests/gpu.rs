@@ -324,6 +324,28 @@ fn hardware_composite_session_batches_ordered_uniform_snapshots() {
             assert!((actual - expected).abs() < 0.003, "{actual} vs {expected}");
         }
     }
+
+    program
+        .set_uniform(tint, UniformValue::FloatVector(vec![1.0, 0.0, 0.0, 1.0]))
+        .unwrap();
+    let masked_destination = [10_u8, 20, 30, 255].repeat(16);
+    let mut masked =
+        GpuCompositeSession::new(4, 4, &masked_destination).expect("masked GPU session");
+    assert!(masked.push_with_state(
+        &program,
+        &vertices,
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState::default(),
+        0b0101,
+    ));
+    let frame = masked.finish().expect("masked frame");
+    for pixel in frame.pixels().chunks_exact(4) {
+        for (actual, expected) in pixel.iter().zip([1.0, 20.0 / 255.0, 0.0, 1.0]) {
+            assert!((actual - expected).abs() < 0.003, "{actual} vs {expected}");
+        }
+    }
 }
 
 #[test]

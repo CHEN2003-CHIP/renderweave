@@ -483,6 +483,7 @@ struct BlendPipelineKey {
     blend: GpuBlendMode,
     compare: GpuCompareFunction,
     depth_write: bool,
+    color_mask: u8,
 }
 
 struct GpuArgument {
@@ -863,11 +864,13 @@ impl GpuPipeline {
         runtime: &GpuRuntime,
         blend: GpuBlendMode,
         depth: GpuDepthState,
+        color_mask: u8,
     ) -> Option<Arc<RenderPipeline>> {
         let key = BlendPipelineKey {
             blend: blend.pipeline_identity(),
             compare: depth.compare,
             depth_write: depth.write,
+            color_mask,
         };
         let pipelines = self
             .blend_pipelines
@@ -916,7 +919,7 @@ impl GpuPipeline {
                         targets: &[Some(ColorTargetState {
                             format: COMPOSITE_TARGET_FORMAT,
                             blend: Some(blend_state(blend)),
-                            write_mask: ColorWrites::ALL,
+                            write_mask: ColorWrites::from_bits_truncate(u32::from(color_mask)),
                         })],
                     }),
                     multiview_mask: None,
@@ -1017,6 +1020,7 @@ struct GpuSessionDraw<'a> {
     blend: GpuBlendMode,
     scissor: Option<[u32; 4]>,
     depth: GpuDepthState,
+    color_mask: u8,
 }
 
 struct GpuBatchTarget {
@@ -1641,6 +1645,21 @@ impl GpuCompositeSession {
         scissor: Option<[u32; 4]>,
         depth: GpuDepthState,
     ) -> bool {
+        self.push_with_state(program, vertices, textures, blend, scissor, depth, 0x0F)
+    }
+
+    /// Encodes one ordered draw with explicit depth and RGBA color-write mask bits.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_with_state(
+        &mut self,
+        program: &Program,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        blend: GpuBlendMode,
+        scissor: Option<[u32; 4]>,
+        depth: GpuDepthState,
+        color_mask: u8,
+    ) -> bool {
         if program
             .encode_composite_session_draw(
                 self.runtime,
@@ -1652,6 +1671,7 @@ impl GpuCompositeSession {
                     blend,
                     scissor,
                     depth,
+                    color_mask: color_mask & 0x0F,
                 },
             )
             .is_none()
@@ -1850,6 +1870,7 @@ impl Program {
             blend,
             scissor,
             depth,
+            color_mask,
         } = draw;
         if target.width == 0
             || target.height == 0
@@ -1898,7 +1919,7 @@ impl Program {
         {
             return None;
         }
-        let selected_pipeline = pipeline.composite_pipeline(runtime, blend, depth)?;
+        let selected_pipeline = pipeline.composite_pipeline(runtime, blend, depth, color_mask)?;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("RenderWeave GPU session draw"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2028,7 +2049,7 @@ impl Program {
                     return None;
                 }
                 composite_pipeline =
-                    pipeline.composite_pipeline(runtime, blend, GpuDepthState::default())?;
+                    pipeline.composite_pipeline(runtime, blend, GpuDepthState::default(), 0x0F)?;
                 (composite_pipeline.as_ref(), true, scissor)
             }
         };
