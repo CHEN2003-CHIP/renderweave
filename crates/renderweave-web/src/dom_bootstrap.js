@@ -1207,6 +1207,13 @@ class __RWWebGLRenderingContext {
     vertexAttrib4f(index, x, y, z, w) {
         if (!__rw_webgl_vertex_attrib_constant(this.__handle, index | 0, Number(x), Number(y), Number(z), Number(w))) this.__setError(this.INVALID_VALUE);
     }
+    vertexAttrib1f(index, x) { this.vertexAttrib4f(index, x, 0, 0, 1); }
+    vertexAttrib2f(index, x, y) { this.vertexAttrib4f(index, x, y, 0, 1); }
+    vertexAttrib3f(index, x, y, z) { this.vertexAttrib4f(index, x, y, z, 1); }
+    vertexAttrib1fv(index, value) { this.vertexAttrib1f(index, value[0]); }
+    vertexAttrib2fv(index, value) { this.vertexAttrib2f(index, value[0], value[1]); }
+    vertexAttrib3fv(index, value) { this.vertexAttrib3f(index, value[0], value[1], value[2]); }
+    vertexAttrib4fv(index, value) { this.vertexAttrib4f(index, value[0], value[1], value[2], value[3]); }
     createShader(type) {
         if (type !== this.VERTEX_SHADER && type !== this.FRAGMENT_SHADER) { this.__setError(this.INVALID_ENUM); return null; }
         return new __RWWebGLShader(type);

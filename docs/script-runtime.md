@@ -312,6 +312,10 @@ Vertex position attributes accept `BYTE`, `UNSIGNED_BYTE`, `SHORT`, `UNSIGNED_SH
 `INT`, `UNSIGNED_INT` and `FLOAT`; normalized integer components use their standard
 ranges, and default stride is derived from component size × attribute size. A normalized
 `Uint8Array` vertex test verifies the cyan triangle in final-page pixels.
+Disabled vertex attribute arrays consume their four-component constant values;
+`vertexAttrib1f/2f/3f/4f` and `vertexAttrib1fv/2fv/3fv/4fv` update those values with
+WebGL's default `(0,0,0,1)` fill behavior. The general GLSL vec3 test binds position to a
+buffer while supplying a second vec3 attribute entirely through `vertexAttrib3f`.
 `BLEND` disabled makes fragments replace the destination with `Source`. Enabled fragments
 use `SourceOver` for `blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` and additive `Plus` for
 `blendFunc(SRC_ALPHA, ONE)` / `(ONE, ONE)`. Half-alpha triangle tests verify replacement,

@@ -89,7 +89,7 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   `Image`/`<img>`，并处理 `UNPACK_FLIP_Y_WEBGL` 与预乘 Alpha；`texSubImage2D` 已支持
   RGBA8 typed-array 与 DOM 来源的局部更新。当前仍是单材质、单个
   无光照纹理的纵向切片，尚不等于完整
-  Three.js 或 WebGL 兼容。
+  Three.js 或 WebGL 兼容。常量顶点属性 `vertexAttribNf/Nfv` 也已接入统一顶点属性状态。
 - 1280×720、30 帧的真实 GSAP 页面三组试验中位值：Rust 初始化加渲染 **714 ms**，
   Chrome 捕获 **1554 ms**；峰值工作集 **130.8 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。

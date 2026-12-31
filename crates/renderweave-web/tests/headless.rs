@@ -1345,21 +1345,24 @@ fn webgl_rust_glsl_interpreter_executes_vec3_and_matrix_program() {
         const vertex = gl.createShader(gl.VERTEX_SHADER);
         gl.shaderSource(vertex, `precision highp float;
             attribute vec3 position;
+            attribute vec3 a_color;
             uniform mat4 u_transform;
             uniform vec2 u_bias;
-            void main() { gl_Position = u_transform * vec4(position + vec3(u_bias, 0.0), 1.0); }`);
+            varying vec3 v_color;
+            void main() { v_color = a_color; gl_Position = u_transform * vec4(position + vec3(u_bias, 0.0), 1.0); }`);
         gl.compileShader(vertex);
         if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(vertex));
         const fragment = gl.createShader(gl.FRAGMENT_SHADER);
         gl.shaderSource(fragment, `precision highp float;
             uniform vec3 u_rgb;
             uniform float u_alpha;
-            void main() { gl_FragColor = vec4(u_rgb, u_alpha); }`);
+            varying vec3 v_color;
+            void main() { gl_FragColor = vec4(v_color * u_rgb, u_alpha); }`);
         gl.compileShader(fragment);
         if (!gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(fragment));
         const program = gl.createProgram();
         gl.attachShader(program, vertex); gl.attachShader(program, fragment);
-        gl.bindAttribLocation(program, 0, 'position'); gl.linkProgram(program);
+        gl.bindAttribLocation(program, 0, 'position'); gl.bindAttribLocation(program, 1, 'a_color'); gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
         gl.useProgram(program);
         gl.uniformMatrix4fv(gl.getUniformLocation(program, 'u_transform'), false, new Float32Array([
@@ -1379,6 +1382,7 @@ fn webgl_rust_glsl_interpreter_executes_vec3_and_matrix_program() {
         gl.bindBuffer(gl.ARRAY_BUFFER, positions);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.9,-0.9,0, 0.9,-0.9,0, 0,0.9,0]), gl.STATIC_DRAW);
         gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        gl.disableVertexAttribArray(1); gl.vertexAttrib3f(1, 1, 1, 1);
         gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         if (gl.getError() !== gl.NO_ERROR) throw new Error('general GLSL draw raised a WebGL error');
