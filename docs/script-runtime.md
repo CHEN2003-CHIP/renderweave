@@ -338,7 +338,8 @@ constructors, swizzles, access chains, pointers, local/global stores, function c
 branches, loops, `discard`, selected math/relational operations, type conversion and
 uniforms. The linked program reflects attribute and uniform names/types through
 `getActiveAttrib`, `getActiveUniform`, `getAttribLocation` and `getUniformLocation`.
-`uniform1f/1i`, vector setters, `uniformMatrix2fv/3fv/4fv`, typed buffer uploads and
+`uniform1f/1i`, `uniform2i/3i/4i` and integer-vector array setters, floating vector
+setters, `uniformMatrix2fv/3fv/4fv`, typed buffer uploads and
 `drawArrays(TRIANGLES/TRIANGLE_STRIP/TRIANGLE_FAN)` plus indexed triangles reach the Rust
 program and Vello backing surface.
 

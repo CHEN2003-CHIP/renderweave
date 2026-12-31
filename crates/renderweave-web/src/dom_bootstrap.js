@@ -1379,6 +1379,21 @@ class __RWWebGLRenderingContext {
         if (!this.__setGlslUniform(location, Array.from(value))) this.__setError(this.INVALID_OPERATION);
     }
     uniform1iv(location, value) { this.uniform1fv(location, value); }
+    uniform2i(location, x, y) { this.uniform4f(location, x, y, 0, 0); }
+    uniform3i(location, x, y, z) { this.uniform4f(location, x, y, z, 0); }
+    uniform4i(location, x, y, z, w) { this.uniform4f(location, x, y, z, w); }
+    uniform2iv(location, value) {
+        if (location === null || location === undefined) return;
+        this.uniform2i(location, value[0], value[1]);
+    }
+    uniform3iv(location, value) {
+        if (location === null || location === undefined) return;
+        this.uniform3i(location, value[0], value[1], value[2]);
+    }
+    uniform4iv(location, value) {
+        if (location === null || location === undefined) return;
+        this.uniform4i(location, value[0], value[1], value[2], value[3]);
+    }
     uniform4f(location, x, y, z, w) {
         if (location === null || location === undefined) return;
         if (this.__setGlslUniform(location, [Number(x), Number(y), Number(z), Number(w)])) return;
