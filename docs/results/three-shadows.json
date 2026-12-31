@@ -1,0 +1,79 @@
+{
+  "benchmark": "three-directional-shadow-v1",
+  "environment": {
+    "platform": "Windows x86-64",
+    "three": "0.160.0",
+    "rust": "1.95.0",
+    "rust_profile": "debug",
+    "fixture": "fixtures/web/three-shadow.js"
+  },
+  "scene": {
+    "light": "one shadow-casting directional light, 64x64 map, orthographic bounds +/-2.5",
+    "receiver": "MeshLambertMaterial receiving PCF shadows",
+    "caster": "double-sided MeshBasicMaterial quad using Three.js MeshDepthMaterial for the shadow pass",
+    "clear_color": "#08121c",
+    "width": 160,
+    "height": 90,
+    "frames": 3,
+    "fps": 10
+  },
+  "implemented_path": [
+    "WebGL framebuffer objects with RGBA8 texture color attachments and DEPTH_COMPONENT16 renderbuffer attachments",
+    "bottom-up GL storage for framebuffer color and depth, including clear, depth-tested GLSL draw, and readPixels",
+    "constant-length sampler2D arrays lowered to separate Naga texture and sampler bindings",
+    "sampler helper parameters lowered to explicit texture and sampler argument pairs",
+    "matrix uniform arrays reflected and uploaded as flat column-major WebGL values"
+  ],
+  "correctness_fixes": [
+    "Naga MathFunction::Step consumes edge before value; the interpreter had these operands reversed",
+    "large Three.js shadow fragments compile on a dedicated 16 MiB Rust stack",
+    "fragment helpers with opaque texture or sampler parameters use the complete interpreter instead of the straight-line VM compiler"
+  ],
+  "debug_timing_observation": {
+    "rust_cpu": {
+      "init_ms": 136.006,
+      "render_ms": 19712.696,
+      "frame_ms": [6679.105, 6516.372, 6517.216],
+      "pixel_hash_fnv64": "9439063da63823dc"
+    },
+    "chrome_159": {
+      "init_ms": 465.4678,
+      "render_ms": 111.4343,
+      "frame_ms": [106.8717, 2.3274, 2.2352],
+      "peak_working_set_mb": 584.72265625,
+      "boundary": "gl.readPixels(1 pixel) synchronous completion; PNG captured separately"
+    },
+    "claim": "No speedup claim. The Rust observation is an unoptimized debug build delivering full frames; Chrome uses SwiftShader and a one-pixel completion boundary."
+  },
+  "last_frame_pixel_oracle": {
+    "rust_cpu_vs_chrome_snapshot": {
+      "different_pixels": 0,
+      "mean_absolute_channel_difference": 0.0,
+      "maximum_channel_difference": 0,
+      "mse": 0.0,
+      "psnr_db": null
+    },
+    "chrome_snapshot_sha256": "9874b279a3682494c10b85b38c6309100f1e25d0afb06844075ca06baf871cce",
+    "note": "Exact equality is reported for this deterministic 160x90 fixture. It is not a general pixel-identity guarantee."
+  },
+  "gates": {
+    "webgl_framebuffer_depth_texture_roundtrip": "passes",
+    "web_runtime_headless": "30/30",
+    "real_three_scenarios": 12,
+    "real_three_cpu": "12/12",
+    "real_three_with_gpu_environment": "12/12; directional shadow currently executes through the CPU framebuffer path",
+    "renderweave_glsl_gpu_feature": {
+      "unit_tests": 7,
+      "hardware_tests": 7,
+      "runtime_tests": 23
+    }
+  },
+  "limitations": [
+    "framebuffer GLSL draws currently take the CPU interpreter path; GPU offscreen execution is not yet admitted",
+    "framebuffer stencil attachments, color renderbuffer attachments, multisampling, and depth textures are not implemented",
+    "sampler arrays are expanded up to eight constant elements and require compile-time constant indices",
+    "matrix uniform arrays currently use the CPU uniform path and are not packed by the GPU backend",
+    "shadow maps from point lights, spot lights, VSM, cascades, and comparison samplers are not yet part of the verified corpus"
+  ],
+  "status": "directional PCF shadow maps admitted through the Rust CPU framebuffer path; hardware shadow execution remains open"
+}

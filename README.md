@@ -203,10 +203,16 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   真实 NormalMap 进一步验证 `dFdx`/`dFdy` 切线空间、helper 导数传播与 GPU 补画一致性。
   修复后 CPU/GPU 三帧最大差均为 1 灰阶；160×90 末帧对 Chrome SwiftShader 截图分别为
   CPU **48.315 dB**（10 个不同像素）与 GPU+reconcile **48.303 dB**（48 个不同像素），
-  剩余差异位于覆盖边界。真实 Three.js 通过语料达到 **11 个场景**，边界像素不做逐像素一致承诺。
+  剩余差异位于覆盖边界，边界像素不做逐像素一致承诺。
+  定向光 PCF 阴影进一步验证了离屏 Framebuffer：RGBA8 颜色纹理 + DEPTH_COMPONENT16
+  renderbuffer 支持清屏、深度测试绘制、`readPixels` 和重采样，同时补齐常量 sampler 数组、
+  sampler helper 参数、mat4 uniform 数组与 `step(edge, x)` 参数顺序。160×90 三帧场景的
+  最终 Rust CPU 帧与 Chrome 159 SwiftShader 截图 **0 个不同像素**。通过门禁但不宣称速度收益：
+  当前离屏绘制走 CPU 解释器，Chrome 对照使用 SwiftShader 与 1 像素完成边界。真实 Three.js
+  通过语料达到 **12 个场景**，原始结果见 [阴影门禁](docs/results/three-shadows.json)。
 
-该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
-Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
+该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、
+硬件离屏阴影、点/聚光与 VSM 阴影、comparison sampler、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
 [Web Runtime 基准](docs/results/web-gsap-benchmark.md)、
 [Three.js Rust 着色器门槛](docs/results/three-rust-gate.md)、
 [Three.js 纹理性能对照](docs/results/three-webgl-benchmark.md) 与
@@ -347,7 +353,13 @@ profiles or unrelated Chromium services:
   reconciliation the same derivative state as the full CPU raster. CPU/GPU final-frame
   agreement is within one channel level. Against the Chrome SwiftShader screenshot, CPU
   and GPU+reconcile reach 48.315 and 48.303 dB respectively; remaining differences are
-  coverage-boundary pixels. The passing real Three.js corpus is now eleven scenarios.
+  coverage-boundary pixels. Directional PCF shadows now pass through a Rust CPU
+  framebuffer with an RGBA8 texture, a DEPTH_COMPONENT16 renderbuffer, constant sampler
+  arrays, matrix-array uniforms and corrected step operand order. On the deterministic
+  160x90 three-frame fixture, the final Rust frame matches Chrome's SwiftShader screenshot
+  at zero differing pixels. This is a correctness result: offscreen hardware execution
+  and the faster shadow variants remain open. The real Three.js corpus is now twelve
+  scenarios; raw evidence is in docs/results/three-shadows.json.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the

@@ -1396,6 +1396,121 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_create_framebuffer",
+                Function::new(context.clone(), move |handle: i64| -> u32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0, |surface| surface.webgl_create_framebuffer())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_delete_framebuffer",
+                Function::new(context.clone(), move |handle: i64, id: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_delete_framebuffer(id))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_bind_framebuffer",
+                Function::new(context.clone(), move |handle: i64, id: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_bind_framebuffer(id))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_create_renderbuffer",
+                Function::new(context.clone(), move |handle: i64| -> u32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0, |surface| surface.webgl_create_renderbuffer())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_delete_renderbuffer",
+                Function::new(context.clone(), move |handle: i64, id: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_delete_renderbuffer(id))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_bind_renderbuffer",
+                Function::new(context.clone(), move |handle: i64, id: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_bind_renderbuffer(id))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_renderbuffer_storage",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, width: i32, height: i32, internal_format: u32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_renderbuffer_storage(width, height, internal_format)
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_framebuffer_texture_2d",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, attachment: u32, texture: u32, level: i32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_framebuffer_texture_2d(attachment, texture, level)
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_framebuffer_renderbuffer",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, attachment: u32, renderbuffer: u32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_framebuffer_renderbuffer(attachment, renderbuffer)
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_check_framebuffer_status",
+                Function::new(context.clone(), move |handle: i64| -> u32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0, |surface| surface.webgl_check_framebuffer_status())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_create_texture",
                 Function::new(context.clone(), move |handle: i64| -> u32 {
                     state

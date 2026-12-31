@@ -805,3 +805,80 @@ globalThis.__rw_three_normal_map_ready = true;
         "enabling normalMap did not exercise tangent derivatives: {changed} pixels changed"
     );
 }
+
+/// Directional shadow gate: Three.js renders an RGBA-packed depth map into an offscreen
+/// framebuffer, uploads a mat4 array, then samples the result through sampler-array helpers.
+#[test]
+#[ignore = "set RW_THREE_PATH to the SHA-256-verified Three.js 0.160.0 build/three.module.js"]
+fn three_renderer_draws_directional_shadow_map() {
+    let path = env::var("RW_THREE_PATH").expect("RW_THREE_PATH must point to Three.js 0.160.0");
+    let module = path.replace('\\', "/");
+    let fixture = include_str!("../../../fixtures/web/three-shadow.js");
+    let html = format!(
+        r#"<!doctype html><html><head><style>
+        html, body {{ margin: 0; width: 100%; height: 100%; background: #08121c; }}
+        canvas {{ display: block; width: 160px; height: 90px; }}
+        </style></head><body><canvas id="stage" width="160" height="90"></canvas>
+        <script type="module">
+import * as THREE from "{module}";
+{fixture}
+globalThis.__rw_three_shadow_render = setupThreeBench(THREE, document.querySelector('#stage'), 160, 90);
+globalThis.__rw_three_shadow_ready = true;
+</script></body></html>"#
+    );
+    let mut document = ScriptedWebDocument::new(
+        &html,
+        WebRenderOptions {
+            width: 160,
+            height: 90,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            if (globalThis.__rw_three_shadow_ready !== true) throw new Error('Three.js shadow module did not finish');
+            const expectedWarnings = [
+                'THREE.WebGLRenderer: WebGL 1 support was deprecated in r153 and will be removed in r163.',
+                'THREE.WebGLRenderer: EXT_blend_minmax extension not supported.',
+                'THREE.WebGLRenderer: OES_vertex_array_object extension not supported.',
+            ];
+            const unexpected = __rw_console_messages.filter(message => !expectedWarnings.includes(message));
+            if (unexpected.length) throw new Error(unexpected.join(' | '));
+            globalThis.__rw_three_shadow_render(0.2);
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.2).unwrap();
+    assert!(
+        document.diagnostics().is_empty(),
+        "{}",
+        document.diagnostics().join(" | ")
+    );
+    let mut shadowed = 0_u32;
+    let mut lit = 0_u32;
+    let mut caster = 0_u32;
+    for pixel in frame.pixels().chunks_exact(4) {
+        if (20..=55).contains(&pixel[0])
+            && (35..=80).contains(&pixel[1])
+            && (25..=65).contains(&pixel[2])
+        {
+            shadowed += 1;
+        }
+        if pixel[0] > 90 && pixel[1] > 140 && pixel[2] > 110 {
+            lit += 1;
+        }
+        if pixel[0] > 245 && pixel[1] > 245 && pixel[2] > 245 {
+            caster += 1;
+        }
+    }
+    assert!(
+        shadowed > 100,
+        "directional shadow map did not occlude a receiver region: {shadowed}"
+    );
+    assert!(lit > 4_000, "unshadowed receiver area was lost: {lit}");
+    assert!(
+        caster > 500,
+        "shadow-casting geometry was not visible: {caster}"
+    );
+}

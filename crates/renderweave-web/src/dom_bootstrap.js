@@ -644,6 +644,14 @@ class __RWWebGLTexture {
     constructor(id) { Object.defineProperty(this, '__id', { value: id, enumerable: false }); }
 }
 
+class __RWWebGLFramebuffer {
+    constructor(id) { Object.defineProperty(this, '__id', { value: id, enumerable: false }); }
+}
+
+class __RWWebGLRenderbuffer {
+    constructor(id) { Object.defineProperty(this, '__id', { value: id, enumerable: false }); }
+}
+
 class __RWWebGLShader {
     constructor(type) { this.__type = type; this.__source = ''; this.__compiled = false; this.__log = ''; this.__deleted = false; this.__nagaId = 0; }
 }
@@ -692,6 +700,10 @@ class __RWWebGLRenderingContext {
         this.__error = 0;
         this.__buffers = new Map();
         this.__textures = new Map();
+        this.__framebuffers = new Map();
+        this.__renderbuffers = new Map();
+        this.__framebuffer = null;
+        this.__renderbuffer = null;
         this.__arrayBuffer = null;
         this.__elementArrayBuffer = null;
         this.__textureUnit = 0;
@@ -751,7 +763,7 @@ class __RWWebGLRenderingContext {
             SUBPIXEL_BITS: 0x0D50, RED_BITS: 0x0D52, GREEN_BITS: 0x0D53, BLUE_BITS: 0x0D54,
             ALPHA_BITS: 0x0D55, DEPTH_BITS: 0x0D56, STENCIL_BITS: 0x0D57,
             DONT_CARE: 0x1100, FASTEST: 0x1101, NICEST: 0x1102, GENERATE_MIPMAP_HINT: 0x8192,
-            DEPTH_COMPONENT: 0x1902, ALPHA: 0x1906, RGB: 0x1907, RGBA: 0x1908,
+            DEPTH_COMPONENT: 0x1902, DEPTH_COMPONENT16: 0x81A5, ALPHA: 0x1906, RGB: 0x1907, RGBA: 0x1908,
             LUMINANCE: 0x1909, LUMINANCE_ALPHA: 0x190A,
             UNSIGNED_SHORT_4_4_4_4: 0x8033, UNSIGNED_SHORT_5_5_5_1: 0x8034, UNSIGNED_SHORT_5_6_5: 0x8363,
             LOW_FLOAT: 0x8DF0, MEDIUM_FLOAT: 0x8DF1, HIGH_FLOAT: 0x8DF2,
@@ -924,15 +936,88 @@ class __RWWebGLRenderingContext {
         }
         this.__setError(this.INVALID_ENUM);
     }
+    createFramebuffer() {
+        const id = __rw_webgl_create_framebuffer(this.__handle);
+        if (!id) { this.__setError(this.OUT_OF_MEMORY); return null; }
+        const framebuffer = new __RWWebGLFramebuffer(id);
+        this.__framebuffers.set(id, framebuffer);
+        return framebuffer;
+    }
+    deleteFramebuffer(framebuffer) {
+        if (!(framebuffer instanceof __RWWebGLFramebuffer)) return;
+        __rw_webgl_delete_framebuffer(this.__handle, framebuffer.__id);
+        this.__framebuffers.delete(framebuffer.__id);
+        if (this.__framebuffer === framebuffer) this.__framebuffer = null;
+    }
     bindFramebuffer(target, framebuffer) {
-        if (target !== this.FRAMEBUFFER || framebuffer !== null) {
-            this.__setError(target === this.FRAMEBUFFER ? this.INVALID_OPERATION : this.INVALID_ENUM);
+        if (target !== this.FRAMEBUFFER) { this.__setError(this.INVALID_ENUM); return; }
+        if (framebuffer !== null && (!(framebuffer instanceof __RWWebGLFramebuffer) || !this.__framebuffers.has(framebuffer.__id))) {
+            this.__setError(this.INVALID_OPERATION); return;
         }
+        if (!__rw_webgl_bind_framebuffer(this.__handle, framebuffer ? framebuffer.__id : 0)) {
+            this.__setError(this.INVALID_OPERATION); return;
+        }
+        this.__framebuffer = framebuffer;
+    }
+    createRenderbuffer() {
+        const id = __rw_webgl_create_renderbuffer(this.__handle);
+        if (!id) { this.__setError(this.OUT_OF_MEMORY); return null; }
+        const renderbuffer = new __RWWebGLRenderbuffer(id);
+        this.__renderbuffers.set(id, renderbuffer);
+        return renderbuffer;
+    }
+    deleteRenderbuffer(renderbuffer) {
+        if (!(renderbuffer instanceof __RWWebGLRenderbuffer)) return;
+        __rw_webgl_delete_renderbuffer(this.__handle, renderbuffer.__id);
+        this.__renderbuffers.delete(renderbuffer.__id);
+        if (this.__renderbuffer === renderbuffer) this.__renderbuffer = null;
     }
     bindRenderbuffer(target, renderbuffer) {
-        if (target !== this.RENDERBUFFER || renderbuffer !== null) {
-            this.__setError(target === this.RENDERBUFFER ? this.INVALID_OPERATION : this.INVALID_ENUM);
+        if (target !== this.RENDERBUFFER) { this.__setError(this.INVALID_ENUM); return; }
+        if (renderbuffer !== null && (!(renderbuffer instanceof __RWWebGLRenderbuffer) || !this.__renderbuffers.has(renderbuffer.__id))) {
+            this.__setError(this.INVALID_OPERATION); return;
         }
+        if (!__rw_webgl_bind_renderbuffer(this.__handle, renderbuffer ? renderbuffer.__id : 0)) {
+            this.__setError(this.INVALID_OPERATION); return;
+        }
+        this.__renderbuffer = renderbuffer;
+    }
+    renderbufferStorage(target, internalFormat, width, height) {
+        if (target !== this.RENDERBUFFER) { this.__setError(this.INVALID_ENUM); return; }
+        if (!this.__renderbuffer) { this.__setError(this.INVALID_OPERATION); return; }
+        width |= 0; height |= 0; internalFormat >>>= 0;
+        if (width < 0 || height < 0) { this.__setError(this.INVALID_VALUE); return; }
+        if (!__rw_webgl_renderbuffer_storage(this.__handle, width, height, internalFormat)) {
+            this.__setError(this.INVALID_ENUM);
+        }
+    }
+    framebufferTexture2D(target, attachment, textarget, texture, level) {
+        if (target !== this.FRAMEBUFFER || attachment !== this.COLOR_ATTACHMENT0 || textarget !== this.TEXTURE_2D) {
+            this.__setError(target !== this.FRAMEBUFFER ? this.INVALID_ENUM : this.INVALID_OPERATION); return;
+        }
+        if (texture !== null && (!(texture instanceof __RWWebGLTexture) || !this.__textures.has(texture.__id))) {
+            this.__setError(this.INVALID_OPERATION); return;
+        }
+        level |= 0;
+        if (level < 0) { this.__setError(this.INVALID_VALUE); return; }
+        if (!__rw_webgl_framebuffer_texture_2d(this.__handle, attachment >>> 0, texture ? texture.__id : 0, level)) {
+            this.__setError(this.INVALID_OPERATION);
+        }
+    }
+    framebufferRenderbuffer(target, attachment, renderbuffertarget, renderbuffer) {
+        if (target !== this.FRAMEBUFFER || renderbuffertarget !== this.RENDERBUFFER) {
+            this.__setError(this.INVALID_ENUM); return;
+        }
+        if (renderbuffer !== null && (!(renderbuffer instanceof __RWWebGLRenderbuffer) || !this.__renderbuffers.has(renderbuffer.__id))) {
+            this.__setError(this.INVALID_OPERATION); return;
+        }
+        if (!__rw_webgl_framebuffer_renderbuffer(this.__handle, attachment >>> 0, renderbuffer ? renderbuffer.__id : 0)) {
+            this.__setError(this.INVALID_OPERATION);
+        }
+    }
+    checkFramebufferStatus(target) {
+        if (target !== this.FRAMEBUFFER) { this.__setError(this.INVALID_ENUM); return 0; }
+        return __rw_webgl_check_framebuffer_status(this.__handle);
     }
     clear(mask) { __rw_webgl_clear(this.__handle, Number(mask) >>> 0); }
     getParameter(parameter) {
@@ -941,6 +1026,8 @@ class __RWWebGLRenderingContext {
         if (parameter === this.SHADING_LANGUAGE_VERSION) return 'WebGL GLSL ES 1.0 (not implemented)';
         if (parameter === 0x0BA2) return this.__viewport.slice(); // VIEWPORT
         if (parameter === this.SCISSOR_BOX) return this.__scissorBox.slice();
+        if (parameter === this.FRAMEBUFFER_BINDING) return this.__framebuffer;
+        if (parameter === this.RENDERBUFFER_BINDING) return this.__renderbuffer;
         if (parameter === this.MAX_VERTEX_ATTRIBS) return 16;
         if (parameter === this.MAX_VIEWPORT_DIMS) return [16384, 16384];
         if (parameter === this.IMPLEMENTATION_COLOR_READ_FORMAT) return this.RGBA;
@@ -1304,6 +1391,8 @@ class __RWWebGLRenderingContext {
     isProgram(program) { return program instanceof __RWWebGLProgram && !program.__deleted; }
     isShader(shader) { return shader instanceof __RWWebGLShader && !shader.__deleted; }
     isBuffer(buffer) { return buffer instanceof __RWWebGLBuffer && this.__buffers.has(buffer.__id); }
+    isFramebuffer(framebuffer) { return framebuffer instanceof __RWWebGLFramebuffer && this.__framebuffers.has(framebuffer.__id); }
+    isRenderbuffer(renderbuffer) { return renderbuffer instanceof __RWWebGLRenderbuffer && this.__renderbuffers.has(renderbuffer.__id); }
     getActiveAttrib(program, index) {
         if (program?.__reflection) {
             const entry = program.__reflection.attributes[index];
@@ -1449,7 +1538,11 @@ class __RWWebGLRenderingContext {
     }
     uniformMatrix4fv(location, transpose, value) {
         if (location === null || location === undefined) return;
-        if (!location || !Number.isInteger(location.__index) || value.length !== 16) { this.__setError(this.INVALID_VALUE); return; }
+        const kind = (location?.__type ?? 0) >>> 0;
+        const base = kind & 0xff;
+        const length = kind >>> 8;
+        const expected = length > 0 && base >= 16 && base <= 18 ? length * (base === 16 ? 4 : base === 17 ? 9 : 16) : 16;
+        if (!location || !Number.isInteger(location.__index) || value.length !== expected) { this.__setError(this.INVALID_VALUE); return; }
         const matrix = Array.from(value, Number);
         if (transpose) {
             const copy = matrix.slice();
@@ -1751,4 +1844,6 @@ globalThis.HTMLImageElement = __RWImageElement;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
 globalThis.WebGLBuffer = __RWWebGLBuffer;
 globalThis.WebGLTexture = __RWWebGLTexture;
+globalThis.WebGLFramebuffer = __RWWebGLFramebuffer;
+globalThis.WebGLRenderbuffer = __RWWebGLRenderbuffer;
 

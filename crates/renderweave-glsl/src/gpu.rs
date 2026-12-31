@@ -836,17 +836,21 @@ impl GpuPipeline {
                 GpuBinding::Uniform { leaves, size, .. } => {
                     let mut bytes = vec![0_u8; usize::try_from(*size).ok()?];
                     for leaf in leaves {
+                        let reflected_name = crate::program::reflected_uniform_name(&leaf.name);
                         if std::env::var_os("RW_GPU_TRACE").is_some() {
                             eprintln!(
                                 "gpu uniform leaf name={} offset={} kind={:?} value={:?}",
                                 leaf.name,
                                 leaf.offset,
                                 leaf.kind,
-                                program.uniform_value(&leaf.name)
+                                program.uniform_value(&reflected_name)
                             );
                         }
-                        let packed =
-                            pack_uniform(leaf.kind, program.uniform_value(&leaf.name), leaf.size)?;
+                        let packed = pack_uniform(
+                            leaf.kind,
+                            program.uniform_value(&reflected_name),
+                            leaf.size,
+                        )?;
                         let start = usize::try_from(leaf.offset).ok()?;
                         let end = start.checked_add(packed.len())?;
                         bytes.get_mut(start..end)?.copy_from_slice(&packed);
@@ -988,7 +992,8 @@ impl GpuPipeline {
 }
 
 fn program_unit(program: &Program, name: &str) -> Option<u32> {
-    match program.uniform_value(name)? {
+    let reflected_name = crate::program::reflected_uniform_name(name);
+    match program.uniform_value(&reflected_name)? {
         UniformValue::Int(unit) => u32::try_from(*unit).ok(),
         _ => None,
     }
@@ -1294,7 +1299,7 @@ fn pack_uniform(kind: UniformType, value: Option<&UniformValue>, size: u64) -> O
             let values = uint_vector(value)?;
             pack_array(&mut bytes, &values, components, length, u32::to_ne_bytes)?;
         }
-        UniformType::Sampler => return None,
+        UniformType::Sampler | UniformType::MatrixArray { .. } => return None,
     }
     Some(bytes)
 }

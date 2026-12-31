@@ -642,8 +642,9 @@ bound and restores them at every interpreter or compiled-VM entry call. Nonzero 
 initializers are evaluated rather than assumed zero. A regression executes one reused
 fragment executor three times and verifies its private accumulator restarts each time.
 After the fix, Physical CPU/GPU differences are 202 / 200 / 196 pixels with maximum one
-channel level, and the real Three.js Physical gate passes on both paths. Shadows and
-shadow samplers remain open.
+channel level, and the real Three.js Physical gate passes on both paths. Directional
+shadow admission is reported below; hardware offscreen shadows and comparison samplers
+remain open.
 
 The final combined material gate feeds a 2x2 nearest RGBA `DataTexture` through a
 `MeshStandardMaterial` with roughness/metalness and directional lighting. This exercises
@@ -679,8 +680,26 @@ difference 0.016250, maximum 96, PSNR 48.315 dB); GPU+reconcile differs at 48 pi
 (0.018889, maximum 96, PSNR 48.303 dB). Raw GPU without reconciliation reaches 47 pixels
 and 50.375 dB, while reconciliation preserves CPU/GPU internal agreement. The remaining
 outliers are coverage boundaries, so this admits lit normal maps with measured boundary
-tolerance rather than a pixel-identical claim. The real Three.js passing corpus is now
-11 scenarios; shadow maps and comparison samplers remain outside it.
+tolerance rather than a pixel-identical claim.
+
+Directional PCF shadow admission adds the twelfth real Three.js scenario. Three.js
+renders MeshDepthMaterial into an RGBA-packed 64x64 shadow texture attached to an
+offscreen framebuffer with a DEPTH_COMPONENT16 renderbuffer. The Rust WebGL state now
+supports those attachments, bottom-up GL storage, depth-tested fragment writes, clear,
+readPixels and direct reuse of the rendered texture. Naga-facing translation expands
+constant sampler arrays, separates sampler helper parameters into texture/sampler pairs,
+and reflects matrix uniform arrays. The probe also exposed reversed step(edge, x)
+operands in the interpreter, which is corrected and covered by a runtime test.
+
+On fixtures/web/three-shadow.js at 160x90 and three frames, the last Rust CPU frame has
+zero differing pixels, zero maximum channel difference and zero MSE against Chrome 159's
+SwiftShader screenshot. This is exact agreement for this fixture, not a general identity
+claim. The debug Rust run took 19,712.70 ms for three frames including about 6.5 seconds
+per warm frame; Chrome's three-frame render loop took 111.43 ms with its one-pixel
+completion boundary. No speedup is claimed. Shadow GLSL currently uses the full
+interpreter on the CPU framebuffer path; hardware offscreen execution, point/spot/VSM
+shadows and comparison samplers remain open. Raw measurements and boundaries are in
+docs/results/three-shadows.json.
 
 ## Rejected GPU changes and the admission boundary
 

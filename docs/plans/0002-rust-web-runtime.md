@@ -213,8 +213,9 @@ paths with at most one-level rounding. PhysicalMaterial exposed cross-fragment l
 of mutable private globals in the reused CPU runtime. Runtime creation now snapshots
 post-uniform global defaults, evaluates global initializers and restores the snapshot at
 each interpreter/VM entry call. Physical clearcoat consequently matches GPU within one
-level (202/200/196 differing pixels) and passes the real Three.js gate. Shadows/shadow
-samplers, WebGL2 and broader public corpora remain open. A lit textured Standard PBR
+level (202/200/196 differing pixels) and passes the real Three.js gate. Hardware
+offscreen rendering, point/spot/VSM shadows, comparison samplers, WebGL2 and broader
+public corpora remain open. A lit textured Standard PBR
 gate combines DataTexture sampling, `vMapUv`, non-comparison sampler bindings and light
 structs with at most one-level CPU/GPU differences. CPU rasterization now supplies
 analytic varying derivatives through Private globals, locals and helper arguments;
@@ -226,8 +227,17 @@ CPU perspective-derivative helpers in reconciliation make both backends agree wi
 channel level on every tested frame. At 160x90 the final frame reaches 48.315 dB (CPU,
 10 differing pixels) and 48.303 dB (GPU+reconcile, 48 differing pixels) against the
 Chrome SwiftShader screenshot; the residual is confined to coverage boundaries. Normal
-maps are admitted with that measured boundary tolerance, bringing the real Three.js
-passing corpus to eleven scenarios.
+maps are admitted with that measured boundary tolerance.
+
+Directional PCF shadows add a Rust CPU framebuffer with an RGBA8 texture attachment,
+DEPTH_COMPONENT16 renderbuffer, bottom-up GL storage, depth-tested draws and readback.
+Three.js sampler arrays lower to separate texture/sampler bindings; sampler helper
+parameters become explicit pairs; matrix uniform arrays carry light-space transforms.
+The probe also found the interpreter's reversed step(edge, x) operands, now covered by a
+unit test. The 160x90 three-frame fixture matches the Chrome 159 SwiftShader final
+screenshot at zero differing pixels. This admits the twelfth real Three.js scenario
+through the CPU path only. Its debug timing is not a speed claim; hardware offscreen
+execution and the remaining shadow variants are still open.
 End-to-end batching, persistent
 resources that beat reallocation and native GPU stencil/partial-depth pipelines also
 remain open.

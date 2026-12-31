@@ -79,6 +79,13 @@ pub enum UniformType {
     Mat3,
     /// Four-by-four float matrix.
     Mat4,
+    /// Fixed-length array of floating-point column-major matrices.
+    MatrixArray {
+        /// Scalar components per matrix.
+        components: u8,
+        /// Number of matrices.
+        length: u32,
+    },
     /// Fixed-length array of floating-point scalars or vectors.
     FloatArray {
         /// Components per array element.
@@ -196,6 +203,17 @@ impl UniformType {
                             naga::ScalarKind::Bool => Self::BoolArray { components, length },
                         }
                     }
+                    TypeInner::Matrix { columns, rows, .. } => {
+                        let columns = vector_len(*columns);
+                        let rows = vector_len(*rows);
+                        if columns != rows {
+                            return None;
+                        }
+                        Self::MatrixArray {
+                            components: (columns * rows) as u8,
+                            length,
+                        }
+                    }
                     _ => return None,
                 }
             }
@@ -213,7 +231,8 @@ impl UniformType {
             Self::Vec4 | Self::IVec4 | Self::UVec4 | Self::BVec4 | Self::Mat2 => 4,
             Self::Mat3 => 9,
             Self::Mat4 => 16,
-            Self::FloatArray { components, length }
+            Self::MatrixArray { components, length }
+            | Self::FloatArray { components, length }
             | Self::IntArray { components, length }
             | Self::UIntArray { components, length }
             | Self::BoolArray { components, length } => components as usize * length as usize,
@@ -226,7 +245,8 @@ impl UniformType {
             Self::FloatArray { length, .. }
             | Self::IntArray { length, .. }
             | Self::UIntArray { length, .. }
-            | Self::BoolArray { length, .. } => Some(length),
+            | Self::BoolArray { length, .. }
+            | Self::MatrixArray { length, .. } => Some(length),
             _ => None,
         }
     }
@@ -262,6 +282,14 @@ impl UniformType {
             Self::Mat2 => 16,
             Self::Mat3 => 17,
             Self::Mat4 => 18,
+            Self::MatrixArray { components, length } => {
+                let base = match components {
+                    4 => 16,
+                    9 => 17,
+                    _ => 18,
+                };
+                (length << 8) | base
+            }
             Self::Sampler => 19,
             Self::FloatArray { components, length } => {
                 (length << 8) | Self::component_slot(components)
@@ -290,7 +318,11 @@ impl UniformType {
                 matches!(self, Self::Sampler)
                     || matches!(
                         self,
-                        Self::Vec2 | Self::Vec3 | Self::Vec4 | Self::FloatArray { .. }
+                        Self::Vec2
+                            | Self::Vec3
+                            | Self::Vec4
+                            | Self::FloatArray { .. }
+                            | Self::MatrixArray { .. }
                     ) && values.len() == self.component_count()
             }
             UniformValue::IntVector(values) => {
@@ -436,6 +468,19 @@ pub struct Shader {
 impl Shader {
     /// Lifts, preprocesses and compiles one GLSL ES 1.00 shader source.
     pub fn compile(stage: ShaderStage, source: &str) -> Result<Self, ShaderError> {
+        let source = source.to_owned();
+        std::thread::Builder::new()
+            .name("renderweave-glsl-compile".to_owned())
+            .stack_size(16 * 1024 * 1024)
+            .spawn(move || Self::compile_on_current_thread(stage, &source))
+            .map_err(|error| {
+                ShaderError::Compile(format!("could not start shader compiler: {error}"))
+            })?
+            .join()
+            .map_err(|_| ShaderError::Compile("shader compiler thread panicked".to_owned()))?
+    }
+
+    fn compile_on_current_thread(stage: ShaderStage, source: &str) -> Result<Self, ShaderError> {
         let lifted = legacy_glsl_to_vulkan(stage, source);
         let naga_stage = match stage {
             ShaderStage::Vertex => NagaStage::Vertex,
@@ -489,6 +534,19 @@ pub struct Program {
     pub(crate) gpu_pipeline: OnceLock<Option<crate::gpu::GpuPipeline>>,
 }
 
+/// Maps compiler-private lowered sampler bindings back to the WebGL array element name.
+pub(crate) fn reflected_uniform_name(name: &str) -> String {
+    name.strip_prefix("__rw_sa_")
+        .and_then(|remainder| remainder.rsplit_once('_'))
+        .and_then(|(original, index)| {
+            index
+                .parse::<usize>()
+                .ok()
+                .map(|index| format!("{original}[{index}]"))
+        })
+        .unwrap_or_else(|| name.to_owned())
+}
+
 fn collect_uniform_leaves(
     module: &naga::Module,
     ty: naga::Handle<naga::Type>,
@@ -532,6 +590,7 @@ fn collect_uniform_leaves(
 impl Program {
     /// Links a compiled vertex and fragment shader. `binding_overrides` mirrors prior
     /// `bindAttribLocation` calls and maps attribute names to explicit locations.
+    #[allow(clippy::too_many_lines)]
     pub fn link(
         vertex: &Shader,
         fragment: &Shader,
@@ -594,6 +653,7 @@ impl Program {
                     continue;
                 }
                 for (leaf_name, kind) in leaves {
+                    let leaf_name = reflected_uniform_name(&leaf_name);
                     if let Some(existing) =
                         uniforms.iter().find(|uniform| uniform.name == leaf_name)
                     {
@@ -613,8 +673,20 @@ impl Program {
         }
         let uniform_values = vec![None; uniforms.len()];
         let fragment = fragment.clone_for_link();
-        let fragment_plan =
-            crate::vm::compile(&fragment.module, &fragment.module.entry_points[0].function);
+        let fragment_uses_opaque_parameters =
+            fragment.module.functions.iter().any(|(_, function)| {
+                function.arguments.iter().any(|argument| {
+                    matches!(
+                        fragment.module.types[argument.ty].inner,
+                        TypeInner::Image { .. } | TypeInner::Sampler { .. }
+                    )
+                })
+            });
+        let fragment_plan = if fragment_uses_opaque_parameters {
+            None
+        } else {
+            crate::vm::compile(&fragment.module, &fragment.module.entry_points[0].function)
+        };
         let fragment_derivatives = fragment.module.functions.iter().any(|(_, function)| {
             function
                 .expressions

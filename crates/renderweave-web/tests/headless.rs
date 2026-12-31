@@ -1446,6 +1446,90 @@ fn webgl_rust_glsl_interpreter_executes_vec3_and_matrix_program() {
 
 #[test]
 #[allow(clippy::too_many_lines)]
+fn webgl_framebuffer_renders_depth_tested_texture_consumed_by_default_target() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 32px; height: 32px; }
+    </style></head><body><canvas id="stage" width="32" height="32"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const compile = (type, source) => {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source); gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+            return shader;
+        };
+        const link = (vertexSource, fragmentSource, attributes) => {
+            const program = gl.createProgram();
+            gl.attachShader(program, compile(gl.VERTEX_SHADER, vertexSource));
+            gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragmentSource));
+            attributes.forEach((name, index) => gl.bindAttribLocation(program, index, name));
+            gl.linkProgram(program);
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+            return program;
+        };
+        const solid = link(['precision highp float;', 'attribute vec2 position;', 'void main() { gl_Position = vec4(position, 0.0, 1.0); }'].join('\n'), ['precision highp float;', 'uniform vec4 tint;', 'void main() { gl_FragColor = tint; }'].join('\n'), ['position']);
+        const sample = link(['precision highp float;', 'attribute vec2 position;', 'varying vec2 vUv;', 'void main() { vUv = position * 0.5 + 0.5; gl_Position = vec4(position, 0.0, 1.0); }'].join('\n'), ['precision highp float;', 'uniform sampler2D u_map;', 'varying vec2 vUv;', 'void main() { gl_FragColor = texture2D(u_map, vUv); }'].join('\n'), ['position']);
+        const positions = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.9,-0.9, 0.9,-0.9, 0,0.9]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 8, 8, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        const depth = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 8, 8);
+        const framebuffer = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('framebuffer is incomplete');
+        gl.viewport(0, 0, 8, 8);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+        gl.clearColor(0.25, 0.5, 0.75, 1); gl.clearDepth(1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(solid);
+        gl.uniform4f(gl.getUniformLocation(solid, 'tint'), 1, 0, 0, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.uniform4f(gl.getUniformLocation(solid, 'tint'), 0, 1, 0, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const inside = new Uint8Array(4), outside = new Uint8Array(4);
+        gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, inside);
+        gl.readPixels(0, 7, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, outside);
+        if (inside.join(',') !== '255,0,0,255') throw new Error('FBO draw or depth result: ' + inside.join(','));
+        if (outside.join(',') !== '64,128,191,255') throw new Error('FBO clear/readback result: ' + outside.join(','));
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, 32, 32); gl.disable(gl.DEPTH_TEST);
+        gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.useProgram(sample);
+        gl.uniform1i(gl.getUniformLocation(sample, 'u_map'), 0);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('framebuffer workflow set a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 32,
+            height: 32,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        document.render_at_time(0.0).unwrap().pixel(16, 16),
+        Some([255, 0, 0, 255])
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
 fn webgl_glsl_depth_mask_clear_culling_and_stencil_change_pixels() {
     let html = r#"<!doctype html><html><head><style>
         html, body { margin: 0; width: 100%; height: 100%; background: #000; }

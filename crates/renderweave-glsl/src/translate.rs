@@ -227,75 +227,469 @@ fn strip_precision_qualifiers(source: &str) -> String {
     output
 }
 
+struct SamplerRewrite {
+    source_name: String,
+    bindings: Vec<String>,
+}
+
+fn parse_sampler_declaration(line: &str) -> Option<(String, Option<usize>)> {
+    let trimmed = line.trim();
+    if !trimmed.starts_with("uniform") {
+        return None;
+    }
+    let bytes = trimmed.as_bytes();
+    let mut cursor = 0_usize;
+    let mut sampler_position = None;
+    while cursor < bytes.len() {
+        if bytes[cursor].is_ascii_alphabetic() || bytes[cursor] == b'_' {
+            let start = cursor;
+            cursor += 1;
+            while bytes
+                .get(cursor)
+                .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+            {
+                cursor += 1;
+            }
+            if &trimmed[start..cursor] == "sampler2D" {
+                sampler_position = Some(cursor);
+                break;
+            }
+        } else {
+            cursor += 1;
+        }
+    }
+    let mut cursor = sampler_position?;
+    while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+        cursor += 1;
+    }
+    let name_start = cursor;
+    if !bytes
+        .get(cursor)
+        .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
+    {
+        return None;
+    }
+    cursor += 1;
+    while bytes
+        .get(cursor)
+        .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+    {
+        cursor += 1;
+    }
+    let name = trimmed[name_start..cursor].to_owned();
+    while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+        cursor += 1;
+    }
+    let length = if bytes.get(cursor) == Some(&b'[') {
+        cursor += 1;
+        while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+            cursor += 1;
+        }
+        let start = cursor;
+        while bytes.get(cursor).is_some_and(u8::is_ascii_digit) {
+            cursor += 1;
+        }
+        let length = trimmed[start..cursor].parse::<usize>().ok()?;
+        while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+            cursor += 1;
+        }
+        if bytes.get(cursor) != Some(&b']') {
+            return None;
+        }
+        cursor += 1;
+        Some(length)
+    } else {
+        None
+    };
+    while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+        cursor += 1;
+    }
+    (bytes.get(cursor) == Some(&b';')).then_some((name, length))
+}
+
 fn rewrite_samplers(source: &str) -> String {
     let mut samplers = Vec::new();
     let mut declarations = Vec::with_capacity(source.lines().count());
     for line in source.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("uniform ") && trimmed.contains("sampler2D") {
-            let tokens = trimmed.split_whitespace().collect::<Vec<_>>();
-            if let Some(position) = tokens.iter().position(|token| *token == "sampler2D")
-                && let Some(name) = tokens.get(position + 1)
-            {
-                let name = name.trim_end_matches(';');
-                if !name.is_empty()
-                    && name
-                        .chars()
-                        .all(|character| character.is_alphanumeric() || character == '_')
-                {
-                    samplers.push(name.to_owned());
+        if let Some((name, length)) = parse_sampler_declaration(line) {
+            match length {
+                None => {
+                    samplers.push(SamplerRewrite {
+                        source_name: name.clone(),
+                        bindings: vec![name.clone()],
+                    });
                     declarations.push(format!(
                         "uniform texture2D {name}; uniform sampler {name}__rw_sampler;"
                     ));
                     continue;
                 }
+                Some(0) => {
+                    // Three.js keeps zero-length sampler arrays in inactive #if branches.
+                    declarations.push(line.to_owned());
+                    continue;
+                }
+                Some(length) if length <= 8 => {
+                    let bindings = (0..length)
+                        .map(|index| format!("__rw_sa_{name}_{index}"))
+                        .collect::<Vec<_>>();
+                    declarations.push(
+                        bindings
+                            .iter()
+                            .map(|binding| {
+                                format!(
+                                    "uniform texture2D {binding}; uniform sampler {binding}__rw_sampler;"
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                    );
+                    samplers.push(SamplerRewrite {
+                        source_name: name,
+                        bindings,
+                    });
+                    continue;
+                }
+                Some(_) => {}
             }
         }
         declarations.push(line.to_owned());
     }
     let mut translated = declarations.join("\n");
-    for sampler in samplers {
-        translated = rewrite_texture2d_calls(&translated, &sampler);
-    }
+    let sampler_functions = discover_sampler_functions(&translated);
+    let local_samplers = sampler_functions
+        .iter()
+        .map(|(_, _, parameter)| parameter.clone())
+        .collect::<HashSet<_>>();
+    translated =
+        rewrite_sampler_function_calls(&translated, &sampler_functions, &samplers, &local_samplers);
+    translated = rewrite_sampler_parameters(&translated);
+    translated = rewrite_texture2d_arguments(&translated, &samplers, &local_samplers);
     translated
 }
 
-fn rewrite_texture2d_calls(source: &str, sampler: &str) -> String {
-    let mut output = String::with_capacity(source.len() + 32);
-    let mut cursor = 0_usize;
-    for (index, _) in source.match_indices("texture2D") {
-        if index < cursor {
-            continue;
-        }
+fn discover_sampler_functions(source: &str) -> Vec<(String, usize, String)> {
+    let mut functions = Vec::new();
+    for (index, _) in source.match_indices("sampler2D") {
         let bytes = source.as_bytes();
-        let mut probe = index + "texture2D".len();
-        while bytes.get(probe).is_some_and(u8::is_ascii_whitespace) {
-            probe += 1;
-        }
-        if bytes.get(probe) != Some(&b'(') {
+        let previously_nonspace = source[..index]
+            .bytes()
+            .rev()
+            .find(|byte| !byte.is_ascii_whitespace());
+        if !matches!(previously_nonspace, Some(b'(' | b',')) {
             continue;
         }
-        probe += 1;
-        while bytes.get(probe).is_some_and(u8::is_ascii_whitespace) {
-            probe += 1;
+        let Some(open) = source[..index].rfind('(') else {
+            continue;
+        };
+        let before_open = source[..open].trim_end();
+        let name_start = before_open
+            .rfind(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+            .map_or(0, |position| position + 1);
+        let function = &before_open[name_start..];
+        if function.is_empty() {
+            continue;
         }
-        let name_start = probe;
+        let mut cursor = index + "sampler2D".len();
+        while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+            cursor += 1;
+        }
+        let parameter_start = cursor;
         while bytes
-            .get(probe)
+            .get(cursor)
             .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
         {
-            probe += 1;
+            cursor += 1;
         }
-        if &source[name_start..probe] == sampler {
-            output.push_str(&source[cursor..index]);
-            let _ = write!(
-                output,
-                "texture(sampler2D({sampler}, {sampler}__rw_sampler)"
-            );
-            cursor = probe;
+        if cursor == parameter_start {
+            continue;
         }
+        let position = source[open + 1..index]
+            .bytes()
+            .filter(|byte| *byte == b',')
+            .count();
+        functions.push((
+            function.to_owned(),
+            position,
+            source[parameter_start..cursor].to_owned(),
+        ));
     }
-    output.push_str(&source[cursor..]);
+    functions
+}
+
+fn sampler_reference_binding(source: &str, samplers: &[SamplerRewrite]) -> Option<(String, usize)> {
+    let trimmed_start = source.len() - source.trim_start().len();
+    let bytes = source.as_bytes();
+    let mut cursor = trimmed_start;
+    if !bytes
+        .get(cursor)
+        .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
+    {
+        return None;
+    }
+    let name_start = cursor;
+    cursor += 1;
+    while bytes
+        .get(cursor)
+        .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+    {
+        cursor += 1;
+    }
+    let sampler = samplers
+        .iter()
+        .find(|sampler| sampler.source_name == source[name_start..cursor])?;
+    while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+        cursor += 1;
+    }
+    if bytes.get(cursor) == Some(&b'[') {
+        cursor += 1;
+        while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+            cursor += 1;
+        }
+        let index_start = cursor;
+        while bytes.get(cursor).is_some_and(u8::is_ascii_digit) {
+            cursor += 1;
+        }
+        let index = source[index_start..cursor].parse::<usize>().ok()?;
+        while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+            cursor += 1;
+        }
+        if bytes.get(cursor) != Some(&b']') {
+            return None;
+        }
+        cursor += 1;
+        Some((sampler.bindings.get(index)?.clone(), cursor))
+    } else if sampler.bindings.len() == 1 {
+        Some((sampler.bindings[0].clone(), cursor))
+    } else {
+        None
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn rewrite_sampler_function_calls(
+    source: &str,
+    functions: &[(String, usize, String)],
+    samplers: &[SamplerRewrite],
+    local_samplers: &HashSet<String>,
+) -> String {
+    let mut output = String::with_capacity(source.len() + 128);
+    let mut copied = 0_usize;
+    let bytes = source.as_bytes();
+    let mut cursor = 0_usize;
+    while cursor < bytes.len() {
+        if !(bytes[cursor].is_ascii_alphabetic() || bytes[cursor] == b'_') {
+            cursor += 1;
+            continue;
+        }
+        let name_start = cursor;
+        cursor += 1;
+        while bytes
+            .get(cursor)
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        {
+            cursor += 1;
+        }
+        let name = &source[name_start..cursor];
+        if !functions.iter().any(|(function, _, _)| function == name) {
+            continue;
+        }
+        let mut open = cursor;
+        while bytes.get(open).is_some_and(u8::is_ascii_whitespace) {
+            open += 1;
+        }
+        if bytes.get(open) != Some(&b'(') {
+            continue;
+        }
+        let mut depth = 0_i32;
+        let mut close = None;
+        for (offset, byte) in bytes[open..].iter().enumerate() {
+            match byte {
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(open + offset);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(close) = close else {
+            continue;
+        };
+        let mut arguments = Vec::new();
+        let mut argument_start = open + 1;
+        let mut nested = 0_i32;
+        for (offset, byte) in bytes[open + 1..close].iter().enumerate() {
+            match byte {
+                b'(' => nested += 1,
+                b')' => nested -= 1,
+                b',' if nested == 0 => {
+                    arguments.push(source[argument_start..open + 1 + offset].trim().to_owned());
+                    argument_start = open + 1 + offset + 1;
+                }
+                _ => {}
+            }
+        }
+        arguments.push(source[argument_start..close].trim().to_owned());
+        let positions = functions
+            .iter()
+            .filter(|(function, _, _)| function == name)
+            .map(|(_, position, _)| *position)
+            .collect::<Vec<_>>();
+        let mut replacements = Vec::with_capacity(positions.len());
+        let mut valid = true;
+        for position in positions {
+            let Some(argument) = arguments.get(position) else {
+                valid = false;
+                break;
+            };
+            let replacement = if let Some((binding, end)) =
+                sampler_reference_binding(argument, samplers)
+                && argument[end..].trim().is_empty()
+            {
+                (binding.clone(), format!("{binding}__rw_sampler"))
+            } else if argument
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '_')
+                && local_samplers.contains(argument)
+            {
+                (argument.clone(), format!("{argument}__rw_sampler"))
+            } else {
+                valid = false;
+                break;
+            };
+            replacements.push((position, replacement));
+        }
+        if !valid {
+            continue;
+        }
+        let mut rewritten = Vec::new();
+        for (index, argument) in arguments.into_iter().enumerate() {
+            if let Some((_, (texture, sampler))) =
+                replacements.iter().find(|(position, _)| *position == index)
+            {
+                rewritten.push(texture.clone());
+                rewritten.push(sampler.clone());
+            } else {
+                rewritten.push(argument);
+            }
+        }
+        output.push_str(&source[copied..name_start]);
+        output.push_str(name);
+        output.push('(');
+        output.push_str(&rewritten.join(", "));
+        output.push(')');
+        copied = close + 1;
+        cursor = close + 1;
+    }
+    output.push_str(&source[copied..]);
+    output
+}
+
+fn rewrite_sampler_parameters(source: &str) -> String {
+    let mut output = String::with_capacity(source.len() + 64);
+    let mut copied = 0_usize;
+    let bytes = source.as_bytes();
+    for (index, _) in source.match_indices("sampler2D") {
+        if index < copied {
+            continue;
+        }
+        let previous = source[..index]
+            .bytes()
+            .rev()
+            .find(|byte| !byte.is_ascii_whitespace());
+        if !matches!(previous, Some(b'(' | b',')) {
+            continue;
+        }
+        let mut cursor = index + "sampler2D".len();
+        while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+            cursor += 1;
+        }
+        let name_start = cursor;
+        while bytes
+            .get(cursor)
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        {
+            cursor += 1;
+        }
+        if cursor == name_start {
+            continue;
+        }
+        let name = &source[name_start..cursor];
+        output.push_str(&source[copied..index]);
+        let _ = write!(output, "texture2D {name}, sampler {name}__rw_sampler");
+        copied = cursor;
+    }
+    output.push_str(&source[copied..]);
+    output
+}
+
+fn rewrite_texture2d_arguments(
+    source: &str,
+    samplers: &[SamplerRewrite],
+    local_samplers: &HashSet<String>,
+) -> String {
+    let mut output = String::with_capacity(source.len() + 64);
+    let mut copied = 0_usize;
+    let bytes = source.as_bytes();
+    for (index, _) in source.match_indices("texture2D") {
+        if index < copied {
+            continue;
+        }
+        let mut open = index + "texture2D".len();
+        while bytes.get(open).is_some_and(u8::is_ascii_whitespace) {
+            open += 1;
+        }
+        if bytes.get(open) != Some(&b'(') {
+            continue;
+        }
+        let mut argument_start = open + 1;
+        while bytes
+            .get(argument_start)
+            .is_some_and(u8::is_ascii_whitespace)
+        {
+            argument_start += 1;
+        }
+        let argument = &source[argument_start..];
+        let (replacement, consumed) = if let Some((binding, end)) =
+            sampler_reference_binding(argument, samplers)
+            && matches!(
+                argument[end..]
+                    .bytes()
+                    .find(|byte| !byte.is_ascii_whitespace()),
+                Some(b',' | b')')
+            ) {
+            (format!("sampler2D({binding}, {binding}__rw_sampler)"), end)
+        } else {
+            let mut end = 0_usize;
+            while argument
+                .as_bytes()
+                .get(end)
+                .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+            {
+                end += 1;
+            }
+            let name = &argument[..end];
+            if local_samplers.contains(name)
+                && matches!(
+                    argument[end..]
+                        .bytes()
+                        .find(|byte| !byte.is_ascii_whitespace()),
+                    Some(b',' | b')')
+                )
+            {
+                (format!("sampler2D({name}, {name}__rw_sampler)"), end)
+            } else {
+                continue;
+            }
+        };
+        output.push_str(&source[copied..argument_start]);
+        output.push_str(&replacement);
+        copied = argument_start + consumed;
+    }
+    output.push_str(&source[copied..]);
     output
 }
 
@@ -349,7 +743,7 @@ mod tests {
         let source = "precision mediump float;\nuniform sampler2D map;\nvarying vec2 vUv;\nvoid main(){ gl_FragColor = texture2D( map, vUv ); }";
         let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
         assert!(result.contains("layout(binding = 0) uniform texture2D map; layout(binding = 1) uniform sampler map__rw_sampler;"));
-        assert!(result.contains("texture(sampler2D(map, map__rw_sampler), vUv )"));
+        assert!(result.contains("texture( sampler2D(map, map__rw_sampler), vUv )"));
     }
 
     #[test]
@@ -383,5 +777,23 @@ mod tests {
         assert!(result.contains("= -dFdy (uv)"));
         assert!(result.contains("= - -dFdy(uv)"));
         assert!(result.contains("// dFdy(comment)"));
+    }
+
+    #[test]
+    fn lowers_constant_sampler_arrays_and_all_references() {
+        let source = "uniform sampler2D layers[2];\nfloat sampleLayer(sampler2D map, vec2 uv) { return texture2D(map, uv).r; }\nvoid main(){ float a = texture2D(layers[0], vUv).r; float b = sampleLayer(layers[ 1 ], vUv);}";
+        let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
+        assert!(result.contains("uniform texture2D __rw_sa_layers_0;"));
+        assert!(result.contains("uniform texture2D __rw_sa_layers_1;"));
+        assert!(
+            result.contains(
+                "texture(sampler2D(__rw_sa_layers_0, __rw_sa_layers_0__rw_sampler), vUv)"
+            )
+        );
+        assert!(
+            result.contains("sampleLayer(__rw_sa_layers_1, __rw_sa_layers_1__rw_sampler, vUv)")
+        );
+        assert!(result.contains("texture2D map, sampler map__rw_sampler, vec2 uv"));
+        assert!(!result.contains("layers["));
     }
 }

@@ -46,8 +46,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   reconciliation receives the same derivative state as full CPU rasterization. A real
   lit NormalMap now agrees between CPU and GPU within one channel level on every frame.
   Its 160x90 final frame reaches 48.315 / 48.303 dB against the Chrome SwiftShader
-  screenshot for CPU / GPU+reconcile; the small residual is at coverage boundaries. The
-  passing real Three.js corpus now has eleven scenarios.
+  screenshot for CPU / GPU+reconcile; the small residual is at coverage boundaries.
+  Directional PCF shadows pass through a Rust CPU framebuffer with an RGBA8 texture,
+  DEPTH_COMPONENT16 renderbuffer, constant sampler arrays, matrix-array uniforms and
+  corrected step operand order. The deterministic 160x90 final frame matches Chrome's
+  SwiftShader screenshot at zero differing pixels. This adds the twelfth real Three.js
+  scenario through the CPU path; hardware offscreen execution, point/spot/VSM shadows
+  and comparison samplers remain open, and no shadow speedup is claimed.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

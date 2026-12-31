@@ -122,6 +122,12 @@ struct WebGlState {
     textures: HashMap<u32, WebGlTexture>,
     next_texture_id: u32,
     texture_bindings: HashMap<(u32, u32), u32>,
+    framebuffers: HashMap<u32, WebGlFramebuffer>,
+    renderbuffers: HashMap<u32, WebGlRenderbuffer>,
+    next_framebuffer_id: u32,
+    next_renderbuffer_id: u32,
+    bound_framebuffer: u32,
+    bound_renderbuffer: u32,
     shaders: HashMap<u32, WebGlShaderObject>,
     next_shader_id: u32,
     programs: HashMap<u32, GlslProgram>,
@@ -188,6 +194,26 @@ struct WebGlTextureLevel {
     pixels: Vec<u8>,
 }
 
+#[derive(Clone, Debug)]
+struct WebGlFramebuffer {
+    color: Option<WebGlFramebufferColor>,
+    depth_renderbuffer: Option<u32>,
+}
+
+#[derive(Clone, Debug)]
+struct WebGlFramebufferColor {
+    texture: u32,
+    level: i32,
+}
+
+#[derive(Clone, Debug)]
+struct WebGlRenderbuffer {
+    width: u32,
+    height: u32,
+    internal_format: u32,
+    depth: Vec<f32>,
+}
+
 struct WebGlShaderObject {
     compiled: Option<GlslShader>,
 }
@@ -248,6 +274,12 @@ impl WebGlState {
             textures: HashMap::new(),
             next_texture_id: 1,
             texture_bindings: HashMap::new(),
+            framebuffers: HashMap::new(),
+            renderbuffers: HashMap::new(),
+            next_framebuffer_id: 1,
+            next_renderbuffer_id: 1,
+            bound_framebuffer: 0,
+            bound_renderbuffer: 0,
             shaders: HashMap::new(),
             next_shader_id: 1,
             programs: HashMap::new(),
@@ -578,6 +610,10 @@ impl CanvasSurface {
             return;
         }
         let mut inner = self.lock();
+        if inner.webgl.bound_framebuffer != 0 {
+            clear_webgl_framebuffer(&mut inner, mask);
+            return;
+        }
         let width = i32::try_from(inner.width).unwrap_or(i32::MAX);
         let height = i32::try_from(inner.height).unwrap_or(i32::MAX);
         let (left, right, bottom, top) = if inner.webgl.scissor_enabled {
@@ -699,7 +735,20 @@ impl CanvasSurface {
     }
 
     pub(crate) fn webgl_delete_texture(&self, id: u32) -> bool {
-        self.lock().webgl.textures.remove(&id).is_some()
+        let mut inner = self.lock();
+        if inner.webgl.textures.remove(&id).is_none() {
+            return false;
+        }
+        for framebuffer in inner.webgl.framebuffers.values_mut() {
+            if framebuffer
+                .color
+                .as_ref()
+                .is_some_and(|color| color.texture == id)
+            {
+                framebuffer.color = None;
+            }
+        }
+        true
     }
 
     pub(crate) fn webgl_bind_texture(&self, unit: u32, target: u32, id: u32) -> bool {
@@ -716,6 +765,218 @@ impl CanvasSurface {
         }
         inner.webgl.texture_bindings.insert((unit, target), id);
         true
+    }
+
+    pub(crate) fn webgl_create_framebuffer(&self) -> u32 {
+        let mut inner = self.lock();
+        let id = inner.webgl.next_framebuffer_id;
+        inner.webgl.next_framebuffer_id = inner.webgl.next_framebuffer_id.wrapping_add(1).max(1);
+        inner.webgl.framebuffers.insert(
+            id,
+            WebGlFramebuffer {
+                color: None,
+                depth_renderbuffer: None,
+            },
+        );
+        id
+    }
+
+    pub(crate) fn webgl_delete_framebuffer(&self, id: u32) -> bool {
+        let mut inner = self.lock();
+        if inner.webgl.framebuffers.remove(&id).is_none() {
+            return false;
+        }
+        if inner.webgl.bound_framebuffer == id {
+            inner.webgl.bound_framebuffer = 0;
+        }
+        true
+    }
+
+    pub(crate) fn webgl_bind_framebuffer(&self, id: u32) -> bool {
+        let mut inner = self.lock();
+        if id != 0 && !inner.webgl.framebuffers.contains_key(&id) {
+            return false;
+        }
+        inner.webgl.bound_framebuffer = id;
+        true
+    }
+
+    pub(crate) fn webgl_create_renderbuffer(&self) -> u32 {
+        let mut inner = self.lock();
+        let id = inner.webgl.next_renderbuffer_id;
+        inner.webgl.next_renderbuffer_id = inner.webgl.next_renderbuffer_id.wrapping_add(1).max(1);
+        inner.webgl.renderbuffers.insert(
+            id,
+            WebGlRenderbuffer {
+                width: 0,
+                height: 0,
+                internal_format: 0,
+                depth: Vec::new(),
+            },
+        );
+        id
+    }
+
+    pub(crate) fn webgl_delete_renderbuffer(&self, id: u32) -> bool {
+        let mut inner = self.lock();
+        if inner.webgl.renderbuffers.remove(&id).is_none() {
+            return false;
+        }
+        if inner.webgl.bound_renderbuffer == id {
+            inner.webgl.bound_renderbuffer = 0;
+        }
+        for framebuffer in inner.webgl.framebuffers.values_mut() {
+            if framebuffer.depth_renderbuffer == Some(id) {
+                framebuffer.depth_renderbuffer = None;
+            }
+        }
+        true
+    }
+
+    pub(crate) fn webgl_bind_renderbuffer(&self, id: u32) -> bool {
+        let mut inner = self.lock();
+        if id != 0 && !inner.webgl.renderbuffers.contains_key(&id) {
+            return false;
+        }
+        inner.webgl.bound_renderbuffer = id;
+        true
+    }
+
+    pub(crate) fn webgl_renderbuffer_storage(
+        &self,
+        width: i32,
+        height: i32,
+        internal_format: u32,
+    ) -> bool {
+        const DEPTH_COMPONENT16: u32 = 0x81A5;
+        let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
+            return false;
+        };
+        if internal_format != DEPTH_COMPONENT16
+            || width == 0
+            || height == 0
+            || width > 4096
+            || height > 4096
+        {
+            return false;
+        }
+        let Some(pixels) = width
+            .checked_mul(height)
+            .and_then(|pixels| usize::try_from(pixels).ok())
+        else {
+            return false;
+        };
+        if pixels > 16 * 1024 * 1024 {
+            return false;
+        }
+        let mut inner = self.lock();
+        let renderbuffer_id = inner.webgl.bound_renderbuffer;
+        let Some(renderbuffer) = inner.webgl.renderbuffers.get_mut(&renderbuffer_id) else {
+            return false;
+        };
+        renderbuffer.width = width;
+        renderbuffer.height = height;
+        renderbuffer.internal_format = internal_format;
+        renderbuffer.depth = vec![1.0; pixels];
+        true
+    }
+
+    pub(crate) fn webgl_framebuffer_texture_2d(
+        &self,
+        attachment: u32,
+        texture: u32,
+        level: i32,
+    ) -> bool {
+        const COLOR_ATTACHMENT0: u32 = 0x8CE0;
+        if attachment != COLOR_ATTACHMENT0 || level < 0 {
+            return false;
+        }
+        let mut inner = self.lock();
+        let framebuffer_id = inner.webgl.bound_framebuffer;
+        if framebuffer_id == 0 {
+            return false;
+        }
+        if texture != 0
+            && !inner
+                .webgl
+                .textures
+                .get(&texture)
+                .is_some_and(|texture| texture.levels.contains_key(&(0x0DE1, level)))
+        {
+            return false;
+        }
+        let Some(framebuffer) = inner.webgl.framebuffers.get_mut(&framebuffer_id) else {
+            return false;
+        };
+        framebuffer.color = (texture != 0).then_some(WebGlFramebufferColor { texture, level });
+        true
+    }
+
+    pub(crate) fn webgl_framebuffer_renderbuffer(
+        &self,
+        attachment: u32,
+        renderbuffer: u32,
+    ) -> bool {
+        const DEPTH_ATTACHMENT: u32 = 0x8D00;
+        if attachment != DEPTH_ATTACHMENT {
+            return false;
+        }
+        let mut inner = self.lock();
+        let framebuffer_id = inner.webgl.bound_framebuffer;
+        if framebuffer_id == 0
+            || (renderbuffer != 0 && !inner.webgl.renderbuffers.contains_key(&renderbuffer))
+        {
+            return false;
+        }
+        let Some(framebuffer) = inner.webgl.framebuffers.get_mut(&framebuffer_id) else {
+            return false;
+        };
+        framebuffer.depth_renderbuffer = (renderbuffer != 0).then_some(renderbuffer);
+        true
+    }
+
+    pub(crate) fn webgl_check_framebuffer_status(&self) -> u32 {
+        const COMPLETE: u32 = 0x8CD5;
+        const INCOMPLETE_ATTACHMENT: u32 = 0x8CD6;
+        const MISSING_ATTACHMENT: u32 = 0x8CD7;
+        const INCOMPLETE_DIMENSIONS: u32 = 0x8CD9;
+        let inner = self.lock();
+        if inner.webgl.bound_framebuffer == 0 {
+            return COMPLETE;
+        }
+        let Some(framebuffer) = inner.webgl.framebuffers.get(&inner.webgl.bound_framebuffer) else {
+            return MISSING_ATTACHMENT;
+        };
+        if framebuffer.color.is_none() && framebuffer.depth_renderbuffer.is_none() {
+            return MISSING_ATTACHMENT;
+        }
+        let color_dimensions = if let Some(color) = &framebuffer.color {
+            let Some(level) = inner
+                .webgl
+                .textures
+                .get(&color.texture)
+                .and_then(|texture| texture.levels.get(&(0x0DE1, color.level)))
+            else {
+                return INCOMPLETE_ATTACHMENT;
+            };
+            Some((level.width, level.height))
+        } else {
+            None
+        };
+        if let Some(depth_id) = framebuffer.depth_renderbuffer {
+            let Some(depth) = inner.webgl.renderbuffers.get(&depth_id) else {
+                return INCOMPLETE_ATTACHMENT;
+            };
+            if depth.width == 0 || depth.height == 0 {
+                return INCOMPLETE_ATTACHMENT;
+            }
+            if let Some((width, height)) = color_dimensions
+                && (width != depth.width || height != depth.height)
+            {
+                return INCOMPLETE_DIMENSIONS;
+            }
+        }
+        COMPLETE
     }
 
     pub(crate) fn webgl_tex_parameter(&self, id: u32, name: u32, value: i32) -> bool {
@@ -992,6 +1253,9 @@ impl CanvasSurface {
             }
             Err(error) => {
                 let log = error.to_string();
+                if std::env::var_os("RW_GLSL_TRACE").is_some() {
+                    eprintln!("GLSL compile failed for stage 0x{shader_type:04x}: {log}\n{source}");
+                }
                 self.lock()
                     .webgl
                     .shaders
@@ -1117,6 +1381,14 @@ impl CanvasSurface {
             return false;
         };
         let mut inner = self.lock();
+        let (target_width, target_height) = if inner.webgl.bound_framebuffer == 0 {
+            (inner.width, inner.height)
+        } else {
+            let Some(dimensions) = framebuffer_color_dimensions(&inner.webgl) else {
+                return false;
+            };
+            dimensions
+        };
         let vertex_indices = if index_type == 0 {
             match mode {
                 0x0004 => (first..first.saturating_add(count)).collect::<Vec<_>>(),
@@ -1196,7 +1468,7 @@ impl CanvasSurface {
                     clip_position: clip,
                     screen: webgl_viewport_position(
                         state.viewport,
-                        inner.height,
+                        target_height,
                         clip[0] / clip[3],
                         clip[1] / clip[3],
                     ),
@@ -1212,8 +1484,8 @@ impl CanvasSurface {
                 program,
                 &textures,
                 &vertices,
-                inner.width,
-                inner.height,
+                target_width,
+                target_height,
             ) {
                 Ok(writes) => writes,
                 Err(error) => {
@@ -1236,9 +1508,18 @@ impl CanvasSurface {
         }
         match fragment_output {
             GlslRenderOutput::Fragments(fragment_writes) => {
-                apply_glsl_fragment_writes(&mut inner, &fragment_writes);
+                if inner.webgl.bound_framebuffer == 0 {
+                    apply_glsl_fragment_writes(&mut inner, &fragment_writes);
+                } else if !apply_framebuffer_fragment_writes(&mut inner, &fragment_writes) {
+                    return false;
+                }
             }
-            GlslRenderOutput::Gpu(frame, front) => apply_gpu_frame(&mut inner, &frame, front),
+            GlslRenderOutput::Gpu(frame, front) => {
+                if inner.webgl.bound_framebuffer != 0 {
+                    return false;
+                }
+                apply_gpu_frame(&mut inner, &frame, front);
+            }
         }
         true
     }
@@ -1694,6 +1975,9 @@ impl CanvasSurface {
             return Vec::new();
         };
         let inner = self.lock();
+        if inner.webgl.bound_framebuffer != 0 {
+            return read_webgl_framebuffer_pixels(&inner, x, y, width, height);
+        }
         let canvas_width = usize::try_from(inner.width).unwrap_or(0);
         let canvas_height = usize::try_from(inner.height).unwrap_or(0);
         if x.checked_add(width).is_none_or(|edge| edge > canvas_width)
@@ -2887,6 +3171,16 @@ fn glsl_uniform_value(kind: u32, values: &[f32]) -> Option<UniformValue> {
     if kind >= 0x100 {
         let length = usize::try_from(kind >> 8).ok()?;
         let base = kind & 0xFF;
+        if matches!(base, 16..=18) {
+            let components = match base {
+                16 => 4,
+                17 => 9,
+                _ => 16,
+            };
+            return Some(UniformValue::FloatVector(vector(
+                length.checked_mul(components)?,
+            )?));
+        }
         let components = match base {
             0..=3 => base + 1,
             4..=15 => base % 4 + 1,
@@ -3223,7 +3517,8 @@ fn collect_glsl_fragments(
     } else {
         (0, width, 0, height)
     };
-    let gpu_admitted = gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
+    let gpu_admitted = state.bound_framebuffer == 0
+        && gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
     if std::env::var_os("RW_GPU_TRACE").is_some() {
         eprintln!(
             "gpu fragment admission={gpu_admitted} viewport={:?} depth={} depth_func=0x{:04x} depth_clear={} depth_mask={} stencil={} blend={} scissor={} cull={} mask={:?}",
@@ -3633,6 +3928,300 @@ fn reconcile_gpu_coverage(
         }
     }
     Ok(())
+}
+
+fn framebuffer_color_dimensions(state: &WebGlState) -> Option<(u32, u32)> {
+    let framebuffer = state.framebuffers.get(&state.bound_framebuffer)?;
+    let color = framebuffer.color.as_ref()?;
+    let level = state
+        .textures
+        .get(&color.texture)?
+        .levels
+        .get(&(0x0DE1, color.level))?;
+    Some((level.width, level.height))
+}
+
+fn read_webgl_framebuffer_pixels(
+    inner: &CanvasInner,
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+) -> Vec<u8> {
+    let Some((target_width, target_height)) = framebuffer_color_dimensions(&inner.webgl) else {
+        return Vec::new();
+    };
+    let Ok(target_width) = usize::try_from(target_width) else {
+        return Vec::new();
+    };
+    let Ok(target_height) = usize::try_from(target_height) else {
+        return Vec::new();
+    };
+    if x.checked_add(width).is_none_or(|edge| edge > target_width)
+        || y.checked_add(height)
+            .is_none_or(|edge| edge > target_height)
+    {
+        return Vec::new();
+    }
+    let Some(framebuffer) = inner.webgl.framebuffers.get(&inner.webgl.bound_framebuffer) else {
+        return Vec::new();
+    };
+    let Some(color) = framebuffer.color.as_ref() else {
+        return Vec::new();
+    };
+    let Some(level) = inner
+        .webgl
+        .textures
+        .get(&color.texture)
+        .and_then(|texture| texture.levels.get(&(0x0DE1, color.level)))
+    else {
+        return Vec::new();
+    };
+    let Some(output_length) = width
+        .checked_mul(height)
+        .and_then(|count| count.checked_mul(4))
+    else {
+        return Vec::new();
+    };
+    let mut output = vec![0_u8; output_length];
+    let row_bytes = width * 4;
+    let stride = target_width * 4;
+    for row in 0..height {
+        let source = (y + row) * stride + x * 4;
+        let destination = row * row_bytes;
+        output[destination..destination + row_bytes]
+            .copy_from_slice(&level.pixels[source..source + row_bytes]);
+    }
+    output
+}
+
+fn clear_webgl_framebuffer(inner: &mut CanvasInner, mask: u32) {
+    const COLOR_BUFFER_BIT: u32 = 0x4000;
+    const DEPTH_BUFFER_BIT: u32 = 0x0100;
+    let framebuffer_id = inner.webgl.bound_framebuffer;
+    let Some(framebuffer) = inner.webgl.framebuffers.get(&framebuffer_id) else {
+        return;
+    };
+    let color_attachment = framebuffer.color.clone();
+    let depth_attachment = framebuffer.depth_renderbuffer;
+    let target_dimensions = color_attachment
+        .as_ref()
+        .and_then(|color| {
+            inner
+                .webgl
+                .textures
+                .get(&color.texture)
+                .and_then(|texture| texture.levels.get(&(0x0DE1, color.level)))
+        })
+        .map(|level| (level.width, level.height))
+        .or_else(|| {
+            depth_attachment
+                .and_then(|id| inner.webgl.renderbuffers.get(&id))
+                .map(|depth| (depth.width, depth.height))
+        });
+    let Some((width, height)) = target_dimensions else {
+        return;
+    };
+    let (Ok(target_width), Ok(target_height)) = (i32::try_from(width), i32::try_from(height))
+    else {
+        return;
+    };
+    let (left, right, bottom, top) = if inner.webgl.scissor_enabled {
+        let [x, y, scissor_width, scissor_height] = inner.webgl.scissor;
+        (
+            x.max(0).min(target_width),
+            x.saturating_add(scissor_width).max(0).min(target_width),
+            y.max(0).min(target_height),
+            y.saturating_add(scissor_height).max(0).min(target_height),
+        )
+    } else {
+        (0, target_width, 0, target_height)
+    };
+    if left >= right || bottom >= top {
+        return;
+    }
+    let stride = width as usize;
+    let (Ok(left), Ok(right), Ok(bottom), Ok(top)) = (
+        usize::try_from(left),
+        usize::try_from(right),
+        usize::try_from(bottom),
+        usize::try_from(top),
+    ) else {
+        return;
+    };
+    if mask & COLOR_BUFFER_BIT != 0
+        && let Some(color) = color_attachment
+        && let Some(level) = inner
+            .webgl
+            .textures
+            .get_mut(&color.texture)
+            .and_then(|texture| texture.levels.get_mut(&(0x0DE1, color.level)))
+    {
+        let clear = [
+            channel_from_unit(inner.webgl.clear_color[0]),
+            channel_from_unit(inner.webgl.clear_color[1]),
+            channel_from_unit(inner.webgl.clear_color[2]),
+            channel_from_unit(inner.webgl.clear_color[3]),
+        ];
+        let color_mask = inner.webgl.color_mask;
+        for row in bottom..top {
+            for column in left..right {
+                let offset = (row * stride + column) * 4;
+                for channel in 0..4 {
+                    if color_mask[channel] {
+                        level.pixels[offset + channel] = clear[channel];
+                    }
+                }
+            }
+        }
+    }
+    if mask & DEPTH_BUFFER_BIT != 0
+        && inner.webgl.depth_mask
+        && let Some(depth_id) = depth_attachment
+        && let Some(renderbuffer) = inner.webgl.renderbuffers.get_mut(&depth_id)
+        && renderbuffer.width == width
+        && renderbuffer.height == height
+    {
+        let clear = inner.webgl.depth_clear;
+        for row in bottom..top {
+            let start = row * stride + left;
+            renderbuffer.depth[start..start + right - left].fill(clear);
+        }
+    }
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::too_many_lines,
+    clippy::similar_names
+)]
+fn apply_framebuffer_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFragment]) -> bool {
+    let Some((width, height)) = framebuffer_color_dimensions(&inner.webgl) else {
+        return false;
+    };
+    let framebuffer_id = inner.webgl.bound_framebuffer;
+    let Some(framebuffer) = inner.webgl.framebuffers.get(&framebuffer_id) else {
+        return false;
+    };
+    let Some(color) = framebuffer.color.clone() else {
+        return false;
+    };
+    let depth_attachment = framebuffer.depth_renderbuffer;
+    let color_mask = inner.webgl.color_mask;
+    let blend_enabled = inner.webgl.blend_enabled;
+    let additive = inner.webgl.blend_additive;
+    let depth_enabled = inner.webgl.depth_enabled;
+    let depth_writes = inner.webgl.depth_mask;
+    let depth_func = inner.webgl.depth_func;
+    let Some(texture) = inner.webgl.textures.get_mut(&color.texture) else {
+        return false;
+    };
+    let Some(level) = texture.levels.get_mut(&(0x0DE1, color.level)) else {
+        return false;
+    };
+    let mut depth = depth_attachment.and_then(|id| {
+        inner
+            .webgl
+            .renderbuffers
+            .get_mut(&id)
+            .and_then(|renderbuffer| {
+                (renderbuffer.width == width && renderbuffer.height == height)
+                    .then_some(renderbuffer.depth.as_mut_slice())
+            })
+    });
+    let stride = width as usize;
+    let height = height as usize;
+    let premultiply = |channel: u8, alpha: u8| -> u8 {
+        u8::try_from((u16::from(channel) * u16::from(alpha) + 127) / 255).unwrap_or(0)
+    };
+    for fragment in writes {
+        let Ok(x) = usize::try_from(fragment.x) else {
+            return false;
+        };
+        let Ok(top_down_y) = usize::try_from(fragment.y) else {
+            return false;
+        };
+        if x >= stride || top_down_y >= height {
+            return false;
+        }
+        let storage_y = height - 1 - top_down_y;
+        let pixel_index = storage_y * stride + x;
+        let depth_pass = !depth_enabled
+            || depth
+                .as_ref()
+                .is_none_or(|buffer| depth_passes(depth_func, fragment.depth, buffer[pixel_index]));
+        if !depth_pass {
+            continue;
+        }
+        if depth_enabled
+            && depth_writes
+            && let Some(buffer) = depth.as_deref_mut()
+        {
+            buffer[pixel_index] = fragment.depth;
+        }
+        let offset = pixel_index * 4;
+        let destination = [
+            level.pixels[offset],
+            level.pixels[offset + 1],
+            level.pixels[offset + 2],
+            level.pixels[offset + 3],
+        ];
+        let source = [
+            channel_from_unit(fragment.color[0]),
+            channel_from_unit(fragment.color[1]),
+            channel_from_unit(fragment.color[2]),
+            channel_from_unit(fragment.color[3]),
+        ];
+        let result = if blend_enabled {
+            let source_alpha = source[3];
+            let destination_alpha = destination[3];
+            let source_premultiplied = [
+                premultiply(source[0], source_alpha),
+                premultiply(source[1], source_alpha),
+                premultiply(source[2], source_alpha),
+                source_alpha,
+            ];
+            let destination_premultiplied = [
+                premultiply(destination[0], destination_alpha),
+                premultiply(destination[1], destination_alpha),
+                premultiply(destination[2], destination_alpha),
+                destination_alpha,
+            ];
+            let inverse = 255 - source_alpha;
+            let blended: [u8; 4] = std::array::from_fn(|channel| {
+                if additive {
+                    source_premultiplied[channel].saturating_add(destination_premultiplied[channel])
+                } else {
+                    source_premultiplied[channel]
+                        .saturating_add(premultiply(destination_premultiplied[channel], inverse))
+                }
+            });
+            let alpha = blended[3];
+            let mut straight = [0_u8; 4];
+            for channel in 0..3 {
+                straight[channel] = if alpha == 0 {
+                    0
+                } else {
+                    u8::try_from(
+                        ((u16::from(blended[channel]) * 255 + u16::from(alpha) / 2)
+                            / u16::from(alpha))
+                        .min(255),
+                    )
+                    .unwrap_or(255)
+                };
+            }
+            straight[3] = alpha;
+            straight
+        } else {
+            source
+        };
+        for channel in 0..4 {
+            if color_mask[channel] {
+                level.pixels[offset + channel] = result[channel];
+            }
+        }
+    }
+    true
 }
 
 #[allow(clippy::cast_precision_loss, clippy::too_many_lines)]

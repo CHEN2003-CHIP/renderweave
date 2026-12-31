@@ -592,6 +592,65 @@ fn compiled_smoothstep_matches_scalar_and_vector_glsl_semantics() {
 }
 
 #[test]
+fn compiled_step_uses_edge_then_value_argument_order() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        void main() {
+            float below = step(0.5, 0.25);
+            float above = step(0.5, 1.0);
+            float equal = step(0.5, 0.5);
+            gl_FragColor = vec4(below, above, equal, 1.0);
+        }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    let actual = program.execute_fragment([0.0; 4]).unwrap().unwrap();
+    assert_eq!(actual, [0.0, 1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn vertex_matrix_array_reflects_flat_elements_and_transforms_position() {
+    let mut program = link(
+        r#"
+        precision highp float;
+        attribute vec2 a_position;
+        uniform mat4 transforms[2];
+        void main() { gl_Position = transforms[1] * vec4(a_position, 0.0, 1.0); }
+        "#,
+        "precision highp float; void main() { gl_FragColor = vec4(1.0); }",
+    );
+    let uniform = program
+        .uniforms()
+        .iter()
+        .find(|uniform| uniform.name == "transforms")
+        .unwrap();
+    assert_eq!(
+        uniform.kind,
+        UniformType::MatrixArray {
+            components: 16,
+            length: 2,
+        }
+    );
+    let mut first = vec![0.0_f32; 16];
+    let mut second = vec![0.0_f32; 16];
+    for diagonal in [0, 5, 10, 15] {
+        first[diagonal] = 1.0;
+        second[diagonal] = 1.0;
+    }
+    second[12] = 0.5;
+    let mut flat = first;
+    flat.extend(second);
+    set(&mut program, "transforms", UniformValue::FloatVector(flat));
+    let mut attributes = HashMap::new();
+    attributes.insert("a_position".to_owned(), vec![-0.5, 0.25]);
+    let output = program.execute_vertex_output(&attributes).unwrap();
+    assert!((output.clip_position[0]).abs() < 1.0e-6);
+    assert!((output.clip_position[1] - 0.25).abs() < 1.0e-6);
+}
+
+#[test]
 fn fragment_invocations_reset_mutable_private_globals() {
     let program = link(
         "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",

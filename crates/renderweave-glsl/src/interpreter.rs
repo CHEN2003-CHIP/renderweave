@@ -132,7 +132,8 @@ pub(crate) fn create_runtime<'a>(
         let Some(name) = global.name.as_deref() else {
             continue;
         };
-        let converted = if let Some(value) = program.uniform_value(name) {
+        let uniform_name = crate::program::reflected_uniform_name(name);
+        let converted = if let Some(value) = program.uniform_value(&uniform_name) {
             Value::from_uniform(module, global.ty, value).ok_or_else(|| {
                 ShaderError::Runtime(format!(
                     "uniform '{name}' does not match its reflected GLSL type"
@@ -1715,11 +1716,9 @@ pub(crate) fn math(
         F::Max => return binary_float_map(arg, arg1, f32::max),
         F::Atan2 => return binary_float_map(arg, arg1, f32::atan2),
         F::Step => {
-            let edge =
-                arg1.ok_or_else(|| ShaderError::Runtime("step needs two arguments".to_owned()))?;
             return binary_float_map(
-                edge,
-                Some(arg),
+                arg,
+                arg1,
                 |edge, value| if value < edge { 0.0 } else { 1.0 },
             );
         }

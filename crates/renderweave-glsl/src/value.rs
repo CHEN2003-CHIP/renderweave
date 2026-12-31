@@ -324,6 +324,9 @@ fn flat_component_count(module: &naga::Module, ty: naga::Handle<naga::Type>) -> 
     match &module.types[ty].inner {
         TypeInner::Scalar(_) => Some(1),
         TypeInner::Vector { size, .. } => Some(vector_len(*size)),
+        TypeInner::Matrix { columns, rows, .. } => {
+            vector_len(*columns).checked_mul(vector_len(*rows))
+        }
         TypeInner::Array {
             base,
             size: naga::ArraySize::Constant(length),
@@ -349,6 +352,15 @@ fn float_flat_value(
                     .map(|value| ScalarValue::Float(*value).convert(*scalar))
                     .collect(),
             ))
+        }
+        TypeInner::Matrix { columns, rows, .. }
+            if values.len() == vector_len(*columns) * vector_len(*rows) =>
+        {
+            Some(Value::Matrix {
+                columns: vector_len(*columns),
+                rows: vector_len(*rows),
+                values: values.iter().copied().collect(),
+            })
         }
         TypeInner::Array {
             base,
