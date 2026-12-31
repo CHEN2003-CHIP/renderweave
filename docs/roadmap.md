@@ -31,6 +31,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   writes, corrected calls succeeded, and retry cost was measured separately.
 - Five real-model MCP edit-and-preview tasks: 5/5 produced decoded 160x100 PNG through
   native Rust rasterization with two calls and separately reported total TCO.
+- Three matched MCP edit-to-MP4 pairs: 6/6 produced decoded H.264 video; RenderWeave
+  reduced total tokens 51.25%, output tokens 62.75% and wall time 2.04x against the real
+  HyperFrames 0.10.81 CLI on the same 160x100, ten-frame task.
 - Cross-model structured MCP validation on `deepseek-flash`: 12/12 successful across
   single/batch and source-edit arms, with 55.2% and 52.5% total-token reductions.
 - 27-node/6.8 KB large-scene MCP trial: 6/6 successful, 86.9% fewer total tokens and
@@ -49,8 +52,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 6. Chromium compatibility backend with pinned fonts/renderer and conformance corpus.
 7. Repeat the initial same-size HyperFrames comparison across larger fixtures and matched
    visual/codec quality, then add the pinned Chromium backend itself.
-8. Extend the cross-model structured-MCP token/recovery/native-preview/large-scene
-   gates to MP4 encoding, multi-file scenes and matched full-task TCO.
+8. Extend the matched MP4 TCO gate to another model, larger and multi-file compositions,
+   and quality-normalized encoder settings; retain the completed 6/6 small-task result.
 9. Extend the GPU fragment prototype to blend/depth/stencil/masks, multiple draws,
    persistent pipelines/resources, broader conformance corpus and dedicated VRAM metrics.
 

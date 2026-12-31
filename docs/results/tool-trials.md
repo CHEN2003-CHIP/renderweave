@@ -228,16 +228,22 @@ Against the patch-only MCP task, rendering the preview added a median 15,606 tot
 tokens, 47 output tokens, one tool call and 1.60 s in this model workflow. Actual raster
 time was below the receipt's 1 ms integer resolution. Raw usage and tool receipts are in
 [`codex-mcp-render-trials.json`](codex-mcp-render-trials.json). This verifies the complete
-edit-to-rendered-artifact loop for a native preview; MP4 encoding, HyperFrames CLI rendering
-and matched video quality/TCO were not available in this environment and remain open.
+edit-to-rendered-artifact loop for a native preview. A later matched three-pair follow-up
+added actual H.264 MP4 delivery through MCP `render_scene` and HyperFrames 0.10.81 CLI.
+All six tasks produced decoded 160x100, ten-frame videos. RenderWeave's median was
+44,748 total / 393 output tokens, two calls and 15.0 s; HyperFrames used 91,787 / 1,055,
+eight calls and 30.6 s. The complete 51.25% total-token reduction, 62.75% output-token
+reduction, 2.04x wall-time result, quality comparison and permissions boundary are in
+[`mp4-trials.md`](mp4-trials.md).
 
 ## Scope
 
-These trials measure small tasks with one model, Codex runtime/system prompt, workspace
-or MCP tools, tool outputs, retries and native preview rendering when requested. They
-exclude MP4 video encoding and human review. They do not establish a general token
-advantage for arbitrary HTML, complex scenes, multi-file projects or other models. The
-next step is multi-file and cross-model validation plus the remaining MP4 encoding gates.
+These edit trials measure small tasks with one model, Codex runtime/system prompt,
+workspace or MCP tools, tool outputs, retries and native preview rendering when
+requested. They exclude human review. MP4 delivery is measured separately in the
+matched report linked above. They do not establish a general token advantage for
+arbitrary HTML, complex scenes, multi-file projects or other models. Cross-model MP4
+delivery and more complex compositions remain open.
 
 ## Reproduce
 

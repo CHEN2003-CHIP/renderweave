@@ -93,7 +93,15 @@ cargo run --release -q -p renderweave-cli -- render-html \
 - MCP 新增无 FFmpeg 依赖的 `render_preview`，五轮真实“修改后渲染”任务均以 2 次调用
   成功生成可解码的 160×100 PNG（743 字节），中位 **45,513 总 token / 269 输出 /
   8.62 秒**。实际光栅耗时低于返回值的 1 ms 分辨率；相比只修改场景，模型多花一轮调用
-  和约 15.6k token。该结果验证原生预览闭环，MP4 编码与 HyperFrames CLI 全流程仍未测。
+  和约 15.6k token。该结果验证原生预览闭环。
+- 随后完成真实“编辑并交付 MP4”三轮配对：两边均须生成并解码 160×100、10 fps、
+  10 帧、1 秒 H.264，6/6 成功。RenderWeave MCP 走 `patch_scene → render_scene`，
+  中位 **44,748 总 token / 393 输出 / 2 次调用 / 15.0 秒**；HyperFrames 0.10.81
+  真实源码编辑加 CLI 渲染为 **91,787 / 1,055 / 8 次 / 30.6 秒**。总 token 降
+  **51.25%**、输出降 **62.75%**、非缓存输入降 **49.42%**、墙钟快 **2.04×**。
+  两条成片解码比较为 SSIM All 0.996825、PSNR 46.41 dB。它是单场景、单模型、三轮
+  的实际成片 TCO 证据，不代表多文件或任意 HyperFrames 项目；方法与边界见
+  [MP4 配对报告](docs/results/mp4-trials.md)。
 - 跨模型 `deepseek-flash` 三轮四组全部成功：单属性 MCP 总 token 比 HyperFrames 编辑低
   **55.2%**、墙钟快 **3.17×**；双节点原子 MCP 低 **52.5%**、墙钟快 **2.01×**。两种模型
   与两类任务均复现了结构化工具的总 token 收益。
@@ -497,8 +505,17 @@ to write PNG without FFmpeg. Five model edit-render trials each made exactly two
 (`patch_scene`, then `render_preview`) and produced a decodable 160x100 PNG of 743 bytes.
 Median usage was **45,513 total / 269 output tokens and 8.62 s**; raster time was below
 the receipt's 1 ms resolution. The preview call added about 15.6k tokens over patch-only.
-This closes the native edit-to-rendered-artifact loop; MP4 encoding and matched
-HyperFrames CLI full-task TCO were unavailable and remain unverified.
+This closes the native edit-to-preview loop.
+
+A matched three-pair edit-and-MP4 follow-up required both systems to deliver a decodable
+160x100, 10 fps, ten-frame, one-second H.264 file. All six tasks succeeded. RenderWeave
+MCP `patch_scene` plus `render_scene` had medians of **44,748 total / 393 output tokens,
+two calls and 15.0 s**; HyperFrames 0.10.81 source editing plus real CLI rendering used
+**91,787 / 1,055, eight calls and 30.6 s**. Total tokens fell **51.25%**, output tokens
+**62.75%**, uncached input **49.42%**, and wall time improved **2.04x**. Decoded outputs
+measured SSIM All 0.996825 / PSNR 46.41 dB. This is one small scene and one model; the
+[MP4 trial report](docs/results/mp4-trials.md) records the exact task, permission boundary
+and raw samples.
 
 The same four tool arms were repeated with `deepseek-flash` (12/12 tasks successful).
 Single-edit MCP used **44,955 total / 318 output tokens**, 55.2% fewer total and 85.1%

@@ -1,0 +1,289 @@
+{
+  "benchmark": "codex-real-model-mp4-trial-v1",
+  "environment": {
+    "runner": "codex exec --ephemeral --json -s danger-full-access",
+    "model": "deepseek-v4-pro",
+    "sandbox": "danger-full-access",
+    "node": "v24.10.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "repetitions": 3,
+    "user_configuration_loaded": true,
+    "hyperframes": "0.10.81",
+    "ffmpeg": "9.1"
+  },
+  "accounting": {
+    "total_tokens": "input_tokens + output_tokens from turn.completed",
+    "cached_input_tokens": "subset of input_tokens",
+    "reasoning_output_tokens": "subset of output_tokens",
+    "tool_calls": "completed command_execution, file_change, mcp_tool_call and web_search items"
+  },
+  "scope": "One matched edit-and-MP4 task per trial. Includes Codex runtime, real workspace/MCP tools, HyperFrames CLI or RenderWeave FFmpeg encoding and decoded output validation. Warm tool caches were prepared before trials. Excludes human review and package installation.",
+  "arms": {
+    "mcp_mp4": {
+      "arm": "mcp_mp4",
+      "trials": 3,
+      "successes": 3,
+      "median": {
+        "input_tokens": 44355,
+        "cached_input_tokens": 43136,
+        "uncached_input_tokens": 1407,
+        "output_tokens": 393,
+        "reasoning_output_tokens": 71,
+        "total_tokens": 44748,
+        "tool_calls": 2,
+        "wall_ms": 15012,
+        "mp4_bytes": 3155
+      },
+      "runs": [
+        {
+          "arm": "mcp_mp4",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 20621,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call",
+            "mcp_tool_call"
+          ],
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 44355,
+            "cached_input_tokens": 36480,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 393,
+            "reasoning_output_tokens": 71
+          },
+          "total_tokens": 44748,
+          "uncached_input_tokens": 7875,
+          "mp4": {
+            "bytes": 3155,
+            "sha256": "d00bc1dc4725576f04be724e0e3bb452023123ca8c1318408cb07c008269c3b2",
+            "codec": "h264",
+            "width": 160,
+            "height": 100,
+            "r_frame_rate": "10/1",
+            "avg_frame_rate": "10/1",
+            "frames": 10,
+            "duration_seconds": 1,
+            "decoded": true
+          }
+        },
+        {
+          "arm": "mcp_mp4",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 15012,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call",
+            "mcp_tool_call"
+          ],
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 44543,
+            "cached_input_tokens": 43136,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 454,
+            "reasoning_output_tokens": 155
+          },
+          "total_tokens": 44997,
+          "uncached_input_tokens": 1407,
+          "mp4": {
+            "bytes": 3155,
+            "sha256": "d00bc1dc4725576f04be724e0e3bb452023123ca8c1318408cb07c008269c3b2",
+            "codec": "h264",
+            "width": 160,
+            "height": 100,
+            "r_frame_rate": "10/1",
+            "avg_frame_rate": "10/1",
+            "frames": 10,
+            "duration_seconds": 1,
+            "decoded": true
+          }
+        },
+        {
+          "arm": "mcp_mp4",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 9936,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call",
+            "mcp_tool_call"
+          ],
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 44323,
+            "cached_input_tokens": 43776,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 371,
+            "reasoning_output_tokens": 68
+          },
+          "total_tokens": 44694,
+          "uncached_input_tokens": 547,
+          "mp4": {
+            "bytes": 3155,
+            "sha256": "d00bc1dc4725576f04be724e0e3bb452023123ca8c1318408cb07c008269c3b2",
+            "codec": "h264",
+            "width": 160,
+            "height": 100,
+            "r_frame_rate": "10/1",
+            "avg_frame_rate": "10/1",
+            "frames": 10,
+            "duration_seconds": 1,
+            "decoded": true
+          }
+        }
+      ]
+    },
+    "hyperframes_mp4": {
+      "arm": "hyperframes_mp4",
+      "trials": 3,
+      "successes": 3,
+      "median": {
+        "input_tokens": 90732,
+        "cached_input_tokens": 87296,
+        "uncached_input_tokens": 2782,
+        "output_tokens": 1055,
+        "reasoning_output_tokens": 105,
+        "total_tokens": 91787,
+        "tool_calls": 8,
+        "wall_ms": 30552,
+        "mp4_bytes": 3228
+      },
+      "runs": [
+        {
+          "arm": "hyperframes_mp4",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 30552,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "file_change",
+            "command_execution",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 8,
+          "usage": {
+            "input_tokens": 90732,
+            "cached_input_tokens": 87296,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1055,
+            "reasoning_output_tokens": 105
+          },
+          "total_tokens": 91787,
+          "uncached_input_tokens": 3436,
+          "mp4": {
+            "bytes": 3228,
+            "sha256": "bdfecf0818b6f2d62d088e375e2d9876db3057849996d866414c2809fcf15aa7",
+            "codec": "h264",
+            "width": 160,
+            "height": 100,
+            "r_frame_rate": "10/1",
+            "avg_frame_rate": "10/1",
+            "frames": 10,
+            "duration_seconds": 1,
+            "decoded": true
+          }
+        },
+        {
+          "arm": "hyperframes_mp4",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 36514,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "file_change",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 8,
+          "usage": {
+            "input_tokens": 105950,
+            "cached_input_tokens": 103168,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1185,
+            "reasoning_output_tokens": 190
+          },
+          "total_tokens": 107135,
+          "uncached_input_tokens": 2782,
+          "mp4": {
+            "bytes": 3228,
+            "sha256": "bdfecf0818b6f2d62d088e375e2d9876db3057849996d866414c2809fcf15aa7",
+            "codec": "h264",
+            "width": 160,
+            "height": 100,
+            "r_frame_rate": "10/1",
+            "avg_frame_rate": "10/1",
+            "frames": 10,
+            "duration_seconds": 1,
+            "decoded": true
+          }
+        },
+        {
+          "arm": "hyperframes_mp4",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 28328,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "file_change",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 6,
+          "usage": {
+            "input_tokens": 89865,
+            "cached_input_tokens": 87168,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 910,
+            "reasoning_output_tokens": 93
+          },
+          "total_tokens": 90775,
+          "uncached_input_tokens": 2697,
+          "mp4": {
+            "bytes": 3228,
+            "sha256": "bdfecf0818b6f2d62d088e375e2d9876db3057849996d866414c2809fcf15aa7",
+            "codec": "h264",
+            "width": 160,
+            "height": 100,
+            "r_frame_rate": "10/1",
+            "avg_frame_rate": "10/1",
+            "frames": 10,
+            "duration_seconds": 1,
+            "decoded": true
+          }
+        }
+      ]
+    }
+  },
+  "comparisons": {
+    "mcp_mp4_vs_hyperframes_mp4": {
+      "total_token_reduction_percent": 51.247998082517135,
+      "output_token_reduction_percent": 62.74881516587678,
+      "uncached_input_reduction_percent": 49.42487419122933,
+      "wall_speedup": 2.035171862509992,
+      "tool_call_reduction_percent": 75
+    }
+  }
+}

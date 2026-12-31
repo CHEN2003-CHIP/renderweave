@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; }
+    html, body { width: 160px; height: 100px; overflow: hidden; background: #080c18; }
+    .card { position: absolute; left: 20px; top: 15px; width: 120px; height: 70px; background: #1e293b; }
+    .accent { position: absolute; left: 30px; top: 30px; width: 40px; height: 20px; background: #ffb43c; }
+    .caption { position: absolute; left: 40px; top: 60px; width: 80px; height: 10px; background: rgba(230, 240, 255, 0.862745098); }
+  </style>
+</head>
+<body>
+  <div id="main" data-composition-id="main" data-start="0" data-duration="1" data-fps="10" data-width="160" data-height="100">
+    <div id="card" class="card clip" data-start="0" data-duration="1" data-track-index="0"></div>
+    <div id="accent" class="accent clip" data-start="0" data-duration="1" data-track-index="1"></div>
+    <div id="caption" class="caption clip" data-start="0" data-duration="1" data-track-index="2"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo('#accent', { x: -10 }, { x: 40, duration: 1, ease: 'none' }, 0);
+    tl.fromTo('#caption', { opacity: 0.2 }, { opacity: 1, duration: 1, ease: 'power2.out' }, 0);
+    window.__timelines = window.__timelines || {};
+    window.__timelines.main = tl;
+    tl.seek(0);
+  </script>
+</body>
+</html>

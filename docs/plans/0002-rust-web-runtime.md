@@ -296,8 +296,13 @@ MCP also exposes `render_preview`, backed by the deterministic Rust rasterizer a
 encoding without FFmpeg. Five edit-then-render tasks all succeeded with two MCP calls,
 a 45,513 total-token median and decodable 160x100 PNG output; raster elapsed was below
 the receipt's 1 ms resolution. This validates the native edit-to-rendered-artifact loop.
-MP4 encoding and a matched HyperFrames CLI full-task TCO run remain open because FFmpeg
-was unavailable locally.
+A later three-pair matched task supplied portable FFmpeg 9.1 and required both systems to
+deliver a decoded 160x100, 10-frame H.264 MP4. MCP `patch_scene` plus `render_scene` used
+a 44,748 total-token, 393-output, two-call and 15.0-second median; HyperFrames 0.10.81
+editing plus its actual CLI render used 91,787, 1,055, eight and 30.6 seconds. Both arms
+succeeded 3/3 with stable per-arm hashes. Cross-model MP4 trials and larger/multi-file
+compositions remain open; formal runs used full process permissions because Chrome
+cannot launch inside the nested Windows workspace sandbox.
 A `deepseek-flash` cross-model run then completed 12/12 tool trials. MCP reduced total
 tokens 55.2% for single edits and 52.5% for the atomic two-node batch versus tool-based
 HyperFrames source editing, with output reductions of 85.1% and 77.6%. Absolute totals
