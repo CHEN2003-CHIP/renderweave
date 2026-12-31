@@ -29,8 +29,8 @@ function setupThreeBench(_THREE, canvas, width, height) {
 
     context.save();
     context.shadowColor = '#facc15';
-    context.shadowOffsetX = 4;
-    context.shadowOffsetY = -2;
+    context.shadowOffsetX = 4.5;
+    context.shadowOffsetY = -2.5;
     context.fillStyle = '#7c3aed';
     context.beginPath();
     context.arc(24, 66, 12, 0, Math.PI * 2);

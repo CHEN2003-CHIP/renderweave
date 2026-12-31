@@ -285,10 +285,10 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   `docs/results/three-native-stencil-benchmark.md`; no new token claim.
 - Canvas2D `shadowColor`, `shadowBlur`, `shadowOffsetX` and `shadowOffsetY` now
   belong to Rust draw state, survive save/restore/reset and render actual offset/blurred
-  coverage for rectangles, paths, strokes, text and drawImage. A 96x96 RGB oracle
-  against Chrome 159 measured 51.012 dB PSNR, mean absolute channel difference 0.160590,
-  maximum 17 and one of 27,648 channels above sixteen. Fractional offsets and large-blur
-  box approximation remain explicit limits. Evidence is in
+  coverage for rectangles, paths, strokes, text and drawImage, with bilinear subpixel
+  offsets. A 96x96 RGB oracle against Chrome 159 measured 49.282 dB PSNR, mean absolute
+  channel difference 0.174588, maximum 28 and ten of 27,648 channels above sixteen.
+  Large-blur box approximation remains an explicit limit. Evidence is in
   `docs/results/canvas-shadows.md`; no performance or token claim.
 - Canvas2D CSS filter chains now apply ordered blur, brightness, contrast, grayscale,
   sepia, saturate, hue rotation, invert, opacity and subpixel drop-shadow before shadows

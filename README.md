@@ -653,9 +653,9 @@ profiles or unrelated Chromium services:
   [offscreen-canvas.md](docs/results/offscreen-canvas.md).
   Canvas shadows now render through an isolated source coverage mask with offset and
   blur, native save/restore and validated state for rectangles, paths, strokes, text and
-  drawImage. A 96x96 shadow fixture against installed Chrome 159 measured **51.012 dB
-  PSNR**, mean absolute channel difference **0.160590** and maximum 17. The current CPU
-  suite passes **54/54**. Fractional offsets and large-blur approximation remain explicit
+  drawImage, including bilinear subpixel offsets. A 96x96 shadow fixture against installed
+  Chrome 159 measured **49.282 dB PSNR**, mean absolute channel difference **0.174588**
+  and maximum 28. The current CPU suite passes **54/54**. Large-blur approximation remains explicit
   limits; evidence is in [canvas-shadows.md](docs/results/canvas-shadows.md).
   Canvas CSS filters now execute ordered blur, brightness, contrast, grayscale, sepia,
   saturate, hue-rotate, invert, opacity and subpixel drop-shadow chains before shadows

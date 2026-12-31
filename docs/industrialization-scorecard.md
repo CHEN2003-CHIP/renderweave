@@ -105,12 +105,13 @@ difference **0.048358**, maximum 34, with 19 of 27,648 channels above four level
 four above sixteen. See [Chrome Canvas oracle](results/chrome-canvas-oracle.md). This is
 one external visual fixture; it is not arbitrary-site compatibility or byte identity.
 
-A second 96x96 shadow fixture compared against Chrome 159 measured **51.012 dB PSNR**,
-mean absolute channel difference **0.160590**, maximum 17, with 114 of 27,648 channels
-above four levels and one above sixteen. It covers offset, partial-alpha, stroke,
-Gaussian/box blur and path shadows. See [Canvas shadows](results/canvas-shadows.md) and
-[Chrome shadow oracle](results/chrome-canvas-shadow-oracle.md). Fractional offsets and
-large-blur approximation remain explicit boundaries.
+A second 96x96 shadow fixture compared against Chrome 159 measured **49.282 dB PSNR**,
+mean absolute channel difference **0.174588**, maximum 28, with 145 of 27,648 channels
+above four levels and ten above sixteen. It covers integer and bilinear subpixel offsets,
+partial-alpha, stroke, Gaussian/box blur and path shadows. See
+[Canvas shadows](results/canvas-shadows.md) and
+[Chrome shadow oracle](results/chrome-canvas-shadow-oracle.md). Large-blur approximation
+remains an explicit boundary.
 
 A third 96x96 filter fixture against Chrome 159 measured **54.339 dB PSNR**, mean absolute
 channel difference **0.083695**, maximum 18, with 83 of 27,648 channels above four levels
@@ -154,8 +155,8 @@ corruption, eviction and atomic repair.
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
    for the stateful per-draw hardware path.
-2. Broader browser APIs: Canvas URL/SVG filters, subpixel shadow attributes,
-   conic/off-center gradients, lossy WebP, multipart/streaming Blob behavior, complete
+2. Broader browser APIs: Canvas URL/SVG filters, conic/off-center gradients, lossy WebP,
+   multipart/streaming Blob behavior, complete
    DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance

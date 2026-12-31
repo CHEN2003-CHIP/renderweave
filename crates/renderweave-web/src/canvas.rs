@@ -3603,6 +3603,7 @@ impl CanvasInner {
     #[allow(
         clippy::cast_possible_truncation,
         clippy::cast_possible_wrap,
+        clippy::cast_precision_loss,
         clippy::cast_sign_loss
     )]
     fn composite_canvas_shadow(&mut self, source: &Pixmap) {
@@ -3620,31 +3621,37 @@ impl CanvasInner {
         if sigma > 0.0 {
             alpha = blur_scalar(&alpha, width, height, sigma);
         }
-        let offset_x = self.state.shadow_offset_x.round() as i64;
-        let offset_y = self.state.shadow_offset_y.round() as i64;
+        let offset_x = self.state.shadow_offset_x;
+        let offset_y = self.state.shadow_offset_y;
         let Some(mut shadow) = Pixmap::new(self.width, self.height) else {
             return;
         };
         let shadow_alpha = f32::from(self.state.shadow_color[3]) / 255.0;
         for y in 0..height {
             for x in 0..width {
-                let source_x = x as i64 - offset_x;
-                let source_y = y as i64 - offset_y;
-                if source_x < 0 || source_y < 0 {
-                    continue;
+                let source_x = x as f32 - offset_x;
+                let source_y = y as f32 - offset_y;
+                let x0 = source_x.floor() as isize;
+                let y0 = source_y.floor() as isize;
+                let fraction_x = source_x - x0 as f32;
+                let fraction_y = source_y - y0 as f32;
+                let mut sample = 0.0;
+                for (sample_y, weight_y) in [(0, 1.0 - fraction_y), (1, fraction_y)] {
+                    for (sample_x, weight_x) in [(0, 1.0 - fraction_x), (1, fraction_x)] {
+                        let source_x = x0 + sample_x;
+                        let source_y = y0 + sample_y;
+                        if source_x >= 0
+                            && source_y >= 0
+                            && source_x < width as isize
+                            && source_y < height as isize
+                        {
+                            sample += alpha[source_y as usize * width + source_x as usize]
+                                * weight_x
+                                * weight_y;
+                        }
+                    }
                 }
-                let Ok(source_x) = usize::try_from(source_x) else {
-                    continue;
-                };
-                let Ok(source_y) = usize::try_from(source_y) else {
-                    continue;
-                };
-                if source_x >= width || source_y >= height {
-                    continue;
-                }
-                let coverage = (alpha[source_y * width + source_x] * shadow_alpha * 255.0)
-                    .round()
-                    .clamp(0.0, 255.0) as u8;
+                let coverage = (sample * shadow_alpha * 255.0).round().clamp(0.0, 255.0) as u8;
                 if coverage == 0 {
                     continue;
                 }

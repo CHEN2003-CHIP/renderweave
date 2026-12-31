@@ -12,11 +12,11 @@
     "--window-size=96,96"
   ],
   "channels": 27648,
-  "mse": 0.5150462962962963,
-  "psnr_db": 51.01234092365872,
-  "mean_absolute_channel_difference": 0.1605902777777778,
-  "maximum_channel_difference": 17,
-  "channels_over_four_levels": 114,
-  "channels_over_sixteen_levels": 1,
-  "boundary": "Rust PPM final frame versus real Chrome Page screenshot for offset, stroke, arc and Gaussian/box shadow fixtures with independent coverage and blur implementations"
+  "mse": 0.7671802662037037,
+  "psnr_db": 49.28182937702516,
+  "mean_absolute_channel_difference": 0.1745876736111111,
+  "maximum_channel_difference": 28,
+  "channels_over_four_levels": 145,
+  "channels_over_sixteen_levels": 10,
+  "boundary": "Rust PPM final frame versus real Chrome Page screenshot for subpixel offset, stroke, arc and Gaussian/box shadow fixtures with independent coverage and blur implementations"
 }

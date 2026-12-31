@@ -3179,6 +3179,14 @@ fn canvas_shadow_state_draws_offset_and_blurred_pixels() {
         const halo = pixel(20, 32);
         if (!(halo[0] > 20 && halo[3] > 20 && halo[3] < 220)) throw new Error('blur halo: ' + halo.join(','));
         expect(pixel(32, 32), [0,0,255,255], 'blurred source center');
+
+        ctx.clearRect(0, 0, 64, 64); ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 2.5; ctx.shadowOffsetY = 0;
+        ctx.fillRect(8, 8, 16, 16);
+        const fractional = pixel(26, 12);
+        if (!(fractional[0] > 200 && fractional[3] > 90 && fractional[3] < 170)) {
+            throw new Error('subpixel shadow offset: ' + fractional.join(','));
+        }
     </script></body></html>"#;
     let mut document = ScriptedWebDocument::new(
         html,
