@@ -999,7 +999,9 @@ class __RWWebGLRenderingContext {
             this.__setError(this.INVALID_ENUM); return;
         }
     }
-    blendColor() { /* A later custom-blend stage consumes this color. */ }
+    blendColor(red, green, blue, alpha) {
+        __rw_webgl_blend_color(this.__handle, [red, green, blue, alpha].map(Number));
+    }
     depthFunc(comparison) {
         if (!__rw_webgl_depth_func(this.__handle, Number(comparison) >>> 0)) this.__setError(this.INVALID_ENUM);
     }

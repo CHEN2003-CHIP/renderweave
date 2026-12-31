@@ -144,9 +144,29 @@ impl GpuBlendMode {
             _ => (GpuBlendOperation::Add, GpuBlendOperation::Add),
         }
     }
+
+    /// WebGL blend color as normalized 8-bit RGBA.
+    pub const fn constant(self) -> [u8; 4] {
+        match self {
+            Self::Custom(state) => state.blend_constant,
+            _ => [0; 4],
+        }
+    }
+
+    /// Pipeline factor/operation identity independent of the dynamic blend color value.
+    #[must_use]
+    pub const fn pipeline_identity(self) -> Self {
+        match self {
+            Self::Custom(state) => Self::Custom(GpuBlendState {
+                blend_constant: [0; 4],
+                ..state
+            }),
+            named => named,
+        }
+    }
 }
 
-/// Complete constant-free fixed-function blend recipe.
+/// Complete fixed-function blend recipe.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct GpuBlendState {
     /// RGB source factor.
@@ -161,6 +181,8 @@ pub struct GpuBlendState {
     pub color_operation: GpuBlendOperation,
     /// Alpha equation.
     pub alpha_operation: GpuBlendOperation,
+    /// Constant blend color as normalized 8-bit RGBA.
+    pub blend_constant: [u8; 4],
 }
 
 /// Fixed-function factor used by a [`GpuBlendMode`].
@@ -188,6 +210,14 @@ pub enum GpuBlendFactor {
     OneMinusDstAlpha,
     /// `min(source alpha, one minus destination alpha)` for color and one for alpha.
     SrcAlphaSaturated,
+    /// Constant color component, or constant alpha in the alpha equation.
+    ConstantColor,
+    /// One minus constant color component.
+    OneMinusConstantColor,
+    /// Constant alpha used for every selected color component.
+    ConstantAlpha,
+    /// One minus constant alpha.
+    OneMinusConstantAlpha,
 }
 
 impl GpuBlendFactor {
@@ -204,6 +234,10 @@ impl GpuBlendFactor {
             Self::DstAlpha => BlendFactor::DstAlpha,
             Self::OneMinusDstAlpha => BlendFactor::OneMinusDstAlpha,
             Self::SrcAlphaSaturated => BlendFactor::SrcAlphaSaturated,
+            Self::ConstantColor | Self::ConstantAlpha => BlendFactor::Constant,
+            Self::OneMinusConstantColor | Self::OneMinusConstantAlpha => {
+                BlendFactor::OneMinusConstant
+            }
         }
     }
 }
@@ -831,7 +865,7 @@ impl GpuPipeline {
         depth: GpuDepthState,
     ) -> Option<Arc<RenderPipeline>> {
         let key = BlendPipelineKey {
-            blend,
+            blend: blend.pipeline_identity(),
             compare: depth.compare,
             depth_write: depth.write,
         };
@@ -917,6 +951,29 @@ const fn blend_state(mode: GpuBlendMode) -> BlendState {
             dst_factor: alpha_destination.wgpu(),
             operation: alpha_operation.wgpu(),
         },
+    }
+}
+
+fn wgpu_blend_color(mode: GpuBlendMode) -> wgpu::Color {
+    let constant = mode.constant();
+    let (color_source, color_destination, _, _) = mode.factors();
+    let uses_constant_alpha = matches!(
+        color_source,
+        GpuBlendFactor::ConstantAlpha | GpuBlendFactor::OneMinusConstantAlpha
+    ) || matches!(
+        color_destination,
+        GpuBlendFactor::ConstantAlpha | GpuBlendFactor::OneMinusConstantAlpha
+    );
+    let (red, green, blue) = if uses_constant_alpha {
+        (constant[3], constant[3], constant[3])
+    } else {
+        (constant[0], constant[1], constant[2])
+    };
+    wgpu::Color {
+        r: f64::from(red) / 255.0,
+        g: f64::from(green) / 255.0,
+        b: f64::from(blue) / 255.0,
+        a: f64::from(constant[3]) / 255.0,
     }
 }
 
@@ -1866,6 +1923,7 @@ impl Program {
             multiview_mask: None,
         });
         pass.set_pipeline(selected_pipeline.as_ref());
+        pass.set_blend_constant(wgpu_blend_color(blend));
         if let Some([x, y, width, height]) = scissor {
             pass.set_scissor_rect(x, y, width, height);
         }
@@ -1976,6 +2034,10 @@ impl Program {
         };
 
         {
+            let blend_mode = match mode {
+                GpuCommandMode::Composite { blend, .. } => blend,
+                GpuCommandMode::Replace | GpuCommandMode::DepthTested => GpuBlendMode::SourceOver,
+            };
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("RenderWeave GPU fragment pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2009,6 +2071,7 @@ impl Program {
                 multiview_mask: None,
             });
             pass.set_pipeline(selected_pipeline);
+            pass.set_blend_constant(wgpu_blend_color(blend_mode));
             if let Some([x, y, width, height]) = scissor {
                 pass.set_scissor_rect(x, y, width, height);
             }

@@ -538,6 +538,13 @@ profiles or unrelated Chromium services:
   (109.19x)**, with 6,196 differing pixels, mean RGB difference 0.009175 and maximum one
   level. Evidence is in
   [three-subtract-blend-benchmark.md](docs/results/three-subtract-blend-benchmark.md).
+  WebGL `blendColor` and constant color/alpha factors now enter the same recipe and
+  per-pass wgpu constant state. Constant RGB with one-minus-constant destination produced
+  **30,794.661 ms CPU versus 974.676 ms deferred GPU (31.59x total)** and warm frames
+  **10,313.764 versus 93.858 ms (109.89x)**, with maximum channel difference four after
+  twelve hardware blends. Mixed color/alpha constant kinds on RGB are rejected explicitly
+  where wgpu has only one constant factor; evidence is in
+  [three-constant-blend-benchmark.md](docs/results/three-constant-blend-benchmark.md).
   Canvas2D `drawImage` now supports its 3-, 5- and 9-argument forms. Source rectangles
   compose with destination scale, flips, transforms, clipping, smoothing and alpha in the
   existing TinySkia draw-pixmap path for both canvas and decoded-image sources. The full

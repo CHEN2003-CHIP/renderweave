@@ -1399,6 +1399,17 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_blend_color",
+                Function::new(context.clone(), move |handle: i64, values: Vec<f32>| {
+                    if values.len() == 4
+                        && let Some(surface) = state.borrow().canvas_surface(handle)
+                    {
+                        surface.webgl_blend_color([values[0], values[1], values[2], values[3]]);
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_read_pixels",
                 Function::new(
                     context.clone(),

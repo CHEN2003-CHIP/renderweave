@@ -1,0 +1,187 @@
+{
+  "benchmark": "three-constant-blend-gpu-v1",
+  "generated_at": "2026-12-31T16:59:52.727Z",
+  "environment": {
+    "platform": "win32 x64",
+    "node": "v24.10.0",
+    "three": "0.160.0",
+    "three_sha256": "76dea8151bc9352aef3528b4262e249b2604f62543828328db978d060d61a495",
+    "adapter": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "backend": "Vulkan",
+    "executable": "target/release/rw-web-three-bench.exe",
+    "fixture": "fixtures/web/three-blend-constant.js",
+    "renderer_flags": {
+      "RW_GPU_FRAGMENTS": "1",
+      "RW_GPU_DEFER_BLEND": "1"
+    }
+  },
+  "protocol": {
+    "width": 640,
+    "height": 360,
+    "frames": 3,
+    "fps": 10,
+    "runs": 3,
+    "result_boundary": "Rust release benchmark returns and writes the complete RGB frame; timings are in-process init and per-frame work, excluding process startup and PPM output for frame_ms/render_ms.",
+    "warm_frame_definition": "All frame_ms entries after index zero across every run; excludes first-use pipeline compilation."
+  },
+  "paired_runs": [
+    {
+      "run": 1,
+      "cpu": {
+        "width": 640,
+        "height": 360,
+        "frames": 3,
+        "fps": 10,
+        "init_ms": 50.113,
+        "render_ms": 30794.661,
+        "frame_ms": [
+          10167.133,
+          10248.918,
+          10378.61
+        ],
+        "distinct_frames": 3,
+        "pixel_hash_fnv64": "373bfd5076cda2d8"
+      },
+      "gpu": {
+        "width": 640,
+        "height": 360,
+        "frames": 3,
+        "fps": 10,
+        "init_ms": 51.1,
+        "render_ms": 974.676,
+        "frame_ms": [
+          786.815,
+          93.285,
+          94.575
+        ],
+        "distinct_frames": 3,
+        "pixel_hash_fnv64": "14d9d26ce2a90b81"
+      },
+      "render_speedup": 31.594767,
+      "final_frame_difference": {
+        "compared_final_frame": true,
+        "width": 640,
+        "height": 360,
+        "different_pixels": 39726,
+        "different_pixels_percent": 17.242188,
+        "different_channels": 42328,
+        "maximum_channel_difference": 4,
+        "mean_absolute_channel_difference": 0.061639,
+        "channels_over_one_level": 275,
+        "channels_over_four_levels": 0,
+        "channels_over_sixteen_levels": 0
+      }
+    },
+    {
+      "run": 2,
+      "cpu": {
+        "width": 640,
+        "height": 360,
+        "frames": 3,
+        "fps": 10,
+        "init_ms": 51.62,
+        "render_ms": 31337.248,
+        "frame_ms": [
+          10444.586,
+          10505.118,
+          10387.543
+        ],
+        "distinct_frames": 3,
+        "pixel_hash_fnv64": "373bfd5076cda2d8"
+      },
+      "gpu": {
+        "width": 640,
+        "height": 360,
+        "frames": 3,
+        "fps": 10,
+        "init_ms": 48.462,
+        "render_ms": 964.878,
+        "frame_ms": [
+          780.275,
+          90.171,
+          94.431
+        ],
+        "distinct_frames": 3,
+        "pixel_hash_fnv64": "14d9d26ce2a90b81"
+      },
+      "render_speedup": 32.477938,
+      "final_frame_difference": {
+        "compared_final_frame": true,
+        "width": 640,
+        "height": 360,
+        "different_pixels": 39726,
+        "different_pixels_percent": 17.242188,
+        "different_channels": 42328,
+        "maximum_channel_difference": 4,
+        "mean_absolute_channel_difference": 0.061639,
+        "channels_over_one_level": 275,
+        "channels_over_four_levels": 0,
+        "channels_over_sixteen_levels": 0
+      }
+    },
+    {
+      "run": 3,
+      "cpu": {
+        "width": 640,
+        "height": 360,
+        "frames": 3,
+        "fps": 10,
+        "init_ms": 50.679,
+        "render_ms": 30620.254,
+        "frame_ms": [
+          10144.07,
+          10246.213,
+          10229.969
+        ],
+        "distinct_frames": 3,
+        "pixel_hash_fnv64": "373bfd5076cda2d8"
+      },
+      "gpu": {
+        "width": 640,
+        "height": 360,
+        "frames": 3,
+        "fps": 10,
+        "init_ms": 52.73,
+        "render_ms": 1037.297,
+        "frame_ms": [
+          850.562,
+          92.081,
+          94.653
+        ],
+        "distinct_frames": 3,
+        "pixel_hash_fnv64": "14d9d26ce2a90b81"
+      },
+      "render_speedup": 29.519274,
+      "final_frame_difference": {
+        "compared_final_frame": true,
+        "width": 640,
+        "height": 360,
+        "different_pixels": 39726,
+        "different_pixels_percent": 17.242188,
+        "different_channels": 42328,
+        "maximum_channel_difference": 4,
+        "mean_absolute_channel_difference": 0.061639,
+        "channels_over_one_level": 275,
+        "channels_over_four_levels": 0,
+        "channels_over_sixteen_levels": 0
+      }
+    }
+  ],
+  "summary": {
+    "cpu_render_ms_median": 30794.661,
+    "gpu_render_ms_median": 974.676,
+    "render_speedup_ratio_of_medians": 31.594767,
+    "paired_render_speedup_median": 31.594767,
+    "cpu_warm_frame_ms_median": 10313.764,
+    "gpu_warm_frame_ms_median": 93.858,
+    "warm_frame_speedup_ratio_of_medians": 109.886893,
+    "cpu_final_hashes": [
+      "373bfd5076cda2d8"
+    ],
+    "gpu_final_hashes": [
+      "14d9d26ce2a90b81"
+    ],
+    "maximum_different_pixels_percent": 17.242188,
+    "maximum_channel_difference": 4
+  }
+}

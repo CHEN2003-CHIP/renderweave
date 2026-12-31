@@ -807,10 +807,15 @@ impl CanvasSurface {
             return false;
         };
         let mut inner = self.lock();
-        inner.webgl.blend_recipe.color_source = color_source;
-        inner.webgl.blend_recipe.color_destination = color_destination;
-        inner.webgl.blend_recipe.alpha_source = alpha_source;
-        inner.webgl.blend_recipe.alpha_destination = alpha_destination;
+        let mut recipe = inner.webgl.blend_recipe;
+        recipe.color_source = color_source;
+        recipe.color_destination = color_destination;
+        recipe.alpha_source = alpha_source;
+        recipe.alpha_destination = alpha_destination;
+        if !blend_constants_compatible(recipe) {
+            return false;
+        }
+        inner.webgl.blend_recipe = recipe;
         apply_blend_recipe(&mut inner.webgl);
         true
     }
@@ -835,6 +840,19 @@ impl CanvasSurface {
         inner.webgl.blend_recipe.alpha_operation = alpha_operation;
         apply_blend_recipe(&mut inner.webgl);
         true
+    }
+
+    pub(crate) fn webgl_blend_color(&self, color: [f32; 4]) {
+        let color = color.map(|channel| {
+            if channel.is_finite() {
+                channel_from_unit(channel.clamp(0.0, 1.0))
+            } else {
+                0
+            }
+        });
+        let mut inner = self.lock();
+        inner.webgl.blend_recipe.blend_constant = color;
+        apply_blend_recipe(&mut inner.webgl);
     }
 
     pub(crate) fn webgl_viewport(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
@@ -4054,6 +4072,7 @@ fn blend_factor_value(
     factor: GpuBlendFactor,
     source: [u8; 4],
     destination: [u8; 4],
+    constant: [u8; 4],
     channel: usize,
 ) -> u8 {
     let one_minus = |value: u8| u8::MAX - value;
@@ -4075,6 +4094,10 @@ fn blend_factor_value(
                 source[3].min(one_minus(destination[3]))
             }
         }
+        GpuBlendFactor::ConstantColor => constant[channel],
+        GpuBlendFactor::OneMinusConstantColor => one_minus(constant[channel]),
+        GpuBlendFactor::ConstantAlpha => constant[3],
+        GpuBlendFactor::OneMinusConstantAlpha => one_minus(constant[3]),
     }
 }
 
@@ -4085,6 +4108,7 @@ fn scale_u8(value: u8, factor: u8) -> u8 {
 fn blend_rgba(mode: GpuBlendMode, source: [u8; 4], destination: [u8; 4]) -> [u8; 4] {
     let (color_source, color_destination, alpha_source, alpha_destination) = mode.factors();
     let (color_operation, alpha_operation) = mode.operations();
+    let constant = mode.constant();
     std::array::from_fn(|channel| {
         let (source_factor, destination_factor) = if channel == 3 {
             (alpha_source, alpha_destination)
@@ -4093,11 +4117,11 @@ fn blend_rgba(mode: GpuBlendMode, source: [u8; 4], destination: [u8; 4]) -> [u8;
         };
         let blended_source = scale_u8(
             source[channel],
-            blend_factor_value(source_factor, source, destination, channel),
+            blend_factor_value(source_factor, source, destination, constant, channel),
         );
         let blended_destination = scale_u8(
             destination[channel],
-            blend_factor_value(destination_factor, source, destination, channel),
+            blend_factor_value(destination_factor, source, destination, constant, channel),
         );
         match if channel == 3 {
             alpha_operation
@@ -4674,6 +4698,10 @@ const fn webgl_blend_factor(code: u32) -> Option<GpuBlendFactor> {
         0x0306 => GpuBlendFactor::Dst,
         0x0307 => GpuBlendFactor::OneMinusDst,
         0x0308 => GpuBlendFactor::SrcAlphaSaturated,
+        0x8001 => GpuBlendFactor::ConstantColor,
+        0x8002 => GpuBlendFactor::OneMinusConstantColor,
+        0x8003 => GpuBlendFactor::ConstantAlpha,
+        0x8004 => GpuBlendFactor::OneMinusConstantAlpha,
         _ => return None,
     })
 }
@@ -4689,6 +4717,28 @@ const fn webgl_blend_operation(code: u32) -> Option<GpuBlendOperation> {
     })
 }
 
+const fn is_constant_color_factor(factor: GpuBlendFactor) -> bool {
+    matches!(
+        factor,
+        GpuBlendFactor::ConstantColor | GpuBlendFactor::OneMinusConstantColor
+    )
+}
+
+const fn is_constant_alpha_factor(factor: GpuBlendFactor) -> bool {
+    matches!(
+        factor,
+        GpuBlendFactor::ConstantAlpha | GpuBlendFactor::OneMinusConstantAlpha
+    )
+}
+
+const fn blend_constants_compatible(recipe: GpuBlendState) -> bool {
+    let has_color = is_constant_color_factor(recipe.color_source)
+        || is_constant_color_factor(recipe.color_destination);
+    let has_alpha = is_constant_alpha_factor(recipe.color_source)
+        || is_constant_alpha_factor(recipe.color_destination);
+    !(has_color && has_alpha)
+}
+
 const fn source_over_blend_recipe() -> GpuBlendState {
     GpuBlendState {
         color_source: GpuBlendFactor::SrcAlpha,
@@ -4697,6 +4747,7 @@ const fn source_over_blend_recipe() -> GpuBlendState {
         alpha_destination: GpuBlendFactor::OneMinusSrcAlpha,
         color_operation: GpuBlendOperation::Add,
         alpha_operation: GpuBlendOperation::Add,
+        blend_constant: [0; 4],
     }
 }
 

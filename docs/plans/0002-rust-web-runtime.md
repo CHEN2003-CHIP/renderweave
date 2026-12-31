@@ -656,6 +656,21 @@ mean absolute RGB difference 0.009175, maximum one level and no channel above on
 Evidence is in `docs/results/three-subtract-blend-benchmark.md`; this is a renderer
 performance result without deriving a new token claim.
 
+Constant WebGL blend factors and `blendColor` now share the same generic recipe. Blend
+color is clamped to normalized RGBA8, pipeline identity ignores only its dynamic value,
+and each GPU render pass receives the actual wgpu blend constant. CPU factors use real
+components or scalar alpha; wgpu represents constant-alpha-only RGB recipes by deriving
+a gray constant vector. Mixing color-kind and alpha-kind constants in RGB is explicitly
+rejected because one wgpu constant cannot encode both. Release GPU tests reach 15/15.
+
+Three paired 640x360 constant-color Standard-PBR runs measured 30,794.661 ms CPU versus
+974.676 ms deferred GPU (31.59x total) and 10,313.764 versus 93.858 ms warm frames
+(109.89x). Each pair differs in 39,726 pixels, mean absolute RGB difference 0.061639,
+maximum four levels, 275 channels above one and none above four. This bounded increase
+is retained and explained as accumulated hardware constant-multiply rounding across
+twelve draws. Evidence is in `docs/results/three-constant-blend-benchmark.md`; no new
+token claim is derived.
+
 Canvas2D now accepts the nine-argument source-rectangle form of `drawImage` in addition
 to destination-only and destination-size forms. The bridge forwards eight numeric
 coordinates; Rust maps the full premultiplied source through one affine transform derived

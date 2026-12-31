@@ -165,6 +165,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   maximum channel difference one and 6,196 differing pixels. All 14 release GPU tests
   pass, including exact Subtract, ReverseSubtract, Min and Max bytes. Evidence is in
   `docs/results/three-subtract-blend-benchmark.md`; token accounting is unchanged.
+- WebGL `blendColor` is live state and constant color/alpha factors map through normalized
+  pipeline identities plus per-pass wgpu blend constants. Constant RGB weighting over
+  twelve Standard-PBR draws measured 30,794.661 ms CPU versus 974.676 ms deferred GPU
+  (31.59x total) and 10,313.764 versus 93.858 ms warm frames (109.89x), with maximum
+  channel difference four and no channel above four. All 15 release GPU tests pass.
+  Evidence is in `docs/results/three-constant-blend-benchmark.md`; token accounting is unchanged.
 - Canvas2D `drawImage` accepts the standard 3-, 5- and 9-argument overloads. The source
   rectangle maps through one affine transform and shares antialiasing, smoothing,
   transform/clip, global alpha and blend state with existing full-source draws for both
