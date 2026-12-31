@@ -529,9 +529,15 @@ profiles or unrelated Chromium services:
   **40,720.461 ms CPU versus 1,076.406 ms deferred GPU (37.83x total)** and warm frames
   **14,693.675 versus 99.590 ms (147.54x)** over three 640x360 pairs. Exactly 6,813 pixels
   differed, mean absolute RGB difference was 0.010064 and maximum channel difference was
-  **one level**. Constant blend color, non-add equations and arbitrary factor pairs remain
-  explicit fallbacks; evidence is in
+  **one level**. Constant blend color remains explicit; evidence is in
   [three-screen-blend-benchmark.md](docs/results/three-screen-blend-benchmark.md).
+  The factor engine now also accepts arbitrary constant-free RGB/Alpha recipes and
+  independent Add, Subtract, ReverseSubtract, Min and Max equations. Three paired
+  Subtract-RGB/Add-Alpha Standard-PBR runs measured **30,825.643 ms CPU versus
+  980.229 ms deferred GPU (31.45x total)** and warm frames **10,261.172 versus 93.976 ms
+  (109.19x)**, with 6,196 differing pixels, mean RGB difference 0.009175 and maximum one
+  level. Evidence is in
+  [three-subtract-blend-benchmark.md](docs/results/three-subtract-blend-benchmark.md).
   Canvas2D `drawImage` now supports its 3-, 5- and 9-argument forms. Source rectangles
   compose with destination scale, flips, transforms, clipping, smoothing and alpha in the
   existing TinySkia draw-pixmap path for both canvas and decoded-image sources. The full

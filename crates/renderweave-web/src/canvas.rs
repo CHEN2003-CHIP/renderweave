@@ -22,8 +22,8 @@ use renderweave_glsl::{
     FragmentExecutor, Program as GlslProgram, Shader as GlslShader, ShaderError as GlslShaderError,
     ShaderStage, Texture2D, UniformValue,
     gpu::{
-        GpuBlendFactor, GpuBlendMode, GpuCompareFunction, GpuCompositeSession, GpuCompositor,
-        GpuDepthState,
+        GpuBlendFactor, GpuBlendMode, GpuBlendOperation, GpuBlendState, GpuCompareFunction,
+        GpuCompositeSession, GpuCompositor, GpuDepthState,
     },
 };
 use tiny_skia::{
@@ -274,6 +274,7 @@ struct WebGlState {
     viewport: [i32; 4],
     blend_enabled: bool,
     blend: GpuBlendMode,
+    blend_recipe: GpuBlendState,
     depth_enabled: bool,
     depth_func: u32,
     depth_mask: bool,
@@ -492,6 +493,7 @@ impl WebGlState {
             ],
             blend_enabled: false,
             blend: GpuBlendMode::SourceOver,
+            blend_recipe: source_over_blend_recipe(),
             depth_enabled: false,
             depth_func: 0x0201,
             depth_mask: true,
@@ -780,17 +782,7 @@ impl CanvasSurface {
     }
 
     pub(crate) fn webgl_blend_func(&self, source: u32, destination: u32) -> bool {
-        let blend = match (source, destination) {
-            (0x0302, 0x0303) => GpuBlendMode::SourceOver,
-            (0x0302, 0x0001) => GpuBlendMode::Additive,
-            (0x0001, 0x0303) => GpuBlendMode::PremultipliedSourceOver,
-            (0x0001, 0x0001) => GpuBlendMode::PremultipliedAdditive,
-            (0x0000, 0x0300) => GpuBlendMode::Multiply,
-            (0x0000, 0x0301) => GpuBlendMode::Subtractive,
-            _ => return false,
-        };
-        self.lock().webgl.blend = blend;
-        true
+        self.webgl_blend_func_separate(source, destination, source, destination)
     }
 
     pub(crate) fn webgl_blend_func_separate(
@@ -800,17 +792,49 @@ impl CanvasSurface {
         source_alpha: u32,
         destination_alpha: u32,
     ) -> bool {
-        let Some(blend) =
-            webgl_blend_mode(source_rgb, destination_rgb, source_alpha, destination_alpha)
+        let (
+            Some(color_source),
+            Some(color_destination),
+            Some(alpha_source),
+            Some(alpha_destination),
+        ) = (
+            webgl_blend_factor(source_rgb),
+            webgl_blend_factor(destination_rgb),
+            webgl_blend_factor(source_alpha),
+            webgl_blend_factor(destination_alpha),
+        )
         else {
             return false;
         };
-        self.lock().webgl.blend = blend;
+        let mut inner = self.lock();
+        inner.webgl.blend_recipe.color_source = color_source;
+        inner.webgl.blend_recipe.color_destination = color_destination;
+        inner.webgl.blend_recipe.alpha_source = alpha_source;
+        inner.webgl.blend_recipe.alpha_destination = alpha_destination;
+        apply_blend_recipe(&mut inner.webgl);
         true
     }
 
-    pub(crate) const fn webgl_blend_equation(equation: u32) -> bool {
-        equation == 0x8006 // FUNC_ADD
+    pub(crate) fn webgl_blend_equation(&self, equation: u32) -> bool {
+        self.webgl_blend_equation_separate(equation, equation)
+    }
+
+    pub(crate) fn webgl_blend_equation_separate(
+        &self,
+        color_equation: u32,
+        alpha_equation: u32,
+    ) -> bool {
+        let (Some(color_operation), Some(alpha_operation)) = (
+            webgl_blend_operation(color_equation),
+            webgl_blend_operation(alpha_equation),
+        ) else {
+            return false;
+        };
+        let mut inner = self.lock();
+        inner.webgl.blend_recipe.color_operation = color_operation;
+        inner.webgl.blend_recipe.alpha_operation = alpha_operation;
+        apply_blend_recipe(&mut inner.webgl);
+        true
     }
 
     pub(crate) fn webgl_viewport(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
@@ -4060,6 +4084,7 @@ fn scale_u8(value: u8, factor: u8) -> u8 {
 
 fn blend_rgba(mode: GpuBlendMode, source: [u8; 4], destination: [u8; 4]) -> [u8; 4] {
     let (color_source, color_destination, alpha_source, alpha_destination) = mode.factors();
+    let (color_operation, alpha_operation) = mode.operations();
     std::array::from_fn(|channel| {
         let (source_factor, destination_factor) = if channel == 3 {
             (alpha_source, alpha_destination)
@@ -4074,7 +4099,19 @@ fn blend_rgba(mode: GpuBlendMode, source: [u8; 4], destination: [u8; 4]) -> [u8;
             destination[channel],
             blend_factor_value(destination_factor, source, destination, channel),
         );
-        blended_source.saturating_add(blended_destination)
+        match if channel == 3 {
+            alpha_operation
+        } else {
+            color_operation
+        } {
+            GpuBlendOperation::Add => blended_source.saturating_add(blended_destination),
+            GpuBlendOperation::Subtract => blended_source.saturating_sub(blended_destination),
+            GpuBlendOperation::ReverseSubtract => {
+                blended_destination.saturating_sub(blended_source)
+            }
+            GpuBlendOperation::Min => blended_source.min(blended_destination),
+            GpuBlendOperation::Max => blended_source.max(blended_destination),
+        }
     })
 }
 
@@ -4624,38 +4661,123 @@ fn gpu_native_composite_state_admission(state: &WebGlState, width: u32, height: 
         && gpu_composite_scissor(state, width, height).is_some()
 }
 
-const fn webgl_blend_mode(
-    source_rgb: u32,
-    destination_rgb: u32,
-    source_alpha: u32,
-    destination_alpha: u32,
-) -> Option<GpuBlendMode> {
-    const ZERO: u32 = 0;
-    const ONE: u32 = 1;
-    const SRC_COLOR: u32 = 0x0300;
-    const ONE_MINUS_SRC_COLOR: u32 = 0x0301;
-    const SRC_ALPHA: u32 = 0x0302;
-    const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
-    Some(
-        match (source_rgb, destination_rgb, source_alpha, destination_alpha) {
-            (SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA) => GpuBlendMode::SourceOver,
-            (SRC_ALPHA, ONE, ONE, ONE) => GpuBlendMode::Additive,
-            (ONE, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA) => {
-                GpuBlendMode::PremultipliedSourceOver
-            }
-            (ONE, ONE, ONE, ONE) => GpuBlendMode::PremultipliedAdditive,
-            (ZERO, SRC_COLOR, ZERO, SRC_COLOR) => GpuBlendMode::Multiply,
-            (ZERO, SRC_COLOR, ZERO, SRC_ALPHA) => GpuBlendMode::PremultipliedMultiply,
-            (ONE, ONE_MINUS_SRC_COLOR, ONE, ONE_MINUS_SRC_ALPHA) => GpuBlendMode::Screen,
-            (ZERO, ONE_MINUS_SRC_COLOR, ZERO, ONE) => GpuBlendMode::Subtractive,
-            _ => return None,
-        },
-    )
+const fn webgl_blend_factor(code: u32) -> Option<GpuBlendFactor> {
+    Some(match code {
+        0x0000 => GpuBlendFactor::Zero,
+        0x0001 => GpuBlendFactor::One,
+        0x0300 => GpuBlendFactor::Src,
+        0x0301 => GpuBlendFactor::OneMinusSrc,
+        0x0302 => GpuBlendFactor::SrcAlpha,
+        0x0303 => GpuBlendFactor::OneMinusSrcAlpha,
+        0x0304 => GpuBlendFactor::DstAlpha,
+        0x0305 => GpuBlendFactor::OneMinusDstAlpha,
+        0x0306 => GpuBlendFactor::Dst,
+        0x0307 => GpuBlendFactor::OneMinusDst,
+        0x0308 => GpuBlendFactor::SrcAlphaSaturated,
+        _ => return None,
+    })
+}
+
+const fn webgl_blend_operation(code: u32) -> Option<GpuBlendOperation> {
+    Some(match code {
+        0x8006 => GpuBlendOperation::Add,
+        0x8007 => GpuBlendOperation::Min,
+        0x8008 => GpuBlendOperation::Max,
+        0x800A => GpuBlendOperation::Subtract,
+        0x800B => GpuBlendOperation::ReverseSubtract,
+        _ => return None,
+    })
+}
+
+const fn source_over_blend_recipe() -> GpuBlendState {
+    GpuBlendState {
+        color_source: GpuBlendFactor::SrcAlpha,
+        color_destination: GpuBlendFactor::OneMinusSrcAlpha,
+        alpha_source: GpuBlendFactor::One,
+        alpha_destination: GpuBlendFactor::OneMinusSrcAlpha,
+        color_operation: GpuBlendOperation::Add,
+        alpha_operation: GpuBlendOperation::Add,
+    }
+}
+
+const fn named_webgl_blend_mode(recipe: GpuBlendState) -> Option<GpuBlendMode> {
+    if !matches!(recipe.color_operation, GpuBlendOperation::Add)
+        || !matches!(recipe.alpha_operation, GpuBlendOperation::Add)
+    {
+        return None;
+    }
+    let mode = match (
+        recipe.color_source,
+        recipe.color_destination,
+        recipe.alpha_source,
+        recipe.alpha_destination,
+    ) {
+        (
+            GpuBlendFactor::SrcAlpha,
+            GpuBlendFactor::OneMinusSrcAlpha,
+            GpuBlendFactor::One,
+            GpuBlendFactor::OneMinusSrcAlpha,
+        ) => GpuBlendMode::SourceOver,
+        (
+            GpuBlendFactor::SrcAlpha,
+            GpuBlendFactor::One,
+            GpuBlendFactor::One,
+            GpuBlendFactor::One,
+        ) => GpuBlendMode::Additive,
+        (
+            GpuBlendFactor::One,
+            GpuBlendFactor::OneMinusSrcAlpha,
+            GpuBlendFactor::One,
+            GpuBlendFactor::OneMinusSrcAlpha,
+        ) => GpuBlendMode::PremultipliedSourceOver,
+        (GpuBlendFactor::One, GpuBlendFactor::One, GpuBlendFactor::One, GpuBlendFactor::One) => {
+            GpuBlendMode::PremultipliedAdditive
+        }
+        (GpuBlendFactor::Zero, GpuBlendFactor::Src, GpuBlendFactor::Zero, GpuBlendFactor::Src) => {
+            GpuBlendMode::Multiply
+        }
+        (
+            GpuBlendFactor::Zero,
+            GpuBlendFactor::Src,
+            GpuBlendFactor::Zero,
+            GpuBlendFactor::SrcAlpha,
+        ) => GpuBlendMode::PremultipliedMultiply,
+        (
+            GpuBlendFactor::One,
+            GpuBlendFactor::OneMinusSrc,
+            GpuBlendFactor::One,
+            GpuBlendFactor::OneMinusSrcAlpha,
+        ) => GpuBlendMode::Screen,
+        (
+            GpuBlendFactor::Zero,
+            GpuBlendFactor::OneMinusSrc,
+            GpuBlendFactor::Zero,
+            GpuBlendFactor::One,
+        ) => GpuBlendMode::Subtractive,
+        _ => return None,
+    };
+    Some(mode)
+}
+
+fn apply_blend_recipe(state: &mut WebGlState) {
+    state.blend = named_webgl_blend_mode(state.blend_recipe)
+        .unwrap_or(GpuBlendMode::Custom(state.blend_recipe));
 }
 
 const fn legacy_webgl_blend_mode(blend: GpuBlendMode) -> BlendMode {
     match blend {
         GpuBlendMode::Additive | GpuBlendMode::PremultipliedAdditive => BlendMode::Plus,
+        GpuBlendMode::Custom(state)
+            if matches!(state.color_operation, GpuBlendOperation::Add)
+                && matches!(state.alpha_operation, GpuBlendOperation::Add)
+                && matches!(
+                    state.color_source,
+                    GpuBlendFactor::SrcAlpha | GpuBlendFactor::One
+                )
+                && matches!(state.color_destination, GpuBlendFactor::One) =>
+        {
+            BlendMode::Plus
+        }
         _ => BlendMode::SourceOver,
     }
 }

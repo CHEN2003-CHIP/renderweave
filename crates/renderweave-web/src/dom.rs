@@ -1372,12 +1372,28 @@ impl ScriptedWebDocument {
                     }
                 })?,
             )?;
+            let state = Rc::clone(&web);
             globals.set(
                 "__rw_webgl_blend_equation",
+                Function::new(context.clone(), move |handle: i64, equation: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.webgl_blend_equation(equation))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_blend_equation_separate",
                 Function::new(
                     context.clone(),
-                    move |_handle: i64, equation: u32| -> bool {
-                        crate::canvas::CanvasSurface::webgl_blend_equation(equation)
+                    move |handle: i64, color: u32, alpha: u32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_blend_equation_separate(color, alpha)
+                            })
                     },
                 )?,
             )?;

@@ -990,8 +990,7 @@ class __RWWebGLRenderingContext {
         if (!__rw_webgl_blend_equation(this.__handle, mode >>> 0)) this.__setError(this.INVALID_ENUM);
     }
     blendEquationSeparate(modeRGB, modeAlpha) {
-        if (modeRGB !== modeAlpha) { this.__setError(this.INVALID_ENUM); return; }
-        this.blendEquation(modeRGB);
+        if (!__rw_webgl_blend_equation_separate(this.__handle, modeRGB >>> 0, modeAlpha >>> 0)) this.__setError(this.INVALID_ENUM);
     }
     blendFuncSeparate(sourceRGB, destinationRGB, sourceAlpha, destinationAlpha) {
         if (!__rw_webgl_blend_func_separate(

@@ -640,6 +640,22 @@ simple-triangle helpers still support only source-over/additive; shader-linked p
 use the general path. Evidence is in `docs/results/three-screen-blend-benchmark.md`; this
 renderer work adds no token claim.
 
+Blend admission now uses a complete constant-free `GpuBlendState`: four RGB/Alpha factors
+and independent Add, Subtract, ReverseSubtract, Min or Max operations. `GpuBlendMode::Custom`
+shares the hashed lazy pipeline cache with named presets. The DOM parses every standard
+non-constant WebGL factor code and forwards separate equations. wgpu maps operations
+directly; the CPU integer evaluator rounds scaled terms, performs the same saturated
+operation per channel and feeds all direct, FBO and replay paths. Constant factors remain
+explicit errors. The release GPU suite passes 14/14 with exact operation-byte tests.
+
+`fixtures/web/three-blend-subtract.js` uses Three.js `CustomBlending` with Subtract RGB,
+Add Alpha and `ONE,ONE` RGB factors. Three 640x360/three-frame release pairs measured
+30,825.643 ms CPU versus 980.229 ms deferred GPU (31.45x total; paired median 31.54x) and
+10,261.172 versus 93.976 ms warm frames (109.19x). Each pair differs in 6,196 pixels,
+mean absolute RGB difference 0.009175, maximum one level and no channel above one.
+Evidence is in `docs/results/three-subtract-blend-benchmark.md`; this is a renderer
+performance result without deriving a new token claim.
+
 Canvas2D now accepts the nine-argument source-rectangle form of `drawImage` in addition
 to destination-only and destination-size forms. The bridge forwards eight numeric
 coordinates; Rust maps the full premultiplied source through one affine transform derived

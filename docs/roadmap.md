@@ -158,6 +158,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   frames (147.54x); maximum channel difference was one and 6,813 pixels differed. All 13
   release GPU tests pass, including exact Multiply and premultiplied-Additive factors.
   Evidence is in `docs/results/three-screen-blend-benchmark.md`; token accounting is unchanged.
+- Native WebGL blending now accepts arbitrary constant-free factor recipes with separate
+  Add, Subtract, ReverseSubtract, Min and Max RGB/Alpha equations. Three paired 640x360
+  Subtract-RGB/Add-Alpha Standard-PBR runs measured 30,825.643 ms CPU versus 980.229 ms
+  deferred GPU (31.45x total) and 10,261.172 versus 93.976 ms warm frames (109.19x), with
+  maximum channel difference one and 6,196 differing pixels. All 14 release GPU tests
+  pass, including exact Subtract, ReverseSubtract, Min and Max bytes. Evidence is in
+  `docs/results/three-subtract-blend-benchmark.md`; token accounting is unchanged.
 - Canvas2D `drawImage` accepts the standard 3-, 5- and 9-argument overloads. The source
   rectangle maps through one affine transform and shares antialiasing, smoothing,
   transform/clip, global alpha and blend state with existing full-source draws for both

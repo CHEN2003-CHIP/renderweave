@@ -4,8 +4,9 @@
 use std::collections::HashMap;
 
 use renderweave_glsl::gpu::{
-    GpuBatch, GpuBlendMode, GpuCompareFunction, GpuCompositeSession, GpuComposition, GpuCompositor,
-    GpuDepthState, gpu_adapter, gpu_pipeline_identity,
+    GpuBatch, GpuBlendFactor, GpuBlendMode, GpuBlendOperation, GpuBlendState, GpuCompareFunction,
+    GpuCompositeSession, GpuComposition, GpuCompositor, GpuDepthState, gpu_adapter,
+    gpu_pipeline_identity,
 };
 use renderweave_glsl::{Program, Shader, ShaderStage, Texture2D, UniformValue, VertexOutput};
 
@@ -513,6 +514,70 @@ fn hardware_composite_session_applies_premultiplied_and_multiplicative_factors()
                     "{mode:?}: {actual} vs {expected}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn hardware_composite_session_applies_separate_blend_operations() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform vec4 tint; void main() { gl_FragColor = tint; }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let tint = program.uniform_index("tint").unwrap();
+    program
+        .set_uniform(
+            tint,
+            UniformValue::FloatVector(vec![50.0 / 255.0, 100.0 / 255.0, 80.0 / 255.0, 1.0]),
+        )
+        .unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let destination = [100_u8, 80, 60, 255].repeat(16);
+    for (operation, expected) in [
+        (GpuBlendOperation::Subtract, [0_u8, 20, 20]),
+        (GpuBlendOperation::ReverseSubtract, [50, 0, 0]),
+        (GpuBlendOperation::Min, [50, 80, 60]),
+        (GpuBlendOperation::Max, [100, 100, 80]),
+    ] {
+        let mode = GpuBlendMode::Custom(GpuBlendState {
+            color_source: GpuBlendFactor::One,
+            color_destination: GpuBlendFactor::One,
+            alpha_source: GpuBlendFactor::One,
+            alpha_destination: GpuBlendFactor::Zero,
+            color_operation: operation,
+            alpha_operation: GpuBlendOperation::Add,
+        });
+        let mut session =
+            GpuCompositeSession::new(4, 4, &destination).expect("operation blend session");
+        assert!(session.push(&program, &vertices, &HashMap::new(), mode, None));
+        let frame = session.finish().expect("operation blend frame");
+        for pixel in frame.pixels().chunks_exact(4) {
+            for (channel, actual) in pixel[..3].iter().enumerate() {
+                let wanted = f32::from(expected[channel]) / 255.0;
+                assert!(
+                    (actual - wanted).abs() < 0.005,
+                    "{operation:?} channel {channel}: {actual} vs {wanted}"
+                );
+            }
+            assert!((pixel[3] - 1.0).abs() < 0.005);
         }
     }
 }

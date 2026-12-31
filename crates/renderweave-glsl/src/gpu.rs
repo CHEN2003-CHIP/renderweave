@@ -58,6 +58,33 @@ pub struct GpuFrame {
     depths: Vec<f32>,
 }
 
+/// Fixed-function WebGL blend equation.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum GpuBlendOperation {
+    /// Source plus destination.
+    Add,
+    /// Source minus destination.
+    Subtract,
+    /// Destination minus source.
+    ReverseSubtract,
+    /// Per-channel minimum.
+    Min,
+    /// Per-channel maximum.
+    Max,
+}
+
+impl GpuBlendOperation {
+    const fn wgpu(self) -> BlendOperation {
+        match self {
+            Self::Add => BlendOperation::Add,
+            Self::Subtract => BlendOperation::Subtract,
+            Self::ReverseSubtract => BlendOperation::ReverseSubtract,
+            Self::Min => BlendOperation::Min,
+            Self::Max => BlendOperation::Max,
+        }
+    }
+}
+
 /// Blend equation admitted by the native compositing path.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum GpuBlendMode {
@@ -77,6 +104,8 @@ pub enum GpuBlendMode {
     Screen,
     /// `ZERO, ONE_MINUS_SRC_COLOR` color and `ZERO, ONE` alpha.
     Subtractive,
+    /// Arbitrary constant-free factors and per-channel operations.
+    Custom(GpuBlendState),
 }
 
 impl GpuBlendMode {
@@ -99,8 +128,39 @@ impl GpuBlendMode {
             Self::PremultipliedMultiply => (Zero, Src, Zero, SrcAlpha),
             Self::Screen => (One, OneMinusSrc, One, OneMinusSrcAlpha),
             Self::Subtractive => (Zero, OneMinusSrc, Zero, One),
+            Self::Custom(state) => (
+                state.color_source,
+                state.color_destination,
+                state.alpha_source,
+                state.alpha_destination,
+            ),
         }
     }
+
+    /// RGB and alpha blend operations.
+    pub const fn operations(self) -> (GpuBlendOperation, GpuBlendOperation) {
+        match self {
+            Self::Custom(state) => (state.color_operation, state.alpha_operation),
+            _ => (GpuBlendOperation::Add, GpuBlendOperation::Add),
+        }
+    }
+}
+
+/// Complete constant-free fixed-function blend recipe.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct GpuBlendState {
+    /// RGB source factor.
+    pub color_source: GpuBlendFactor,
+    /// RGB destination factor.
+    pub color_destination: GpuBlendFactor,
+    /// Alpha source factor.
+    pub alpha_source: GpuBlendFactor,
+    /// Alpha destination factor.
+    pub alpha_destination: GpuBlendFactor,
+    /// RGB equation.
+    pub color_operation: GpuBlendOperation,
+    /// Alpha equation.
+    pub alpha_operation: GpuBlendOperation,
 }
 
 /// Fixed-function factor used by a [`GpuBlendMode`].
@@ -845,16 +905,17 @@ impl GpuPipeline {
 
 const fn blend_state(mode: GpuBlendMode) -> BlendState {
     let (color_source, color_destination, alpha_source, alpha_destination) = mode.factors();
+    let (color_operation, alpha_operation) = mode.operations();
     BlendState {
         color: BlendComponent {
             src_factor: color_source.wgpu(),
             dst_factor: color_destination.wgpu(),
-            operation: BlendOperation::Add,
+            operation: color_operation.wgpu(),
         },
         alpha: BlendComponent {
             src_factor: alpha_source.wgpu(),
             dst_factor: alpha_destination.wgpu(),
-            operation: BlendOperation::Add,
+            operation: alpha_operation.wgpu(),
         },
     }
 }
