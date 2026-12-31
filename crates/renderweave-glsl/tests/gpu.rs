@@ -1,0 +1,98 @@
+#![cfg(feature = "gpu")]
+#![allow(missing_docs)]
+
+use std::collections::HashMap;
+
+use renderweave_glsl::gpu::gpu_adapter;
+use renderweave_glsl::{Program, Shader, ShaderStage, Texture2D, UniformValue, VertexOutput};
+
+#[test]
+fn hardware_backend_renders_uniform_fragment_color() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform vec4 tint; void main() { gl_FragColor = tint; }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let tint = program.uniform_index("tint").unwrap();
+    program
+        .set_uniform(tint, UniformValue::FloatVector(vec![0.25, 0.5, 0.75, 1.0]))
+        .unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let frame = program
+        .render_gpu(&vertices, &HashMap::new(), 4, 4)
+        .expect("hardware fragment output");
+    assert_eq!(frame.pixels(), &[0.25, 0.5, 0.75, 1.0].repeat(16));
+}
+
+#[test]
+fn hardware_backend_samples_texture_through_naga_bindings() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float;\nuniform sampler2D map;\nvarying vec2 vUv;\nvoid main() { gl_FragColor = texture2D(map, vUv); }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let map = program.uniform_index("map").unwrap();
+    program.set_uniform(map, UniformValue::Int(0)).unwrap();
+    let pixels = [20_u8, 200, 40, 255];
+    let textures = HashMap::from([(
+        0,
+        Texture2D {
+            width: 1,
+            height: 1,
+            pixels: &pixels,
+            min_filter: 0x2600,
+            mag_filter: 0x2600,
+            wrap_s: 0x812F,
+            wrap_t: 0x812F,
+        },
+    )]);
+    let positions = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ];
+    let uvs = [[0.0, 0.0], [2.0, 0.0], [0.0, 2.0]];
+    let vertices = positions
+        .into_iter()
+        .zip(uvs)
+        .map(|(clip_position, uv)| VertexOutput {
+            clip_position,
+            varyings: vec![("vUv".to_owned(), uv.to_vec())],
+        })
+        .collect::<Vec<_>>();
+    let frame = program
+        .render_gpu(&vertices, &textures, 3, 3)
+        .expect("hardware textured output");
+    let expected = [20.0 / 255.0, 200.0 / 255.0, 40.0 / 255.0, 1.0];
+    for pixel in frame.pixels().chunks_exact(4) {
+        for (actual, expected) in pixel.iter().zip(expected) {
+            assert!((actual - expected).abs() < 0.002, "{actual} vs {expected}");
+        }
+    }
+}

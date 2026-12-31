@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+#[cfg(feature = "gpu")]
+use std::sync::OnceLock;
 
 use naga::front::glsl::{Frontend, Options};
 use naga::{AddressSpace, ShaderStage as NagaStage, TypeInner, VectorSize};
@@ -347,6 +349,8 @@ pub struct Program {
     uniforms: Vec<UniformInfo>,
     uniform_values: Vec<Option<UniformValue>>,
     fragment_plan: Option<CompiledProgram>,
+    #[cfg(feature = "gpu")]
+    pub(crate) gpu_pipeline: OnceLock<Option<crate::gpu::GpuPipeline>>,
 }
 
 impl Program {
@@ -435,6 +439,8 @@ impl Program {
             uniforms,
             uniform_values,
             fragment_plan,
+            #[cfg(feature = "gpu")]
+            gpu_pipeline: OnceLock::new(),
         })
     }
 

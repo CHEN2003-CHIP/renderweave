@@ -19,6 +19,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 - Protocol payload token comparison using `cl100k_base`.
 - Five successful real-model trials for one fill edit, reporting system/runtime overhead,
   cached and uncached input, output, reasoning tokens and wall time.
+- Opt-in wgpu/Vulkan fragment prototype over validated Naga IR: restricted opaque
+  single-triangle state, explicit CPU fallback, 1280x720 throughput and SSIM/PSNR measured.
 - Ubuntu, Windows and macOS CI plus a dedicated real-FFmpeg job.
 
 ## Next engineering gates
@@ -35,10 +37,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
    visual/codec quality, then add the pinned Chromium backend itself.
 8. Expand model trials beyond one tiny fill edit to multi-file projects, tool calls,
    retries, several models and rendering success as well as token usage.
+9. Extend the GPU fragment prototype to blend/depth/stencil/masks, multiple draws,
+   persistent pipelines/resources, broader conformance corpus and dedicated VRAM metrics.
 
 ## Quality contract
 
 Performance claims must name the command, fixture, resolution, frame count, hardware,
-toolchain and renderer/encoder versions. RGBA kernels, raw frame caches and complete MP4
+toolchain, adapter/backend and renderer/encoder versions. RGBA kernels, raw frame caches and complete MP4
 pipelines are reported separately. Token counts based on a tokenizer are labelled as
 payload counts; model reasoning and retry costs require model trials.

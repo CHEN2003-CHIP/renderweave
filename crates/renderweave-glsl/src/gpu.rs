@@ -1,0 +1,974 @@
+//! Hardware fragment execution over the validated Naga fragment module.
+//!
+//! The WebGL-compatible vertex stage is still evaluated by the deterministic Rust path.
+//! This backend consumes its clip-space triangles and interpolated varyings, compiles the
+//! linked fragment IR for `wgpu`, renders to an offscreen RGBA8 target and reads it back.
+//! Unsupported bindings or render states return `None`, so callers retain the CPU path.
+
+#![allow(clippy::too_many_lines)]
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::sync::{OnceLock, mpsc};
+
+use half::f16;
+use naga::{AddressSpace, Binding, Handle, Scalar, ScalarKind, TypeInner, VectorSize};
+use wgpu::{
+    AddressMode, Backends, BindGroup, BindGroupEntry, BindGroupLayout, BindGroupLayoutEntry,
+    BindingResource, BindingType, Buffer, BufferAsyncError, BufferBindingType, BufferDescriptor,
+    BufferUsages, ColorTargetState, ColorWrites, CommandEncoderDescriptor, Device,
+    DeviceDescriptor, Extent3d, FilterMode, FragmentState, Instance, MapMode, MultisampleState,
+    PipelineLayoutDescriptor, PollType, PowerPreference, PrimitiveState, RenderPipeline,
+    RenderPipelineDescriptor, RequestAdapterOptions, Sampler, SamplerBindingType,
+    SamplerDescriptor, ShaderModuleDescriptor, ShaderSource, ShaderStages, TexelCopyBufferInfo,
+    TexelCopyBufferLayout, TexelCopyTextureInfo, Texture, TextureDescriptor, TextureDimension,
+    TextureFormat, TextureSampleType, TextureUsages, TextureViewDescriptor, TextureViewDimension,
+    VertexAttribute, VertexBufferLayout, VertexFormat, VertexState, VertexStepMode,
+};
+
+use crate::program::{Program, UniformType, VertexOutput};
+use crate::value::{Texture2D, UniformValue};
+
+const TARGET_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+
+/// Adapter selected for the optional hardware fragment backend.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GpuAdapterInfo {
+    /// Human-readable adapter name.
+    pub name: String,
+    /// Selected graphics backend.
+    pub backend: String,
+    /// Discrete, integrated, virtual or software adapter classification.
+    pub device_type: String,
+}
+
+/// Floating-point RGBA fragment output read back from the hardware backend.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GpuFrame {
+    width: u32,
+    height: u32,
+    pixels: Vec<f32>,
+}
+
+impl GpuFrame {
+    /// Frame width in pixels.
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Frame height in pixels.
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// Tight row-major RGBA `f32` pixels. Uncovered pixels are all-`NaN`; covered
+    /// fragments that legitimately output NaN are an unresolved edge case of this prototype.
+    pub fn pixels(&self) -> &[f32] {
+        &self.pixels
+    }
+}
+
+struct GpuRuntime {
+    device: Device,
+    queue: wgpu::Queue,
+    info: GpuAdapterInfo,
+}
+
+static RUNTIME: OnceLock<Option<GpuRuntime>> = OnceLock::new();
+
+impl GpuRuntime {
+    fn get() -> Option<&'static Self> {
+        RUNTIME
+            .get_or_init(|| {
+                let instance = Instance::new(wgpu::InstanceDescriptor {
+                    backends: Backends::DX12 | Backends::VULKAN | Backends::METAL | Backends::GL,
+                    ..wgpu::InstanceDescriptor::new_without_display_handle()
+                });
+                let adapter =
+                    pollster::block_on(instance.request_adapter(&RequestAdapterOptions {
+                        power_preference: PowerPreference::HighPerformance,
+                        force_fallback_adapter: false,
+                        compatible_surface: None,
+                        apply_limit_buckets: false,
+                    }))
+                    .ok()?;
+                let info = adapter.get_info();
+                if std::env::var_os("RW_GPU_TRACE").is_some() {
+                    eprintln!(
+                        "gpu adapter name={:?} backend={:?} device_type={:?}",
+                        info.name, info.backend, info.device_type
+                    );
+                }
+                let (device, queue) =
+                    pollster::block_on(adapter.request_device(&DeviceDescriptor {
+                        label: Some("RenderWeave GPU fragment runtime"),
+                        required_features: wgpu::Features::empty(),
+                        required_limits: adapter.limits(),
+                        ..Default::default()
+                    }))
+                    .ok()?;
+                Some(Self {
+                    device,
+                    queue,
+                    info: GpuAdapterInfo {
+                        name: info.name,
+                        backend: format!("{:?}", info.backend),
+                        device_type: format!("{:?}", info.device_type),
+                    },
+                })
+            })
+            .as_ref()
+    }
+}
+
+/// Returns the selected GPU adapter when the optional backend can initialize.
+pub fn gpu_adapter() -> Option<GpuAdapterInfo> {
+    GpuRuntime::get().map(|runtime| runtime.info.clone())
+}
+
+pub(crate) struct GpuPipeline {
+    pipeline: RenderPipeline,
+    layout: BindGroupLayout,
+    bindings: Vec<GpuBinding>,
+    arguments: Vec<GpuArgument>,
+    stride: u64,
+}
+
+struct GpuArgument {
+    name: String,
+    components: u32,
+}
+
+enum GpuBinding {
+    Uniform {
+        binding: u32,
+        name: String,
+        kind: UniformType,
+        size: u64,
+    },
+    Texture {
+        binding: u32,
+        unit: u32,
+    },
+    Sampler {
+        binding: u32,
+        unit: u32,
+    },
+}
+
+impl GpuBinding {
+    const fn binding(&self) -> u32 {
+        match self {
+            Self::Uniform { binding, .. }
+            | Self::Texture { binding, .. }
+            | Self::Sampler { binding, .. } => *binding,
+        }
+    }
+}
+
+impl GpuPipeline {
+    fn get(program: &Program) -> Option<&Self> {
+        program
+            .gpu_pipeline
+            .get_or_init(|| {
+                let runtime = GpuRuntime::get()?;
+                Self::create(runtime, program)
+            })
+            .as_ref()
+    }
+
+    fn create(runtime: &GpuRuntime, program: &Program) -> Option<Self> {
+        let mut module = program.fragment.module.clone();
+        replace_non_host_shareable_uniforms(&mut module);
+        let entry = module.entry_points.first_mut()?;
+        for (index, argument) in entry.function.arguments.iter_mut().enumerate() {
+            if let Some(Binding::Location { location, .. }) = &mut argument.binding {
+                *location = u32::try_from(index).ok()?;
+            }
+        }
+        let entry_name = entry.name.clone();
+        let mut arguments = Vec::new();
+        let mut attributes = vec![VertexAttribute {
+            format: VertexFormat::Float32x4,
+            offset: 0,
+            shader_location: 0,
+        }];
+        let mut vertex_wgsl =
+            String::from("struct RwVertexOutput {\n    @builtin(position) position: vec4<f32>,\n");
+        let mut vertex_inputs = String::from("@location(0) rw_position: vec4<f32>");
+        let mut vertex_assignments = String::from("    output.position = rw_position;\n");
+        for (index, argument) in entry.function.arguments.iter().enumerate() {
+            let name = argument.name.clone()?;
+            let Some(Binding::Location { location, .. }) = argument.binding else {
+                return None;
+            };
+            let components = float_components(&module.types[argument.ty].inner)?;
+            let ty = wgsl_float_type(components);
+            let _ = writeln!(vertex_wgsl, "    @location({location}) rw_v{index}: {ty},");
+            let input_location = u32::try_from(index).ok()?.checked_add(1)?;
+            let _ = write!(
+                vertex_inputs,
+                ",\n    @location({input_location}) rw_in{index}: {ty}"
+            );
+            let _ = writeln!(vertex_assignments, "    output.rw_v{index} = rw_in{index};");
+            let offset = 16_u64.checked_mul(u64::try_from(index).ok()?.checked_add(1)?)?;
+            attributes.push(VertexAttribute {
+                format: vertex_format(components)?,
+                offset,
+                shader_location: input_location,
+            });
+            arguments.push(GpuArgument { name, components });
+        }
+        vertex_wgsl.push_str("}\n\n@vertex\nfn rw_main(");
+        vertex_wgsl.push_str(&vertex_inputs);
+        vertex_wgsl.push_str(") -> RwVertexOutput {\n    var output: RwVertexOutput;\n");
+        vertex_wgsl.push_str(&vertex_assignments);
+        vertex_wgsl.push_str("    return output;\n}\n");
+        if std::env::var_os("RW_GPU_TRACE").is_some() {
+            eprintln!("{vertex_wgsl}");
+        }
+
+        let mut bindings = Vec::new();
+        let mut layout_entries = Vec::new();
+        for (_, global) in module.global_variables.iter() {
+            let Some(resource) = global.binding else {
+                continue;
+            };
+            if resource.group != 0 {
+                return None;
+            }
+            let name = global.name.clone()?;
+            match global.space {
+                AddressSpace::Uniform => {
+                    let kind = uniform_type(&module.types[global.ty].inner)?;
+                    let bytes = uniform_bytes(&module.types[global.ty].inner)?;
+                    let size = u64::from(align_up(bytes, 16));
+                    bindings.push(GpuBinding::Uniform {
+                        binding: resource.binding,
+                        name,
+                        kind,
+                        size,
+                    });
+                    layout_entries.push(BindGroupLayoutEntry {
+                        binding: resource.binding,
+                        visibility: ShaderStages::FRAGMENT,
+                        ty: BindingType::Buffer {
+                            ty: BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: wgpu::BufferSize::new(size),
+                        },
+                        count: None,
+                    });
+                }
+                AddressSpace::Handle => match &module.types[global.ty].inner {
+                    TypeInner::Image { .. } => {
+                        let unit = program_unit(program, &name)?;
+                        bindings.push(GpuBinding::Texture {
+                            binding: resource.binding,
+                            unit,
+                        });
+                        layout_entries.push(BindGroupLayoutEntry {
+                            binding: resource.binding,
+                            visibility: ShaderStages::FRAGMENT,
+                            ty: BindingType::Texture {
+                                sample_type: TextureSampleType::Float { filterable: true },
+                                view_dimension: TextureViewDimension::D2,
+                                multisampled: false,
+                            },
+                            count: None,
+                        });
+                    }
+                    TypeInner::Sampler { .. } => {
+                        let sampler_name = name.strip_suffix("__rw_sampler")?;
+                        let unit = program_unit(program, sampler_name)?;
+                        bindings.push(GpuBinding::Sampler {
+                            binding: resource.binding,
+                            unit,
+                        });
+                        layout_entries.push(BindGroupLayoutEntry {
+                            binding: resource.binding,
+                            visibility: ShaderStages::FRAGMENT,
+                            ty: BindingType::Sampler(SamplerBindingType::Filtering),
+                            count: None,
+                        });
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        }
+        bindings.sort_by_key(GpuBinding::binding);
+        let layout = runtime
+            .device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("RenderWeave fragment bindings"),
+                entries: &layout_entries,
+            });
+        let pipeline_layout = runtime
+            .device
+            .create_pipeline_layout(&PipelineLayoutDescriptor {
+                label: Some("RenderWeave fragment pipeline layout"),
+                bind_group_layouts: &[Some(&layout)],
+                immediate_size: 0,
+            });
+        let vertex_module = runtime.device.create_shader_module(ShaderModuleDescriptor {
+            label: Some("RenderWeave GPU vertex transfer"),
+            source: ShaderSource::Wgsl(Cow::Owned(vertex_wgsl)),
+        });
+        let error_scope = runtime
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let fragment_module = runtime.device.create_shader_module(ShaderModuleDescriptor {
+            label: Some("RenderWeave Naga fragment module"),
+            source: ShaderSource::Naga(Cow::Owned(module)),
+        });
+        if std::env::var_os("RW_GPU_TRACE").is_some() {
+            let info = pollster::block_on(fragment_module.get_compilation_info());
+            for message in info.messages {
+                eprintln!("gpu fragment shader: {message:?}");
+            }
+        }
+        let targets = [Some(ColorTargetState {
+            format: TARGET_FORMAT,
+            blend: None,
+            write_mask: ColorWrites::ALL,
+        })];
+        let pipeline = runtime
+            .device
+            .create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some("RenderWeave hardware fragment pipeline"),
+                layout: Some(&pipeline_layout),
+                vertex: VertexState {
+                    module: &vertex_module,
+                    entry_point: Some("rw_main"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[Some(VertexBufferLayout {
+                        array_stride: 16 * u64::try_from(arguments.len() + 1).ok()?,
+                        step_mode: VertexStepMode::Vertex,
+                        attributes: &attributes,
+                    })],
+                },
+                primitive: PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: MultisampleState::default(),
+                fragment: Some(FragmentState {
+                    module: &fragment_module,
+                    entry_point: Some(entry_name.as_str()),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &targets,
+                }),
+                multiview_mask: None,
+                cache: None,
+            });
+        let validation_error = pollster::block_on(error_scope.pop());
+        if let Some(error) = validation_error {
+            if std::env::var_os("RW_GPU_TRACE").is_some() {
+                eprintln!("gpu pipeline validation failed: {error}");
+            }
+            return None;
+        }
+        let stride = 16 * u64::try_from(arguments.len() + 1).ok()?;
+        Some(Self {
+            pipeline,
+            layout,
+            bindings,
+            arguments,
+            stride,
+        })
+    }
+}
+
+struct GpuResources {
+    bind_group: BindGroup,
+    _buffers: Vec<Buffer>,
+    _textures: Vec<Texture>,
+    _samples: Vec<Sampler>,
+}
+
+impl Program {
+    /// Renders clip-space triangles with the hardware fragment backend.
+    ///
+    /// Returns `None` when no adapter exists, the fragment module uses an unsupported
+    /// resource/interface, or texture filtering cannot be represented equivalently. The
+    /// caller is responsible for admitting only render states that its CPU compositor can
+    /// reproduce, and must fall back to [`Self::fragment_executor`] on `None`.
+    pub fn render_gpu(
+        &self,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        width: u32,
+        height: u32,
+    ) -> Option<GpuFrame> {
+        if width == 0 || height == 0 || vertices.is_empty() || !vertices.len().is_multiple_of(3) {
+            return None;
+        }
+        let runtime = GpuRuntime::get()?;
+        let pipeline = GpuPipeline::get(self)?;
+        let resources = pipeline.bind(runtime, self, textures)?;
+        let mut vertex_data = Vec::<u8>::with_capacity(
+            vertices
+                .len()
+                .checked_mul(usize::try_from(pipeline.stride).ok()?)?,
+        );
+        for vertex in vertices {
+            for value in vertex.clip_position {
+                vertex_data.extend_from_slice(&value.to_ne_bytes());
+            }
+            for argument in &pipeline.arguments {
+                let values = vertex
+                    .varyings
+                    .iter()
+                    .find(|(name, _)| name == &argument.name)
+                    .map_or(&[][..], |(_, values)| values.as_slice());
+                for component in 0..argument.components {
+                    let value = values.get(component as usize).copied().unwrap_or(0.0);
+                    vertex_data.extend_from_slice(&value.to_ne_bytes());
+                }
+                for _ in argument.components..4 {
+                    vertex_data.extend_from_slice(&0.0_f32.to_ne_bytes());
+                }
+            }
+        }
+        let vertex_buffer = runtime.device.create_buffer(&BufferDescriptor {
+            label: Some("RenderWeave GPU vertex buffer"),
+            size: u64::try_from(vertex_data.len()).ok()?,
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        runtime.queue.write_buffer(&vertex_buffer, 0, &vertex_data);
+
+        let target = runtime.device.create_texture(&TextureDescriptor {
+            label: Some("RenderWeave GPU RGBA8 target"),
+            size: Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TARGET_FORMAT,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let target_view = target.create_view(&TextureViewDescriptor::default());
+        let mut encoder = runtime
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor {
+                label: Some("RenderWeave GPU fragment encoder"),
+            });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("RenderWeave GPU fragment pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: f64::NAN,
+                            g: f64::NAN,
+                            b: f64::NAN,
+                            a: f64::NAN,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&pipeline.pipeline);
+            pass.set_bind_group(0, &resources.bind_group, &[]);
+            pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+            pass.draw(0..u32::try_from(vertices.len()).ok()?, 0..1);
+        }
+
+        let unpadded = width.checked_mul(8)?;
+        let alignment = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let padded = align_up(unpadded, alignment);
+        let readback_size = padded.checked_mul(height)?;
+        let readback = runtime.device.create_buffer(&BufferDescriptor {
+            label: Some("RenderWeave GPU readback"),
+            size: u64::from(readback_size),
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            TexelCopyTextureInfo {
+                texture: &target,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(height),
+                },
+            },
+            Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        runtime.queue.submit(Some(encoder.finish()));
+        let slice = readback.slice(..);
+        let (sender, receiver) = mpsc::channel::<Result<(), BufferAsyncError>>();
+        slice.map_async(MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        runtime.device.poll(PollType::wait_indefinitely()).ok()?;
+        receiver.recv().ok()?.ok()?;
+        let mapped = slice.get_mapped_range().ok()?;
+        let mut pixels =
+            Vec::with_capacity(usize::try_from(width.checked_mul(height)?.checked_mul(4)?).ok()?);
+        for row in 0..height as usize {
+            let start = row.checked_mul(padded as usize)?;
+            let end = start.checked_add(unpadded as usize)?;
+            let row_bytes = mapped.get(start..end)?;
+            for components in row_bytes.chunks_exact(2) {
+                pixels.push(
+                    f16::from_bits(u16::from_ne_bytes([components[0], components[1]])).to_f32(),
+                );
+            }
+        }
+        drop(mapped);
+        readback.unmap();
+        Some(GpuFrame {
+            width,
+            height,
+            pixels,
+        })
+    }
+}
+
+impl GpuPipeline {
+    fn bind(
+        &self,
+        runtime: &GpuRuntime,
+        program: &Program,
+        textures: &HashMap<u32, Texture2D<'_>>,
+    ) -> Option<GpuResources> {
+        let mut entries = Vec::with_capacity(self.bindings.len());
+        let mut buffers = Vec::new();
+        let mut owned_textures = Vec::new();
+        let mut texture_views = Vec::new();
+        let mut samplers: Vec<Sampler> = Vec::new();
+        for binding in &self.bindings {
+            match binding {
+                GpuBinding::Uniform {
+                    name, kind, size, ..
+                } => {
+                    let bytes = pack_uniform(*kind, program.uniform_value(name), *size)?;
+                    let buffer = runtime.device.create_buffer(&BufferDescriptor {
+                        label: Some("RenderWeave GPU uniform"),
+                        size: *size,
+                        usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    });
+                    runtime.queue.write_buffer(&buffer, 0, &bytes);
+                    buffers.push(buffer);
+                }
+                GpuBinding::Texture { unit, .. } => {
+                    let texture = textures.get(unit)?;
+                    if texture.width == 0
+                        || texture.height == 0
+                        || texture.pixels.len()
+                            < texture.width as usize * texture.height as usize * 4
+                    {
+                        return None;
+                    }
+                    let handle = runtime.device.create_texture(&TextureDescriptor {
+                        label: Some("RenderWeave sampled texture"),
+                        size: Extent3d {
+                            width: texture.width,
+                            height: texture.height,
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: TextureDimension::D2,
+                        format: TextureFormat::Rgba8Unorm,
+                        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+                        view_formats: &[],
+                        texture_binding_view_dimension: None,
+                    });
+                    let unpadded = texture.width.checked_mul(4)?;
+                    let padded = align_up(unpadded, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+                    let mut upload =
+                        vec![0_u8; usize::try_from(padded.checked_mul(texture.height)?).ok()?];
+                    for row in 0..texture.height as usize {
+                        let source = row * unpadded as usize;
+                        let target = row * padded as usize;
+                        upload[target..target + unpadded as usize]
+                            .copy_from_slice(&texture.pixels[source..source + unpadded as usize]);
+                    }
+                    runtime.queue.write_texture(
+                        TexelCopyTextureInfo {
+                            texture: &handle,
+                            mip_level: 0,
+                            origin: wgpu::Origin3d::ZERO,
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        &upload,
+                        TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(padded),
+                            rows_per_image: Some(texture.height),
+                        },
+                        Extent3d {
+                            width: texture.width,
+                            height: texture.height,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                    let view = handle.create_view(&TextureViewDescriptor::default());
+                    owned_textures.push(handle);
+                    texture_views.push(view);
+                }
+                GpuBinding::Sampler { unit, .. } => {
+                    let texture = textures.get(unit)?;
+                    let filter = match (texture.min_filter, texture.mag_filter) {
+                        (0x2600, 0x2600) => FilterMode::Nearest,
+                        (0x2601, 0x2601) => FilterMode::Linear,
+                        _ => return None,
+                    };
+                    let sampler = runtime.device.create_sampler(&SamplerDescriptor {
+                        label: Some("RenderWeave texture sampler"),
+                        address_mode_u: address_mode(texture.wrap_s)?,
+                        address_mode_v: address_mode(texture.wrap_t)?,
+                        address_mode_w: AddressMode::ClampToEdge,
+                        mag_filter: filter,
+                        min_filter: filter,
+                        mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+                        ..Default::default()
+                    });
+                    samplers.push(sampler);
+                }
+            }
+            entries.push(None);
+        }
+
+        let mut buffer_index = 0_usize;
+        let mut texture_index = 0_usize;
+        let mut sampler_index = 0_usize;
+        for (entry, binding) in entries.iter_mut().zip(&self.bindings) {
+            let resource = match binding {
+                GpuBinding::Uniform { size, .. } => {
+                    let buffer = buffers.get(buffer_index)?;
+                    buffer_index += 1;
+                    BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(*size),
+                    })
+                }
+                GpuBinding::Texture { .. } => {
+                    let view = texture_views.get(texture_index)?;
+                    texture_index += 1;
+                    BindingResource::TextureView(view)
+                }
+                GpuBinding::Sampler { .. } => {
+                    let sampler = samplers.get(sampler_index)?;
+                    sampler_index += 1;
+                    BindingResource::Sampler(sampler)
+                }
+            };
+            *entry = Some(BindGroupEntry {
+                binding: binding.binding(),
+                resource,
+            });
+        }
+        let bind_entries: Vec<_> = entries.into_iter().collect::<Option<Vec<_>>>()?;
+        let bind_group = runtime
+            .device
+            .create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("RenderWeave fragment resources"),
+                layout: &self.layout,
+                entries: &bind_entries,
+            });
+        Some(GpuResources {
+            bind_group,
+            _buffers: buffers,
+            _textures: owned_textures,
+            _samples: samplers,
+        })
+    }
+}
+
+fn program_unit(program: &Program, name: &str) -> Option<u32> {
+    match program.uniform_value(name)? {
+        UniformValue::Int(unit) => u32::try_from(*unit).ok(),
+        _ => None,
+    }
+}
+
+fn replace_non_host_shareable_uniforms(module: &mut naga::Module) {
+    let targets = module
+        .global_variables
+        .iter()
+        .filter(|(_, global)| global.space == AddressSpace::Uniform)
+        .filter_map(|(handle, global)| {
+            replacement_bool_type(&module.types[global.ty].inner).map(|ty| (handle, ty))
+        })
+        .collect::<Vec<_>>();
+    let mut replacements: HashMap<Handle<naga::Type>, Handle<naga::Type>> = HashMap::new();
+    for (global, ty) in targets {
+        let old = module.global_variables[global].ty;
+        let replacement = *replacements.entry(old).or_insert_with(|| {
+            module.types.insert(
+                naga::Type {
+                    name: None,
+                    inner: ty,
+                },
+                naga::Span::UNDEFINED,
+            )
+        });
+        module.global_variables[global].ty = replacement;
+    }
+}
+
+fn replacement_bool_type(inner: &TypeInner) -> Option<TypeInner> {
+    let scalar = Scalar {
+        kind: ScalarKind::Uint,
+        width: 4,
+    };
+    match inner {
+        TypeInner::Scalar(value) if value.kind == ScalarKind::Bool => {
+            Some(TypeInner::Scalar(scalar))
+        }
+        TypeInner::Vector {
+            size,
+            scalar: value,
+        } if value.kind == ScalarKind::Bool => Some(TypeInner::Vector {
+            size: *size,
+            scalar,
+        }),
+        _ => None,
+    }
+}
+
+fn address_mode(mode: u32) -> Option<AddressMode> {
+    Some(match mode {
+        0x2901 => AddressMode::Repeat,
+        0x812F => AddressMode::ClampToEdge,
+        0x8370 => AddressMode::MirrorRepeat,
+        _ => return None,
+    })
+}
+
+fn float_components(inner: &TypeInner) -> Option<u32> {
+    match inner {
+        TypeInner::Scalar(scalar) if scalar.kind == naga::ScalarKind::Float => Some(1),
+        TypeInner::Vector { size, scalar } if scalar.kind == naga::ScalarKind::Float => {
+            Some(vector_size(*size))
+        }
+        _ => None,
+    }
+}
+
+const fn vector_size(size: VectorSize) -> u32 {
+    match size {
+        VectorSize::Bi => 2,
+        VectorSize::Tri => 3,
+        VectorSize::Quad => 4,
+    }
+}
+
+const fn wgsl_float_type(components: u32) -> &'static str {
+    match components {
+        0 | 1 => "f32",
+        2 => "vec2<f32>",
+        3 => "vec3<f32>",
+        _ => "vec4<f32>",
+    }
+}
+
+fn vertex_format(components: u32) -> Option<VertexFormat> {
+    Some(match components {
+        1 => VertexFormat::Float32,
+        2 => VertexFormat::Float32x2,
+        3 => VertexFormat::Float32x3,
+        4 => VertexFormat::Float32x4,
+        _ => return None,
+    })
+}
+
+fn uniform_type(inner: &TypeInner) -> Option<UniformType> {
+    match inner {
+        TypeInner::Scalar(scalar) => Some(match scalar.kind {
+            naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat => UniformType::Float,
+            naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt => UniformType::Int,
+            naga::ScalarKind::Uint => UniformType::UInt,
+            naga::ScalarKind::Bool => UniformType::Bool,
+        }),
+        TypeInner::Vector { size, scalar } => Some(match (scalar.kind, size) {
+            (naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat, VectorSize::Bi) => {
+                UniformType::Vec2
+            }
+            (naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat, VectorSize::Tri) => {
+                UniformType::Vec3
+            }
+            (naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat, VectorSize::Quad) => {
+                UniformType::Vec4
+            }
+            (naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt, VectorSize::Bi) => {
+                UniformType::IVec2
+            }
+            (naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt, VectorSize::Tri) => {
+                UniformType::IVec3
+            }
+            (naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt, VectorSize::Quad) => {
+                UniformType::IVec4
+            }
+            (naga::ScalarKind::Uint, VectorSize::Bi) => UniformType::UVec2,
+            (naga::ScalarKind::Uint, VectorSize::Tri) => UniformType::UVec3,
+            (naga::ScalarKind::Uint, VectorSize::Quad) => UniformType::UVec4,
+            (naga::ScalarKind::Bool, VectorSize::Bi) => UniformType::BVec2,
+            (naga::ScalarKind::Bool, VectorSize::Tri) => UniformType::BVec3,
+            (naga::ScalarKind::Bool, VectorSize::Quad) => UniformType::BVec4,
+        }),
+        TypeInner::Matrix { columns, .. } => Some(match columns {
+            VectorSize::Bi => UniformType::Mat2,
+            VectorSize::Tri => UniformType::Mat3,
+            VectorSize::Quad => UniformType::Mat4,
+        }),
+        _ => None,
+    }
+}
+
+fn uniform_bytes(inner: &TypeInner) -> Option<u32> {
+    let bytes = match inner {
+        TypeInner::Scalar(_) => 4,
+        TypeInner::Vector { size, .. } => vector_size(*size) * 4,
+        TypeInner::Matrix { columns, rows, .. } => vector_size(*columns) * vector_size(*rows) * 4,
+        _ => return None,
+    };
+    Some(bytes)
+}
+
+fn pack_uniform(kind: UniformType, value: Option<&UniformValue>, size: u64) -> Option<Vec<u8>> {
+    let mut bytes = vec![0_u8; usize::try_from(size).ok()?];
+    let Some(value) = value else {
+        return Some(bytes);
+    };
+    match kind {
+        UniformType::Float => {
+            let value = match value {
+                UniformValue::Float(value) => *value,
+                UniformValue::Int(value) => *value as f32,
+                _ => return None,
+            };
+            bytes[..4].copy_from_slice(&value.to_ne_bytes());
+        }
+        UniformType::Int => {
+            let value = match value {
+                UniformValue::Int(value) => *value,
+                UniformValue::Float(value) => *value as i32,
+                _ => return None,
+            };
+            bytes[..4].copy_from_slice(&value.to_ne_bytes());
+        }
+        UniformType::UInt | UniformType::Bool => {
+            let value = match value {
+                UniformValue::Int(value) => value.cast_unsigned(),
+                UniformValue::Float(value) => (*value as i32).cast_unsigned(),
+                _ => return None,
+            };
+            bytes[..4].copy_from_slice(&value.to_ne_bytes());
+        }
+        UniformType::Vec2 | UniformType::Vec3 | UniformType::Vec4 => {
+            let values = float_vector(value)?;
+            for (index, value) in values.iter().enumerate() {
+                let start = index * 4;
+                bytes
+                    .get_mut(start..start + 4)?
+                    .copy_from_slice(&value.to_ne_bytes());
+            }
+        }
+        UniformType::IVec2 | UniformType::IVec3 | UniformType::IVec4 => {
+            let values = int_vector(value)?;
+            for (index, value) in values.iter().enumerate() {
+                let start = index * 4;
+                bytes
+                    .get_mut(start..start + 4)?
+                    .copy_from_slice(&value.to_ne_bytes());
+            }
+        }
+        UniformType::UVec2 | UniformType::UVec3 | UniformType::UVec4 => {
+            let values = uint_vector(value)?;
+            for (index, value) in values.iter().enumerate() {
+                let start = index * 4;
+                bytes
+                    .get_mut(start..start + 4)?
+                    .copy_from_slice(&value.to_ne_bytes());
+            }
+        }
+        UniformType::BVec2 | UniformType::BVec3 | UniformType::BVec4 => {
+            let values = match value {
+                UniformValue::IntVector(values) => values.clone(),
+                UniformValue::FloatVector(values) => values.iter().map(|v| *v as i32).collect(),
+                _ => return None,
+            };
+            for (index, value) in values.iter().enumerate() {
+                let start = index * 4;
+                bytes
+                    .get_mut(start..start + 4)?
+                    .copy_from_slice(&value.cast_unsigned().to_ne_bytes());
+            }
+        }
+        UniformType::Mat2 | UniformType::Mat3 | UniformType::Mat4 => {
+            let UniformValue::Matrix { values, .. } = value else {
+                return None;
+            };
+            for (index, value) in values.iter().enumerate() {
+                let start = index * 4;
+                bytes
+                    .get_mut(start..start + 4)?
+                    .copy_from_slice(&value.to_ne_bytes());
+            }
+        }
+        UniformType::Sampler => return None,
+    }
+    Some(bytes)
+}
+
+fn float_vector(value: &UniformValue) -> Option<Vec<f32>> {
+    Some(match value {
+        UniformValue::FloatVector(values) => values.clone(),
+        UniformValue::IntVector(values) => values.iter().map(|value| *value as f32).collect(),
+        _ => return None,
+    })
+}
+
+fn int_vector(value: &UniformValue) -> Option<Vec<i32>> {
+    Some(match value {
+        UniformValue::IntVector(values) => values.clone(),
+        UniformValue::FloatVector(values) => values.iter().map(|value| *value as i32).collect(),
+        _ => return None,
+    })
+}
+
+fn uint_vector(value: &UniformValue) -> Option<Vec<u32>> {
+    Some(match value {
+        UniformValue::IntVector(values) => {
+            values.iter().map(|value| value.cast_unsigned()).collect()
+        }
+        UniformValue::FloatVector(values) => values
+            .iter()
+            .map(|value| (*value as i32).cast_unsigned())
+            .collect(),
+        _ => return None,
+    })
+}
+
+fn align_up(value: u32, alignment: u32) -> u32 {
+    value.div_ceil(alignment).saturating_mul(alignment)
+}

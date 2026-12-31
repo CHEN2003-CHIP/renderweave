@@ -15,7 +15,7 @@ blitz-paint = { version = "=0.3.0-beta.6", default-features = false, features = 
 blitz-traits = "=0.3.0-beta.6"
 thiserror.workspace = true
 renderweave-script = { path = "../renderweave-script" }
-renderweave-glsl = { path = "../renderweave-glsl" }
+renderweave-glsl = { path = "../renderweave-glsl", features = ["gpu"] }
 serde_json.workspace = true
 rquickjs = "0.15.0"
 kurbo = "=0.13.2"

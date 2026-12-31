@@ -335,20 +335,86 @@ startup advantage. This is direct evidence that further CPU-side dispatch change
 cannot deliver a general Three.js throughput win; typed numeric registers or a GPU
 fragment backend are required.
 
+## Opt-in wgpu hardware fragment backend
+
+`renderweave-glsl` now has an optional `gpu` feature using `wgpu 31.0.1`, matching the
+repository's Naga 31 typed IR. `renderweave-web` enables the feature, while standalone
+`renderweave-glsl` keeps it off by default. The backend keeps deterministic Rust vertex
+execution, uploads clip-space triangles and interpolated varyings, compiles a cloned Naga
+fragment module into a Vulkan render pipeline, renders to an `RGBA16Float` target and
+reads back `f32` values. `RGBA16Float` avoids quantizing before the existing CPU
+compositor applies its rounding/blending rules.
+
+The linked stage previously assigned both fragment inputs location 0 because the vertex
+and fragment modules were compiled independently. The GPU-only clone remaps fragment
+input locations to unique sequential values, matching a generated WGSL transfer vertex
+stage. It also replaces GLSL boolean uniform types with host-shareable `u32`/`uvecN` in
+that clone; modules that actually depend on the old type fail validation and stay on CPU.
+Uniform buffers, reflected sampler units and nearest/linear RGBA8 textures are bound from
+the existing Program state. Uncovered pixels are distinguished from covered black pixels
+by a NaN clear sentinel.
+
+This first backend is deliberately opt-in and state-limited. Setting
+`RW_GPU_FRAGMENTS=1` admits only a full-canvas viewport, no blend/stencil/scissor/color
+mask, one triangle, a culling decision that keeps that triangle, and a cleared depth
+buffer where the incoming fragment is guaranteed to pass. Other states, unsupported
+bindings, missing adapters or pipeline validation failures return `None` and use the
+unchanged CPU path. This is a throughput prototype, not yet a general WebGL backend.
+
+The selected adapter was **NVIDIA GeForce RTX 4060 Laptop GPU**, Vulkan, discrete type.
+Four release observations at 1280x720 over 30 frames were:
+
+| Implementation | Trials | Init median | 30-frame render median / range | Init + frames median |
+|---|---:|---:|---:|---:|
+| Rust compiled CPU | 3 | 53.39 ms | 20,010.75 ms | 20,064.13 ms |
+| Rust wgpu fragment path | 4 | 53.03 ms | **1,728.69 ms** (1,697.73–1,811.19) | **1,782.89 ms** |
+| Chrome 159 SwiftShader | 1 | 1,691.29 ms | 722.53 ms | 2,413.82 ms |
+
+The GPU path's first timed frame contains one pipeline build (about 680–776 ms); warm
+frames were **30.2–41.4 ms**, median **35.26 ms**. CPU warm frames were 653.5–683.9 ms,
+median 666.55 ms. Thus warm 1280x720 GPU fragments are **18.9x faster** than the Rust CPU
+path. Including pipeline build and all 30 frames, end-to-end Rust time is **11.25x lower**
+than the CPU path and **1.35x lower** than the recorded Chrome SwiftShader total. Against
+Chrome's 722.53 ms pure frame loop, Rust is still about 2.39x slower because pipeline
+construction and CPU readback/compositing remain in the 30-frame boundary.
+
+At 160x90, the same pipeline build is not amortized over 30 frames: GPU render took
+726.61 ms total (first frame 683.75 ms, remaining frames 1.1–2.0 ms), compared with
+403.17 ms for the CPU path. The steady-state speedup is real, but total 160x90 time is
+slower. A 1280x720 held GPU run used 577.95 MiB peak working set and 747.33 MiB private
+commit versus 246.61 MiB working set for CPU. Dedicated GPU memory was not measured.
+
+## GPU visual agreement
+
+GPU output is not byte-identical to CPU output. At 160x90 across 30 frames, SSIM All was
+0.999923 and PSNR averaged 51.54 dB. At 1280x720 across all 829,440 video pixels:
+
+- **99.8456%** of RGB samples were exactly equal.
+- SSIM All was **0.9999706**; the lowest frame was 0.9999489.
+- PSNR was **58.69 dB**.
+- Differences were concentrated at triangle coverage/antialiasing edges; 609 of
+  82,944,000 samples differed by more than 2 levels and the maximum was 241.
+
+The hardware unit gates also verify an opaque uniform-color draw and Naga texture/sampler
+binding readback. Edge coverage and alpha/compositing conformance remain open, hence the
+explicit opt-in and CPU fallback. No claim is made yet for blended, multisampled,
+stencil-tested, multi-draw or arbitrary WebGL content.
+
 ## Interpretation
 
-The general Rust IR path is valuable for deterministic execution, low memory and
-compatibility bring-up. It is not yet a performance replacement for a compiled shader
-GPU path. The straight-line plan and invariant cache now cover the common
+The deterministic CPU IR path remains the reference for every supported WebGL state and
+retains low memory and compatibility value. The straight-line plan and invariant cache
+now cover the common
 uniform/texture shader path in this fixture; structured branches, loops and switches now
 use the compiled plan without cross-fragment caching, and local/global runtime indexing
 uses dynamic places. Dynamic arithmetic still executes through typed `Value` operations.
-The next performance work is therefore explicit:
+The opt-in hardware path validates a major performance direction on 1280x720 while the
+next engineering work is explicit:
 
 1. extend the compiled form to typed numeric registers so
-   dynamic fragments stop boxing scalar/vector `Value`s on every operation;
-2. move coverage, interpolation and fragments to a reusable GPU backend over the same
-   validated shader IR, retaining the CPU path as the deterministic fallback;
+   unsupported GPU states still have a faster deterministic CPU fallback;
+2. broaden the reusable GPU backend to blending, depth/stencil, scissor/masks, multiple
+   draws and cached pipeline/resource reuse while retaining CPU as the fallback;
 3. broaden the now-recorded 160x90 and 1280x720 single-material gates to 1920x1080,
    multiple materials and a public visual-conformance corpus before general claims.
 
@@ -371,4 +437,14 @@ node scripts/chrome-three-bench.mjs `
   --fixture fixtures/web/three-bench.js `
   --width 160 --height 90 --frames 30 --fps 10 `
   --out-dir target/bench/chrome-three
+```
+
+Hardware fragment execution must be requested explicitly:
+
+```powershell
+$env:RW_GPU_FRAGMENTS = '1'
+target/release/rw-web-three-bench.exe `
+  target/e2e/three/package/build/three.module.js fixtures/web/three-bench.js `
+  1280 720 30 10 -
+Remove-Item Env:RW_GPU_FRAGMENTS
 ```

@@ -116,7 +116,8 @@ This is still a single-material gate. RGBA8 mip generation is stored by the text
 remaining work includes LOD/minification sampler selection and more sampler/pixel formats,
 framebuffer attachments, general blend
 equations/topology edge handling, broader GLSL built-ins, WebGL2/WebGPU, GPU acceleration
-and a larger Three.js corpus.
+for arbitrary WebGL states and a larger Three.js corpus. The opt-in fragment prototype
+below covers one restricted state and is not yet a general WebGL GPU backend.
 
 The fragment executor now compiles straight-line Naga functions to a flat instruction plan
 with pooled value registers and statically resolved places. A dependency pass caches pure
@@ -134,9 +135,18 @@ Plans with control flow conservatively disable cross-fragment caching. The inter
 fallback refreshes its expression cache on each loop iteration. Switches compile to
 case-dispatch jumps with ordered fall-through and a late default. Runtime indexing of
 vectors, matrices, structures and arrays compiles to dynamic-place loads and stores.
-Typed dynamic registers and the GPU backend remain open. The first 1280x720 texture gate
-is recorded in the Three.js benchmark report and confirms that steady-state CPU
-throughput still needs one of those backends.
+Typed dynamic registers remain the next CPU fallback improvement.
+
+An optional `gpu` feature adds `wgpu 31` over the cloned, validated Naga fragment module.
+`renderweave-web` enables it; standalone `renderweave-glsl` keeps it off by default.
+Hardware execution is explicit through `RW_GPU_FRAGMENTS=1` and currently admits only one
+triangle with full viewport, no blend/stencil/scissor/color-mask writes and a depth buffer
+known to pass. Other states retain CPU execution. On the RTX 4060 Vulkan discrete adapter,
+1280x720 GPU median total time across four release runs was 1,782.89 ms versus
+20,064.13 ms for the CPU path and 2,413.82 ms in the recorded Chrome SwiftShader run;
+warm GPU frames were 18.9x faster than CPU. GPU/CPU SSIM was 0.9999706 with 99.8456%
+exact RGB samples, so edge coverage is not yet pixel-identical. Blending, stencil,
+multiple draws, pipeline/resource reuse and dedicated VRAM accounting remain open.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

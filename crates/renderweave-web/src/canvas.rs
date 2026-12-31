@@ -193,6 +193,7 @@ struct WebGlShaderObject {
 }
 
 struct GlslVertex {
+    clip_position: [f32; 4],
     screen: (f32, f32),
     ndc: [f32; 2],
     depth: f32,
@@ -1173,6 +1174,7 @@ impl CanvasSurface {
                     return false;
                 }
                 vertices.push(GlslVertex {
+                    clip_position: clip,
                     screen: webgl_viewport_position(
                         state.viewport,
                         inner.height,
@@ -3103,6 +3105,36 @@ fn collect_glsl_fragments(
     } else {
         (0, width, 0, height)
     };
+    let gpu_admitted = gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
+    if std::env::var_os("RW_GPU_TRACE").is_some() {
+        eprintln!(
+            "gpu fragment admission={gpu_admitted} viewport={:?} depth={} depth_func=0x{:04x} depth_clear={} depth_mask={} stencil={} blend={} scissor={} cull={} mask={:?}",
+            state.viewport,
+            state.depth_enabled,
+            state.depth_func,
+            state.depth_clear,
+            state.depth_mask,
+            state.stencil_enabled,
+            state.blend_enabled,
+            state.scissor_enabled,
+            state.cull_enabled,
+            state.color_mask,
+        );
+    }
+    if gpu_admitted {
+        let frame = program.render_gpu(
+            &gpu_vertices(vertices),
+            textures,
+            canvas_width,
+            canvas_height,
+        );
+        if std::env::var_os("RW_GPU_TRACE").is_some() {
+            eprintln!("gpu render_gpu_success={}", frame.is_some());
+        }
+        if let Some(frame) = frame {
+            return Ok(gpu_frame_writes(&frame));
+        }
+    }
     let mut writes = Vec::new();
     let mut fragments = program.fragment_executor(textures)?;
     let mut inputs: HashMap<String, Vec<f32>> = vertices
@@ -3207,6 +3239,87 @@ fn collect_glsl_fragments(
         }
     }
     Ok(writes)
+}
+
+fn gpu_fragment_admission(
+    state: &WebGlState,
+    width: u32,
+    height: u32,
+    vertices: &[GlslVertex],
+) -> bool {
+    let clear_depth_passes = (state.depth_func == 0x0201
+        || state.depth_func == 0x0203
+        || state.depth_func == 0x0205
+        || state.depth_func == 0x0207)
+        && state.depth_clear.to_bits() == 1.0_f32.to_bits();
+    let clear_bits = state.depth_clear.to_bits();
+    let depth_is_clear = !state.depth_enabled
+        || (vertices.len() == 3
+            && clear_depth_passes
+            && state
+                .depth_buffer
+                .iter()
+                .all(|depth| depth.to_bits() == clear_bits));
+    let cull_passes = if state.cull_enabled && vertices.len() == 3 {
+        let front = triangle_is_front(state, &vertices[0], &vertices[1], &vertices[2]);
+        !triangle_is_culled(state, front)
+    } else {
+        !state.cull_enabled
+    };
+    std::env::var_os("RW_GPU_FRAGMENTS").is_some_and(|value| value != "0")
+        && state.viewport
+            == [
+                0,
+                0,
+                i32::try_from(width).unwrap_or(i32::MAX),
+                i32::try_from(height).unwrap_or(i32::MAX),
+            ]
+        && !state.scissor_enabled
+        && !state.blend_enabled
+        && depth_is_clear
+        && cull_passes
+        && !state.stencil_enabled
+        && state.color_mask == [true; 4]
+}
+
+fn gpu_vertices(vertices: &[GlslVertex]) -> Vec<renderweave_glsl::VertexOutput> {
+    vertices
+        .iter()
+        .map(|vertex| renderweave_glsl::VertexOutput {
+            clip_position: vertex.clip_position,
+            varyings: vertex
+                .varyings
+                .iter()
+                .map(|(name, values)| (name.clone(), values.clone()))
+                .collect(),
+        })
+        .collect()
+}
+
+fn gpu_frame_writes(frame: &renderweave_glsl::gpu::GpuFrame) -> Vec<GlslFragment> {
+    let mut writes = Vec::new();
+    for y in 0..frame.height() {
+        for x in 0..frame.width() {
+            let index = (y as usize * frame.width() as usize + x as usize) * 4;
+            let pixel = &frame.pixels()[index..index + 4];
+            if pixel.iter().all(|channel| channel.is_nan()) {
+                continue;
+            }
+            writes.push(GlslFragment {
+                x,
+                y,
+                color: [
+                    pixel[0].clamp(0.0, 1.0),
+                    pixel[1].clamp(0.0, 1.0),
+                    pixel[2].clamp(0.0, 1.0),
+                    pixel[3].clamp(0.0, 1.0),
+                ],
+                depth: 0.0,
+                front: true,
+            });
+        }
+    }
+    writes
 }
 
 #[allow(clippy::cast_precision_loss)]

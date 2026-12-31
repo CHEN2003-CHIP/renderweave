@@ -6,10 +6,17 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = []
+gpu = ["dep:half", "dep:pollster", "dep:wgpu"]
+
 [dependencies]
 naga.workspace = true
 smallvec = { version = "=1.16.7", features = ["union"] }
 thiserror.workspace = true
+wgpu = { workspace = true, optional = true }
+pollster = { workspace = true, optional = true }
+half = { workspace = true, optional = true }
 
 [lints]
 workspace = true

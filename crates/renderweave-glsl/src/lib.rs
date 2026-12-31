@@ -19,8 +19,11 @@ mod translate;
 mod value;
 mod vm;
 
+#[cfg(feature = "gpu")]
+pub mod gpu;
+
 pub use program::{
     AttributeInfo, FragmentExecutor, Program, Shader, ShaderError, ShaderStage, UniformInfo,
-    UniformType,
+    UniformType, VertexOutput,
 };
 pub use value::{Texture2D, UniformValue};
