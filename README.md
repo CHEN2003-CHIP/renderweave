@@ -741,9 +741,10 @@ absolute channel error; see [media object-fit](docs/results/media-object-fit.md)
 Video state is now visible to `__rw_set_time`: Rust prepares decoded frames first, then
 the hook can read effective `video.currentTime`, native `duration` and `ended` before
 paint. CLI/MCP preview and video sampling share this order; assigning `currentTime`
-throws an explicit `NotSupportedError`. A nine-frame release probe drove CSS geometry
-from 0 to 60px as the delayed 0.6s source advanced and observed `ended` only on the last
-frame. See [video clock](docs/results/video-clock.md).
+now seeks the layer immediately and resumes from that source baseline; negative values
+throw `TypeError`. A nine-frame release probe sought from 0.4s to 0.5s at timeline 0.6s,
+observed the frame/currentTime jump, continued to source end and then reported `ended`.
+See [video clock](docs/results/video-clock.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

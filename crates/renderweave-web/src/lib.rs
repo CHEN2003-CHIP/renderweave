@@ -472,6 +472,13 @@ impl WebDocument {
             .map(video_layers::VideoLayer::timeline_state)
     }
 
+    pub(crate) fn set_video_current_time(&mut self, handle: i64, seconds: f64) -> bool {
+        self.videos
+            .iter_mut()
+            .find(|layer| layer.handle == handle)
+            .is_some_and(|layer| layer.set_current_time(seconds))
+    }
+
     fn video_elements(&self) -> Vec<i64> {
         fn visit(document: &blitz_dom::BaseDocument, node_id: NodeId, videos: &mut Vec<i64>) {
             let Some(node) = document.get_node(node_id) else {

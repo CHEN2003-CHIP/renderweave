@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-12-31T22:53:32Z",
+  "generated_at": "2026-12-31T23:02:57Z",
   "receipt": {
     "artifact_cache_hit": false,
-    "bytes": 2460,
+    "bytes": 2483,
     "cache_hits": 0,
     "cache_misses": 0,
-    "elapsed_ms": 151,
+    "elapsed_ms": 157,
     "fps": 10,
     "frames": 9,
     "height": 80,
@@ -16,7 +16,7 @@
     "width": 160,
     "workers": 1
   },
-  "external_wall_ms": 231.2698,
+  "external_wall_ms": 252.36530000000002,
   "frames": [
     {
       "frame": 0,
@@ -63,16 +63,16 @@
     {
       "frame": 6,
       "time_s": 0.6,
-      "current_time_width_px": 40,
+      "current_time_width_px": 50,
       "duration_height_px": 30,
       "ended": false
     },
     {
       "frame": 7,
       "time_s": 0.7,
-      "current_time_width_px": 50,
+      "current_time_width_px": 60,
       "duration_height_px": 30,
-      "ended": false
+      "ended": true
     },
     {
       "frame": 8,
@@ -82,6 +82,7 @@
       "ended": true
     }
   ],
-  "direct_seek_rejected_with_not_supported": true,
-  "boundary": "One delayed 0.6s source and explicit 10fps samples; validates offline script-visible state, not direct HTMLVideoElement seeking"
+  "script_seek_to_0_5s_at_timeline_0_6s": true,
+  "negative_seek_rejected_with_type_error": true,
+  "boundary": "One delayed 0.6s source and explicit 10fps samples; validates offline script seek followed by continued playback"
 }

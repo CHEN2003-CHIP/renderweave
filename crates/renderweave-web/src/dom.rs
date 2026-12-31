@@ -203,6 +203,13 @@ impl ScriptedWebDocument {
                     )
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_element_set_video_time",
+                Function::new(context.clone(), move |handle: i64, seconds: f64| -> bool {
+                    state.borrow_mut().set_video_current_time(handle, seconds)
+                })?,
+            )?;
 
             let state = Rc::clone(&web);
             globals.set(

@@ -24,9 +24,11 @@ video{position:absolute;left:0;top:0;width:64px;height:36px;display:block}
 <script>
 const video=document.getElementById('clock'),green=document.getElementById('green');
 const blue=document.getElementById('blue'),red=document.getElementById('red');
-let rejected=false; try { video.currentTime=1; } catch (error) { rejected=error.name==='NotSupportedError'; }
-if (!rejected) throw new Error('direct currentTime seek was accepted');
+let rejected=false; try { video.currentTime=-1; } catch (error) { rejected=error.name==='TypeError'; }
+if (!rejected) throw new Error('negative currentTime was accepted');
+let didSeek=false;
 globalThis.__rw_set_time=seconds=>{
+  if (seconds>=0.599 && !didSeek) { video.currentTime=0.5; didSeek=true; }
   green.style.width=Math.round(video.currentTime*100)+'px';
   blue.style.height=Math.round(video.duration*50)+'px';
   red.style.opacity=video.ended?'1':'0';
@@ -104,22 +106,23 @@ def main() -> None:
                 "ended": ended,
             }
         )
-    expected_widths = [0, 0, 0, 10, 20, 30, 40, 50, 60]
+    expected_widths = [0, 0, 0, 10, 20, 30, 50, 60, 60]
     if len(frames) != 9:
         raise RuntimeError(f"unexpected frame count: {len(frames)}")
     if any(abs(row["current_time_width_px"] - expected) > 1 for row, expected in zip(observations, expected_widths)):
         raise RuntimeError(f"video currentTime did not drive layout: {observations}")
     if any(row["duration_height_px"] != 30 for row in observations):
         raise RuntimeError(f"video duration was not stable: {observations}")
-    if [row["ended"] for row in observations] != [False] * 8 + [True]:
+    if [row["ended"] for row in observations] != [False] * 7 + [True, True]:
         raise RuntimeError(f"video ended state was incorrect: {observations}")
     report = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "receipt": receipt,
         "external_wall_ms": wall_ms,
         "frames": observations,
-        "direct_seek_rejected_with_not_supported": True,
-        "boundary": "One delayed 0.6s source and explicit 10fps samples; validates offline script-visible state, not direct HTMLVideoElement seeking",
+        "script_seek_to_0_5s_at_timeline_0_6s": True,
+        "negative_seek_rejected_with_type_error": True,
+        "boundary": "One delayed 0.6s source and explicit 10fps samples; validates offline script seek followed by continued playback",
     }
     result_path = (root / arguments.result).resolve()
     result_path.parent.mkdir(parents=True, exist_ok=True)

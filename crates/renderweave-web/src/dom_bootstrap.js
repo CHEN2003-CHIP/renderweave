@@ -2303,10 +2303,13 @@ class __RWVideoElement extends __RWImageElement {
         const state = __rw_element_video_state(this.__handle);
         return state && state.length === 3 ? state[0] : this.__currentTime;
     }
-    set currentTime(_value) {
-        const error = new Error('direct video seeking is not supported; use data-offset and __rw_set_time');
-        error.name = 'NotSupportedError';
-        throw error;
+    set currentTime(value) {
+        value = Number(value);
+        if (!Number.isFinite(value) || value < 0) throw new TypeError('video currentTime must be finite and non-negative');
+        if (!__rw_element_set_video_time(this.__handle, value)) {
+            const error = new Error('video layer is unavailable for seeking'); error.name = 'NotSupportedError'; throw error;
+        }
+        this.__currentTime = value;
     }
     get duration() {
         const state = __rw_element_video_state(this.__handle);

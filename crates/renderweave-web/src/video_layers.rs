@@ -42,6 +42,7 @@ pub(crate) struct VideoLayer {
     decoder: Option<PersistentDecoder>,
     use_persistent: bool,
     timeline_seconds: f64,
+    seek_override: Option<(f64, f64)>,
 }
 
 struct PersistentDecoder {
@@ -223,8 +224,21 @@ impl VideoLayer {
             (self.timeline_seconds * 1000.0 - self.start_ms).max(0.0) * self.playback_rate;
         let duration_ended = self.duration_ms.is_some_and(|duration| elapsed >= duration);
         let source_ended = self.offset_ms + elapsed >= self.source_duration_ms;
-        let ended = !self.looped && (duration_ended || source_ended);
+        let override_ended = self
+            .seek_override
+            .is_some_and(|_| current * 1000.0 >= self.source_duration_ms - 0.5);
+        let ended = !self.looped && (duration_ended || source_ended || override_ended);
         (current, self.source_duration_ms / 1000.0, ended)
+    }
+
+    pub(crate) fn set_current_time(&mut self, seconds: f64) -> bool {
+        if !seconds.is_finite() || seconds < 0.0 {
+            return false;
+        }
+        let baseline = self.timeline_seconds.max(self.start_ms / 1000.0);
+        self.seek_override = Some((seconds * 1000.0, baseline));
+        self.attached_key = None;
+        true
     }
 
     fn source_time_ms(&self, seconds: f64) -> Option<f64> {
@@ -233,6 +247,16 @@ impl VideoLayer {
             return None;
         }
         let elapsed_ms = (timeline_ms - self.start_ms) * self.playback_rate;
+        if let Some((seek_ms, baseline_seconds)) = self.seek_override {
+            let elapsed_ms = (seconds - baseline_seconds).max(0.0) * 1000.0 * self.playback_rate;
+            let mut source_ms = seek_ms + elapsed_ms;
+            if self.looped {
+                source_ms %= self.source_duration_ms;
+            } else if source_ms >= self.source_duration_ms {
+                source_ms = (self.source_duration_ms - 0.001).max(0.0);
+            }
+            return Some(source_ms);
+        }
         let elapsed_ms = self
             .duration_ms
             .map_or(elapsed_ms, |duration| elapsed_ms.min(duration.max(0.0)));
@@ -332,6 +356,7 @@ pub(crate) fn open_layers(
             use_persistent: !std::env::var("RW_VIDEO_DECODER")
                 .is_ok_and(|value| value.eq_ignore_ascii_case("oneshot")),
             timeline_seconds: 0.0,
+            seek_override: None,
         });
     }
     Ok(layers)
@@ -559,6 +584,7 @@ mod tests {
             decoder: None,
             use_persistent: true,
             timeline_seconds: 0.0,
+            seek_override: None,
         }
     }
 
@@ -590,5 +616,17 @@ mod tests {
         video.timeline_seconds = 0.35;
         let (current, duration, ended) = video.timeline_state();
         assert!((current - 0.2).abs() < 1e-9 && (duration - 0.6).abs() < 1e-9 && !ended);
+
+        video.looped = false;
+        video.playback_rate = 1.0;
+        video.duration_ms = None;
+        video.timeline_seconds = 0.4;
+        assert!(video.set_current_time(0.5));
+        let (current, _, ended) = video.timeline_state();
+        assert!((current - 0.5).abs() < 1e-9 && !ended);
+        video.timeline_seconds = 0.5;
+        let (current, _, ended) = video.timeline_state();
+        assert!((current - 0.6).abs() < 1e-6 && ended);
+        assert!(!video.set_current_time(-0.1));
     }
 }
