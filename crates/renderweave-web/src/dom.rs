@@ -832,6 +832,46 @@ impl ScriptedWebDocument {
                         .is_some_and(|surface| surface.image_smoothing())
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_letter_spacing",
+                Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_letter_spacing(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_letter_spacing",
+                Function::new(context.clone(), move |handle: i64| -> f32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0.0, |surface| surface.letter_spacing())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_word_spacing",
+                Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_word_spacing(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_word_spacing",
+                Function::new(context.clone(), move |handle: i64| -> f32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0.0, |surface| surface.word_spacing())
+                })?,
+            )?;
 
             macro_rules! canvas_void {
                 ($name:literal, |$surface:ident| $body:expr) => {{

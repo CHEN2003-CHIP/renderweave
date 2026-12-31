@@ -231,6 +231,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   signatures. Unsupported MIME types return explicit null/`data:,` fallbacks. The
   deterministic WebRuntime headless suite passes 40/40. Evidence is in
   `docs/results/canvas-png-export.md`; no new performance or token claim.
+- Canvas letterSpacing and wordSpacing are stateful Rust text controls used by
+  measureText, solid/gradient fill and stroke outlines, with save/restore, reset, px/normal
+  parsing and invalid-value retention. Metric deltas and rendered width growth are
+  asserted; the deterministic headless suite passes 43/43. Evidence is in
+  `docs/results/canvas-text-spacing.md`; no performance or token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

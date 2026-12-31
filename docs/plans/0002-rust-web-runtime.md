@@ -788,3 +788,12 @@ suite decoded both data URLs through Image and verified JPEG black-composited RG
 WebP straight RGBA, plus JPEG SOI and RIFF/WEBP Blob signatures. It now passes 39/39.
 Lossy WebP remains unavailable in the current image encoder. Evidence is in
 `docs/results/canvas-png-export.md`; no release-performance or token claim is added.
+
+Canvas letterSpacing and wordSpacing are stored in DrawState and applied to every glyph
+pen advance after SPACE/character respectively. DOM setters accept normal, unitless or
+px finite lengths and ignore invalid replacements; getters serialize px. The same
+positioned glyph sequence drives measureText, coverage fill, gradient vector fill and
+stroke outlines, while save/restore/reset restore state. The headless metric/rendered
+width test passes and the suite reaches 43/43. Relative units and full shaping remain
+open. Evidence is in `docs/results/canvas-text-spacing.md`; no performance/token claim is
+added.

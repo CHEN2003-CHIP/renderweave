@@ -782,6 +782,59 @@ fn canvas_2d_fill_text_uses_system_fonts_metrics_alignment_and_transforms() {
 }
 
 #[test]
+fn canvas_text_spacing_updates_metrics_rendered_width_and_save_restore() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 180px; height: 60px; }
+    </style></head><body><canvas width="180" height="60"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 180,
+            height: 60,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            ctx.font = '700 36px Arial'; ctx.fillStyle = '#ffffff';
+            const base = ctx.measureText('A B').width;
+            ctx.save(); ctx.letterSpacing = '4px';
+            const letters = ctx.measureText('A B').width;
+            ctx.wordSpacing = '12px';
+            const words = ctx.measureText('A B').width;
+            ctx.letterSpacing = 'not-a-length';
+            if (ctx.letterSpacing !== '4px' || letters < base + 10 || words < letters + 10) throw new Error('spacing metrics: ' + [base, letters, words]);
+            ctx.restore();
+            if (ctx.letterSpacing !== '0px' || ctx.wordSpacing !== '0px') throw new Error('spacing restore');
+            ctx.fillText('AB', 10, 46);
+            ",
+        )
+        .unwrap();
+    let width_of = |frame: &renderweave_web::WebFrame| -> u32 {
+        let xs: Vec<u32> = (0..180)
+            .filter(|x| (0..60).any(|y| frame.pixel(*x, y).unwrap()[0] > 180))
+            .collect();
+        xs.last().unwrap() - xs.first().unwrap()
+    };
+    let base_width = width_of(&document.render_at_time(0.0).unwrap());
+    document
+        .execute(
+            r"
+            ctx.clearRect(0, 0, 180, 60); ctx.letterSpacing = '8px'; ctx.fillText('AB', 10, 46);
+            ",
+        )
+        .unwrap();
+    let spaced_width = width_of(&document.render_at_time(1.0).unwrap());
+    assert!(
+        spaced_width >= base_width + 6,
+        "spaced width {spaced_width} vs {base_width}"
+    );
+}
+
+#[test]
 fn canvas_2d_stroke_text_uses_vector_outlines_width_join_and_paint() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }

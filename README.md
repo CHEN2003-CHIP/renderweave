@@ -572,6 +572,10 @@ profiles or unrelated Chromium services:
   CPU suite remains **35/35**, with red/blue coverage asserted on a rendered gradient
   headline. Functional evidence is in
   [canvas-gradient-fill-text.md](docs/results/canvas-gradient-fill-text.md).
+  Canvas `letterSpacing` and `wordSpacing` now affect glyph advances in measureText,
+  solid/gradient fillText and strokeText, with save/restore and reset support and px/normal
+  parsing. The CPU suite passes **43/43** with both metric growth and rendered-width
+  assertions; evidence is in [canvas-text-spacing.md](docs/results/canvas-text-spacing.md).
   Canvas2D `createPattern` now snapshots Canvas or decoded-Image pixels into an owned
   premultiplied TinySkia pattern for `repeat` tiling. Pattern identity survives save and
   restore, later source edits do not alter an existing pattern, and pattern paint works
@@ -600,7 +604,7 @@ profiles or unrelated Chromium services:
   `toBlob` as PNG, JPEG or lossless WebP. PNG/WebP preserve straight-alpha roundtrips;
   JPEG composites transparency onto black and maps quality to 1-100. Data URLs and Blob
   payloads decode through the runtime Image loader with valid PNG/JPEG/RIFF-WEBP
-  signatures. The CPU WebRuntime headless suite passes **42/42**. Lossy WebP remains an
+  signatures. The CPU WebRuntime headless suite passes **43/43**. Lossy WebP remains an
   explicit gap; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through

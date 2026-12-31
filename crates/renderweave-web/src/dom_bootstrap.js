@@ -576,6 +576,13 @@ function __readMatrix2D(value) {
     return values;
 }
 
+function __parseCanvasSpacing(value) {
+    const source = String(value).trim();
+    if (source === '' || source.toLowerCase() === 'normal') return 0;
+    const match = /^(-?(?:\d+(?:\.\d*)?|\.\d+))(?:px)?$/i.exec(source);
+    return match ? Number(match[1]) : null;
+}
+
 class __RWCanvasRenderingContext2D {
     constructor(canvas, handle) {
         Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
@@ -647,6 +654,10 @@ class __RWCanvasRenderingContext2D {
     set textBaseline(value) { __rw_canvas_set_text_baseline(this.__handle, String(value)); }
     get imageSmoothingEnabled() { return __rw_canvas_image_smoothing(this.__handle); }
     set imageSmoothingEnabled(value) { __rw_canvas_set_image_smoothing(this.__handle, !!value); }
+    get letterSpacing() { return __rw_canvas_letter_spacing(this.__handle) + 'px'; }
+    set letterSpacing(value) { const parsed = __parseCanvasSpacing(value); if (parsed !== null) __rw_canvas_set_letter_spacing(this.__handle, parsed); }
+    get wordSpacing() { return __rw_canvas_word_spacing(this.__handle) + 'px'; }
+    set wordSpacing(value) { const parsed = __parseCanvasSpacing(value); if (parsed !== null) __rw_canvas_set_word_spacing(this.__handle, parsed); }
     get direction() { return this.__direction; }
     set direction(value) { this.__direction = String(value); }
     get shadowColor() { return this.__shadowColor; }

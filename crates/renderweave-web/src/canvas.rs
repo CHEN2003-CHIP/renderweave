@@ -245,6 +245,8 @@ struct DrawState {
     miter_limit: f32,
     line_dash: Vec<f32>,
     line_dash_offset: f32,
+    letter_spacing: f32,
+    word_spacing: f32,
 }
 
 #[allow(clippy::struct_excessive_bools)]
@@ -546,6 +548,8 @@ impl Default for DrawState {
             miter_limit: 10.0,
             line_dash: Vec::new(),
             line_dash_offset: 0.0,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
         }
     }
 }
@@ -2671,6 +2675,30 @@ impl CanvasSurface {
         self.lock().image_smoothing
     }
 
+    pub(crate) fn set_letter_spacing(&self, value: f32) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        self.lock().state.letter_spacing = value;
+        true
+    }
+
+    pub(crate) fn letter_spacing(&self) -> f32 {
+        self.lock().state.letter_spacing
+    }
+
+    pub(crate) fn set_word_spacing(&self, value: f32) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        self.lock().state.word_spacing = value;
+        true
+    }
+
+    pub(crate) fn word_spacing(&self) -> f32 {
+        self.lock().state.word_spacing
+    }
+
     fn snapshot(&self) -> (u32, u32, Arc<PixelBuffer>) {
         let mut inner = self.lock();
         let _ = flush_native_blend_batch(&mut inner);
@@ -3499,7 +3527,17 @@ impl CanvasSurface {
         let Some(line_metrics) = resolved.font.horizontal_line_metrics(parsed.px) else {
             return 1;
         };
-        let glyphs = position_glyphs(&resolved.font, text, parsed.px);
+        let (letter_spacing, word_spacing) = {
+            let inner = self.lock();
+            (inner.state.letter_spacing, inner.state.word_spacing)
+        };
+        let glyphs = position_glyphs(
+            &resolved.font,
+            text,
+            parsed.px,
+            letter_spacing,
+            word_spacing,
+        );
         let total_width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
 
         let mut inner = self.lock();
@@ -3651,7 +3689,17 @@ impl CanvasSurface {
         let Some(line_metrics) = resolved.font.horizontal_line_metrics(parsed.px) else {
             return 1;
         };
-        let glyphs = position_glyphs(&resolved.font, text, parsed.px);
+        let (letter_spacing, word_spacing) = {
+            let inner = self.lock();
+            (inner.state.letter_spacing, inner.state.word_spacing)
+        };
+        let glyphs = position_glyphs(
+            &resolved.font,
+            text,
+            parsed.px,
+            letter_spacing,
+            word_spacing,
+        );
         let total_width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
 
         let mut inner = self.lock();
@@ -3701,14 +3749,21 @@ impl CanvasSurface {
 
     /// Returns `[advanceWidth, ascent, descent]` for `measureText`.
     pub(crate) fn measure_text(&self, text: &str) -> Vec<f32> {
-        let font_spec = self.lock().font.clone();
+        let (font_spec, letter_spacing, word_spacing) = {
+            let inner = self.lock();
+            (
+                inner.font.clone(),
+                inner.state.letter_spacing,
+                inner.state.word_spacing,
+            )
+        };
         let Ok(parsed) = parse_canvas_font(&font_spec) else {
             return Vec::new();
         };
         let Some(font) = resolve_system_font(&parsed) else {
             return Vec::new();
         };
-        let glyphs = position_glyphs(&font.font, text, parsed.px);
+        let glyphs = position_glyphs(&font.font, text, parsed.px, letter_spacing, word_spacing);
         let width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
         let metrics = font.font.horizontal_line_metrics(parsed.px);
         vec![
@@ -6696,7 +6751,13 @@ fn build_glyph_outline(
     builder.finish()
 }
 
-fn position_glyphs(font: &FontdueFont, text: &str, px: f32) -> Vec<PositionedGlyph> {
+fn position_glyphs(
+    font: &FontdueFont,
+    text: &str,
+    px: f32,
+    letter_spacing: f32,
+    word_spacing: f32,
+) -> Vec<PositionedGlyph> {
     let mut glyphs = Vec::new();
     let mut pen = 0.0_f32;
     let mut previous = None;
@@ -6707,6 +6768,10 @@ fn position_glyphs(font: &FontdueFont, text: &str, px: f32) -> Vec<PositionedGly
         let (metrics, bitmap) = font.rasterize(character, px);
         let start_x = pen;
         pen += metrics.advance_width;
+        if character == ' ' {
+            pen += word_spacing;
+        }
+        pen += letter_spacing;
         glyphs.push(PositionedGlyph {
             start_x,
             end_x: pen,
