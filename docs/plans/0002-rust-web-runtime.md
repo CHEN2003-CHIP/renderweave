@@ -123,12 +123,13 @@ with pooled value registers and statically resolved places. A dependency pass ca
 uniform/constant operations and helper calls once per draw while recomputing varying inputs,
 texture samples and other dynamic results. Control flow, dynamic pointers and unsupported
 expressions fall back to the complete tree interpreter. On the 160x90 Three.js texture gate
-the new path reduces the 30-frame median from 944.68 ms to 351.61 ms with the same final
-pixel hash; the full Rust path is 400.57 ms versus 487.57 ms for the recorded Chrome
+the new path reduces the 30-frame median from 944.68 ms to 338.72 ms with the same final
+pixel hash; the full Rust path is 392.11 ms versus 487.57 ms for the recorded Chrome
 SwiftShader boundary, while steady-state frames remain slower. Borrowed varying slices,
 inline argument containers and draw-scoped interpolation scratch removed repeated heap
-allocation per pixel. General branches, loops and typed dynamic registers, plus the GPU
-backend and 1280x720 gate, remain open.
+allocation per pixel; reachable straight-line helpers are then expanded into the entry
+register frame before invariant analysis. General branches, loops and typed dynamic
+registers, plus the GPU backend and 1280x720 gate, remain open.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

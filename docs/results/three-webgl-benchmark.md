@@ -132,7 +132,7 @@ while SwiftShader remains much faster in steady-state textured frames. The Chrom
 Rust memory boundaries still differ. This changes no claim about larger pages,
 HyperFrames projects, GPU-backed Chrome or token savings.
 
-## After removing per-fragment input and call allocations
+## After removing per-fragment input and call allocations (`6c75d52`)
 
 Profiling the dynamic fragment path found allocations that occurred before or between
 compiled instructions:
@@ -158,7 +158,7 @@ Five sequential release trials of the identical command produced:
 | 4 | 48.32 ms | 350.44 ms | 398.76 ms | `15bc5f018ee50dee` |
 | 5 | 48.96 ms | 351.61 ms | 400.57 ms | `15bc5f018ee50dee` |
 
-| Median comparison | `ca1e33e` | Current | Result |
+| Median comparison | `ca1e33e` | Intermediate (`6c75d52`) | Result |
 |---|---:|---:|---|
 | Initialization | 54.27 ms | 48.96 ms | **1.11x faster** |
 | 30 textured frames | 375.31 ms | 351.61 ms | **1.07x faster** |
@@ -180,6 +180,53 @@ the prior 26.19 MB sample.
 Startup remains the reason for the end-to-end win on this small fixture. Pure dynamic
 frame throughput still favors SwiftShader, and none of these figures include video
 encoding, HyperFrames orchestration or a larger page corpus.
+
+## After straight-line helper inlining
+
+The compiled entry now expands every reachable straight-line helper into its own register
+frame before dependency analysis. Registers and local slots are remapped, formal
+arguments become copies from the caller's operands, and callee returns become copies into
+the call-result slot. Nested helpers expand in the same pass. A recursion cycle, an
+unmappable operation, more than 4,096 expansions or more than 65,536 registers rejects
+the plan and retains the original interpreter.
+
+Running the invariant analysis after expansion lets expressions inside formerly separate
+helpers participate in the same per-draw cache and removes nested frame entry, argument
+copy and return transitions from each dynamic pixel. A new regression helper chain uses
+two arguments, an inner local and two nested calls while varying its input across pixels.
+
+Five sequential release trials produced:
+
+| Rust trial | Init | 30 frames | Init + frames | Final pixel hash |
+|---:|---:|---:|---:|---|
+| 1 | 54.59 ms | 337.52 ms | 392.11 ms | `15bc5f018ee50dee` |
+| 2 | 51.55 ms | 338.72 ms | 390.27 ms | `15bc5f018ee50dee` |
+| 3 | 51.17 ms | 343.10 ms | 394.28 ms | `15bc5f018ee50dee` |
+| 4 | 49.89 ms | 333.86 ms | 383.75 ms | `15bc5f018ee50dee` |
+| 5 | 50.23 ms | 352.19 ms | 402.42 ms | `15bc5f018ee50dee` |
+
+| Median comparison | `6c75d52` | Current | Result |
+|---|---:|---:|---|
+| Initialization | 48.96 ms | 51.17 ms | 0.96x (link-time tradeoff) |
+| 30 textured frames | 351.61 ms | 338.72 ms | **1.04x faster** |
+| Init + 30 frames | 400.57 ms | 392.11 ms | **1.02x faster** |
+
+The render loop fell by another **3.7%** and total Rust time by **2.2%**, with the same
+final hash and 30 distinct frames in every trial. Init includes the extra expansion work,
+so its timing moved in the opposite direction by about 2 ms. A held release trial used
+25,923,584 bytes (25.92 MB) `PeakWorkingSet64`, effectively unchanged from 25.93 MB.
+
+| Median comparison on this small fixture | Rust | Chrome SwiftShader | Result |
+|---|---:|---:|---|
+| Initialization | 51.17 ms | 401.35 ms | Rust **7.84x faster** |
+| 30 textured frames | 338.72 ms | 86.48 ms | Rust **3.92x slower** |
+| Init + 30 frames | 392.11 ms | 487.57 ms | Rust **1.24x faster** |
+| Peak working set | 25.92 MB | 626.60 MB | **24.17x lower** |
+
+Against the original 944.68 ms interpreter, 30 textured frames are now **2.79x faster**.
+The remaining steady-state gap comes from executing each dynamic mathematical operation
+through typed `Value` dispatch; frame setup and helper-call management have largely left
+the hot path.
 
 ## Interpretation
 

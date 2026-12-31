@@ -26,6 +26,7 @@ pub(crate) struct CompiledProgram {
     functions: Vec<Option<CompiledFunction>>,
 }
 
+#[derive(Clone)]
 pub(crate) struct CompiledFunction {
     local_types: Vec<Handle<naga::Type>>,
     expression_count: usize,
@@ -67,6 +68,70 @@ struct FunctionAnalysis {
 }
 
 impl CompiledProgram {
+    fn inline_entry(&mut self, entry: usize) -> Option<()> {
+        let mut expansions = 0_usize;
+        loop {
+            let entry_function = self.functions[entry].as_ref()?;
+            let Some(position) = entry_function
+                .ops
+                .iter()
+                .position(|op| matches!(&op.kind, OpKind::Call { .. }))
+            else {
+                return Some(());
+            };
+            let call = entry_function.ops[position].clone();
+            let OpKind::Call {
+                dst,
+                function,
+                arguments,
+            } = call.kind
+            else {
+                return None;
+            };
+            let callee = self.functions[function as usize].as_ref()?.clone();
+            let entry_function = self.functions[entry].as_mut()?;
+            let register_base = u32::try_from(entry_function.expression_count).ok()?;
+            let local_base = u32::try_from(entry_function.local_types.len()).ok()?;
+            entry_function
+                .local_types
+                .extend_from_slice(&callee.local_types);
+            let mut replacement = Vec::with_capacity(callee.ops.len());
+            for mut op in callee.ops {
+                match &mut op.kind {
+                    OpKind::Argument { dst: target, index } => {
+                        let source = *arguments.get(*index as usize)?;
+                        let target = target.checked_add(register_base)?;
+                        op.kind = OpKind::Copy {
+                            dst: target,
+                            src: source,
+                        };
+                    }
+                    OpKind::Return { value } => {
+                        if let (Some(target), Some(source)) = (dst, *value) {
+                            replacement.push(Op {
+                                kind: OpKind::Copy {
+                                    dst: target,
+                                    src: source.checked_add(register_base)?,
+                                },
+                            });
+                        }
+                        continue;
+                    }
+                    _ => remap_operation(&mut op.kind, register_base, local_base)?,
+                }
+                replacement.push(op);
+            }
+            entry_function.ops.splice(position..=position, replacement);
+            entry_function.expression_count = entry_function
+                .expression_count
+                .checked_add(callee.expression_count)?;
+            expansions = expansions.checked_add(1)?;
+            if expansions > 4096 || entry_function.expression_count > 65_536 {
+                return None;
+            }
+        }
+    }
+
     fn analyze(&mut self, entry: usize) -> Result<(), ()> {
         fn visit(
             functions: &[Option<CompiledFunction>],
@@ -187,6 +252,7 @@ fn analyze_function(
             | OpKind::Bitcast {
                 dst, src: value, ..
             }
+            | OpKind::Copy { dst, src: value }
             | OpKind::Relational {
                 dst,
                 argument: value,
@@ -310,6 +376,7 @@ fn cacheable_ops(function: &CompiledFunction, analysis: &FunctionAnalysis) -> Ve
                 | OpKind::Math { dst, .. }
                 | OpKind::As { dst, .. }
                 | OpKind::Bitcast { dst, .. }
+                | OpKind::Copy { dst, .. }
                 | OpKind::Relational { dst, .. }
                 | OpKind::Derivative { dst, .. }
                 | OpKind::ImageSample { dst, .. } => Some(*dst),
@@ -328,12 +395,12 @@ fn cacheable_ops(function: &CompiledFunction, analysis: &FunctionAnalysis) -> Ve
         .collect()
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Op {
     kind: OpKind,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 enum OpKind {
     Literal {
         dst: u32,
@@ -427,6 +494,10 @@ enum OpKind {
         dst: u32,
         src: u32,
     },
+    Copy {
+        dst: u32,
+        src: u32,
+    },
     Relational {
         dst: u32,
         function: RelationalFunction,
@@ -500,6 +571,7 @@ impl<'module> Compiler<'module> {
         let mut program = CompiledProgram {
             functions: compiler.functions,
         };
+        program.inline_entry(entry_index)?;
         program.analyze(entry_index).ok()?;
         Some(program)
     }
@@ -809,6 +881,136 @@ impl FunctionBuilder<'_> {
     }
 }
 
+fn remap_register(register: &mut u32, base: u32) -> Option<()> {
+    *register = register.checked_add(base)?;
+    Some(())
+}
+
+fn remap_place(place: &mut Place, local_base: u32) -> Option<()> {
+    if let Place::Local { index, .. } = place {
+        *index = index.checked_add(local_base as usize)?;
+    }
+    Some(())
+}
+
+fn remap_operation(kind: &mut OpKind, register_base: u32, local_base: u32) -> Option<()> {
+    match kind {
+        OpKind::Literal { dst, .. }
+        | OpKind::Constant { dst, .. }
+        | OpKind::ZeroValue { dst, .. }
+        | OpKind::GlobalValue { dst, .. }
+        | OpKind::Argument { dst, .. } => remap_register(dst, register_base),
+        OpKind::LoadPlace { dst, place } => {
+            remap_register(dst, register_base)?;
+            remap_place(place, local_base)
+        }
+        OpKind::StorePlace { place, src } => {
+            remap_place(place, local_base)?;
+            remap_register(src, register_base)
+        }
+        OpKind::InitLocal { local, src } => {
+            *local = local.checked_add(local_base)?;
+            remap_register(src, register_base)
+        }
+        OpKind::Compose {
+            dst, components, ..
+        } => {
+            remap_register(dst, register_base)?;
+            for component in components {
+                remap_register(component, register_base)?;
+            }
+            Some(())
+        }
+        OpKind::AccessIndex { dst, base, .. }
+        | OpKind::Swizzle {
+            dst, vector: base, ..
+        } => {
+            remap_register(dst, register_base)?;
+            remap_register(base, register_base)
+        }
+        OpKind::Access { dst, base, index } => {
+            remap_register(dst, register_base)?;
+            remap_register(base, register_base)?;
+            remap_register(index, register_base)
+        }
+        OpKind::Splat { dst, value, .. }
+        | OpKind::Unary {
+            dst, src: value, ..
+        }
+        | OpKind::As {
+            dst, src: value, ..
+        }
+        | OpKind::Bitcast {
+            dst, src: value, ..
+        }
+        | OpKind::Copy { dst, src: value }
+        | OpKind::Relational {
+            dst,
+            argument: value,
+            ..
+        } => {
+            remap_register(dst, register_base)?;
+            remap_register(value, register_base)
+        }
+        OpKind::Binary {
+            dst, left, right, ..
+        } => {
+            remap_register(dst, register_base)?;
+            remap_register(left, register_base)?;
+            remap_register(right, register_base)
+        }
+        OpKind::Select {
+            dst,
+            condition,
+            accept,
+            reject,
+        } => {
+            remap_register(dst, register_base)?;
+            remap_register(condition, register_base)?;
+            remap_register(accept, register_base)?;
+            remap_register(reject, register_base)
+        }
+        OpKind::Math {
+            dst,
+            arg,
+            arg1,
+            arg2,
+            arg3,
+            ..
+        } => {
+            remap_register(dst, register_base)?;
+            remap_register(arg, register_base)?;
+            for operand in [arg1, arg2, arg3].into_iter().flatten() {
+                remap_register(operand, register_base)?;
+            }
+            Some(())
+        }
+        OpKind::Derivative { dst, src, .. } => {
+            remap_register(dst, register_base)?;
+            remap_register(src, register_base)
+        }
+        OpKind::ImageSample {
+            dst,
+            image,
+            coordinate,
+        } => {
+            remap_register(dst, register_base)?;
+            remap_register(image, register_base)?;
+            remap_register(coordinate, register_base)
+        }
+        OpKind::Call { dst, arguments, .. } => {
+            if let Some(dst) = dst {
+                remap_register(dst, register_base)?;
+            }
+            for argument in arguments {
+                remap_register(argument, register_base)?;
+            }
+            Some(())
+        }
+        OpKind::Return { .. } => None,
+    }
+}
+
 pub(crate) struct Executor<'texture> {
     globals: Vec<Value>,
     pools: Vec<Vec<Frame>>,
@@ -913,6 +1115,7 @@ impl<'texture> Executor<'texture> {
                     | OpKind::Math { dst, .. }
                     | OpKind::As { dst, .. }
                     | OpKind::Bitcast { dst, .. }
+                    | OpKind::Copy { dst, .. }
                     | OpKind::Relational { dst, .. }
                     | OpKind::Derivative { dst, .. }
                     | OpKind::ImageSample { dst, .. }
@@ -1085,7 +1288,9 @@ impl<'texture> Executor<'texture> {
                     src,
                     target,
                 } => convert_scalar(frame.values[*src as usize].clone(), *target),
-                OpKind::Bitcast { dst: _, src } => frame.values[*src as usize].clone(),
+                OpKind::Bitcast { dst: _, src } | OpKind::Copy { dst: _, src } => {
+                    frame.values[*src as usize].clone()
+                }
                 OpKind::Relational {
                     dst: _,
                     function,
@@ -1160,6 +1365,7 @@ impl<'texture> Executor<'texture> {
                 | OpKind::Math { dst, .. }
                 | OpKind::As { dst, .. }
                 | OpKind::Bitcast { dst, .. }
+                | OpKind::Copy { dst, .. }
                 | OpKind::Relational { dst, .. }
                 | OpKind::Derivative { dst, .. }
                 | OpKind::ImageSample { dst, .. } => *dst as usize,

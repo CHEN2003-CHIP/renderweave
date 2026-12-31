@@ -94,10 +94,11 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   Chrome 捕获 **1554 ms**；峰值工作集 **130.8 MB** 对 **555.4 MB**；SSIM **0.9930**。
   这是单页 Chrome 捕获对照，不是完整 HyperFrames 或任意网页兼容结论。
 - 160×90、30 帧的真实 Three.js 纹理页最终构建五组串行试验中，直线片元计划、每次绘制
-  不变量缓存和每像素分配消除把 Rust 30 帧中位耗时从 **944.68 ms** 降到
-  **351.61 ms（2.69×）**，初始化加渲染为 **400.57 ms**，低于同页 Chrome SwiftShader
-  记录的 **487.57 ms（1.22×）**；最终像素哈希保持一致，但纯 30 帧仍慢 **4.07×**，
-  单次驻留内存样本为 25.93 MB，约为 Chrome 采样值的 1/24.2。优势只成立于这个启动占比较高的小夹具，
+  不变量缓存、每像素分配消除与直线 helper 内联把 Rust 30 帧中位耗时从 **944.68 ms** 降到
+  **338.72 ms（2.79×）**，初始化加渲染为 **392.11 ms**，低于同页 Chrome SwiftShader
+  记录的 **487.57 ms（1.24×）**；最终像素哈希保持一致，但纯 30 帧仍慢 **3.92×**，
+  单次驻留内存样本为 25.92 MB，约为 Chrome 采样值的 1/24.2。优势只成立于这个启动
+  占比较高的小夹具，
   不包含视频编码、HyperFrames 整链或任意 Three.js 页面，也不构成 token 收益证明。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
@@ -166,12 +167,12 @@ profiles or unrelated Chromium services:
   **555.4 MB** sampled peak working set, and **0.9930 SSIM / 34.26 dB PSNR**. Rust timing
   excludes video encoding and PPM writes; Chrome timing includes PNG capture.
 - On a 160x90, 30-frame Three.js `DataTexture` fixture, five sequential trials of the
-  final build put the Rust 30-frame median at **351.61 ms**, **2.69x faster** than the
-  earlier 944.68 ms interpreter after adding straight-line fragment plans and per-draw
-  invariant caching.
-  Init plus frames was **400.57 ms** versus **487.57 ms** in the recorded Chrome
-  SwiftShader run (**1.22x faster**), with the same final pixel hash. Pure frame throughput
-  remains **4.07x slower**; one held trial used 25.93 MB working set, about 1/24.2 of the
+  final build put the Rust 30-frame median at **338.72 ms**, **2.79x faster** than the
+  earlier 944.68 ms interpreter after adding straight-line fragment plans, per-draw
+  invariant caching, allocation removal and helper inlining. Init plus frames was
+  **392.11 ms** versus **487.57 ms** in the recorded Chrome
+  SwiftShader run (**1.24x faster**), with the same final pixel hash. Pure frame throughput
+  remains **3.92x slower**; one held trial used 25.92 MB working set, about 1/24.2 of the
   Chrome sample. This is a small-fixture startup-inclusive result and does not establish
   video encoding, whole-HyperFrames, arbitrary Three.js or token savings.
 

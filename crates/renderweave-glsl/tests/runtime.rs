@@ -236,3 +236,49 @@ fn compiled_uniform_color_updates_between_draws() {
         }
     }
 }
+
+#[test]
+fn compiled_nested_helpers_preserve_arguments_locals_and_varying_values() {
+    let mut program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        uniform vec4 tint;
+        varying float amount;
+        float inner(float first, float second) {
+            float local = first * 2.0 + second;
+            return local;
+        }
+        vec4 outer(float value) {
+            return vec4(inner(value, tint.r) + 0.25, tint.g, tint.b, 1.0);
+        }
+        void main() { gl_FragColor = outer(amount); }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    set(
+        &mut program,
+        "tint",
+        UniformValue::FloatVector(vec![0.125, 0.25, 0.5, 1.0]),
+    );
+    let textures = HashMap::new();
+    let mut executor = program.fragment_executor(&textures).unwrap();
+    let first = executor
+        .execute(
+            &HashMap::from([("amount".to_owned(), vec![0.25])]),
+            [0.0; 4],
+        )
+        .unwrap()
+        .unwrap();
+    let second = executor
+        .execute(
+            &HashMap::from([("amount".to_owned(), vec![0.75])]),
+            [0.0; 4],
+        )
+        .unwrap()
+        .unwrap();
+    assert!((first[0] - 0.875).abs() < 1e-6);
+    assert!((second[0] - 1.875).abs() < 1e-6);
+    assert_eq!(&first[1..], &[0.25, 0.5, 1.0]);
+    assert_eq!(&second[1..], &[0.25, 0.5, 1.0]);
+}
