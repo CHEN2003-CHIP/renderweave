@@ -1,0 +1,87 @@
+{
+  "generated_at": "2026-12-31T22:53:32Z",
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 2460,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 151,
+    "fps": 10,
+    "frames": 9,
+    "height": 80,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-clock\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-clock\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "external_wall_ms": 231.2698,
+  "frames": [
+    {
+      "frame": 0,
+      "time_s": 0.0,
+      "current_time_width_px": 0,
+      "duration_height_px": 30,
+      "ended": false
+    },
+    {
+      "frame": 1,
+      "time_s": 0.1,
+      "current_time_width_px": 0,
+      "duration_height_px": 30,
+      "ended": false
+    },
+    {
+      "frame": 2,
+      "time_s": 0.2,
+      "current_time_width_px": 0,
+      "duration_height_px": 30,
+      "ended": false
+    },
+    {
+      "frame": 3,
+      "time_s": 0.3,
+      "current_time_width_px": 10,
+      "duration_height_px": 30,
+      "ended": false
+    },
+    {
+      "frame": 4,
+      "time_s": 0.4,
+      "current_time_width_px": 20,
+      "duration_height_px": 30,
+      "ended": false
+    },
+    {
+      "frame": 5,
+      "time_s": 0.5,
+      "current_time_width_px": 30,
+      "duration_height_px": 30,
+      "ended": false
+    },
+    {
+      "frame": 6,
+      "time_s": 0.6,
+      "current_time_width_px": 40,
+      "duration_height_px": 30,
+      "ended": false
+    },
+    {
+      "frame": 7,
+      "time_s": 0.7,
+      "current_time_width_px": 50,
+      "duration_height_px": 30,
+      "ended": false
+    },
+    {
+      "frame": 8,
+      "time_s": 0.8,
+      "current_time_width_px": 60,
+      "duration_height_px": 30,
+      "ended": true
+    }
+  ],
+  "direct_seek_rejected_with_not_supported": true,
+  "boundary": "One delayed 0.6s source and explicit 10fps samples; validates offline script-visible state, not direct HTMLVideoElement seeking"
+}

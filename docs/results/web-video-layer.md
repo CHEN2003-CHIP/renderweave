@@ -32,13 +32,14 @@ in the frame-checkpoint dependency hash.
 `render_web` passes its `ffmpeg` executable through to the video-layer decoder. Preview
 and direct document entry points use `RW_FFMPEG` when set, otherwise `ffmpeg` from
 `PATH`. The `HTMLVideoElement` wrapper exposes dimensions, ready state and play/pause
-methods. Its `currentTime` field is a JavaScript-side shim and does not advance
-automatically; explicit offline sampling is driven by `__rw_set_time(seconds)`.
+methods. Rust synchronizes read-only `currentTime`, `duration` and `ended` state before
+each `__rw_set_time(seconds)` callback; direct `currentTime` assignment throws an
+explicit `NotSupportedError`. See [video clock](video-clock.md).
 
 This is an offline media layer, not a browser media engine. Dynamic video insertion,
 network/Blob media, DRM/adaptive streaming, `<source>` selection, video tracks outside
-HTML markup, shared decoding across workers, zero-copy hardware decode and real-time
-`currentTime` synchronization remain open.
+HTML markup, direct seeking, shared decoding across workers and zero-copy hardware decode
+remain open.
 
 ## Release evidence
 

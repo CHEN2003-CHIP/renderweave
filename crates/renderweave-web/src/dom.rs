@@ -191,6 +191,18 @@ impl ScriptedWebDocument {
                     )
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_element_video_state",
+                Function::new(context.clone(), move |handle: i64| -> Vec<f64> {
+                    state.borrow().video_timeline_state(handle).map_or_else(
+                        Vec::new,
+                        |(current, duration, ended)| {
+                            vec![current, duration, if ended { 1.0 } else { 0.0 }]
+                        },
+                    )
+                })?,
+            )?;
 
             let state = Rc::clone(&web);
             globals.set(
@@ -2533,6 +2545,15 @@ impl ScriptedWebDocument {
     /// Resolves updated DOM/CSS and paints at an explicit animation time.
     pub fn render_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
         self.web.borrow_mut().render_at_time(time_seconds)
+    }
+
+    /// Samples media, invokes the page's explicit-time hook, then renders one frame.
+    pub fn sample_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
+        self.web.borrow_mut().prepare_media_time(time_seconds)?;
+        self.execute(&format!(
+            "if (typeof globalThis.__rw_set_time === 'function') globalThis.__rw_set_time({time_seconds:.9})"
+        ))?;
+        self.render_at_time(time_seconds)
     }
 }
 

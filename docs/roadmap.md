@@ -348,6 +348,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   persistent (**11.36x**, 91.20% lower latency), with byte-identical SHA-256 across all
   ten outputs. Evidence is in `docs/results/web-video-layer.json`; this remains one small
   process-spawn-dominated fixture rather than a universal codec claim.
+- Scripted sampling now prepares Rust video frames before invoking
+  `__rw_set_time(seconds)`, exposing effective read-only `currentTime`, native `duration`
+  and `ended` to JavaScript; direct `currentTime` assignment is an explicit
+  `NotSupportedError`. A release nine-frame probe drove CSS box width through
+  0,0,0,10,20,30,40,50,60px while duration height stayed 30px and ended appeared only at
+  0.8s. Evidence is in `docs/results/video-clock.md`; this adds no performance or token
+  claim.
 - Image and video custom widgets now apply CSS `object-fit` fill/contain/cover/none/
   scale-down and directional `object-position`, then clip scaled content to the element
   box. A release 420x60 probe verified painted bounds and quadrant crops for six video

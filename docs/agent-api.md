@@ -112,6 +112,9 @@ Local `<video src>` layers are decoded through the supplied FFmpeg executable at
 explicit sample time and share the runtime image compositor; poster, delay, offset,
 duration, playback rate and loop controls are available, and unmuted embedded audio
 joins the offline mix. See [`results/web-video-layer.md`](results/web-video-layer.md).
+The sample hook runs after media preparation, so scripts can read synchronized
+`currentTime`, `duration` and `ended` for overlays and animation state. See
+[`results/video-clock.md`](results/video-clock.md).
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and

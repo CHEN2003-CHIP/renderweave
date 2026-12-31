@@ -670,12 +670,7 @@ fn render_frame(
 ) -> Result<Vec<u8>, EncodeError> {
     let seconds = f64::from(index) / f64::from(fps);
     document
-        .execute(&format!(
-            "if (typeof globalThis.__rw_set_time === 'function') globalThis.__rw_set_time({seconds:.9})"
-        ))
-        .map_err(|error| EncodeError::FrameSource(error.to_string()))?;
-    document
-        .render_at_time(seconds)
+        .sample_at_time(seconds)
         .map(|frame| frame.pixels().to_vec())
         .map_err(|error| EncodeError::FrameSource(error.to_string()))
 }

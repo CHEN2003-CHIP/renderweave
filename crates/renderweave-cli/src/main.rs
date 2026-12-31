@@ -358,7 +358,7 @@ fn run(cli: Cli) -> Result<(), String> {
             )
             .map_err(|error| format!("cannot initialize {}: {error}", input.display()))?;
             let frame = document
-                .render_at_time(time)
+                .sample_at_time(time)
                 .map_err(|error| format!("cannot render {}: {error}", input.display()))?;
             image::save_buffer_with_format(
                 &output,

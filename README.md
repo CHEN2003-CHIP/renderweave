@@ -738,6 +738,12 @@ Custom image and video widgets honor CSS `object-fit: fill/contain/cover/none/sc
 and `object-position`, with content-box clipping for overflowing sources. A seven-cell
 420x60 release probe against Chrome measured **38.954 dB PSNR** and **1.158** mean
 absolute channel error; see [media object-fit](docs/results/media-object-fit.md).
+Video state is now visible to `__rw_set_time`: Rust prepares decoded frames first, then
+the hook can read effective `video.currentTime`, native `duration` and `ended` before
+paint. CLI/MCP preview and video sampling share this order; assigning `currentTime`
+throws an explicit `NotSupportedError`. A nine-frame release probe drove CSS geometry
+from 0 to 60px as the delayed 0.6s source advanced and observed `ended` only on the last
+frame. See [video clock](docs/results/video-clock.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

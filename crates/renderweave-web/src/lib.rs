@@ -458,6 +458,20 @@ impl WebDocument {
         Ok(())
     }
 
+    pub(crate) fn prepare_media_time(&mut self, time_seconds: f64) -> Result<(), WebRenderError> {
+        validate_time(time_seconds)?;
+        self.refresh_video_layers(time_seconds)?;
+        self.animation_time = time_seconds;
+        Ok(())
+    }
+
+    pub(crate) fn video_timeline_state(&self, handle: i64) -> Option<(f64, f64, bool)> {
+        self.videos
+            .iter()
+            .find(|layer| layer.handle == handle)
+            .map(video_layers::VideoLayer::timeline_state)
+    }
+
     fn video_elements(&self) -> Vec<i64> {
         fn visit(document: &blitz_dom::BaseDocument, node_id: NodeId, videos: &mut Vec<i64>) {
             let Some(node) = document.get_node(node_id) else {

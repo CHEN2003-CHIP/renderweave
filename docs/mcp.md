@@ -61,7 +61,8 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
   Static local `<video src>` elements render as delayed/offset/looped video layers using
   the same `ffmpeg` executable and mix their audio unless `muted`.
   Pages may expose `__rw_set_time(seconds)` to update scene state before each explicit
-  Rust timestamp sample. One request plus receipt is 374 bytes / 119 `cl100k_base` tokens;
+  Rust timestamp sample. Before that hook, local video layers expose synchronized
+  read-only `currentTime`, `duration` and `ended` values to the script. One request plus receipt is 374 bytes / 119 `cl100k_base` tokens;
   see [`results/web-video-tool.md`](results/web-video-tool.md).
 
 Protocol integration test starts the actual binary and verifies initialization, tool

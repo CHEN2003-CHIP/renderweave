@@ -225,6 +225,13 @@ persistent sequential decoder; five alternating release pairs on a fixed 30-fram
 measured 1,818 versus 160 ms median encode receipts (**11.36x**) and byte-identical
 output. See [video layers](results/web-video-layer.md).
 
+Script-visible media timing now advances before `__rw_set_time`: `video.currentTime`,
+native `duration` and `ended` come from Rust's explicit timeline, while direct
+`currentTime` assignment rejects with `NotSupportedError`. A release nine-frame probe
+used currentTime to grow a CSS box `0,0,0,10,20,30,40,50,60px`, kept duration-derived
+height at 30px and reported ended only on the final frame. See
+[video clock](results/video-clock.md).
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora

@@ -314,7 +314,7 @@ fn render_web_preview(arguments: &Value) -> Result<String, String> {
     )
     .map_err(|error| error.to_string())?;
     let frame = document
-        .render_at_time(time)
+        .sample_at_time(time)
         .map_err(|error| error.to_string())?;
     image::save_buffer_with_format(
         &output,

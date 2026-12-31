@@ -2299,8 +2299,23 @@ class __RWVideoElement extends __RWImageElement {
     get videoWidth() { return this.naturalWidth; }
     get videoHeight() { return this.naturalHeight; }
     get readyState() { const info = __rw_element_image_info(this.__handle); return info && info.length === 3 ? 4 : 0; }
-    get currentTime() { return this.__currentTime; }
-    set currentTime(value) { this.__currentTime = Math.max(0, Number(value) || 0); }
+    get currentTime() {
+        const state = __rw_element_video_state(this.__handle);
+        return state && state.length === 3 ? state[0] : this.__currentTime;
+    }
+    set currentTime(_value) {
+        const error = new Error('direct video seeking is not supported; use data-offset and __rw_set_time');
+        error.name = 'NotSupportedError';
+        throw error;
+    }
+    get duration() {
+        const state = __rw_element_video_state(this.__handle);
+        return state && state.length === 3 ? state[1] : NaN;
+    }
+    get ended() {
+        const state = __rw_element_video_state(this.__handle);
+        return !!(state && state.length === 3 && state[2]);
+    }
     get paused() { return this.__paused; }
     play() { this.__paused = false; return Promise.resolve(); }
     pause() { this.__paused = true; }

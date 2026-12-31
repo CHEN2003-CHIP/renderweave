@@ -41,6 +41,7 @@ pub(crate) struct VideoLayer {
     last_frame: Option<(u64, VideoFrame)>,
     decoder: Option<PersistentDecoder>,
     use_persistent: bool,
+    timeline_seconds: f64,
 }
 
 struct PersistentDecoder {
@@ -126,6 +127,7 @@ impl Drop for PersistentDecoder {
 impl VideoLayer {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub(crate) fn next_frame(&mut self, seconds: f64) -> Result<Option<VideoFrame>, String> {
+        self.timeline_seconds = seconds;
         let Some(source_ms) = self.source_time_ms(seconds) else {
             return self.inactive_frame();
         };
@@ -210,6 +212,19 @@ impl VideoLayer {
         ));
         self.attached_key = Some(key);
         Ok(Some(frame))
+    }
+
+    pub(crate) fn timeline_state(&self) -> (f64, f64, bool) {
+        let current = self
+            .source_time_ms(self.timeline_seconds)
+            .unwrap_or(self.offset_ms)
+            / 1000.0;
+        let elapsed =
+            (self.timeline_seconds * 1000.0 - self.start_ms).max(0.0) * self.playback_rate;
+        let duration_ended = self.duration_ms.is_some_and(|duration| elapsed >= duration);
+        let source_ended = self.offset_ms + elapsed >= self.source_duration_ms;
+        let ended = !self.looped && (duration_ended || source_ended);
+        (current, self.source_duration_ms / 1000.0, ended)
     }
 
     fn source_time_ms(&self, seconds: f64) -> Option<f64> {
@@ -316,6 +331,7 @@ pub(crate) fn open_layers(
             decoder: None,
             use_persistent: !std::env::var("RW_VIDEO_DECODER")
                 .is_ok_and(|value| value.eq_ignore_ascii_case("oneshot")),
+            timeline_seconds: 0.0,
         });
     }
     Ok(layers)
@@ -542,6 +558,7 @@ mod tests {
             last_frame: None,
             decoder: None,
             use_persistent: true,
+            timeline_seconds: 0.0,
         }
     }
 
@@ -553,6 +570,15 @@ mod tests {
         assert_eq!(video.source_time_ms(0.4), Some(200.0));
         assert_eq!(video.source_time_ms(0.6), Some(300.0));
         assert_eq!(video.source_time_ms(0.9), Some(300.0));
+        video.timeline_seconds = 0.1;
+        let (current, duration, ended) = video.timeline_state();
+        assert!((current - 0.0).abs() < 1e-9 && (duration - 0.6).abs() < 1e-9 && !ended);
+        video.timeline_seconds = 0.4;
+        let (current, duration, ended) = video.timeline_state();
+        assert!((current - 0.2).abs() < 1e-9 && (duration - 0.6).abs() < 1e-9 && !ended);
+        video.timeline_seconds = 0.9;
+        let (current, duration, ended) = video.timeline_state();
+        assert!((current - 0.3).abs() < 1e-9 && (duration - 0.6).abs() < 1e-9 && ended);
 
         video.start_ms = 0.0;
         video.offset_ms = 100.0;
@@ -561,5 +587,8 @@ mod tests {
         video.looped = true;
         assert_eq!(video.source_time_ms(0.1), Some(300.0));
         assert_eq!(video.source_time_ms(0.35), Some(200.0));
+        video.timeline_seconds = 0.35;
+        let (current, duration, ended) = video.timeline_state();
+        assert!((current - 0.2).abs() < 1e-9 && (duration - 0.6).abs() < 1e-9 && !ended);
     }
 }
