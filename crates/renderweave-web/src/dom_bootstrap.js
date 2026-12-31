@@ -951,9 +951,10 @@ class __RWCanvasRenderingContext2D {
         const values = position.map(Number);
         if (values.some(value => !Number.isFinite(value))) throw new TypeError('drawImage coordinates must be finite');
         let status;
-        if (source instanceof __RWCanvasElement) {
-            if (!source.__context) source.getContext('2d');
-            status = __rw_canvas_draw_canvas(this.__handle, source.__handle, values);
+        if (source instanceof __RWCanvasElement || source instanceof __RWOffscreenCanvas || source instanceof __RWImageBitmap) {
+            const surface = source.__canvas || source;
+            if (!surface.__context) surface.getContext('2d');
+            status = __rw_canvas_draw_canvas(this.__handle, surface.__handle, values);
         } else if (source instanceof __RWImage) {
             if (!source.complete || source.__imageId < 0) {
                 const error = new Error('image has not loaded successfully');
@@ -999,9 +1000,10 @@ class __RWCanvasRenderingContext2D {
             error.name = 'SyntaxError'; throw error;
         }
         let id;
-        if (source instanceof __RWCanvasElement) {
-            if (!source.__context) source.getContext('2d');
-            id = __rw_canvas_create_pattern_canvas(this.__handle, source.__handle, repetition);
+        if (source instanceof __RWCanvasElement || source instanceof __RWOffscreenCanvas || source instanceof __RWImageBitmap) {
+            const surface = source.__canvas || source;
+            if (!surface.__context) surface.getContext('2d');
+            id = __rw_canvas_create_pattern_canvas(this.__handle, surface.__handle, repetition);
         } else if (source instanceof __RWImage) {
             if (!source.complete || source.__imageId < 0) {
                 const error = new Error('image has not loaded successfully');
@@ -1604,8 +1606,9 @@ class __RWWebGLRenderingContext {
             let bytes = null;
             if (pixels instanceof __RWImageData) {
                 width = pixels.width; height = pixels.height; bytes = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.byteLength);
-            } else if (pixels instanceof __RWCanvasElement) {
-                width = pixels.width; height = pixels.height; bytes = new Uint8ClampedArray(__rw_canvas_get_image_data(pixels.__handle, 0, 0, width, height));
+            } else if (pixels instanceof __RWCanvasElement || pixels instanceof __RWOffscreenCanvas || pixels instanceof __RWImageBitmap) {
+                const surface = pixels.__canvas || pixels;
+                width = surface.width; height = surface.height; bytes = new Uint8ClampedArray(__rw_canvas_get_image_data(surface.__handle, 0, 0, width, height));
             } else if (pixels instanceof __RWImageElement || pixels instanceof __RWImage) {
                 width = pixels.naturalWidth || pixels.width; height = pixels.naturalHeight || pixels.height;
                 bytes = new Uint8ClampedArray(__rw_decoded_image_rgba(pixels.__imageId));
@@ -1667,8 +1670,9 @@ class __RWWebGLRenderingContext {
             let bytes;
             if (pixels instanceof __RWImageData) {
                 width = pixels.width; height = pixels.height; bytes = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.byteLength);
-            } else if (pixels instanceof __RWCanvasElement) {
-                width = pixels.width; height = pixels.height; bytes = new Uint8ClampedArray(__rw_canvas_get_image_data(pixels.__handle, 0, 0, width, height));
+            } else if (pixels instanceof __RWCanvasElement || pixels instanceof __RWOffscreenCanvas || pixels instanceof __RWImageBitmap) {
+                const surface = pixels.__canvas || pixels;
+                width = surface.width; height = surface.height; bytes = new Uint8ClampedArray(__rw_canvas_get_image_data(surface.__handle, 0, 0, width, height));
             } else if (pixels instanceof __RWImageElement || pixels instanceof __RWImage) {
                 width = pixels.naturalWidth || pixels.width; height = pixels.naturalHeight || pixels.height;
                 bytes = new Uint8ClampedArray(__rw_decoded_image_rgba(pixels.__imageId));
@@ -2133,6 +2137,33 @@ class __RWCanvasElement extends __RWElement {
     }
 }
 
+class __RWImageBitmap {
+    constructor(canvas) { this.__canvas = canvas; this.width = canvas.width; this.height = canvas.height; this.closed = false; }
+    close() { this.closed = true; }
+}
+
+class __RWOffscreenCanvas {
+    constructor(width, height) {
+        if (arguments.length < 2) throw new TypeError('OffscreenCanvas requires width and height');
+        this.__canvas = document.createElement('canvas');
+        this.__canvas.width = Math.max(1, Math.trunc(Number(width)));
+        this.__canvas.height = Math.max(1, Math.trunc(Number(height)));
+        this.__contextType = '';
+    }
+    get width() { return this.__canvas.width; }
+    set width(value) { this.__canvas.width = value; }
+    get height() { return this.__canvas.height; }
+    set height(value) { this.__canvas.height = value; }
+    getContext(type, ...options) { const context = this.__canvas.getContext(type, ...options); if (context) this.__contextType = String(type).toLowerCase(); return context; }
+    convertToBlob(options = {}) {
+        return new Promise((resolve, reject) => this.__canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('OffscreenCanvas conversion failed')), options.type || 'image/png', options.quality));
+    }
+    transferToImageBitmap() {
+        if (!this.__contextType) this.getContext('2d');
+        return new __RWImageBitmap(this.__canvas);
+    }
+}
+
 class __RWImageElement extends __RWElement {
     constructor(handle) {
         super(handle);
@@ -2288,6 +2319,8 @@ globalThis.DOMMatrix = __RWDOMMatrix;
 globalThis.DOMPointReadOnly = __RWDOMPointReadOnly;
 globalThis.DOMPoint = __RWDOMPoint;
 globalThis.Path2D = __RWPath2D;
+globalThis.OffscreenCanvas = __RWOffscreenCanvas;
+globalThis.ImageBitmap = __RWImageBitmap;
 globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;

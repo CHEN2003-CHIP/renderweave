@@ -840,5 +840,12 @@ ColorWrites, while CPU full-suffix contour replay preserves masked destination c
 GpuComposition/GpuCompositor carry the bits into the same pipeline key and contour rule.
 A release GPU test blends
 red/blue channels into [10,20,30,255] with green/alpha masked and verifies
-[255,20,0,255]. All 15 GPU tests and 46 CPU headless tests pass. Evidence is in
+[255,20,0,255]. All 15 GPU tests and 49 CPU headless tests pass. Evidence is in
 `docs/results/webgl-native-color-mask.md`; no new performance or token result is claimed.
+
+OffscreenCanvas now wraps a detached runtime Canvas with 2D/WebGL contexts, dimensions,
+convertToBlob and transferToImageBitmap. Its wrapper and lightweight ImageBitmap are
+accepted by drawImage, CanvasPattern and WebGL texImage2D; rendered pixels and PNG Blob
+conversion pass. The headless suite reaches 49/49. The bitmap currently shares the
+surface rather than owning an immutable snapshot; worker transfer/structured clone
+remain external gaps. No performance or token claim is added.

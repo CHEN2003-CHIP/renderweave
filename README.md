@@ -630,6 +630,10 @@ profiles or unrelated Chromium services:
   payloads decode through the runtime Image loader with valid PNG/JPEG/RIFF-WEBP
   signatures. The CPU WebRuntime headless suite passes **48/48**. Lossy WebP remains an
   explicit gap; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
+  OffscreenCanvas exposes detached 2D/WebGL surfaces, convertToBlob and
+  transferToImageBitmap; OffscreenCanvas/ImageBitmap are accepted by drawImage,
+  createPattern and WebGL texImage2D. The CPU suite passes **49/49**; evidence is in
+  [offscreen-canvas.md](docs/results/offscreen-canvas.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
 `rweave render-web-preview` / `render_web` and MCP `render_web_preview` / `render_web`.

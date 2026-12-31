@@ -264,6 +264,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   same rule during CPU contour suffix replay. The release GPU suite passes 15/15 with a
   masked retention/write byte assertion. Evidence is in
   `docs/results/webgl-native-color-mask.md`; no new performance or token claim.
+- OffscreenCanvas provides detached 2D/WebGL surfaces, dimensions, convertToBlob and
+  transferToImageBitmap; ImageBitmap wrappers pass through drawImage, CanvasPattern and
+  WebGL texture upload. Rendered pixels and PNG conversion are asserted; the
+  deterministic headless suite passes 49/49. Evidence is in
+  `docs/results/offscreen-canvas.md`; no performance or token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

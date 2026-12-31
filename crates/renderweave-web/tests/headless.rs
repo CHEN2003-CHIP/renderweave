@@ -2771,6 +2771,45 @@ fn canvas_2d_arc_to_builds_tangent_rounded_rectangles() {
 }
 
 #[test]
+fn offscreen_canvas_draws_exports_and_transfers_bitmaps() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 60px; height: 20px; }
+    </style></head><body><canvas width="60" height="20"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 60,
+            height: 20,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r#"
+            const visible = document.querySelector('canvas'), ctx = visible.getContext('2d');
+            const offscreen = new OffscreenCanvas(20, 20), offctx = offscreen.getContext('2d');
+            offctx.fillStyle = '#f97316'; offctx.fillRect(0, 0, 20, 20);
+            ctx.drawImage(offscreen, 0, 0);
+            const bitmap = offscreen.transferToImageBitmap();
+            if (!(bitmap instanceof ImageBitmap) || bitmap.width !== 20 || bitmap.height !== 20) throw new Error('ImageBitmap transfer');
+            ctx.drawImage(bitmap, 20, 0); const pattern = ctx.createPattern(offscreen, 'repeat');
+            if (!(pattern instanceof CanvasPattern)) throw new Error('offscreen pattern');
+            const gl = document.createElement('canvas').getContext('webgl'); const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, offscreen);
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('offscreen WebGL upload');
+            globalThis.__offscreenBlob = null; offscreen.convertToBlob({ type: 'image/png' }).then(blob => { globalThis.__offscreenBlob = blob; });
+            "#,
+        )
+        .unwrap();
+    document
+        .execute("if (!(__offscreenBlob instanceof Blob) || __offscreenBlob.type !== 'image/png' || __offscreenBlob.size < 40) throw new Error('OffscreenCanvas convertToBlob')")
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(10, 10), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(30, 10), Some([249, 115, 22, 255]));
+}
+
+#[test]
 fn dommatrix_interoperates_with_canvas_transforms_and_patterns() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }
