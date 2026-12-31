@@ -42,7 +42,7 @@ The release GPU integration suite passes **20/20**. Five new tests directly cove
 5. premultiplied replacement of a straight-alpha fragment into an arbitrary existing
    RGBA8 destination.
 
-The deterministic headless suite passes **50/50**, including
+The deterministic headless suite passes **51/51**, including
 `webgl_native_stencil_persists_with_and_without_blending`. That test passes in the default
 CPU arm and with:
 
@@ -104,8 +104,10 @@ the existing measured MCP workflow results unchanged.
 
 The accelerated persistent stencil path is currently admitted for default-canvas draws
 with `RW_GPU_FRAGMENTS=1` and `RW_GPU_DEFER_BLEND=1`, either with blending enabled or with
-an unblended full color mask. Framebuffer-object stencil attachments and non-deferred
-per-draw stencil persistence still use the deterministic CPU compositor. The new APIs
+an unblended full color mask. Blended deferred framebuffer stencil attachments are
+covered separately in [webgl-fbo-stencil.md](webgl-fbo-stencil.md). Non-deferred per-draw
+stencil persistence and unblended framebuffer stencil draws still use the deterministic
+CPU compositor. The new APIs
 and correctness evidence establish the native mechanism; they do not claim every WebGL
 stencil application is accelerated or that the overall Chrome/HyperFrames goal is done.
 The paired performance table above measures the blended fixture; the unblended extension

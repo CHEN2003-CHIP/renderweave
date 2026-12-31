@@ -2170,6 +2170,100 @@ fn webgl_framebuffer_renders_depth_tested_texture_consumed_by_default_target() {
 
 #[test]
 #[allow(clippy::too_many_lines)]
+fn webgl_framebuffer_stencil_and_depth_stencil_attachments_gate_draws() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 32px; height: 32px; }
+    </style></head><body><canvas id="stage" width="32" height="32"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const shader = (type, source) => {
+            const value = gl.createShader(type); gl.shaderSource(value, source); gl.compileShader(value);
+            if (!gl.getShaderParameter(value, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(value));
+            return value;
+        };
+        const vertex = shader(gl.VERTEX_SHADER, [
+            'precision highp float;',
+            'attribute vec2 position; uniform float z;',
+            'void main() { gl_Position = vec4(position, z, 1.0); }',
+        ].join('\n'));
+        const fragment = shader(gl.FRAGMENT_SHADER,
+            'precision highp float; uniform vec4 tint; void main() { gl_FragColor = tint; }');
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+        gl.bindAttribLocation(program, 0, 'position'); gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        const positions = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.9,-0.9, 0.9,-0.9, 0,0.9]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        const draw = (r, g, b, z = 0) => {
+            gl.uniform4f(gl.getUniformLocation(program, 'tint'), r, g, b, 1);
+            gl.uniform1f(gl.getUniformLocation(program, 'z'), z);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+        };
+        const expectFbo = (expected, label) => {
+            const pixel = new Uint8Array(4);
+            gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            if (pixel.join(',') !== expected.join(',')) throw new Error(label + ': ' + pixel.join(','));
+        };
+
+        const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 8, 8, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        const framebuffer = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        const stencil = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, stencil);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.STENCIL_INDEX8, 8, 8);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('stencil FBO incomplete');
+
+        gl.viewport(0, 0, 8, 8); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ZERO);
+        gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff);
+        gl.clearColor(0, 0, 0, 1); gl.clearStencil(0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        draw(0, 1, 0); expectFbo([0,255,0,255], 'stencil FBO REPLACE');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilMask(0);
+        gl.stencilFunc(gl.ALWAYS, 3, 0xff); draw(0, 0, 1);
+        expectFbo([0,0,255,255], 'stencil FBO masked write rejected color');
+        gl.clearStencil(9); gl.clear(gl.STENCIL_BUFFER_BIT);
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilMask(0xff);
+        gl.stencilFunc(gl.EQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(1, 0, 0); expectFbo([255,0,0,255], 'stencil FBO lost stored value');
+
+        const depthStencil = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depthStencil);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_STENCIL, 8, 8);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, depthStencil);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('depth-stencil FBO incomplete');
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+        gl.stencilFunc(gl.ALWAYS, 5, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        draw(0, 1, 0, -0.5); expectFbo([0,255,0,255], 'depth-stencil FBO draw');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
+        gl.stencilFunc(gl.EQUAL, 5, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(0, 1, 1, 0.5); expectFbo([0,255,255,255], 'depth-stencil attachment lost stencil');
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('FBO stencil workflow set a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 32,
+            height: 32,
+        },
+    )
+    .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!((frame.width(), frame.height()), (32, 32));
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
 fn webgl_glsl_depth_mask_clear_culling_and_stencil_change_pixels() {
     let html = r#"<!doctype html><html><head><style>
         html, body { margin: 0; width: 100%; height: 100%; background: #000; }

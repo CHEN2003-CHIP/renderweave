@@ -49,6 +49,7 @@ Corresponding raw reports:
 - [constant blend color](results/three-constant-blend-benchmark.md)
 - [non-opaque FBO](results/three-transparent-fbo-benchmark.md)
 - [native stencil](results/three-native-stencil-benchmark.md)
+- [framebuffer stencil attachments](results/webgl-fbo-stencil.md)
 
 Native coverage now includes persistent depth test/write/readback, depth-enabled RGBA8
 FBOs, bottom/top writeback, arbitrary constant-free RGB/Alpha factors, separate Add /
@@ -58,8 +59,9 @@ non-opaque FBO alpha, and resident eight-bit stencil comparison/update through
 `Depth32FloatStencil8` when the adapter exposes it. Native stencil coverage includes all
 eight WebGL update operations, separate front/back state and masks, winding, depth-fail
 updates, seed/readback, CPU contour replay, and unblended straight-to-premultiplied
-replacement through fixed-function factors. Release GPU integration tests pass
-**20/20**.
+replacement through fixed-function factors. Framebuffer objects now retain independent
+or combined stencil renderbuffers, validate completeness, clear with masks and share the
+CPU/native GPU state rules. Release GPU integration tests pass **20/20**.
 
 Cold basic-material jobs can still lose to pipeline construction. The 160x90 basic smoke
 showed 7.487 ms warm GPU versus 22.455 ms CPU but a slower 15-frame total because the
@@ -67,7 +69,7 @@ first frame compiled pipelines. Performance is always reported at the measured b
 
 ## Canvas2D and visual quality
 
-The deterministic CPU WebRuntime headless suite passes **50/50**. Coverage added around
+The deterministic CPU WebRuntime headless suite passes **51/51**. Coverage added around
 the existing Blitz/TinySkia renderer includes:
 
 - source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,
@@ -126,8 +128,8 @@ corruption, eviction and atomic repair.
 
 ## Open gates before calling the whole goal complete
 
-1. Extend native stencil beyond the deferred default-canvas path to
-   framebuffer-object stencil attachments and retained per-draw compositor state.
+1. Extend native stencil beyond the deferred resident path to retained per-draw
+   compositor state and unblended framebuffer draws.
 2. Broader browser APIs: shadows, filters, conic/off-center gradients, lossy WebP,
    multipart/streaming Blob behavior, complete DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.

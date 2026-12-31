@@ -339,6 +339,7 @@ struct WebGlTextureLevel {
 struct WebGlFramebuffer {
     color: Option<WebGlFramebufferColor>,
     depth_renderbuffer: Option<u32>,
+    stencil_renderbuffer: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -353,6 +354,7 @@ struct WebGlRenderbuffer {
     height: u32,
     internal_format: u32,
     depth: Vec<f32>,
+    stencil: Vec<u8>,
 }
 
 struct WebGlShaderObject {
@@ -871,8 +873,7 @@ impl CanvasSurface {
         true
     }
 
-    /// Clears the color attachment. Depth/stencil bits are accepted but those buffers do not
-    /// exist yet; the color bit performs a real straight-alpha write with premultiplied storage.
+    /// Clears the selected default draw-buffer attachments with color, depth and stencil masks.
     #[allow(clippy::too_many_lines)]
     pub(crate) fn webgl_clear(&self, mask: u32) {
         const COLOR_BUFFER_BIT: u32 = 0x4000;
@@ -1049,6 +1050,7 @@ impl CanvasSurface {
             WebGlFramebuffer {
                 color: None,
                 depth_renderbuffer: None,
+                stencil_renderbuffer: None,
             },
         );
         id
@@ -1086,6 +1088,7 @@ impl CanvasSurface {
                 height: 0,
                 internal_format: 0,
                 depth: Vec::new(),
+                stencil: Vec::new(),
             },
         );
         id
@@ -1102,6 +1105,9 @@ impl CanvasSurface {
         for framebuffer in inner.webgl.framebuffers.values_mut() {
             if framebuffer.depth_renderbuffer == Some(id) {
                 framebuffer.depth_renderbuffer = None;
+            }
+            if framebuffer.stencil_renderbuffer == Some(id) {
+                framebuffer.stencil_renderbuffer = None;
             }
         }
         true
@@ -1123,11 +1129,16 @@ impl CanvasSurface {
         internal_format: u32,
     ) -> bool {
         const DEPTH_COMPONENT16: u32 = 0x81A5;
+        const STENCIL_INDEX8: u32 = 0x8D48;
+        const DEPTH_STENCIL: u32 = 0x84F9;
+        const DEPTH24_STENCIL8: u32 = 0x88F0;
         let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
             return false;
         };
-        if internal_format != DEPTH_COMPONENT16
-            || width == 0
+        if !matches!(
+            internal_format,
+            DEPTH_COMPONENT16 | STENCIL_INDEX8 | DEPTH_STENCIL | DEPTH24_STENCIL8
+        ) || width == 0
             || height == 0
             || width > 4096
             || height > 4096
@@ -1151,7 +1162,18 @@ impl CanvasSurface {
         renderbuffer.width = width;
         renderbuffer.height = height;
         renderbuffer.internal_format = internal_format;
-        renderbuffer.depth = vec![1.0; pixels];
+        renderbuffer.depth = matches!(
+            internal_format,
+            DEPTH_COMPONENT16 | DEPTH_STENCIL | DEPTH24_STENCIL8
+        )
+        .then(|| vec![1.0; pixels])
+        .unwrap_or_default();
+        renderbuffer.stencil = matches!(
+            internal_format,
+            STENCIL_INDEX8 | DEPTH_STENCIL | DEPTH24_STENCIL8
+        )
+        .then(|| vec![0; pixels])
+        .unwrap_or_default();
         true
     }
 
@@ -1192,20 +1214,47 @@ impl CanvasSurface {
         renderbuffer: u32,
     ) -> bool {
         const DEPTH_ATTACHMENT: u32 = 0x8D00;
-        if attachment != DEPTH_ATTACHMENT {
+        const STENCIL_ATTACHMENT: u32 = 0x8D20;
+        const DEPTH_STENCIL_ATTACHMENT: u32 = 0x821A;
+        if !matches!(
+            attachment,
+            DEPTH_ATTACHMENT | STENCIL_ATTACHMENT | DEPTH_STENCIL_ATTACHMENT
+        ) {
             return false;
         }
         let mut inner = self.lock();
         let framebuffer_id = inner.webgl.bound_framebuffer;
-        if framebuffer_id == 0
-            || (renderbuffer != 0 && !inner.webgl.renderbuffers.contains_key(&renderbuffer))
-        {
+        if framebuffer_id == 0 {
             return false;
         }
+        if renderbuffer != 0 {
+            let Some(source) = inner.webgl.renderbuffers.get(&renderbuffer) else {
+                return false;
+            };
+            let compatible = match attachment {
+                DEPTH_ATTACHMENT => !source.depth.is_empty(),
+                STENCIL_ATTACHMENT => !source.stencil.is_empty(),
+                DEPTH_STENCIL_ATTACHMENT => !source.depth.is_empty() && !source.stencil.is_empty(),
+                _ => false,
+            };
+            if !compatible {
+                return false;
+            }
+        }
+        let _ = flush_native_blend_batch(&mut inner);
         let Some(framebuffer) = inner.webgl.framebuffers.get_mut(&framebuffer_id) else {
             return false;
         };
-        framebuffer.depth_renderbuffer = (renderbuffer != 0).then_some(renderbuffer);
+        let target = (renderbuffer != 0).then_some(renderbuffer);
+        match attachment {
+            DEPTH_ATTACHMENT => framebuffer.depth_renderbuffer = target,
+            STENCIL_ATTACHMENT => framebuffer.stencil_renderbuffer = target,
+            DEPTH_STENCIL_ATTACHMENT => {
+                framebuffer.depth_renderbuffer = target;
+                framebuffer.stencil_renderbuffer = target;
+            }
+            _ => unreachable!("validated framebuffer attachment"),
+        }
         true
     }
 
@@ -1221,7 +1270,10 @@ impl CanvasSurface {
         let Some(framebuffer) = inner.webgl.framebuffers.get(&inner.webgl.bound_framebuffer) else {
             return MISSING_ATTACHMENT;
         };
-        if framebuffer.color.is_none() && framebuffer.depth_renderbuffer.is_none() {
+        if framebuffer.color.is_none()
+            && framebuffer.depth_renderbuffer.is_none()
+            && framebuffer.stencil_renderbuffer.is_none()
+        {
             return MISSING_ATTACHMENT;
         }
         let color_dimensions = if let Some(color) = &framebuffer.color {
@@ -1246,6 +1298,19 @@ impl CanvasSurface {
             }
             if let Some((width, height)) = color_dimensions
                 && (width != depth.width || height != depth.height)
+            {
+                return INCOMPLETE_DIMENSIONS;
+            }
+        }
+        if let Some(stencil_id) = framebuffer.stencil_renderbuffer {
+            let Some(stencil) = inner.webgl.renderbuffers.get(&stencil_id) else {
+                return INCOMPLETE_ATTACHMENT;
+            };
+            if stencil.width == 0 || stencil.height == 0 || stencil.stencil.is_empty() {
+                return INCOMPLETE_ATTACHMENT;
+            }
+            if let Some((width, height)) = color_dimensions
+                && (width != stencil.width || height != stencil.height)
             {
                 return INCOMPLETE_DIMENSIONS;
             }
@@ -1830,7 +1895,7 @@ impl CanvasSurface {
             GlslRenderOutput::Gpu(frame, front) => {
                 if inner.webgl.bound_framebuffer == 0 {
                     apply_gpu_frame(&mut inner, &frame, front);
-                } else if !apply_gpu_frame_to_framebuffer(&mut inner, &frame) {
+                } else if !apply_gpu_frame_to_framebuffer(&mut inner, &frame, front) {
                     return false;
                 }
             }
@@ -4627,6 +4692,37 @@ fn apply_gpu_stencil_operation(
     (stored & !mask) | (updated & mask)
 }
 
+fn framebuffer_attachment_buffers(
+    renderbuffers: &mut HashMap<u32, WebGlRenderbuffer>,
+    depth_attachment: Option<u32>,
+    stencil_attachment: Option<u32>,
+    width: u32,
+    height: u32,
+) -> (Option<&mut [f32]>, Option<&mut [u8]>) {
+    let pixels = width
+        .checked_mul(height)
+        .and_then(|count| usize::try_from(count).ok());
+    let mut depth = None;
+    let mut stencil = None;
+    for (id, renderbuffer) in renderbuffers.iter_mut() {
+        if Some(*id) == depth_attachment
+            && renderbuffer.width == width
+            && renderbuffer.height == height
+            && Some(renderbuffer.depth.len()) == pixels
+        {
+            depth = Some(renderbuffer.depth.as_mut_slice());
+        }
+        if Some(*id) == stencil_attachment
+            && renderbuffer.width == width
+            && renderbuffer.height == height
+            && Some(renderbuffer.stencil.len()) == pixels
+        {
+            stencil = Some(renderbuffer.stencil.as_mut_slice());
+        }
+    }
+    (depth, stencil)
+}
+
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -5062,6 +5158,7 @@ fn gpu_native_composite_state_admission(state: &WebGlState, width: u32, height: 
             || (GpuCompareFunction::from_webgl(state.depth_func).is_some()
                 && gpu_native_depth_target_supported(state, width, height)))
         && gpu_native_stencil_state(state).is_some()
+        && gpu_native_stencil_target_supported(state, width, height)
         && state.viewport
             == [
                 0,
@@ -5236,22 +5333,87 @@ fn gpu_native_depth_state(state: &WebGlState) -> Option<GpuDepthState> {
 }
 
 fn gpu_native_stencil_seed(state: &WebGlState, width: u32, height: u32) -> Option<Vec<u8>> {
-    if state.bound_framebuffer != 0 || !gpu_stencil_supported() {
+    if !gpu_stencil_supported() {
         return None;
     }
+    let width_usize = usize::try_from(width).ok()?;
+    let height_usize = usize::try_from(height).ok()?;
     let pixels = width
         .checked_mul(height)
         .and_then(|count| usize::try_from(count).ok())?;
-    (state.stencil_buffer.len() == pixels).then(|| state.stencil_buffer.clone())
+    if state.bound_framebuffer == 0 {
+        return (state.stencil_buffer.len() == pixels).then(|| state.stencil_buffer.clone());
+    }
+    let stencil_id = state
+        .framebuffers
+        .get(&state.bound_framebuffer)?
+        .stencil_renderbuffer?;
+    let renderbuffer = state.renderbuffers.get(&stencil_id)?;
+    if renderbuffer.width != width
+        || renderbuffer.height != height
+        || renderbuffer.stencil.len() != pixels
+    {
+        return None;
+    }
+    let mut top_down = vec![0; pixels];
+    for row in 0..height_usize {
+        let storage_row = height_usize.checked_sub(row + 1)?;
+        let source = storage_row.checked_mul(width_usize)?;
+        let target = row.checked_mul(width_usize)?;
+        top_down[target..target + width_usize]
+            .copy_from_slice(&renderbuffer.stencil[source..source + width_usize]);
+    }
+    Some(top_down)
+}
+
+fn gpu_native_stencil_target_supported(state: &WebGlState, width: u32, height: u32) -> bool {
+    let Some(pixels) = width
+        .checked_mul(height)
+        .and_then(|count| usize::try_from(count).ok())
+    else {
+        return false;
+    };
+    if state.bound_framebuffer == 0 {
+        return state.stencil_buffer.len() == pixels;
+    }
+    let Some(framebuffer) = state.framebuffers.get(&state.bound_framebuffer) else {
+        return false;
+    };
+    let Some(stencil_id) = framebuffer.stencil_renderbuffer else {
+        return true;
+    };
+    state
+        .renderbuffers
+        .get(&stencil_id)
+        .is_some_and(|renderbuffer| {
+            renderbuffer.width == width
+                && renderbuffer.height == height
+                && renderbuffer.stencil.len() == pixels
+        })
 }
 
 fn gpu_native_stencil_state(state: &WebGlState) -> Option<GpuStencilState> {
     if !state.stencil_enabled {
         return Some(GpuStencilState::default());
     }
-    if state.bound_framebuffer != 0 || !gpu_stencil_supported() {
+    if !gpu_stencil_supported() {
         return None;
     }
+    if state.bound_framebuffer != 0 {
+        let framebuffer = state.framebuffers.get(&state.bound_framebuffer)?;
+        let Some(stencil_id) = framebuffer.stencil_renderbuffer else {
+            return Some(GpuStencilState::default());
+        };
+        let renderbuffer = state.renderbuffers.get(&stencil_id)?;
+        let pixels = usize::try_from(renderbuffer.width.checked_mul(renderbuffer.height)?).ok()?;
+        if renderbuffer.stencil.len() != pixels {
+            return None;
+        }
+    }
+    webgl_stencil_state(state)
+}
+
+fn webgl_stencil_state(state: &WebGlState) -> Option<GpuStencilState> {
     let face = |compare, fail, depth_fail, pass| {
         Some(GpuStencilFaceState {
             compare: GpuCompareFunction::from_webgl(compare)?,
@@ -6232,15 +6394,18 @@ fn read_webgl_framebuffer_pixels(
     output
 }
 
+#[allow(clippy::too_many_lines)]
 fn clear_webgl_framebuffer(inner: &mut CanvasInner, mask: u32) {
     const COLOR_BUFFER_BIT: u32 = 0x4000;
     const DEPTH_BUFFER_BIT: u32 = 0x0100;
+    const STENCIL_BUFFER_BIT: u32 = 0x0400;
     let framebuffer_id = inner.webgl.bound_framebuffer;
     let Some(framebuffer) = inner.webgl.framebuffers.get(&framebuffer_id) else {
         return;
     };
     let color_attachment = framebuffer.color.clone();
     let depth_attachment = framebuffer.depth_renderbuffer;
+    let stencil_attachment = framebuffer.stencil_renderbuffer;
     let target_dimensions = color_attachment
         .as_ref()
         .and_then(|color| {
@@ -6255,6 +6420,11 @@ fn clear_webgl_framebuffer(inner: &mut CanvasInner, mask: u32) {
             depth_attachment
                 .and_then(|id| inner.webgl.renderbuffers.get(&id))
                 .map(|depth| (depth.width, depth.height))
+        })
+        .or_else(|| {
+            stencil_attachment
+                .and_then(|id| inner.webgl.renderbuffers.get(&id))
+                .map(|stencil| (stencil.width, stencil.height))
         });
     let Some((width, height)) = target_dimensions else {
         return;
@@ -6325,6 +6495,23 @@ fn clear_webgl_framebuffer(inner: &mut CanvasInner, mask: u32) {
             renderbuffer.depth[start..start + right - left].fill(clear);
         }
     }
+    if mask & STENCIL_BUFFER_BIT != 0
+        && let Some(stencil_id) = stencil_attachment
+        && let Some(renderbuffer) = inner.webgl.renderbuffers.get_mut(&stencil_id)
+        && renderbuffer.width == width
+        && renderbuffer.height == height
+    {
+        let write_mask = inner.webgl.stencil_write_mask;
+        let clear = inner.webgl.stencil_clear.cast_unsigned();
+        for row in bottom..top {
+            let start = row * stride + left;
+            for value in &mut renderbuffer.stencil[start..start + right - left] {
+                let old = u32::from(*value);
+                *value = u8::try_from(((old & !write_mask) | (clear & write_mask)) & 0xFF)
+                    .unwrap_or_default();
+            }
+        }
+    }
 }
 
 #[allow(
@@ -6344,28 +6531,31 @@ fn apply_framebuffer_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFrag
         return false;
     };
     let depth_attachment = framebuffer.depth_renderbuffer;
+    let stencil_attachment = framebuffer.stencil_renderbuffer;
     let color_mask = inner.webgl.color_mask;
     let blend_enabled = inner.webgl.blend_enabled;
     let blend = inner.webgl.blend;
     let depth_enabled = inner.webgl.depth_enabled;
     let depth_writes = inner.webgl.depth_mask;
     let depth_func = inner.webgl.depth_func;
+    let stencil_state = if inner.webgl.stencil_enabled && stencil_attachment.is_some() {
+        webgl_stencil_state(&inner.webgl).unwrap_or_default()
+    } else {
+        GpuStencilState::default()
+    };
     let Some(texture) = inner.webgl.textures.get_mut(&color.texture) else {
         return false;
     };
     let Some(level) = texture.levels.get_mut(&(0x0DE1, color.level)) else {
         return false;
     };
-    let mut depth = depth_attachment.and_then(|id| {
-        inner
-            .webgl
-            .renderbuffers
-            .get_mut(&id)
-            .and_then(|renderbuffer| {
-                (renderbuffer.width == width && renderbuffer.height == height)
-                    .then_some(renderbuffer.depth.as_mut_slice())
-            })
-    });
+    let (mut depth, mut stencil) = framebuffer_attachment_buffers(
+        &mut inner.webgl.renderbuffers,
+        depth_attachment,
+        stencil_attachment,
+        width,
+        height,
+    );
     let stride = width as usize;
     let height = height as usize;
     for fragment in writes {
@@ -6384,8 +6574,43 @@ fn apply_framebuffer_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFrag
             || depth
                 .as_ref()
                 .is_none_or(|buffer| depth_passes(depth_func, fragment.depth, buffer[pixel_index]));
-        if !depth_pass {
+        let stencil_update = if stencil_state.enabled {
+            let stored = stencil.as_deref().map_or(0, |buffer| buffer[pixel_index]);
+            let face = if fragment.front {
+                stencil_state.front
+            } else {
+                stencil_state.back
+            };
+            let passes = gpu_stencil_compare(
+                face.compare,
+                stencil_state.reference,
+                stored,
+                stencil_state.read_mask,
+            );
+            let operation = if !passes {
+                face.fail_operation
+            } else if !depth_pass {
+                face.depth_fail_operation
+            } else {
+                face.pass_operation
+            };
+            let write_mask = if fragment.front {
+                stencil_state.front_write_mask
+            } else {
+                stencil_state.back_write_mask
+            };
+            Some((
+                passes,
+                apply_gpu_stencil_operation(operation, stored, stencil_state.reference, write_mask),
+            ))
+        } else {
+            None
+        };
+        if !depth_pass || stencil_update.is_some_and(|(passes, _)| !passes) {
             continue;
+        }
+        if let (Some(buffer), Some((_, updated))) = (stencil.as_deref_mut(), stencil_update) {
+            buffer[pixel_index] = updated;
         }
         if depth_enabled
             && depth_writes
@@ -6423,6 +6648,7 @@ fn apply_framebuffer_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFrag
 fn apply_gpu_frame_to_framebuffer(
     inner: &mut CanvasInner,
     frame: &renderweave_glsl::gpu::GpuFrame,
+    front: bool,
 ) -> bool {
     let Some(dimensions) = framebuffer_color_dimensions(&inner.webgl) else {
         return false;
@@ -6447,7 +6673,7 @@ fn apply_gpu_frame_to_framebuffer(
             y,
             color: [pixel[0], pixel[1], pixel[2], pixel[3]],
             depth: frame.depths()[index],
-            front: true,
+            front,
         });
     }
     apply_framebuffer_fragment_writes(inner, &writes)
@@ -6643,14 +6869,43 @@ fn apply_composited_gpu_stencil(
     inner: &mut CanvasInner,
     frame: &renderweave_glsl::gpu::GpuFrame,
 ) -> bool {
-    if inner.webgl.bound_framebuffer != 0 {
+    let width = frame.width() as usize;
+    let height = frame.height() as usize;
+    let pixels = width * height;
+    if frame.stencil().len() != pixels {
         return false;
     }
-    let pixels = frame.width() as usize * frame.height() as usize;
-    if frame.stencil().len() != pixels || inner.webgl.stencil_buffer.len() != pixels {
+    if inner.webgl.bound_framebuffer == 0 {
+        if inner.webgl.stencil_buffer.len() != pixels {
+            return false;
+        }
+        inner.webgl.stencil_buffer.copy_from_slice(frame.stencil());
+        return true;
+    }
+    let Some(stencil_id) = inner
+        .webgl
+        .framebuffers
+        .get(&inner.webgl.bound_framebuffer)
+        .and_then(|framebuffer| framebuffer.stencil_renderbuffer)
+    else {
+        return true;
+    };
+    let Some(renderbuffer) = inner.webgl.renderbuffers.get_mut(&stencil_id) else {
+        return false;
+    };
+    if renderbuffer.width as usize != width
+        || renderbuffer.height as usize != height
+        || renderbuffer.stencil.len() != pixels
+    {
         return false;
     }
-    inner.webgl.stencil_buffer.copy_from_slice(frame.stencil());
+    for row in 0..height {
+        let storage_row = height - 1 - row;
+        let source = row * width;
+        let target = storage_row * width;
+        renderbuffer.stencil[target..target + width]
+            .copy_from_slice(&frame.stencil()[source..source + width]);
+    }
     true
 }
 

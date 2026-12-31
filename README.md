@@ -544,10 +544,12 @@ profiles or unrelated Chromium services:
   depth and per-material stencil replacement measured **30,584.076 ms CPU versus
   982.784 ms deferred native GPU (31.12x total)** and warm frames **10,219.474 versus
   98.924 ms (103.31x)** across three 640x360 pairs, with maximum channel difference two.
+  Framebuffer objects also support `STENCIL_INDEX8` and combined `DEPTH_STENCIL`
+  renderbuffers with completeness, masked clear, CPU fallback and deferred GPU writeback.
   The current release GPU suite passes **20/20** and the deterministic headless suite
-  passes **50/50**. Admission is currently the opt-in deferred default-canvas path for
-  blended draws or full-mask unblended stencil draws; FBO stencil attachments and
-  non-deferred per-draw stencil persistence stay on CPU. See
+  passes **51/51**. Admission is currently the opt-in deferred path for blended draws,
+  full-mask unblended default-canvas stencil, and blended framebuffer stencil;
+  non-deferred per-draw stencil persistence stays on CPU. See
   [three-native-stencil-benchmark.md](docs/results/three-native-stencil-benchmark.md).
   Native WebGL blending now carries explicit RGB and alpha source/destination factors.
   Straight and premultiplied SourceOver/Additive, Multiply, premultiplied Multiply,
