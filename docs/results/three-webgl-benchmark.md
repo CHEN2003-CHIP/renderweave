@@ -429,7 +429,7 @@ single-triangle fragment, while CPU applies the same premultiplied composition r
 the general path. The custom transfer vertex stage now converts GL clip-space depth with
 `(z + w) / 2` into WebGPU NDC depth, so a GPU draw updates the CPU depth buffer with the
 correct window depth for following draws. Under `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`,
-all 28 WebRuntime headless tests pass, including the original exact-pixel depth write /
+all 29 WebRuntime headless tests pass, including the original exact-pixel depth write /
 mask, culling, stencil, blend, additive blend, color-mask and scissor assertions. In
 reconciled mode the CPU compositor applies single-triangle stencil comparisons,
 references, value/write masks, per-face operations, and stencil-fail updates after GPU
@@ -561,6 +561,29 @@ Setting `RW_GLSL_TRACE=1` now reports vertex/fragment execution failures and ras
 fragment or GPU-frame counts instead of leaving a failed draw opaque to callers. Process
 samples and exact boundaries are in `docs/results/three-normal-benchmark.json`.
 
+## Uniform arrays and the lighting-material boundary
+
+Reflection now represents fixed-length floating, signed, unsigned and boolean scalar or
+vector uniform arrays. WebGL reports the active name as `values[0]`, the real element
+count as `size`, and the base element type. Locations accept both `values[0]` and the
+base array name. `uniform1fv` through `uniform4fv` and integer vector array uploads pass
+the complete typed array instead of truncating it to the first element.
+
+The CPU typed VM converts flattened uniform data into nested `Value::Array` values. The
+GPU packer follows WGSL uniform layout and only admits arrays whose Naga type already has
+a 16-byte-aligned stride; adapters without that layout cleanly retain CPU execution. The
+hardware gate reads element 1 of a `vec3[2]` after packing both 16-byte elements. A
+WebGL ABI test checks `size=2`, `FLOAT_VEC3`, `tints[0]` lookup, six-float upload and the
+resulting pixel under both CPU and GPU+reconcile. The headless suite is now 29 tests.
+
+This removes plain scalar/vector arrays as a blocker, but does not complete lighting
+materials. The real `MeshLambertMaterial` probe still exposes Naga's
+`directionalLights[1]` array of structures. Supporting it requires reflecting leaf paths
+such as `directionalLights[0].direction`, nested uniform storage and std140 struct-member
+updates. Until those exist, GPU returns to CPU; the CPU shader executes but skips the
+unreflected light structure. Lambert/Phong remain the next compatibility gate rather
+than a claimed capability.
+
 ## Rejected GPU changes and the admission boundary
 
 Three follow-up experiments were measured and deliberately not kept.
@@ -577,7 +600,7 @@ Three follow-up experiments were measured and deliberately not kept.
    rasterizer intentionally includes a boundary column required by the exact-pixel test.
    This is a top-left/inclusive-edge policy difference, not a Y-axis flip. The CPU
    coverage coordinator now reproduces the exact-pixel CPU policy, and reconciled mode
-   admits blend/color-mask/scissor states that pass the full 28-test headless suite. The
+   admits blend/color-mask/scissor states that pass the full 29-test headless suite. The
    unreconciled fast default retains the narrower admission; broader multi-draw corpora
    remain required before widening it.
 3. Using `Rgba8Unorm` instead of `Rgba16Float` for the fast target was slower despite

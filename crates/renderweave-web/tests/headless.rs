@@ -1763,3 +1763,61 @@ fn webgl_tex_image_accepts_canvas_imagedata_flip_and_premultiply() {
     )
     .unwrap();
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn webgl_active_uniform_arrays_report_size_and_upload_flat_values() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 16px; height: 16px; }
+    </style></head><body><canvas id="stage" width="16" height="16"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const compile = (type, source) => {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source); gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+            return shader;
+        };
+        const program = gl.createProgram();
+        gl.attachShader(program, compile(gl.VERTEX_SHADER, `precision highp float;
+            attribute vec2 position;
+            void main() { gl_Position = vec4(position, 0.0, 1.0); }`));
+        gl.attachShader(program, compile(gl.FRAGMENT_SHADER, `precision highp float;
+            uniform vec3 tints[2];
+            void main() { gl_FragColor = vec4(tints[1], 1.0); }`));
+        gl.bindAttribLocation(program, 0, 'position'); gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        let active = null;
+        for (let index = 0; index < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); index++) {
+            const uniform = gl.getActiveUniform(program, index);
+            if (uniform && uniform.name === 'tints[0]') active = uniform;
+        }
+        if (!active || active.size !== 2 || active.type !== gl.FLOAT_VEC3) {
+            throw new Error('array reflection mismatch: ' + JSON.stringify(active));
+        }
+        const location = gl.getUniformLocation(program, 'tints[0]');
+        if (!location || !gl.getUniformLocation(program, 'tints')) throw new Error('array locations missing');
+        gl.uniform3fv(location, new Float32Array([0.1, 0.2, 0.3, 0.6, 0.7, 0.8]));
+        const positions = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const pixel = new Uint8Array(4); gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        if (pixel.some((value, index) => Math.abs(value - [153,179,204,255][index]) > 1)) throw new Error('array uniform pixel mismatch: ' + pixel.join(','));
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('array uniform produced a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    let pixel = document.render_at_time(0.0).unwrap().pixel(8, 8).unwrap();
+    for (actual, expected) in pixel.into_iter().zip([153, 179, 204, 255]) {
+        assert!(actual.abs_diff(expected) <= 1, "{actual} vs {expected}");
+    }
+}

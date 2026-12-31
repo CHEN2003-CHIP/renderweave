@@ -1316,7 +1316,7 @@ class __RWWebGLRenderingContext {
         if (!program?.__linked || index < 0 || index >= this.getProgramParameter(program, this.ACTIVE_UNIFORMS)) return null;
         if (program.__reflection) {
             const entry = program.__reflection.uniforms[index];
-            return entry ? { name: entry.name, size: 1, type: __rw_gl_type_enum(entry.type) } : null;
+            return entry ? { name: entry.name, size: entry.size || 1, type: __rw_gl_type_enum(entry.type & 0xff) } : null;
         }
         const entries = [];
         if (program.__vertex.__descriptor.offset) entries.push({ name: program.__vertex.__descriptor.offset, size: 1, type: this.FLOAT_VEC2 });
@@ -1352,7 +1352,7 @@ class __RWWebGLRenderingContext {
     getUniformLocation(program, name) {
         if (!program?.__linked) return null;
         if (program.__reflection) {
-            const index = program.__reflection.uniforms.findIndex(uniform => uniform.name === name);
+            const index = program.__reflection.uniforms.findIndex(uniform => uniform.name === name || uniform.name === `${name}[0]`);
             if (index < 0) return null;
             return { __index: index, __programId: program.__nagaId, __type: program.__reflection.uniforms[index].type };
         }
@@ -1384,14 +1384,17 @@ class __RWWebGLRenderingContext {
     uniform4i(location, x, y, z, w) { this.uniform4f(location, x, y, z, w); }
     uniform2iv(location, value) {
         if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, Array.from(value))) return;
         this.uniform2i(location, value[0], value[1]);
     }
     uniform3iv(location, value) {
         if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, Array.from(value))) return;
         this.uniform3i(location, value[0], value[1], value[2]);
     }
     uniform4iv(location, value) {
         if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, Array.from(value))) return;
         this.uniform4i(location, value[0], value[1], value[2], value[3]);
     }
     uniform4f(location, x, y, z, w) {
@@ -1406,7 +1409,7 @@ class __RWWebGLRenderingContext {
     }
     uniform2fv(location, value) {
         if (location === null || location === undefined) return;
-        if (this.__setGlslUniform(location, Array.from(value).slice(0, 2))) return;
+        if (this.__setGlslUniform(location, Array.from(value))) return;
         if (!location || !Number.isInteger(location.__index) || value.length < 2) { this.__setError(this.INVALID_VALUE); return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), 0, 0);
     }
@@ -1416,13 +1419,13 @@ class __RWWebGLRenderingContext {
     }
     uniform3fv(location, value) {
         if (location === null || location === undefined) return;
-        if (this.__setGlslUniform(location, Array.from(value).slice(0, 3))) return;
+        if (this.__setGlslUniform(location, Array.from(value))) return;
         if (!location || !Number.isInteger(location.__index) || value.length < 3) { this.__setError(this.INVALID_VALUE); return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), Number(value[2]), 1);
     }
     uniform4fv(location, value) {
         if (location === null || location === undefined) return;
-        if (this.__setGlslUniform(location, Array.from(value).slice(0, 4))) return;
+        if (this.__setGlslUniform(location, Array.from(value))) return;
         if (!location || !Number.isInteger(location.__index) || value.length < 4) { this.__setError(this.INVALID_VALUE); return; }
         this.uniform4f(location, Number(value[0]), Number(value[1]), Number(value[2]), Number(value[3]));
     }

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use renderweave_glsl::{Program, Shader, ShaderStage, Texture2D, UniformValue};
+use renderweave_glsl::{Program, Shader, ShaderStage, Texture2D, UniformType, UniformValue};
 
 fn link(vertex: &str, fragment: &str) -> Program {
     let vertex = Shader::compile(ShaderStage::Vertex, vertex).unwrap();
@@ -485,4 +485,52 @@ fn compiled_nested_helpers_preserve_arguments_locals_and_varying_values() {
     assert!((second[0] - 1.875).abs() < 1e-6);
     assert_eq!(&first[1..], &[0.25, 0.5, 1.0]);
     assert_eq!(&second[1..], &[0.25, 0.5, 1.0]);
+}
+
+#[test]
+fn reflected_float_vector_arrays_execute_through_typed_ir() {
+    let mut program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        uniform vec3 weights[2];
+        uniform ivec2 selectors[2];
+        void main() { gl_FragColor = vec4(weights[1] * vec3(float(selectors[1].x)), 1.0); }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    let weights = program.uniform_index("weights").unwrap();
+    assert_eq!(
+        program.uniforms()[weights].kind,
+        UniformType::FloatArray {
+            components: 3,
+            length: 2,
+        }
+    );
+    program
+        .set_uniform(
+            weights,
+            UniformValue::FloatVector(vec![0.1, 0.2, 0.3, 0.6, 0.7, 0.8]),
+        )
+        .unwrap();
+    let selectors = program.uniform_index("selectors").unwrap();
+    assert_eq!(
+        program.uniforms()[selectors].kind,
+        UniformType::IntArray {
+            components: 2,
+            length: 2,
+        }
+    );
+    program
+        .set_uniform(selectors, UniformValue::IntVector(vec![0, 0, 1, 0]))
+        .unwrap();
+    let color = program.execute_fragment([0.0; 4]).unwrap().unwrap();
+    for (actual, expected) in color.into_iter().zip([0.6, 0.7, 0.8, 1.0]) {
+        assert!((actual - expected).abs() < 1.0e-6, "{actual} vs {expected}");
+    }
+    assert!(
+        program
+            .set_uniform(weights, UniformValue::FloatVector(vec![0.1, 0.2, 0.3]),)
+            .is_err()
+    );
 }

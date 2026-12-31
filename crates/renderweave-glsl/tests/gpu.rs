@@ -198,3 +198,52 @@ fn hardware_backend_supplies_fragment_front_facing_builtin() {
         .expect("hardware back-facing output");
     assert_eq!(frame.pixels(), &[0.0, 0.0, 1.0, 1.0].repeat(16));
 }
+
+#[test]
+fn hardware_backend_packs_float_vector_array_uniforms() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform vec3 tints[2]; uniform ivec4 selectors[2]; void main() { gl_FragColor = vec4(tints[1] * vec3(float(selectors[1].x)), 1.0); }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let tints = program.uniform_index("tints").unwrap();
+    program
+        .set_uniform(
+            tints,
+            UniformValue::FloatVector(vec![0.1, 0.2, 0.3, 0.6, 0.7, 0.8]),
+        )
+        .unwrap();
+    let selectors = program.uniform_index("selectors").unwrap();
+    program
+        .set_uniform(
+            selectors,
+            UniformValue::IntVector(vec![0, 0, 0, 0, 1, 0, 0, 0]),
+        )
+        .unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let frame = program
+        .render_gpu(&vertices, &HashMap::new(), 4, 4)
+        .expect("hardware array uniform output");
+    for pixel in frame.pixels().chunks_exact(4) {
+        for (actual, expected) in pixel.iter().zip([0.6, 0.7, 0.8, 1.0]) {
+            assert!((actual - expected).abs() < 0.002, "{actual} vs {expected}");
+        }
+    }
+}

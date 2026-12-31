@@ -168,7 +168,7 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   显存未计入，572.75 MiB 是宿主工作集，私有提交为 747.51 MiB。
   另设 `RW_GPU_RECONCILE=1` 精度模式：只对 GPU/CPU 边缘覆盖不一致的像素执行 CPU
   片元或清除，并额外准入 blend、加性混合、颜色掩码与 scissor；GL clip z 通过
-  `(z+w)/2` 转成 WebGPU 深度，GPU 写入后 CPU 后续 draw 可正确比较。该组合下 28 个
+  `(z+w)/2` 转成 WebGPU 深度，GPU 写入后 CPU 后续 draw 可正确比较。该组合下 29 个
   WebRuntime 无头测试全部通过；代价约为热帧 +3–5 ms、默认总耗时约 +15%，因此默认
   性能路径保持原生 GPU 覆盖与窄准入。协调模式还支持无深度/混合/culling 的单次
   多三角形 draw，包含 strip/fan 展开，以及单三角形 stencil func/op/mask。它也能让
@@ -185,6 +185,10 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   **1,056.78 ms（3.06×）**，热帧 **316.17 → 33.13 ms（9.54×）**，末帧哈希一致。
   该夹具的 Chrome SwiftShader 单次总耗时 646.79 ms，仍快于 Rust GPU；Chrome 只做
   1 像素 `readPixels` 完成边界，Rust 交付完整 RGBA，故不外推为浏览器胜出。
+  固定长度标量/向量 uniform 数组现可正确反射 `name[0]`、元素个数与基类型，并把
+  WebGL 扁平上传还原为 CPU `Value::Array` 或打包进 WGSL uniform 布局；CPU 与
+  GPU+reconcile 的 `vec3[2]` 像素门禁均通过。真实 Lambert 材质仍被 Naga 的
+  `directionalLights[1]` Struct 数组阻断，需继续实现成员路径反射后才能声称支持光照材质。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -285,7 +289,7 @@ profiles or unrelated Chromium services:
   not measured; 572.75 MiB is host working set and 747.51 MiB is private commit.
   A separate `RW_GPU_RECONCILE=1` accuracy mode replays only mismatched CPU edge pixels
   and additionally admits blend/additive blend, color masks and scissor. GL clip depth is
-  converted with `(z+w)/2` so later CPU draws see GPU-written depth. All 28 WebRuntime
+  converted with `(z+w)/2` so later CPU draws see GPU-written depth. All 29 WebRuntime
   headless tests pass with this GPU+reconcile configuration; it costs roughly 3–5 ms per
   warm frame and about 15% end-to-end, so native GPU coverage and narrow admission remain
   the fast default. Reconciled mode also handles multiple triangles in one draw when
@@ -306,6 +310,11 @@ profiles or unrelated Chromium services:
   **316.17 versus 33.13 ms (9.54x)** and the same final hash. One Chrome SwiftShader run
   took 646.79 ms total but uses a one-pixel `readPixels` completion boundary, so Chrome
   remains faster on this fixture and no browser-level speed claim is made.
+  Fixed-length scalar/vector uniform arrays now reflect `name[0]`, true element count and
+  base type, round-trip flat WebGL uploads into CPU `Value::Array`, and pack valid WGSL
+  uniform layouts. CPU and GPU+reconcile `vec3[2]` pixel gates pass. Lighting materials
+  remain blocked on Naga arrays of structs such as `directionalLights[1]`; member-path
+  reflection is still required before claiming Lambert or Phong support.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the

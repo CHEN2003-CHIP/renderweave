@@ -254,6 +254,46 @@ impl Value {
                 )
             }
             (
+                TypeInner::Array {
+                    base,
+                    size: naga::ArraySize::Constant(length),
+                    ..
+                },
+                UniformValue::FloatVector(values),
+            ) => {
+                let components = flat_component_count(module, *base)?;
+                let expected = components.checked_mul(length.get() as usize)?;
+                if values.len() != expected {
+                    return None;
+                }
+                Self::Array(
+                    values
+                        .chunks_exact(components)
+                        .map(|chunk| float_flat_value(module, *base, chunk))
+                        .collect::<Option<Vec<_>>>()?,
+                )
+            }
+            (
+                TypeInner::Array {
+                    base,
+                    size: naga::ArraySize::Constant(length),
+                    ..
+                },
+                UniformValue::IntVector(values),
+            ) => {
+                let components = flat_component_count(module, *base)?;
+                let expected = components.checked_mul(length.get() as usize)?;
+                if values.len() != expected {
+                    return None;
+                }
+                Self::Array(
+                    values
+                        .chunks_exact(components)
+                        .map(|chunk| int_flat_value(module, *base, chunk))
+                        .collect::<Option<Vec<_>>>()?,
+                )
+            }
+            (
                 TypeInner::Matrix {
                     columns,
                     rows,
@@ -277,6 +317,93 @@ impl Value {
             _ => return None,
         };
         Some(result)
+    }
+}
+
+fn flat_component_count(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Option<usize> {
+    match &module.types[ty].inner {
+        TypeInner::Scalar(_) => Some(1),
+        TypeInner::Vector { size, .. } => Some(vector_len(*size)),
+        TypeInner::Array {
+            base,
+            size: naga::ArraySize::Constant(length),
+            ..
+        } => flat_component_count(module, *base)?.checked_mul(length.get() as usize),
+        _ => None,
+    }
+}
+
+fn float_flat_value(
+    module: &naga::Module,
+    ty: naga::Handle<naga::Type>,
+    values: &[f32],
+) -> Option<Value> {
+    match &module.types[ty].inner {
+        TypeInner::Scalar(scalar) if values.len() == 1 => {
+            Some(ScalarValue::Float(values[0]).convert(*scalar).into())
+        }
+        TypeInner::Vector { size, scalar } if values.len() == vector_len(*size) => {
+            Some(Value::Vector(
+                values
+                    .iter()
+                    .map(|value| ScalarValue::Float(*value).convert(*scalar))
+                    .collect(),
+            ))
+        }
+        TypeInner::Array {
+            base,
+            size: naga::ArraySize::Constant(length),
+            ..
+        } => {
+            let components = flat_component_count(module, *base)?;
+            if values.len() != components.checked_mul(length.get() as usize)? {
+                return None;
+            }
+            Some(Value::Array(
+                values
+                    .chunks_exact(components)
+                    .map(|chunk| float_flat_value(module, *base, chunk))
+                    .collect::<Option<Vec<_>>>()?,
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn int_flat_value(
+    module: &naga::Module,
+    ty: naga::Handle<naga::Type>,
+    values: &[i32],
+) -> Option<Value> {
+    match &module.types[ty].inner {
+        TypeInner::Scalar(scalar) if values.len() == 1 => {
+            Some(ScalarValue::Sint(values[0]).convert(*scalar).into())
+        }
+        TypeInner::Vector { size, scalar } if values.len() == vector_len(*size) => {
+            Some(Value::Vector(
+                values
+                    .iter()
+                    .map(|value| ScalarValue::Sint(*value).convert(*scalar))
+                    .collect(),
+            ))
+        }
+        TypeInner::Array {
+            base,
+            size: naga::ArraySize::Constant(length),
+            ..
+        } => {
+            let components = flat_component_count(module, *base)?;
+            if values.len() != components.checked_mul(length.get() as usize)? {
+                return None;
+            }
+            Some(Value::Array(
+                values
+                    .chunks_exact(components)
+                    .map(|chunk| int_flat_value(module, *base, chunk))
+                    .collect::<Option<Vec<_>>>()?,
+            ))
+        }
+        _ => None,
     }
 }
 

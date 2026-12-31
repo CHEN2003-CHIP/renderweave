@@ -272,6 +272,13 @@ impl GpuPipeline {
         let mut bindings = Vec::new();
         let mut layout_entries = Vec::new();
         for (_, global) in module.global_variables.iter() {
+            if std::env::var_os("RW_GPU_TRACE").is_some() {
+                let inner = &module.types[global.ty].inner;
+                eprintln!(
+                    "gpu fragment global name={:?} binding={:?} space={:?} type={inner:?}",
+                    global.name, global.binding, global.space
+                );
+            }
             let Some(resource) = global.binding else {
                 continue;
             };
@@ -281,8 +288,8 @@ impl GpuPipeline {
             let name = global.name.clone()?;
             match global.space {
                 AddressSpace::Uniform => {
-                    let kind = uniform_type(&module.types[global.ty].inner)?;
-                    let bytes = uniform_bytes(&module.types[global.ty].inner)?;
+                    let kind = UniformType::from_naga(&module, global.ty)?;
+                    let bytes = uniform_bytes(&module, global.ty)?;
                     let size = u64::from(align_up(bytes, 16));
                     bindings.push(GpuBinding::Uniform {
                         binding: resource.binding,
@@ -1055,57 +1062,41 @@ fn vertex_format(components: u32) -> Option<VertexFormat> {
     })
 }
 
-fn uniform_type(inner: &TypeInner) -> Option<UniformType> {
-    match inner {
-        TypeInner::Scalar(scalar) => Some(match scalar.kind {
-            naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat => UniformType::Float,
-            naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt => UniformType::Int,
-            naga::ScalarKind::Uint => UniformType::UInt,
-            naga::ScalarKind::Bool => UniformType::Bool,
-        }),
-        TypeInner::Vector { size, scalar } => Some(match (scalar.kind, size) {
-            (naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat, VectorSize::Bi) => {
-                UniformType::Vec2
-            }
-            (naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat, VectorSize::Tri) => {
-                UniformType::Vec3
-            }
-            (naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat, VectorSize::Quad) => {
-                UniformType::Vec4
-            }
-            (naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt, VectorSize::Bi) => {
-                UniformType::IVec2
-            }
-            (naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt, VectorSize::Tri) => {
-                UniformType::IVec3
-            }
-            (naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt, VectorSize::Quad) => {
-                UniformType::IVec4
-            }
-            (naga::ScalarKind::Uint, VectorSize::Bi) => UniformType::UVec2,
-            (naga::ScalarKind::Uint, VectorSize::Tri) => UniformType::UVec3,
-            (naga::ScalarKind::Uint, VectorSize::Quad) => UniformType::UVec4,
-            (naga::ScalarKind::Bool, VectorSize::Bi) => UniformType::BVec2,
-            (naga::ScalarKind::Bool, VectorSize::Tri) => UniformType::BVec3,
-            (naga::ScalarKind::Bool, VectorSize::Quad) => UniformType::BVec4,
-        }),
-        TypeInner::Matrix { columns, .. } => Some(match columns {
-            VectorSize::Bi => UniformType::Mat2,
-            VectorSize::Tri => UniformType::Mat3,
-            VectorSize::Quad => UniformType::Mat4,
-        }),
-        _ => None,
-    }
+fn uniform_bytes(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Option<u32> {
+    let (size, _) = uniform_layout(module, ty)?;
+    Some(size)
 }
 
-fn uniform_bytes(inner: &TypeInner) -> Option<u32> {
-    let bytes = match inner {
-        TypeInner::Scalar(_) => 4,
-        TypeInner::Vector { size, .. } => vector_size(*size) * 4,
-        TypeInner::Matrix { columns, rows, .. } => vector_size(*columns) * vector_size(*rows) * 4,
-        _ => return None,
-    };
-    Some(bytes)
+// WGSL uniform address-space layout for the scalar, vector, matrix and fixed-array
+// values exposed by this backend. Array elements use their rounded-up alignment, which
+// is especially important for vec3 arrays in Three.js lights.
+fn uniform_layout(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Option<(u32, u32)> {
+    match &module.types[ty].inner {
+        TypeInner::Scalar(_) => Some((4, 4)),
+        TypeInner::Vector { size, .. } => {
+            let components = vector_size(*size);
+            Some((components * 4, if components == 2 { 8 } else { 16 }))
+        }
+        TypeInner::Matrix { columns, rows, .. } => {
+            let columns = vector_size(*columns);
+            let rows = vector_size(*rows);
+            let alignment = if rows == 2 { 8 } else { 16 };
+            let column_stride = align_up(rows * 4, alignment);
+            Some((columns.checked_mul(column_stride)?, alignment))
+        }
+        TypeInner::Array {
+            base,
+            size: naga::ArraySize::Constant(length),
+            stride,
+        } => {
+            if !stride.is_multiple_of(16) {
+                return None;
+            }
+            let (_, base_alignment) = uniform_layout(module, *base)?;
+            Some((stride.checked_mul(length.get())?, base_alignment))
+        }
+        _ => None,
+    }
 }
 
 fn pack_uniform(kind: UniformType, value: Option<&UniformValue>, size: u64) -> Option<Vec<u8>> {
@@ -1179,19 +1170,72 @@ fn pack_uniform(kind: UniformType, value: Option<&UniformValue>, size: u64) -> O
             }
         }
         UniformType::Mat2 | UniformType::Mat3 | UniformType::Mat4 => {
-            let UniformValue::Matrix { values, .. } = value else {
+            let UniformValue::Matrix {
+                columns,
+                rows,
+                values,
+            } = value
+            else {
                 return None;
             };
-            for (index, value) in values.iter().enumerate() {
-                let start = index * 4;
-                bytes
-                    .get_mut(start..start + 4)?
-                    .copy_from_slice(&value.to_ne_bytes());
+            let alignment = if *rows == 2 { 8 } else { 16 };
+            let stride = usize::try_from(align_up(
+                u32::try_from(*rows).ok()?.checked_mul(4)?,
+                alignment,
+            ))
+            .ok()?;
+            for column in 0..*columns {
+                for row in 0..*rows {
+                    let value = values.get(column * *rows + row)?;
+                    let start = column * stride + row * 4;
+                    bytes
+                        .get_mut(start..start + 4)?
+                        .copy_from_slice(&value.to_ne_bytes());
+                }
             }
+        }
+        UniformType::FloatArray { components, length } => {
+            let values = float_vector(value)?;
+            pack_array(&mut bytes, &values, components, length, f32::to_ne_bytes)?;
+        }
+        UniformType::IntArray { components, length } => {
+            let values = int_vector(value)?;
+            pack_array(&mut bytes, &values, components, length, i32::to_ne_bytes)?;
+        }
+        UniformType::UIntArray { components, length }
+        | UniformType::BoolArray { components, length } => {
+            let values = uint_vector(value)?;
+            pack_array(&mut bytes, &values, components, length, u32::to_ne_bytes)?;
         }
         UniformType::Sampler => return None,
     }
     Some(bytes)
+}
+
+fn pack_array<T: Copy>(
+    bytes: &mut [u8],
+    values: &[T],
+    components: u8,
+    length: u32,
+    encode: impl Fn(T) -> [u8; 4],
+) -> Option<()> {
+    let expected = usize::from(components).checked_mul(usize::try_from(length).ok()?)?;
+    if values.len() != expected {
+        return None;
+    }
+    if !(1..=4).contains(&components) {
+        return None;
+    }
+    let stride = 16_usize;
+    for (index, value) in values.iter().enumerate() {
+        let element = index / usize::from(components);
+        let component = index % usize::from(components);
+        let start = element * stride + component * 4;
+        bytes
+            .get_mut(start..start + 4)?
+            .copy_from_slice(&encode(*value));
+    }
+    Some(())
 }
 
 fn float_vector(value: &UniformValue) -> Option<Vec<f32>> {

@@ -28,6 +28,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   parameter precision qualifiers and hardware fragment builtins. Four 1280x720 release
   runs measured 3.06x lower total time and 9.54x lower warm-frame time than Rust CPU,
   with the same final hash; Chrome SwiftShader remains faster on this fixture.
+- Fixed-length scalar/vector uniform arrays now round-trip flat WebGL uploads into CPU
+  `Value::Array` and WGSL uniform layout, with true active `size` and `name[0]` lookup.
+  CPU/GPU pixel gates pass; lighting remains blocked on arrays of structs.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

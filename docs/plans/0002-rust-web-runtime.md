@@ -157,7 +157,7 @@ shading only mismatched edge pixels, at roughly 3–5 ms per warm 1280x720 frame
 default remains GPU-native coverage until broader conformance expansion is ready.
 Reconciled mode now also admits blend, additive blend, color masks and scissor through
 the CPU compositor, and corrected GL-to-WebGPU depth conversion (`(z+w)/2`) lets later
-CPU draws compare against GPU-written depth. All 28 WebRuntime headless tests pass with
+CPU draws compare against GPU-written depth. All 29 WebRuntime headless tests pass with
 `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`; the narrow fast default remains unchanged.
 The coordinator also handles multiple triangles inside one draw (strip/fan-expanded) when
 depth, blend and culling are off, using CPU coverage union and last-covering-triangle
@@ -165,7 +165,7 @@ replay only for edge mismatches. Independent multi-draw batching remains open.
 Single-triangle stencil references, value/write masks and per-face func/operations run in
 the reconciled CPU compositor after GPU fragment evaluation. A separate-face pixel test
 covers front/back selection, REPLACE/INVERT, stencil-fail updates and different write masks;
-the full 28-test headless suite passes under GPU+reconcile, while the fast default still
+the full 29-test headless suite passes under GPU+reconcile, while the fast default still
 rejects stencil. Reconciled admission now also accepts a single triangle against a
 non-clear CPU depth buffer; the CPU compositor applies the depth comparison and writes.
 A dedicated pixel test establishes a near depth, makes a farther draw pass stencil while
@@ -191,6 +191,13 @@ Four 1280x720/ten-frame release runs measured 3,231.76 ms Rust CPU versus 1,056.
 GPU+reconcile (3.06x total, 3.17x render, 9.54x warm) with the same final hash. One
 Chrome SwiftShader run totaled 646.79 ms but used only one-pixel `readPixels` completion,
 so it is not an equal full-frame boundary and remains faster on this fixture.
+Fixed-length scalar/vector uniform arrays are now reflected with WebGL `name[0]`, true
+element count and base type. Flat float and integer vector-array uploads reach the CPU
+VM as nested `Value::Array`; GPU packs valid 16-byte-stride arrays and falls back before
+validation for unsupported layouts. The 29th WebRuntime test covers CPU and GPU pixels.
+`MeshLambertMaterial` still stops higher in Naga IR: direction lights are an array of
+structures (`directionalLights[1]`). Leaf-member reflection and nested uniform updates
+are required before Lambert/Phong execution or lighting performance can be claimed.
 End-to-end batching, resource persistence that beats reallocation, native GPU stencil and
 partial-depth pipelines, WebGL2, lighting/material families beyond Basic/Normal and a
 public compatibility corpus remain open.

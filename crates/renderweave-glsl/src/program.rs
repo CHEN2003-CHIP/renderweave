@@ -79,12 +79,41 @@ pub enum UniformType {
     Mat3,
     /// Four-by-four float matrix.
     Mat4,
+    /// Fixed-length array of floating-point scalars or vectors.
+    FloatArray {
+        /// Components per array element.
+        components: u8,
+        /// Number of array elements.
+        length: u32,
+    },
+    /// Fixed-length array of signed integer scalars or vectors.
+    IntArray {
+        /// Components per array element.
+        components: u8,
+        /// Number of array elements.
+        length: u32,
+    },
+    /// Fixed-length array of unsigned integer scalars or vectors.
+    UIntArray {
+        /// Components per array element.
+        components: u8,
+        /// Number of array elements.
+        length: u32,
+    },
+    /// Fixed-length array of boolean scalars or vectors.
+    BoolArray {
+        /// Components per array element.
+        components: u8,
+        /// Number of array elements.
+        length: u32,
+    },
     /// A sampled texture (currently reflected, sampling is added with the texture stage).
     Sampler,
 }
 
 impl UniformType {
-    fn from_naga(inner: &TypeInner) -> Option<Self> {
+    pub(crate) fn from_naga(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Option<Self> {
+        let inner = &module.types[ty].inner;
         Some(match inner {
             TypeInner::Scalar(scalar) => match scalar.kind {
                 naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat => Self::Float,
@@ -123,6 +152,53 @@ impl UniformType {
                 VectorSize::Tri => Self::Mat3,
                 VectorSize::Quad => Self::Mat4,
             },
+            TypeInner::Array {
+                base,
+                size: naga::ArraySize::Constant(length),
+                ..
+            } => {
+                let length = length.get();
+                match &module.types[*base].inner {
+                    TypeInner::Scalar(scalar) => match scalar.kind {
+                        naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat => {
+                            Self::FloatArray {
+                                components: 1,
+                                length,
+                            }
+                        }
+                        naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt => Self::IntArray {
+                            components: 1,
+                            length,
+                        },
+                        naga::ScalarKind::Uint => Self::UIntArray {
+                            components: 1,
+                            length,
+                        },
+                        naga::ScalarKind::Bool => Self::BoolArray {
+                            components: 1,
+                            length,
+                        },
+                    },
+                    TypeInner::Vector { size, scalar } => {
+                        let components = match size {
+                            VectorSize::Bi => 2,
+                            VectorSize::Tri => 3,
+                            VectorSize::Quad => 4,
+                        };
+                        match scalar.kind {
+                            naga::ScalarKind::Float | naga::ScalarKind::AbstractFloat => {
+                                Self::FloatArray { components, length }
+                            }
+                            naga::ScalarKind::Sint | naga::ScalarKind::AbstractInt => {
+                                Self::IntArray { components, length }
+                            }
+                            naga::ScalarKind::Uint => Self::UIntArray { components, length },
+                            naga::ScalarKind::Bool => Self::BoolArray { components, length },
+                        }
+                    }
+                    _ => return None,
+                }
+            }
             TypeInner::Image { .. } | TypeInner::Sampler { .. } => Self::Sampler,
             _ => return None,
         })
@@ -137,6 +213,30 @@ impl UniformType {
             Self::Vec4 | Self::IVec4 | Self::UVec4 | Self::BVec4 | Self::Mat2 => 4,
             Self::Mat3 => 9,
             Self::Mat4 => 16,
+            Self::FloatArray { components, length }
+            | Self::IntArray { components, length }
+            | Self::UIntArray { components, length }
+            | Self::BoolArray { components, length } => components as usize * length as usize,
+        }
+    }
+
+    /// Number of elements when this reflected type is a fixed-length array.
+    pub const fn array_length(self) -> Option<u32> {
+        match self {
+            Self::FloatArray { length, .. }
+            | Self::IntArray { length, .. }
+            | Self::UIntArray { length, .. }
+            | Self::BoolArray { length, .. } => Some(length),
+            _ => None,
+        }
+    }
+
+    const fn component_slot(components: u8) -> u32 {
+        match components {
+            1 => 0,
+            2 => 1,
+            3 => 2,
+            _ => 3,
         }
     }
 
@@ -163,6 +263,18 @@ impl UniformType {
             Self::Mat3 => 17,
             Self::Mat4 => 18,
             Self::Sampler => 19,
+            Self::FloatArray { components, length } => {
+                (length << 8) | Self::component_slot(components)
+            }
+            Self::IntArray { components, length } => {
+                (length << 8) | (4 + Self::component_slot(components))
+            }
+            Self::BoolArray { components, length } => {
+                (length << 8) | (8 + Self::component_slot(components))
+            }
+            Self::UIntArray { components, length } => {
+                (length << 8) | (12 + Self::component_slot(components))
+            }
         }
     }
 
@@ -176,31 +288,28 @@ impl UniformType {
             }
             UniformValue::FloatVector(values) => {
                 matches!(self, Self::Sampler)
-                    || (!matches!(
+                    || matches!(
                         self,
-                        Self::Mat2
-                            | Self::Mat3
-                            | Self::Mat4
-                            | Self::Float
-                            | Self::Int
-                            | Self::UInt
-                            | Self::Bool
-                            | Self::Sampler
-                    ) && values.len() == self.component_count())
+                        Self::Vec2 | Self::Vec3 | Self::Vec4 | Self::FloatArray { .. }
+                    ) && values.len() == self.component_count()
             }
             UniformValue::IntVector(values) => {
                 matches!(self, Self::Sampler)
-                    || (!matches!(
+                    || matches!(
                         self,
-                        Self::Mat2
-                            | Self::Mat3
-                            | Self::Mat4
-                            | Self::Float
-                            | Self::Int
-                            | Self::UInt
-                            | Self::Bool
-                            | Self::Sampler
-                    ) && values.len() == self.component_count())
+                        Self::IVec2
+                            | Self::IVec3
+                            | Self::IVec4
+                            | Self::UVec2
+                            | Self::UVec3
+                            | Self::UVec4
+                            | Self::BVec2
+                            | Self::BVec3
+                            | Self::BVec4
+                            | Self::IntArray { .. }
+                            | Self::UIntArray { .. }
+                            | Self::BoolArray { .. }
+                    ) && values.len() == self.component_count()
             }
             UniformValue::Matrix {
                 columns,
@@ -373,9 +482,9 @@ impl Program {
             let Some(name) = argument.name.clone() else {
                 continue;
             };
-            let kind = UniformType::from_naga(&vertex.module.types[argument.ty].inner).ok_or_else(
-                || ShaderError::Link(format!("unsupported attribute type for '{name}'")),
-            )?;
+            let kind = UniformType::from_naga(&vertex.module, argument.ty).ok_or_else(|| {
+                ShaderError::Link(format!("unsupported attribute type for '{name}'"))
+            })?;
             let location = binding_overrides
                 .iter()
                 .rev()
@@ -413,8 +522,7 @@ impl Program {
                 if name.ends_with("__rw_sampler") {
                     continue;
                 }
-                let Some(kind) = UniformType::from_naga(&shader.module.types[global.ty].inner)
-                else {
+                let Some(kind) = UniformType::from_naga(&shader.module, global.ty) else {
                     continue;
                 };
                 if let Some(existing) = uniforms.iter().find(|uniform| uniform.name == name) {

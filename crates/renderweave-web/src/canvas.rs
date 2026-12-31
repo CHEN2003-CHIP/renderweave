@@ -1046,10 +1046,18 @@ impl CanvasSurface {
                 "location": attribute.location,
                 "type": attribute.kind.code(),
             })).collect::<Vec<_>>(),
-            "uniforms": program.uniforms().iter().map(|uniform| serde_json::json!({
-                "name": uniform.name,
-                "type": uniform.kind.code(),
-            })).collect::<Vec<_>>(),
+            "uniforms": program.uniforms().iter().map(|uniform| {
+                let array_length = uniform.kind.array_length();
+                serde_json::json!({
+                    "name": if array_length.is_some() {
+                        format!("{}[0]", uniform.name)
+                    } else {
+                        uniform.name.clone()
+                    },
+                    "type": uniform.kind.code(),
+                    "size": array_length.unwrap_or(1),
+                })
+            }).collect::<Vec<_>>(),
         })
         .to_string();
         let mut inner = self.lock();
@@ -2876,6 +2884,22 @@ const fn webgl_component_size(kind: u32) -> usize {
 #[allow(clippy::cast_possible_truncation)]
 fn glsl_uniform_value(kind: u32, values: &[f32]) -> Option<UniformValue> {
     let vector = |length: usize| (values.len() >= length).then(|| values[..length].to_vec());
+    if kind >= 0x100 {
+        let length = usize::try_from(kind >> 8).ok()?;
+        let base = kind & 0xFF;
+        let components = match base {
+            0..=3 => base + 1,
+            4..=15 => base % 4 + 1,
+            _ => return None,
+        };
+        let count = length.checked_mul(usize::try_from(components).ok()?)?;
+        let selected = vector(count)?;
+        return Some(if base <= 3 {
+            UniformValue::FloatVector(selected)
+        } else {
+            UniformValue::IntVector(selected.into_iter().map(|value| value as i32).collect())
+        });
+    }
     Some(match kind {
         0 => UniformValue::Float(values.first().copied()?),
         1..=3 => {
