@@ -5,9 +5,9 @@ use std::collections::HashMap;
 
 use renderweave_glsl::gpu::{
     GpuBatch, GpuBlendFactor, GpuBlendMode, GpuBlendOperation, GpuBlendState, GpuCompareFunction,
-    GpuCompositeSession, GpuComposition, GpuCompositor, GpuDepthState, GpuFrontFace,
-    GpuStencilFaceState, GpuStencilOperation, GpuStencilState, gpu_adapter, gpu_pipeline_identity,
-    gpu_stencil_supported,
+    GpuCompositeSession, GpuComposition, GpuCompositor, GpuCompositorState, GpuDepthState,
+    GpuFrontFace, GpuStencilFaceState, GpuStencilOperation, GpuStencilState, gpu_adapter,
+    gpu_pipeline_identity, gpu_stencil_supported,
 };
 use renderweave_glsl::{Program, Shader, ShaderStage, Texture2D, UniformValue, VertexOutput};
 
@@ -1325,4 +1325,116 @@ fn hardware_premultiplied_replace_writes_unblended_straight_alpha_output() {
             "{actual} vs {wanted}"
         );
     }
+}
+
+#[test]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn hardware_compositor_round_trips_depth_and_stencil_between_per_draw_calls() {
+    if !gpu_stencil_supported() {
+        return;
+    }
+    let mut program = stencil_test_program();
+    let vertices = full_screen_triangle(0.0);
+    let far_vertices = full_screen_triangle(0.5);
+    let destination = [0_u8, 0, 0, 255].repeat(16);
+    let depth = [1.0_f32].repeat(16);
+    let stencil = [0_u8].repeat(16);
+    let mut compositor = GpuCompositor::new(4, 4).expect("reusable compositor");
+    set_stencil_test_tint(&mut program, [0.0, 1.0, 0.0, 1.0]);
+    let first = compositor
+        .render_with_state(
+            &program,
+            &vertices,
+            &HashMap::new(),
+            GpuCompositorState {
+                composition: GpuComposition {
+                    destination: &destination,
+                    blend: GpuBlendMode::SourceOver,
+                    scissor: None,
+                    color_mask: 0x0F,
+                },
+                depth: Some(&depth),
+                stencil: Some(&stencil),
+                depth_state: GpuDepthState {
+                    compare: GpuCompareFunction::Always,
+                    write: true,
+                },
+                stencil_state: replaced_stencil(1),
+            },
+        )
+        .expect("stateful compositor draw");
+    assert!(first.pixels()[40..44][1] > 0.99);
+    assert_eq!(first.stencil(), &[1_u8].repeat(16));
+    assert!((first.depths()[5] - 0.5).abs() < 0.001);
+
+    let destination = first
+        .pixels()
+        .iter()
+        .map(|value| {
+            u8::try_from((value.clamp(0.0, 1.0) * 255.0).round() as u32).unwrap_or_default()
+        })
+        .collect::<Vec<_>>();
+    let equal_one = GpuStencilState {
+        front: GpuStencilFaceState {
+            compare: GpuCompareFunction::Equal,
+            ..GpuStencilFaceState::default()
+        },
+        back: GpuStencilFaceState {
+            compare: GpuCompareFunction::Equal,
+            ..GpuStencilFaceState::default()
+        },
+        ..replaced_stencil(1)
+    };
+    let rejected = GpuStencilState {
+        reference: 9,
+        ..equal_one
+    };
+    set_stencil_test_tint(&mut program, [1.0, 0.0, 0.0, 1.0]);
+    let rejected_frame = compositor
+        .render_with_state(
+            &program,
+            &far_vertices,
+            &HashMap::new(),
+            GpuCompositorState {
+                composition: GpuComposition {
+                    destination: &destination,
+                    blend: GpuBlendMode::SourceOver,
+                    scissor: None,
+                    color_mask: 0x0F,
+                },
+                depth: Some(first.depths()),
+                stencil: Some(first.stencil()),
+                depth_state: GpuDepthState {
+                    compare: GpuCompareFunction::Less,
+                    write: true,
+                },
+                stencil_state: rejected,
+            },
+        )
+        .expect("rejected stateful compositor draw");
+    assert!(rejected_frame.pixels()[40..44][1] > 0.99);
+    assert_eq!(rejected_frame.stencil(), &[1_u8].repeat(16));
+    assert!((rejected_frame.depths()[5] - 0.5).abs() < 0.001);
+
+    let accepted = compositor
+        .render_with_state(
+            &program,
+            &vertices,
+            &HashMap::new(),
+            GpuCompositorState {
+                composition: GpuComposition {
+                    destination: &destination,
+                    blend: GpuBlendMode::SourceOver,
+                    scissor: None,
+                    color_mask: 0x0F,
+                },
+                depth: Some(first.depths()),
+                stencil: Some(first.stencil()),
+                depth_state: GpuDepthState::default(),
+                stencil_state: equal_one,
+            },
+        )
+        .expect("accepted stateful compositor draw");
+    assert!(accepted.pixels()[40..44][0] > 0.99);
+    assert_eq!(accepted.stencil(), &[1_u8].repeat(16));
 }

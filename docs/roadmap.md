@@ -275,11 +275,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   unblended draws now premultiply straight-alpha output through fixed-function factors
   without requiring WebGL blending. Framebuffer objects now accept independent or
   combined stencil renderbuffers with masked clear, completeness and CPU/GPU writeback.
-  The deterministic headless suite passes 51/51 and release GPU tests pass 20/20. A
+  Synchronous per-draw compositor calls now seed and return depth/stencil while reusing
+  the target allocation. The deterministic headless suite passes 51/51 and release GPU
+  tests pass 21/21. A
   depth-and-stencil Standard-PBR fixture measured 30,584.076 ms CPU versus 982.784 ms
   GPU (31.12x total) and 103.31x on warm frames with maximum channel difference two.
-  The accelerated admission remains opt-in and deferred; per-draw stencil persistence
-  remains open. Evidence is in
+  The accelerated admission remains opt-in in deferred and per-draw modes; unblended
+  framebuffer stencil remains open. Evidence is in
   `docs/results/three-native-stencil-benchmark.md`; no new token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.

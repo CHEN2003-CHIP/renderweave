@@ -32,7 +32,7 @@ states they actually measured.
 
 ## Conformance results
 
-The release GPU integration suite passes **20/20**. Five new tests directly cover:
+The release GPU integration suite passes **21/21**. Six new tests directly cover:
 
 1. persistent `REPLACE`, `EQUAL`, and a zero write mask across ordered draws;
 2. depth failure updating stencil while preserving color and the nearer depth;
@@ -41,6 +41,8 @@ The release GPU integration suite passes **20/20**. Five new tests directly cove
 4. separate front/back write masks and `frontFace(CW)` with ordered triangle output.
 5. premultiplied replacement of a straight-alpha fragment into an arbitrary existing
    RGBA8 destination.
+6. synchronous per-draw compositor calls that seed, reject, and accept retained depth and
+   stencil across separate returned frames.
 
 The deterministic headless suite passes **51/51**, including
 `webgl_native_stencil_persists_with_and_without_blending`. That test passes in the default
@@ -105,9 +107,9 @@ the existing measured MCP workflow results unchanged.
 The accelerated persistent stencil path is currently admitted for default-canvas draws
 with `RW_GPU_FRAGMENTS=1` and `RW_GPU_DEFER_BLEND=1`, either with blending enabled or with
 an unblended full color mask. Blended deferred framebuffer stencil attachments are
-covered separately in [webgl-fbo-stencil.md](webgl-fbo-stencil.md). Non-deferred per-draw
-stencil persistence and unblended framebuffer stencil draws still use the deterministic
-CPU compositor. The new APIs
+covered separately in [webgl-fbo-stencil.md](webgl-fbo-stencil.md). Synchronous per-draw
+stencil and depth state is covered in [webgl-per-draw-stencil.md](webgl-per-draw-stencil.md).
+Unblended framebuffer stencil draws still use the deterministic CPU compositor. The new APIs
 and correctness evidence establish the native mechanism; they do not claim every WebGL
 stencil application is accelerated or that the overall Chrome/HyperFrames goal is done.
 The paired performance table above measures the blended fixture; the unblended extension

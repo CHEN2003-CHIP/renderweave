@@ -546,10 +546,11 @@ profiles or unrelated Chromium services:
   98.924 ms (103.31x)** across three 640x360 pairs, with maximum channel difference two.
   Framebuffer objects also support `STENCIL_INDEX8` and combined `DEPTH_STENCIL`
   renderbuffers with completeness, masked clear, CPU fallback and deferred GPU writeback.
-  The current release GPU suite passes **20/20** and the deterministic headless suite
-  passes **51/51**. Admission is currently the opt-in deferred path for blended draws,
-  full-mask unblended default-canvas stencil, and blended framebuffer stencil;
-  non-deferred per-draw stencil persistence stays on CPU. See
+  Synchronous `GpuCompositor::render_with_state` now seeds and returns depth/stencil on
+  every native draw without requiring deferred batching. The current release GPU suite
+  passes **21/21** and the deterministic headless suite passes **51/51**. Admission is
+  opt-in for deferred or per-draw blended draws, full-mask unblended default-canvas
+  stencil, and blended framebuffer stencil; unblended framebuffer stencil stays on CPU. See
   [three-native-stencil-benchmark.md](docs/results/three-native-stencil-benchmark.md).
   Native WebGL blending now carries explicit RGB and alpha source/destination factors.
   Straight and premultiplied SourceOver/Additive, Multiply, premultiplied Multiply,

@@ -50,6 +50,7 @@ Corresponding raw reports:
 - [non-opaque FBO](results/three-transparent-fbo-benchmark.md)
 - [native stencil](results/three-native-stencil-benchmark.md)
 - [framebuffer stencil attachments](results/webgl-fbo-stencil.md)
+- [per-draw stencil and depth](results/webgl-per-draw-stencil.md)
 
 Native coverage now includes persistent depth test/write/readback, depth-enabled RGBA8
 FBOs, bottom/top writeback, arbitrary constant-free RGB/Alpha factors, separate Add /
@@ -61,7 +62,9 @@ eight WebGL update operations, separate front/back state and masks, winding, dep
 updates, seed/readback, CPU contour replay, and unblended straight-to-premultiplied
 replacement through fixed-function factors. Framebuffer objects now retain independent
 or combined stencil renderbuffers, validate completeness, clear with masks and share the
-CPU/native GPU state rules. Release GPU integration tests pass **20/20**.
+CPU/native GPU state rules. Synchronous `GpuCompositor::render_with_state` seeds and
+returns depth/stencil per call while reusing its target, including split face-mask
+pipelines. Release GPU integration tests pass **21/21**.
 
 Cold basic-material jobs can still lose to pipeline construction. The 160x90 basic smoke
 showed 7.487 ms warm GPU versus 22.455 ms CPU but a slower 15-frame total because the
@@ -128,8 +131,8 @@ corruption, eviction and atomic repair.
 
 ## Open gates before calling the whole goal complete
 
-1. Extend native stencil beyond the deferred resident path to retained per-draw
-   compositor state and unblended framebuffer draws.
+1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
+   for the stateful per-draw hardware path.
 2. Broader browser APIs: shadows, filters, conic/off-center gradients, lossy WebP,
    multipart/streaming Blob behavior, complete DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.

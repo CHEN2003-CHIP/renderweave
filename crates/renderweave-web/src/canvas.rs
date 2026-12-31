@@ -1903,6 +1903,13 @@ impl CanvasSurface {
                 if !apply_composited_gpu_frame(&mut inner, &frame) {
                     return false;
                 }
+                if !apply_composited_gpu_depth(&mut inner, &frame) {
+                    return false;
+                }
+                if !frame.stencil().is_empty() && !apply_composited_gpu_stencil(&mut inner, &frame)
+                {
+                    return false;
+                }
             }
             GlslRenderOutput::DeferredGpu => {}
         }
@@ -4767,9 +4774,7 @@ fn collect_glsl_fragments(
         batch_active || std::env::var_os("RW_GPU_DEFER_BLEND").is_some_and(|value| value != "0");
     let native_blend = (native_destination.is_some() || batch_active)
         && gpu_native_composite_admission(state, canvas_width, canvas_height, vertices)
-        && (state.blend_enabled || state.stencil_enabled)
-        && (!state.depth_enabled || defer_requested)
-        && (!state.stencil_enabled || defer_requested);
+        && (state.blend_enabled || state.stencil_enabled);
     let gpu_admitted =
         native_blend || gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
     if std::env::var_os("RW_GPU_TRACE").is_some() {
@@ -4885,15 +4890,21 @@ fn collect_glsl_fragments(
                     gpu_blend.compositor = GpuCompositor::new(canvas_width, canvas_height);
                 }
                 let frame = gpu_blend.compositor.as_mut().and_then(|compositor| {
-                    compositor.render(
+                    compositor.render_with_state(
                         program,
                         &hardware_vertices,
                         textures,
-                        renderweave_glsl::gpu::GpuComposition {
-                            destination,
-                            blend,
-                            scissor,
-                            color_mask: color_mask_bits,
+                        renderweave_glsl::gpu::GpuCompositorState {
+                            composition: renderweave_glsl::gpu::GpuComposition {
+                                destination,
+                                blend,
+                                scissor,
+                                color_mask: color_mask_bits,
+                            },
+                            depth: Some(&native_depth_seed),
+                            stencil: native_stencil_seed.as_deref(),
+                            depth_state: native_depth,
+                            stencil_state: native_stencil,
                         },
                     )
                 });
@@ -4901,15 +4912,17 @@ fn collect_glsl_fragments(
                     eprintln!("gpu render_gpu_composited_success={}", frame.is_some());
                 }
                 if let Some(mut frame) = frame {
-                    reconcile_native_blend_edges(
-                        program,
-                        textures,
-                        &selected,
-                        destination,
-                        &mut frame,
-                        blend,
-                        state.color_mask,
-                    )?;
+                    if !state.depth_enabled && !state.stencil_enabled {
+                        reconcile_native_blend_edges(
+                            program,
+                            textures,
+                            &selected,
+                            destination,
+                            &mut frame,
+                            blend,
+                            state.color_mask,
+                        )?;
+                    }
                     return Ok(GlslRenderOutput::CompositedGpu(frame));
                 }
             }

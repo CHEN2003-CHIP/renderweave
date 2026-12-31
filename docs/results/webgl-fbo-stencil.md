@@ -32,8 +32,8 @@ before exposing the frame.
 
 The adapter still requests the depth-stencil feature only when available. Without it, the
 framebuffer state and CPU fallback remain usable while native GPU stencil stays disabled.
-The existing deferred admission boundary remains: framebuffer GPU stencil draws are
-blended and deferred. Unblended or non-deferred framebuffer stencil draws use the CPU
+Blended framebuffer GPU stencil draws run through either the deferred resident session or
+the synchronous per-draw compositor. Unblended framebuffer stencil draws use the CPU
 compositor.
 
 ## Verification
