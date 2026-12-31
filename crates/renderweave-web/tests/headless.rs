@@ -953,6 +953,45 @@ fn deferred_static_modules_import_relative_graphs_and_complete_before_domcontent
 }
 
 #[test]
+fn webgl_canvas_resize_reallocates_depth_and_stencil_buffers() {
+    let html = r"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 320px; height: 180px; }
+    </style></head><body><canvas></canvas></body></html>";
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 340,
+            height: 200,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const canvas = document.querySelector('canvas');
+            const gl = canvas.getContext('webgl');
+            if (!gl || canvas.width !== 300 || canvas.height !== 150) throw new Error('wrong default canvas size');
+            canvas.width = 320;
+            canvas.height = 180;
+            if (canvas.getContext('webgl') !== gl) throw new Error('context identity changed after resize');
+            gl.enable(gl.DEPTH_TEST);
+            gl.enable(gl.STENCIL_TEST);
+            gl.clearColor(1.0, 0.0, 1.0, 1.0);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+            const pixel = new Uint8Array(4);
+            gl.readPixels(319, 179, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            if (pixel.join(',') !== '255,0,255,255') throw new Error('wrong resized clear pixel: ' + pixel.join(','));
+            ",
+        )
+        .unwrap();
+    assert_eq!(
+        document.render_at_time(0.0).unwrap().pixel(10, 10),
+        Some([255, 0, 255, 255])
+    );
+}
+
+#[test]
 #[allow(clippy::too_many_lines)]
 fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
     let html = r#"<!doctype html><html><head><style>

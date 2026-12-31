@@ -105,6 +105,11 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   单次驻留内存样本为 25.92 MB，约为 Chrome 采样值的 1/24.2。优势只成立于这个启动
   占比较高的小夹具，
   不包含视频编码、HyperFrames 整链或任意 Three.js 页面，也不构成 token 收益证明。
+- 同一 Three.js 纹理夹具扩大到 **1280×720、30 帧** 后，Rust 两组观测中位值为初始化
+  **54.09 ms**、30 帧 **20,094.77 ms**、总耗时 **20,148.86 ms**；Chrome SwiftShader
+  单次观测为 **1,691.29 ms**、**722.53 ms**、**2,413.82 ms**。Rust 启动快 **31.27×**，
+  但纯帧慢 **27.81×**、总耗时慢 **8.35×**；Rust 峰值工作集 **246.61 MiB**，Chrome
+  进程树采样 **661.14 MiB**。该规模结果明确要求数值寄存器化或 GPU 片元后端。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -185,6 +190,13 @@ profiles or unrelated Chromium services:
   remains **3.92x slower**; one held trial used 25.92 MB working set, about 1/24.2 of the
   Chrome sample. This is a small-fixture startup-inclusive result and does not establish
   video encoding, whole-HyperFrames, arbitrary Three.js or token savings.
+- Scaling the same deterministic Three.js texture fixture to **1280x720, 30 frames**
+  produced two Rust observations with medians of **54.09 ms** init, **20,094.77 ms**
+  for 30 frames and **20,148.86 ms** end-to-end. One Chrome SwiftShader observation was
+  **1,691.29 ms**, **722.53 ms** and **2,413.82 ms**. Rust startup was **31.27x faster**,
+  while frames were **27.81x slower** and total time **8.35x slower**. Rust used
+  **246.61 MiB** peak working set versus Chrome's **661.14 MiB** sampled process tree.
+  This larger gate directly requires typed numeric registers or a GPU fragment backend.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the

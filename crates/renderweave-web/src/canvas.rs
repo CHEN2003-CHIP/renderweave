@@ -281,6 +281,16 @@ impl WebGlState {
             stencil_buffer: vec![0; width as usize * height as usize],
         }
     }
+
+    fn resize(&mut self, width: u32, height: u32) {
+        let pixels = width as usize * height as usize;
+        self.depth_buffer = vec![1.0; pixels];
+        self.stencil_buffer = vec![0; pixels];
+        let width = i32::try_from(width).unwrap_or(i32::MAX);
+        let height = i32::try_from(height).unwrap_or(i32::MAX);
+        self.viewport = [0, 0, width, height];
+        self.scissor = [0, 0, width, height];
+    }
 }
 
 impl Default for DrawState {
@@ -368,6 +378,7 @@ impl CanvasSurface {
         inner.width = width;
         inner.height = height;
         inner.pixmap = pixmap;
+        inner.webgl.resize(width, height);
         inner.state = DrawState::default();
         inner.saved.clear();
         inner.path.clear();

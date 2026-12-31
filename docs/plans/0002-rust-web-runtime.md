@@ -121,8 +121,8 @@ and a larger Three.js corpus.
 The fragment executor now compiles straight-line Naga functions to a flat instruction plan
 with pooled value registers and statically resolved places. A dependency pass caches pure
 uniform/constant operations and helper calls once per draw while recomputing varying inputs,
-texture samples and other dynamic results. Control flow, dynamic pointers and unsupported
-expressions fall back to the complete tree interpreter. On the 160x90 Three.js texture gate
+texture samples and other dynamic results. Unsupported statements and expressions fall
+back to the complete tree interpreter. On the 160x90 Three.js texture gate
 the new path reduces the 30-frame median from 944.68 ms to 338.72 ms with the same final
 pixel hash; the full Rust path is 392.11 ms versus 487.57 ms for the recorded Chrome
 SwiftShader boundary, while steady-state frames remain slower. Borrowed varying slices,
@@ -134,7 +134,9 @@ Plans with control flow conservatively disable cross-fragment caching. The inter
 fallback refreshes its expression cache on each loop iteration. Switches compile to
 case-dispatch jumps with ordered fall-through and a late default. Runtime indexing of
 vectors, matrices, structures and arrays compiles to dynamic-place loads and stores.
-Typed dynamic registers, the GPU backend and the 1280x720 gate remain open.
+Typed dynamic registers and the GPU backend remain open. The first 1280x720 texture gate
+is recorded in the Three.js benchmark report and confirms that steady-state CPU
+throughput still needs one of those backends.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

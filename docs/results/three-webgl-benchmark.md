@@ -300,6 +300,41 @@ write then read a local `float[4]` by loop-controlled indices. They verify value
 multiple channels and a non-constant selected element. No dynamic-indexing speed-up is
 claimed.
 
+## 1280x720 scaling gate and canvas resize repair
+
+Running the same deterministic texture fixture at 1280x720 exposed a WebGL backing-store
+bug that the 160x90 gate did not: resizing a canvas replaced its 2D pixmap but left the
+depth and stencil arrays at the old 300x150 default size. A clear with stencil bits then
+indexed past the old array. `CanvasSurface::resize` now reallocates depth and stencil
+storage with the new dimensions and resets viewport/scissor bounds while retaining the
+context, programs, textures and other GL state. A headless regression creates a default
+300x150 WebGL canvas, resizes it to 320x180 and clears color, depth and stencil through
+the far corner.
+
+The release binary then completed two 1280x720, 30-frame runs. The second run held after
+rendering so Windows could report process working set:
+
+| Implementation | Trial | Init | 30 frames | Init + frames | Peak working set |
+|---|---:|---:|---:|---:|---:|
+| Rust compiled CPU path | 1 | 54.80 ms | 20,178.79 ms | 20,233.59 ms | not sampled |
+| Rust compiled CPU path | 2 | 53.39 ms | 20,010.75 ms | 20,064.13 ms | 246.61 MiB |
+| Chrome 159 + SwiftShader | 1 | 1,691.29 ms | 722.53 ms | 2,413.82 ms | 661.14 MiB |
+
+| Two-Rust-trial median versus one Chrome observation | Rust | Chrome | Result |
+|---|---:|---:|---:|
+| Initialization | 54.09 ms | 1,691.29 ms | Rust **31.27x faster** |
+| 30 textured frames | 20,094.77 ms | 722.53 ms | Rust **27.81x slower** |
+| Init + 30 frames | 20,148.86 ms | 2,413.82 ms | Rust **8.35x slower** |
+| Peak working set | 246.61 MiB | 661.14 MiB | Rust **2.68x lower** |
+
+Both Rust runs produced 30 distinct frames with final hash `2cd5f7bfc8ce7b99`. Chrome
+is a single observation and its working set is the sampled sum of the reachable process
+tree; Rust is one process `PeakWorkingSet64`, so memory remains an order-of-magnitude
+comparison. At this resolution, SwiftShader's steady-state frame rate dominates Rust's
+startup advantage. This is direct evidence that further CPU-side dispatch changes alone
+cannot deliver a general Three.js throughput win; typed numeric registers or a GPU
+fragment backend are required.
+
 ## Interpretation
 
 The general Rust IR path is valuable for deterministic execution, low memory and
@@ -314,8 +349,8 @@ The next performance work is therefore explicit:
    dynamic fragments stop boxing scalar/vector `Value`s on every operation;
 2. move coverage, interpolation and fragments to a reusable GPU backend over the same
    validated shader IR, retaining the CPU path as the deterministic fallback;
-3. rerun this exact 160x90 gate and then a 1280x720 gate before publishing a general
-   Three.js speed claim.
+3. broaden the now-recorded 160x90 and 1280x720 single-material gates to 1920x1080,
+   multiple materials and a public visual-conformance corpus before general claims.
 
 The existing verified speed claims remain the native scene cache/edit path and the GSAP
 page report, each with its own workload boundary. Token accounting is unchanged: the
