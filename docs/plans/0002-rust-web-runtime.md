@@ -759,6 +759,14 @@ behavior. The deterministic suite passes 41/41. The animated gradient/stroke car
 emits two distinct frames with 569 colors. Evidence is in
 `docs/results/canvas-round-rect.md`; no performance or token claim is added.
 
+Canvas reset() now clears pixels/path/save state and restores default styles, font,
+transform and smoothing. isPointInPath builds temporary TinySkia Mask coverage under the
+active transform for Winding/EvenOdd rules; isPointInStroke rasterizes a temporary Pixmap
+using actual stroke styling. Neither changes visible pixels. Rendered and API tests cover
+rounded/transformed fills, stroke width, fill rules and red-to-transparent reset. The
+deterministic suite passes 42/42. Path2D-based overloads remain explicit NotSupported;
+evidence is in `docs/results/canvas-reset-hit-testing.md`; no performance/token claim.
+
 Canvas PNG export is now available through `toDataURL` and asynchronous `toBlob`.
 `CanvasSurface::encode_png` takes the ordinary snapshot (therefore flushing pending GPU
 native blends), converts premultiplied storage to straight RGBA8 and uses the existing

@@ -2612,3 +2612,47 @@ fn canvas_2d_round_rect_applies_scalar_and_corner_radius_rules() {
     assert_eq!(frame.pixel(51, 39), Some([0, 0, 0, 255]));
     assert_eq!(frame.pixel(69, 39), Some([249, 115, 22, 255]));
 }
+
+#[test]
+fn canvas_reset_and_point_hit_testing_share_the_active_path_and_transform() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 80px; height: 60px; }
+    </style></head><body><canvas width="80" height="60"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 80,
+            height: 60,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            if (ctx.isContextLost()) throw new Error('new context reported lost');
+            ctx.beginPath(); ctx.roundRect(10, 10, 40, 40, 10);
+            if (!ctx.isPointInPath(30, 30) || ctx.isPointInPath(11, 11)) throw new Error('roundRect fill hit test');
+            ctx.translate(20, 0);
+            if (!ctx.isPointInPath(65, 30)) throw new Error('transformed path hit test');
+            ctx.resetTransform();
+            ctx.beginPath(); ctx.moveTo(20, 30); ctx.lineTo(60, 30); ctx.lineWidth = 4;
+            if (!ctx.isPointInStroke(40, 30) || ctx.isPointInStroke(40, 38)) throw new Error('stroke hit test');
+            ctx.beginPath(); ctx.rect(0, 0, 20, 20); ctx.rect(10, 10, 20, 20);
+            if (!ctx.isPointInPath(15, 15, 'nonzero') || ctx.isPointInPath(15, 15, 'evenodd') || !ctx.isPointInPath(25, 15, 'evenodd')) throw new Error('fill rule hit test');
+            ctx.resetTransform(); ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, 80, 60);
+            ",
+        )
+        .unwrap();
+    let painted = document.render_at_time(0.0).unwrap();
+    assert_eq!(painted.pixel(40, 30), Some([255, 0, 0, 255]));
+    document.execute("ctx.reset()").unwrap();
+    document
+        .execute(
+            "if (!ctx.getTransform().isIdentity || ctx.fillStyle !== '#000000' || ctx.lineWidth !== 1) throw new Error('reset state');",
+        )
+        .unwrap();
+    let reset = document.render_at_time(1.0).unwrap();
+    assert_eq!(reset.pixel(40, 30), Some([0, 0, 0, 255]));
+}

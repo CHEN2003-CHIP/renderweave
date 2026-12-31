@@ -219,6 +219,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   segments and all ordinary fill/stroke paint state. Rounded and sharp corner pixels are
   asserted in rendered frames; the deterministic headless suite passes 41/41. Evidence is
   in `docs/results/canvas-round-rect.md`; no new performance or token claim.
+- Canvas2D reset and active-path point hit testing are available. Fill hit tests use
+  temporary TinySkia Mask coverage with Winding/EvenOdd and active transforms; stroke
+  hit tests use real line width/join/dash/transform coverage. reset restores state and
+  clears bitmap/path. The deterministic WebRuntime suite passes 42/42. Path2D arguments
+  remain explicit unsupported; evidence is in `docs/results/canvas-reset-hit-testing.md`.
 - Canvas `toDataURL` and asynchronous `toBlob` now export deterministic PNG, JPEG and
   lossless WebP payloads. PNG/WebP unpremultiply RGBA8 before encoding; JPEG maps quality
   and composites transparency onto black. Semi-transparent data roundtrips through the

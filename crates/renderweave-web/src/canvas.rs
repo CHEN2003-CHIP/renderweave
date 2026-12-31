@@ -3092,6 +3092,90 @@ impl CanvasSurface {
         });
     }
 
+    pub(crate) fn reset(&self) {
+        self.with_inner(|inner| {
+            inner.state = DrawState::default();
+            inner.saved.clear();
+            inner.path.clear();
+            "#000000".clone_into(&mut inner.fill_style);
+            "#000000".clone_into(&mut inner.stroke_style);
+            "source-over".clone_into(&mut inner.composite);
+            "10px sans-serif".clone_into(&mut inner.font);
+            "start".clone_into(&mut inner.text_align);
+            "alphabetic".clone_into(&mut inner.text_baseline);
+            inner.image_smoothing = true;
+            inner.pixmap.fill(Color::TRANSPARENT);
+            inner.touch();
+        });
+    }
+
+    #[allow(clippy::cast_possible_truncation)]
+    pub(crate) fn is_point_in_path(&self, x: f32, y: f32, even_odd: bool) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
+        let inner = self.lock();
+        let (Ok(x), Ok(y)) = (
+            u32::try_from(x.floor() as i64),
+            u32::try_from(y.floor() as i64),
+        ) else {
+            return false;
+        };
+        if x >= inner.width || y >= inner.height {
+            return false;
+        }
+        let Some(path) = inner.build_path() else {
+            return false;
+        };
+        let Some(mut mask) = Mask::new(inner.width, inner.height) else {
+            return false;
+        };
+        mask.fill_path(
+            &path,
+            if even_odd {
+                FillRule::EvenOdd
+            } else {
+                FillRule::Winding
+            },
+            true,
+            inner.state.transform,
+        );
+        mask.data()[y as usize * inner.width as usize + x as usize] != 0
+    }
+
+    #[allow(clippy::cast_possible_truncation)]
+    pub(crate) fn is_point_in_stroke(&self, x: f32, y: f32) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
+        let inner = self.lock();
+        let (Ok(x), Ok(y)) = (
+            u32::try_from(x.floor() as i64),
+            u32::try_from(y.floor() as i64),
+        ) else {
+            return false;
+        };
+        if x >= inner.width || y >= inner.height {
+            return false;
+        }
+        let Some(path) = inner.build_path() else {
+            return false;
+        };
+        let Some(mut coverage) = Pixmap::new(inner.width, inner.height) else {
+            return false;
+        };
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(255, 255, 255, 255);
+        coverage.stroke_path(
+            &path,
+            &paint,
+            &inner.stroke_style(),
+            inner.state.transform,
+            None,
+        );
+        coverage.pixel(x, y).is_some_and(|pixel| pixel.alpha() != 0)
+    }
+
     pub(crate) fn reset_transform(&self) {
         self.with_inner(|inner| inner.state.transform = Transform::identity());
     }

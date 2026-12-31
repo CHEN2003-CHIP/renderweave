@@ -893,6 +893,41 @@ impl ScriptedWebDocument {
                         .map_or_else(Vec::new, |surface| surface.transform_values().to_vec())
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_reset_context",
+                Function::new(context.clone(), move |handle: i64| {
+                    if let Some(surface) = state.borrow().canvas_surface(handle) {
+                        surface.reset();
+                    }
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_is_point_in_path",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, x: f32, y: f32, even_odd: bool| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.is_point_in_path(x, y, even_odd))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_is_point_in_stroke",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, x: f32, y: f32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.is_point_in_stroke(x, y))
+                    },
+                )?,
+            )?;
             canvas_f32!("__rw_canvas_fill_rect", |s, x, y, width, height| s
                 .fill_rect(x, y, width, height));
             canvas_f32!("__rw_canvas_clear_rect", |s, x, y, width, height| s

@@ -660,7 +660,19 @@ class __RWCanvasRenderingContext2D {
 
     save() { __rw_canvas_save(this.__handle); }
     restore() { __rw_canvas_restore(this.__handle); }
+    reset() { __rw_canvas_reset_context(this.__handle); }
+    isContextLost() { return false; }
     resetTransform() { __rw_canvas_reset_transform(this.__handle); }
+    isPointInPath(x, y, fillRule = 'nonzero') {
+        if (x && typeof x === 'object') { const error = new Error('Path2D hit testing is not implemented'); error.name = 'NotSupportedError'; throw error; }
+        fillRule = String(fillRule);
+        if (fillRule !== 'nonzero' && fillRule !== 'evenodd') throw new TypeError('unknown fill rule');
+        return __rw_canvas_is_point_in_path(this.__handle, Number(x), Number(y), fillRule === 'evenodd');
+    }
+    isPointInStroke(x, y) {
+        if (x && typeof x === 'object') { const error = new Error('Path2D hit testing is not implemented'); error.name = 'NotSupportedError'; throw error; }
+        return __rw_canvas_is_point_in_stroke(this.__handle, Number(x), Number(y));
+    }
     getTransform() { const values = __rw_canvas_transform_values(this.__handle); return values.length === 6 ? new __RWDOMMatrix(values) : new __RWDOMMatrix(); }
     get currentTransform() { return this.getTransform(); }
     set currentTransform(value) { const matrix = __readMatrix2D(value); __rw_canvas_set_transform(this.__handle, ...matrix); }
