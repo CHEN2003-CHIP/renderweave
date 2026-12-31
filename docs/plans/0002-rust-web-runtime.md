@@ -281,3 +281,7 @@ A `deepseek-flash` cross-model run then completed 12/12 tool trials. MCP reduced
 tokens 55.2% for single edits and 52.5% for the atomic two-node batch versus tool-based
 HyperFrames source editing, with output reductions of 85.1% and 77.6%. Absolute totals
 differ by model cache behavior, but the direction reproduces beyond `deepseek-v4-pro`.
+The 27-node/6.8 KB large-scene follow-up completed 6/6 and kept MCP at a 30,725
+total-token median with one median call, versus 233,763 and 10 calls for editing the
+5.8 KB HyperFrames source: 86.9% fewer total tokens and 9.41x lower wall time. All 24
+additional tiles were preserved.

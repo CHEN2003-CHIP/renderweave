@@ -1,0 +1,472 @@
+{
+  "schema_version": 1,
+  "canvas": {
+    "width": 160,
+    "height": 100,
+    "background": [
+      8,
+      12,
+      24,
+      255
+    ]
+  },
+  "rate": {
+    "numerator": 10,
+    "denominator": 1
+  },
+  "duration": 1000000,
+  "nodes": [
+    {
+      "id": "card",
+      "rect": {
+        "x": 20,
+        "y": 15,
+        "width": 120,
+        "height": 70
+      },
+      "fill": [
+        30,
+        41,
+        59,
+        255
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "accent",
+      "rect": {
+        "x": 30,
+        "y": 30,
+        "width": 40,
+        "height": 20
+      },
+      "fill": [
+        255,
+        180,
+        60,
+        255
+      ],
+      "opacity": 1,
+      "translate": {
+        "from": [
+          -10,
+          0
+        ],
+        "to": [
+          40,
+          0
+        ],
+        "start": 0,
+        "end": 1000000,
+        "easing": "linear"
+      }
+    },
+    {
+      "id": "caption",
+      "rect": {
+        "x": 40,
+        "y": 60,
+        "width": 80,
+        "height": 10
+      },
+      "fill": [
+        230,
+        240,
+        255,
+        220
+      ],
+      "opacity": 1,
+      "opacity_track": {
+        "from": 0.2,
+        "to": 1,
+        "start": 0,
+        "end": 1000000,
+        "easing": "cubic_out"
+      }
+    },
+    {
+      "id": "tile-00",
+      "rect": {
+        "x": 4,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        30,
+        80,
+        200,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-01",
+      "rect": {
+        "x": 17,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        37,
+        83,
+        195,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-02",
+      "rect": {
+        "x": 30,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        44,
+        86,
+        190,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-03",
+      "rect": {
+        "x": 43,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        51,
+        89,
+        185,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-04",
+      "rect": {
+        "x": 56,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        58,
+        92,
+        180,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-05",
+      "rect": {
+        "x": 69,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        65,
+        95,
+        175,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-06",
+      "rect": {
+        "x": 82,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        72,
+        98,
+        170,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-07",
+      "rect": {
+        "x": 95,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        79,
+        101,
+        165,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-08",
+      "rect": {
+        "x": 108,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        86,
+        104,
+        160,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-09",
+      "rect": {
+        "x": 121,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        93,
+        107,
+        155,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-10",
+      "rect": {
+        "x": 134,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        100,
+        110,
+        150,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-11",
+      "rect": {
+        "x": 147,
+        "y": 72,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        107,
+        113,
+        145,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-12",
+      "rect": {
+        "x": 4,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        114,
+        116,
+        140,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-13",
+      "rect": {
+        "x": 17,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        121,
+        119,
+        135,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-14",
+      "rect": {
+        "x": 30,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        128,
+        122,
+        130,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-15",
+      "rect": {
+        "x": 43,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        135,
+        125,
+        125,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-16",
+      "rect": {
+        "x": 56,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        142,
+        128,
+        120,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-17",
+      "rect": {
+        "x": 69,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        149,
+        131,
+        115,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-18",
+      "rect": {
+        "x": 82,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        156,
+        134,
+        110,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-19",
+      "rect": {
+        "x": 95,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        163,
+        137,
+        105,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-20",
+      "rect": {
+        "x": 108,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        170,
+        140,
+        100,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-21",
+      "rect": {
+        "x": 121,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        177,
+        143,
+        95,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-22",
+      "rect": {
+        "x": 134,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        184,
+        146,
+        90,
+        220
+      ],
+      "opacity": 1
+    },
+    {
+      "id": "tile-23",
+      "rect": {
+        "x": 147,
+        "y": 83,
+        "width": 10,
+        "height": 8
+      },
+      "fill": [
+        191,
+        149,
+        85,
+        220
+      ],
+      "opacity": 1
+    }
+  ]
+}

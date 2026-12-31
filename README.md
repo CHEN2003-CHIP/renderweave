@@ -97,6 +97,9 @@ cargo run --release -q -p renderweave-cli -- render-html \
 - 跨模型 `deepseek-flash` 三轮四组全部成功：单属性 MCP 总 token 比 HyperFrames 编辑低
   **55.2%**、墙钟快 **3.17×**；双节点原子 MCP 低 **52.5%**、墙钟快 **2.01×**。两种模型
   与两类任务均复现了结构化工具的总 token 收益。
+- 27 节点大场景三轮对照中，MCP 批量编辑中位 **30,725 总 token / 514 输出 / 1 次调用 /
+  11.8 秒**，HyperFrames 大源码编辑为 **233,763 / 6,770 / 10 次 / 110.8 秒**。MCP
+  总 token 降 **86.9%**、输出降 **92.4%**、墙钟快 **9.41×**，且 24 个 tile 全部保留。
 
 **适用边界**
 
@@ -486,6 +489,14 @@ Single-edit MCP used **44,955 total / 318 output tokens**, 55.2% fewer total and
 fewer output tokens than HyperFrames editing, with 3.17x lower wall time. Atomic batch MCP
 used **45,205 / 402**, 52.5% fewer total and 77.6% fewer output tokens, with 2.01x lower
 wall time. The total-token benefit therefore reproduced across both models tested.
+
+On a checked-in 27-node scene (6.8 KB JSON / 5.8 KB HTML with 24 tiles), three
+`deepseek-v4-pro` trials per arm all succeeded. MCP `patch_nodes` used a median **30,725
+total / 514 output tokens, one call and 11.8 s**; HyperFrames source editing used
+**233,763 / 6,770, 10 calls and 110.8 s**. MCP reduced total tokens **86.9%**, output
+tokens **92.4%**, and wall time **9.41x**. One MCP run inspected before patching; the other
+two patched directly. This shows the structured path is largely insensitive to added
+static source nodes on this corpus.
 
 ### Workspace
 

@@ -147,6 +147,37 @@ edit, MCP reduced total tokens by **52.5%**, output tokens by **77.6%**, and wal
 this model's cached trajectory differs, but the direction and large savings reproduce on
 both models tested.
 
+## Larger 27-node authoring scene
+
+To test document-size sensitivity, checked-in fixtures add 24 deterministic tile nodes to
+the original three-node example. `fixtures/token/scene-large.json` is 6,821 bytes and
+`fixtures/token/hyperframes-large.html` is 5,761 bytes with 24 additional CSS rules and
+clip elements. The same atomic two-property task (accent fill and card opacity) was run
+three times per arm with `deepseek-v4-pro`; all six tasks succeeded and preserved all 24
+tiles. Raw usage is in [`codex-tool-trials-large.json`](codex-tool-trials-large.json).
+
+| Trial | MCP total / output / tools / wall | HyperFrames large total / output / tools / wall |
+|---:|---:|---:|
+| 1 | 30,553 / 428 / 1 / 10,131 ms | 281,172 / 6,684 / 11 / 117,645 ms |
+| 2 | 30,725 / 514 / 1 / 11,774 ms | 160,058 / 6,770 / 10 / 110,781 ms |
+| 3 | 47,172 / 1,050 / 2 / 21,807 ms | 233,763 / 8,211 / 10 / 108,149 ms |
+| **Median** | **30,725 / 514 / 1 / 11,774 ms** | **233,763 / 6,770 / 10 / 110,781 ms** |
+
+| Median comparison | MCP large | HyperFrames large | Result |
+|---|---:|---:|---:|
+| Total tokens | 30,725 | 233,763 | MCP **86.9% lower** |
+| Output tokens | 514 | 6,770 | MCP **92.4% lower** |
+| Uncached input | 1,453 | 7,184 | MCP **79.8% lower** |
+| Tool calls | 1 | 10 | 9 fewer turns |
+| Wall time | 11,774 ms | 110,781 ms | MCP **9.41x faster** |
+
+MCP total stayed near 30.7k going from the three-node to 27-node scene, while free-form
+source editing required 10–11 calls and 160k–281k tokens. One MCP trial inspected the
+scene before patching (47,172 tokens, two calls); the other two patched directly. The
+structured path therefore removes most of the token growth associated with larger source
+documents, though this remains one generated static-tile scene rather than an arbitrary
+large web application.
+
 ## Failed-call recovery
 
 The recovery arm deliberately calls `patch_scene` first with nonexistent node

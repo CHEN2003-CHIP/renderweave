@@ -1,0 +1,216 @@
+{
+  "benchmark": "codex-real-model-tool-trial-v1",
+  "environment": {
+    "runner": "codex exec --ephemeral --json -s workspace-write",
+    "model": "deepseek-v4-pro",
+    "node": "v24.10.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "repetitions": 3,
+    "user_configuration_loaded": true
+  },
+  "accounting": {
+    "total_tokens": "input_tokens + output_tokens from turn.completed",
+    "cached_input_tokens": "subset of input_tokens",
+    "reasoning_output_tokens": "subset of output_tokens",
+    "tool_calls": "completed command_execution, file_change, mcp_tool_call and web_search items"
+  },
+  "scope": "One tiny task per trial with real workspace/MCP tools. Includes Codex runtime, tool calls, outputs, retries and preview rendering when requested by the arm. Excludes video encoding and human review.",
+  "arms": {
+    "mcp_large": {
+      "arm": "mcp_large",
+      "trials": 3,
+      "successes": 3,
+      "median": {
+        "input_tokens": 30211,
+        "cached_input_tokens": 28800,
+        "uncached_input_tokens": 1453,
+        "output_tokens": 514,
+        "reasoning_output_tokens": 342,
+        "total_tokens": 30725,
+        "tool_calls": 1,
+        "wall_ms": 11774
+      },
+      "runs": [
+        {
+          "arm": "mcp_large",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 10131,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call"
+          ],
+          "tool_calls": 1,
+          "usage": {
+            "input_tokens": 30125,
+            "cached_input_tokens": 28672,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 428,
+            "reasoning_output_tokens": 250
+          },
+          "total_tokens": 30553,
+          "uncached_input_tokens": 1453
+        },
+        {
+          "arm": "mcp_large",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 11774,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call"
+          ],
+          "tool_calls": 1,
+          "usage": {
+            "input_tokens": 30211,
+            "cached_input_tokens": 28800,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 514,
+            "reasoning_output_tokens": 342
+          },
+          "total_tokens": 30725,
+          "uncached_input_tokens": 1411
+        },
+        {
+          "arm": "mcp_large",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 21807,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call",
+            "mcp_tool_call"
+          ],
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 46122,
+            "cached_input_tokens": 44544,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1050,
+            "reasoning_output_tokens": 824
+          },
+          "total_tokens": 47172,
+          "uncached_input_tokens": 1578
+        }
+      ]
+    },
+    "hyperframes_large": {
+      "arm": "hyperframes_large",
+      "trials": 3,
+      "successes": 3,
+      "median": {
+        "input_tokens": 225552,
+        "cached_input_tokens": 218368,
+        "uncached_input_tokens": 7184,
+        "output_tokens": 6770,
+        "reasoning_output_tokens": 4966,
+        "total_tokens": 233763,
+        "tool_calls": 10,
+        "wall_ms": 110781
+      },
+      "runs": [
+        {
+          "arm": "hyperframes_large",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 117645,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 11,
+          "usage": {
+            "input_tokens": 274488,
+            "cached_input_tokens": 267136,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 6684,
+            "reasoning_output_tokens": 4966
+          },
+          "total_tokens": 281172,
+          "uncached_input_tokens": 7352
+        },
+        {
+          "arm": "hyperframes_large",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 110781,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 10,
+          "usage": {
+            "input_tokens": 153288,
+            "cached_input_tokens": 148736,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 6770,
+            "reasoning_output_tokens": 5766
+          },
+          "total_tokens": 160058,
+          "uncached_input_tokens": 4552
+        },
+        {
+          "arm": "hyperframes_large",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 108149,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "file_change",
+            "command_execution",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 10,
+          "usage": {
+            "input_tokens": 225552,
+            "cached_input_tokens": 218368,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 8211,
+            "reasoning_output_tokens": 2686
+          },
+          "total_tokens": 233763,
+          "uncached_input_tokens": 7184
+        }
+      ]
+    }
+  },
+  "comparisons": {
+    "mcp_large_vs_hyperframes_large": {
+      "total_token_reduction_percent": 86.85634595723019,
+      "output_token_reduction_percent": 92.40768094534711
+    }
+  }
+}

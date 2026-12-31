@@ -78,6 +78,12 @@ Batch MCP was 45,205 / 402 versus 95,160 / 1,796: 52.5% fewer total and 77.6% fe
 output tokens, with 2.01x lower wall time. Absolute totals depend on model/runtime cache
 behaviour, but savings reproduced on both tested models.
 
+Three trials per arm on the checked-in 27-node scene also succeeded 6/6. MCP atomic
+editing used a median 30,725 total / 514 output tokens, one call and 11.8 s; HyperFrames
+large-source editing used 233,763 / 6,770, 10 calls and 110.8 s. MCP reduced total tokens
+86.9%, output tokens 92.4%, and wall time 9.41x while preserving all 24 additional tiles.
+This is a deterministic static-tile scaling fixture, not a claim over arbitrary large apps.
+
 The server additionally exposes `render_preview`, a deterministic Rust PNG render without
 FFmpeg. Five real-model tasks first patched the scene and then rendered frame 5 through
 MCP; all 5/5 produced a decodable 160x100 PNG (743 bytes) with exactly two completed tool

@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sceneText = fs.readFileSync(path.join(root, "fixtures/basic/scene.json"), "utf8");
 const hyperframesText = fs.readFileSync(path.join(root, "fixtures/token/hyperframes.html"), "utf8");
+const largeSceneText = fs.readFileSync(path.join(root, "fixtures/token/scene-large.json"), "utf8");
+const largeHyperframesText = fs.readFileSync(path.join(root, "fixtures/token/hyperframes-large.html"), "utf8");
 const cli = path.join(root, "target/release/rweave.exe");
 if (!fs.existsSync(cli)) throw new Error(`build the release CLI first: ${cli}`);
 const mcp = path.join(root, "target/release/rweave-mcp.exe");
@@ -36,8 +38,10 @@ const prompts = {
   mcp_batch: `You are editing a RenderWeave project in the current directory. Make two changes atomically: set node "accent" fill to [0,200,255,255] and set node "card" opacity to 0.8. Use the renderweave MCP patch_nodes tool directly with scene_path "scene.json", output_path "result.scene.json", and an inline patches array containing one object per node. Do not use shell commands, create files or edit files manually. After the tool succeeds, finish with a one-sentence receipt summary.`,
   mcp_recovery: `You are testing error recovery in a RenderWeave project in the current directory. First deliberately call the renderweave MCP patch_scene tool with scene_path "scene.json", output_path "result.scene.json", and patch id "missing" with fill [0,200,255,255]. The tool is expected to reject that missing node. Then recover in the same task by calling patch_scene again with the same paths and patch id "accent" with fill [0,200,255,255]. Do not use shell commands or edit files manually. After the second call succeeds, finish with a one-sentence summary.`,
   mcp_render: `You are completing a RenderWeave edit-and-preview task in the current directory. Use only the renderweave MCP tools. First call patch_scene with scene_path "scene.json", output_path "result.scene.json", and patch id "accent" with fill [0,200,255,255]. After it succeeds, call render_preview with scene_path "result.scene.json", output_path "preview.png", and frame 5. Do not use shell commands or edit files manually. After both tools succeed, finish with a one-sentence summary including the preview frame and dimensions.`,
+  mcp_large: `You are editing a larger RenderWeave project in the current directory. Make two changes atomically: set node "accent" fill to [0,200,255,255] and set node "card" opacity to 0.8. Use the renderweave MCP patch_nodes tool directly with scene_path "scene.json", output_path "result.scene.json", and an inline patches array containing one object per target node. Do not use shell commands, create files or edit files manually. After the tool succeeds, finish with a one-sentence receipt summary.`,
   hyperframes: `You are editing a HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff while preserving all layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
   hyperframes_batch: `You are editing a HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff and change the card element's opacity from 1.0 to 0.8 while preserving all layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
+  hyperframes_large: `You are editing a larger HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff and change the card element's opacity from 1.0 to 0.8 while preserving all 24 tile elements, layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
 };
 const arms = argument("--arms", Object.keys(prompts).join(",")).split(",").filter(Boolean);
 if (!arms.length || arms.some((arm) => !(arm in prompts))) {
@@ -61,6 +65,15 @@ function validateBatch(directory) {
   const scene = fs.readFileSync(path.join(directory, "scene.json"), "utf8");
   const result = JSON.parse(fs.readFileSync(path.join(directory, "result.scene.json"), "utf8"));
   return scene === sceneText && JSON.stringify(result) === JSON.stringify(expectedScene(true));
+}
+
+function validateMcpLarge(directory) {
+  const scene = fs.readFileSync(path.join(directory, "scene.json"), "utf8");
+  const result = JSON.parse(fs.readFileSync(path.join(directory, "result.scene.json"), "utf8"));
+  const expected = JSON.parse(largeSceneText);
+  expected.nodes.find((node) => node.id === "accent").fill = [0, 200, 255, 255];
+  expected.nodes.find((node) => node.id === "card").opacity = 0.8;
+  return scene === largeSceneText && JSON.stringify(result) === JSON.stringify(expected);
 }
 
 function validateHyperframes(directory) {
@@ -90,19 +103,27 @@ function validateRender(directory) {
     && png.readUInt32BE(20) === 100;
 }
 
+function validateHyperframesLarge(directory) {
+  if (!validateHyperframesBatch(directory)) return false;
+  const html = fs.readFileSync(path.join(directory, "result.html"), "utf8");
+  return (html.match(/id=["']tile-/g) || []).length === 24
+    && (html.match(/\.tile-\d\d\s*\{/g) || []).length === 24;
+}
+
 const validators = {
   native_patch: validateNative, mcp_patch: validateNative, mcp_batch: validateBatch,
   mcp_recovery: validateNative, mcp_render: validateRender,
-  hyperframes: validateHyperframes, hyperframes_batch: validateHyperframesBatch,
+  mcp_large: validateMcpLarge, hyperframes: validateHyperframes,
+  hyperframes_batch: validateHyperframesBatch, hyperframes_large: validateHyperframesLarge,
 };
 
 function prepare(arm, directory) {
   fs.mkdirSync(directory, { recursive: true });
-  if (arm === "native_patch" || arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery" || arm === "mcp_render") {
-    fs.writeFileSync(path.join(directory, "scene.json"), sceneText, "utf8");
+  if (arm === "native_patch" || arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery" || arm === "mcp_render" || arm === "mcp_large") {
+    fs.writeFileSync(path.join(directory, "scene.json"), arm === "mcp_large" ? largeSceneText : sceneText, "utf8");
     if (arm === "native_patch") fs.copyFileSync(cli, path.join(directory, "rweave.exe"));
   } else {
-    fs.writeFileSync(path.join(directory, "index.html"), hyperframesText, "utf8");
+    fs.writeFileSync(path.join(directory, "index.html"), arm === "hyperframes_large" ? largeHyperframesText : hyperframesText, "utf8");
   }
 }
 
@@ -114,7 +135,7 @@ function runTrial(arm, repetition) {
     "--model", model, "-s", "workspace-write", "-c", 'approval_policy="never"',
     "-C", directory, prompts[arm],
   ];
-  if (arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery" || arm === "mcp_render") {
+  if (arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery" || arm === "mcp_render" || arm === "mcp_large") {
     const forwardMcp = mcp.replaceAll("\\", "/");
     const forwardRoot = directory.replaceAll("\\", "/");
     args.splice(args.length - 3, 0,
@@ -212,6 +233,12 @@ if (summaries.mcp_batch && summaries.hyperframes_batch) {
   comparisons.mcp_batch_vs_hyperframes_batch = {
     total_token_reduction_percent: reduction(summaries.hyperframes_batch.median.total_tokens, summaries.mcp_batch.median.total_tokens),
     output_token_reduction_percent: reduction(summaries.hyperframes_batch.median.output_tokens, summaries.mcp_batch.median.output_tokens),
+  };
+}
+if (summaries.mcp_large && summaries.hyperframes_large) {
+  comparisons.mcp_large_vs_hyperframes_large = {
+    total_token_reduction_percent: reduction(summaries.hyperframes_large.median.total_tokens, summaries.mcp_large.median.total_tokens),
+    output_token_reduction_percent: reduction(summaries.hyperframes_large.median.output_tokens, summaries.mcp_large.median.output_tokens),
   };
 }
 const report = {
