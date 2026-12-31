@@ -1,0 +1,179 @@
+{
+  "generated_at": "2026-12-31T22:17:29Z",
+  "cli": "target/release/rweave.exe",
+  "timeline": {
+    "classes": [
+      "transparent-black",
+      "transparent-black",
+      "red",
+      "red",
+      "red",
+      "blue",
+      "blue"
+    ],
+    "center_rgb": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        236,
+        65,
+        66
+      ],
+      [
+        236,
+        65,
+        66
+      ],
+      [
+        236,
+        65,
+        66
+      ],
+      [
+        34,
+        96,
+        233
+      ],
+      [
+        34,
+        96,
+        233
+      ]
+    ],
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 1788,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 336,
+      "fps": 10,
+      "frames": 7,
+      "height": 36,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-layer\\timeline.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-layer\\timeline.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 64,
+      "workers": 1,
+      "external_wall_ms": 423.74570000000006
+    }
+  },
+  "loop": {
+    "classes": [
+      "red",
+      "red",
+      "red",
+      "blue",
+      "blue",
+      "blue",
+      "red",
+      "red",
+      "red",
+      "blue"
+    ],
+    "center_rgb": [
+      [
+        236,
+        65,
+        66
+      ],
+      [
+        236,
+        65,
+        66
+      ],
+      [
+        236,
+        65,
+        66
+      ],
+      [
+        34,
+        96,
+        233
+      ],
+      [
+        34,
+        96,
+        233
+      ],
+      [
+        34,
+        96,
+        233
+      ],
+      [
+        236,
+        65,
+        66
+      ],
+      [
+        236,
+        65,
+        66
+      ],
+      [
+        236,
+        65,
+        66
+      ],
+      [
+        34,
+        96,
+        233
+      ]
+    ],
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 1901,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 656,
+      "fps": 10,
+      "frames": 10,
+      "height": 36,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-layer\\loop.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-layer\\loop.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 64,
+      "workers": 1,
+      "external_wall_ms": 738.3775
+    }
+  },
+  "embedded_audio": {
+    "decoded_samples": 19200,
+    "duration_s": 0.4,
+    "amplitude_660hz": 0.12488629315853277,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 7550,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 388,
+      "fps": 10,
+      "frames": 4,
+      "height": 36,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-layer\\audio_video.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-layer\\audio-video.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 64,
+      "workers": 1,
+      "external_wall_ms": 476.4958999999998
+    }
+  },
+  "source_clips": {
+    "clip.mp4": "64x36,10fps,0.3s red then 0.3s blue,H.264",
+    "clip-av.mp4": "64x36,0.6s green,H.264 plus 660Hz AAC"
+  },
+  "boundary": "Offline local MP4 layers on one synthetic page; not arbitrary codecs, DRM, network media, CSS object-fit or model-token evidence"
+}

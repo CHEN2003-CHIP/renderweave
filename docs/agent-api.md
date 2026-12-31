@@ -108,6 +108,10 @@ Local declarative `<audio src>` tracks support delayed starts, source trims, fin
 looped durations and gain, and are mixed with external `audio` into one AAC stream. See
 [`results/web-audio-mix.md`](results/web-audio-mix.md) for the authoring contract and
 release spectral evidence.
+Local `<video src>` layers are decoded through the supplied FFmpeg executable at each
+explicit sample time and share the runtime image compositor; poster, delay, offset,
+duration, playback rate and loop controls are available, and unmuted embedded audio
+joins the offline mix. See [`results/web-video-layer.md`](results/web-video-layer.md).
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and

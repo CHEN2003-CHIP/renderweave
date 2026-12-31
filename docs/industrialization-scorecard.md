@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 65%** as of
+The management estimate toward the full stated objective is **about 66%** as of
 2026-12-31. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (70%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (30%), and production operations (51%). The large remaining
+general browser breadth (36%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -212,6 +212,14 @@ silence outside both windows and repeat playback beyond the first source pass. S
 [HTML audio mixing](results/web-audio-mix.md). Live audio elements and Web Audio graphs
 remain open.
 
+Static local `<video src>` markup now supplies deterministic offline video layers with
+poster, delay, source offset, visible duration, playback rate and loop controls. Release
+output decoded a 0.3s red plus 0.3s blue H.264 source at the requested delayed frames,
+retained the final frame after visible end, wrapped correctly on loop, and mixed a 660Hz
+track embedded inside an unmuted H.264/AAC source into a new AAC output. Dynamic media,
+CSS object-fit and persistent decoding remain open. See
+[video layers](results/web-video-layer.md).
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
@@ -221,9 +229,9 @@ remain open.
    ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
    corpus and repeated quality scores at larger resolutions.
-4. HyperFrames-scale multi-file, media-heavy compositions with video layers, live Web
-   Audio or richer audio automation, and larger cross-model token trials beyond the
-   current structured-edit fixtures.
+4. HyperFrames-scale multi-file, media-heavy compositions with dynamic/network media,
+   CSS object-fit, live Web Audio or richer automation, persistent video decode and
+   larger cross-model token trials beyond the current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback
    diagnostics and VRAM accounting.
 

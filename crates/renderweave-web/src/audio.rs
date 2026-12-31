@@ -80,7 +80,7 @@ fn parse_audio_tracks(
     base_dir: Option<&Path>,
 ) -> Result<Vec<AudioTrack>, EncodeError> {
     let document = Html::parse_document(source);
-    let selector = Selector::parse("audio[src]").map_err(|error| {
+    let selector = Selector::parse("audio[src], video[src]").map_err(|error| {
         EncodeError::FrameSource(format!("cannot parse audio selector: {error:?}"))
     })?;
     let mut tracks = Vec::new();

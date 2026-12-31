@@ -334,6 +334,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   produced exact 0.6s H.264/AAC streams, verified 440Hz and 880Hz frequency windows,
   overlap, requested gain, silence padding and loop repetition. Evidence is in
   `docs/results/web-audio-mix.md`; no new performance or model-token claim.
+- Static local `<video src>` elements now render as offline video layers with poster,
+  delayed start, source offset, duration, rate and loop controls; unmuted container audio
+  enters the same mix path. A release probe decoded a red/blue H.264 source at seven
+  requested timestamps, looped it through ten frames and extracted 660Hz embedded AAC at
+  amplitude 0.124886. Video and poster bytes participate in checkpoint keys. Evidence is
+  in `docs/results/web-video-layer.md`; dynamic/network media, object-fit and persistent
+  high-performance decoding remain open.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

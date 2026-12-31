@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyrender::ImageRenderer;
@@ -18,6 +18,7 @@ mod canvas;
 mod dom;
 mod image_export;
 mod video;
+mod video_layers;
 
 pub use dom::ScriptedWebDocument;
 pub use image_export::encode_webp_rgba;
@@ -105,6 +106,9 @@ pub enum WebRenderError {
         #[source]
         source: std::io::Error,
     },
+    /// A local video or poster could not be probed, decoded or sampled.
+    #[error("video layer failed: {0}")]
+    Video(String),
     /// A script kept inserting more dynamic scripts without reaching quiescence.
     #[error("dynamic script execution exceeded {0} scripts")]
     DynamicScriptOverrun(u32),
@@ -157,6 +161,7 @@ pub struct WebDocument {
     images: HashMap<u32, DecodedImage>,
     next_image_id: u32,
     element_images: HashMap<u64, u32>,
+    videos: Vec<video_layers::VideoLayer>,
 }
 
 struct DecodedImage {
@@ -190,12 +195,14 @@ impl WebDocument {
             images: HashMap::new(),
             next_image_id: 1,
             element_images: HashMap::new(),
+            videos: Vec::new(),
         })
     }
 
     /// Samples the document at an absolute animation timestamp in seconds.
     pub fn render_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
         validate_time(time_seconds)?;
+        self.refresh_video_layers(time_seconds)?;
         self.document.resolve(time_seconds);
         self.animation_time = time_seconds;
         self.needs_resolve = false;
@@ -369,12 +376,14 @@ impl WebDocument {
             return false;
         };
         let id = NodeId::from_u64(handle);
-        let is_image = self
+        let is_media = self
             .document
             .get_node(id)
             .and_then(blitz_dom::Node::element_data)
-            .is_some_and(|element| &*element.name.local == "img");
-        if !is_image {
+            .is_some_and(|element| {
+                &*element.name.local == "img" || &*element.name.local == "video"
+            });
+        if !is_media {
             return false;
         }
         let Some((width, height, pixels)) = self.decoded_image(image_id) else {
@@ -385,6 +394,88 @@ impl WebDocument {
         self.element_images.insert(handle, image_id);
         self.needs_resolve = true;
         true
+    }
+
+    pub(crate) fn configure_video_layers(
+        &mut self,
+        source: &str,
+        base_dir: Option<&Path>,
+        ffmpeg: &Path,
+    ) -> Result<(), WebRenderError> {
+        let handles = self.video_elements();
+        if handles.is_empty() {
+            return Ok(());
+        }
+        let mut layers = video_layers::open_layers(source, &handles, base_dir, ffmpeg)
+            .map_err(WebRenderError::Video)?;
+        for layer in &mut layers {
+            let Some(frame) = layer.next_frame(0.0).map_err(WebRenderError::Video)? else {
+                continue;
+            };
+            let Some(image_id) = self.register_rgba_image(frame.width, frame.height, &frame.rgba)
+            else {
+                return Err(WebRenderError::Video(
+                    "decoded video dimensions or bytes are invalid".to_owned(),
+                ));
+            };
+            if !self.attach_image_widget(layer.handle, image_id) {
+                return Err(WebRenderError::Video(
+                    "cannot attach decoded video frame to DOM element".to_owned(),
+                ));
+            }
+        }
+        self.videos = layers;
+        Ok(())
+    }
+
+    fn refresh_video_layers(&mut self, time_seconds: f64) -> Result<(), WebRenderError> {
+        for index in 0..self.videos.len() {
+            let frame = self.videos[index]
+                .next_frame(time_seconds)
+                .map_err(WebRenderError::Video)?;
+            let Some(frame) = frame else {
+                continue;
+            };
+            let handle = self.videos[index].handle;
+            let previous = self.element_images.get(&handle.cast_unsigned()).copied();
+            let Some(image_id) = self.register_rgba_image(frame.width, frame.height, &frame.rgba)
+            else {
+                return Err(WebRenderError::Video(
+                    "decoded video dimensions or bytes are invalid".to_owned(),
+                ));
+            };
+            if !self.attach_image_widget(handle, image_id) {
+                return Err(WebRenderError::Video(
+                    "cannot update decoded video frame in DOM element".to_owned(),
+                ));
+            }
+            if let Some(previous) = previous
+                && previous != image_id
+            {
+                self.images.remove(&previous);
+            }
+        }
+        Ok(())
+    }
+
+    fn video_elements(&self) -> Vec<i64> {
+        fn visit(document: &blitz_dom::BaseDocument, node_id: NodeId, videos: &mut Vec<i64>) {
+            let Some(node) = document.get_node(node_id) else {
+                return;
+            };
+            if let Some(element) = node.element_data()
+                && &*element.name.local == "video"
+                && let Ok(handle) = i64::try_from(node_id.as_u64())
+            {
+                videos.push(handle);
+            }
+            for child in &node.children {
+                visit(document, *child, videos);
+            }
+        }
+        let mut videos = Vec::new();
+        visit(&self.document, self.document.root_node().id, &mut videos);
+        videos
     }
 
     pub(crate) fn detach_image_widget(&mut self, handle: i64) {

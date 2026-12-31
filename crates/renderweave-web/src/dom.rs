@@ -33,7 +33,8 @@ impl ScriptedWebDocument {
     /// Creates a Web document plus an isolated `QuickJS` context and DOM bridge.
     #[allow(clippy::too_many_lines)]
     pub fn new(source: &str, options: WebRenderOptions) -> Result<Self, WebRenderError> {
-        Self::new_with_base(source, options, None)
+        let ffmpeg = default_ffmpeg();
+        Self::new_with_base(source, options, None, &ffmpeg)
     }
 
     /// Creates a document from in-memory HTML while resolving relative local scripts and
@@ -43,7 +44,17 @@ impl ScriptedWebDocument {
         options: WebRenderOptions,
         base_dir: Option<&Path>,
     ) -> Result<Self, WebRenderError> {
-        Self::new_with_base(source, options, base_dir)
+        let ffmpeg = default_ffmpeg();
+        Self::new_with_base(source, options, base_dir, &ffmpeg)
+    }
+
+    pub(crate) fn new_with_base_dir_and_ffmpeg(
+        source: &str,
+        options: WebRenderOptions,
+        base_dir: Option<&Path>,
+        ffmpeg: &Path,
+    ) -> Result<Self, WebRenderError> {
+        Self::new_with_base(source, options, base_dir, ffmpeg)
     }
 
     /// Reads an HTML file, runs its classic scripts and resolves relative `<script src>`
@@ -57,7 +68,8 @@ impl ScriptedWebDocument {
             path: path.to_owned(),
             source,
         })?;
-        Self::new_with_base(&source, options, path.parent())
+        let ffmpeg = default_ffmpeg();
+        Self::new_with_base(&source, options, path.parent(), &ffmpeg)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -65,8 +77,11 @@ impl ScriptedWebDocument {
         source: &str,
         options: WebRenderOptions,
         base_dir: Option<&Path>,
+        ffmpeg: &Path,
     ) -> Result<Self, WebRenderError> {
         let web = Rc::new(RefCell::new(WebDocument::new(source, options)?));
+        web.borrow_mut()
+            .configure_video_layers(source, base_dir, ffmpeg)?;
         let script = ScriptRuntime::new()?;
         let diagnostics = Rc::new(RefCell::new(Vec::new()));
         let diagnostic_state = Rc::clone(&diagnostics);
@@ -2519,6 +2534,10 @@ impl ScriptedWebDocument {
     pub fn render_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
         self.web.borrow_mut().render_at_time(time_seconds)
     }
+}
+
+fn default_ffmpeg() -> PathBuf {
+    std::env::var_os("RW_FFMPEG").map_or_else(|| PathBuf::from("ffmpeg"), PathBuf::from)
 }
 
 fn resolve_local_script(base_dir: Option<&Path>, source: &str) -> Option<PathBuf> {

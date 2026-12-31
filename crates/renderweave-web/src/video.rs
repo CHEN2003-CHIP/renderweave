@@ -388,6 +388,15 @@ fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sh
             hash_dependency(source_path, base_dir, false, hasher, &mut visited);
         }
     }
+    let video_selector = Selector::parse("video[src]").expect("constant video selector");
+    for video in document.select(&video_selector) {
+        if let Some(source_path) = video.value().attr("src") {
+            hash_dependency(source_path, base_dir, false, hasher, &mut visited);
+        }
+        if let Some(poster_path) = video.value().attr("poster") {
+            hash_dependency(poster_path, base_dir, false, hasher, &mut visited);
+        }
+    }
 }
 
 fn hash_module_imports(
@@ -519,7 +528,8 @@ pub fn encode_scripted_web(
     }
     if request.workers == 1 {
         let mut document = None;
-        let mut source = |index| render_or_load(&mut document, index, request, &checkpoints);
+        let mut source =
+            |index| render_or_load(&mut document, index, request, &checkpoints, &encode.ffmpeg);
         let (encoded, segments_reused, segments_created) =
             if request.chunk_frames.is_some() && artifact_cache.is_some() {
                 encode_chunked(
@@ -564,10 +574,12 @@ pub fn encode_scripted_web(
     std::thread::scope(|scope| {
         let capacity = worker_count.saturating_mul(2).max(1);
         let (sender, receiver) = mpsc::sync_channel(capacity);
+        let ffmpeg = encode.ffmpeg.clone();
         for worker in 0..worker_count {
             let sender = sender.clone();
             let source = request.source;
             let checkpoints = Arc::clone(&checkpoints);
+            let ffmpeg = ffmpeg.clone();
             scope.spawn(move || {
                 let mut document = None;
                 let request = WebVideoRequest { source, ..request };
@@ -577,7 +589,7 @@ pub fn encode_scripted_web(
                     let Ok(index) = u32::try_from(index) else {
                         return;
                     };
-                    match render_or_load(&mut document, index, request, &checkpoints) {
+                    match render_or_load(&mut document, index, request, &checkpoints, &ffmpeg) {
                         Ok(frame) => {
                             if sender.send(WorkerEvent::Frame(index, frame)).is_err() {
                                 return;
@@ -619,6 +631,7 @@ fn render_or_load(
     index: u32,
     request: WebVideoRequest<'_>,
     checkpoints: &FrameCheckpoints,
+    ffmpeg: &Path,
 ) -> Result<Vec<u8>, EncodeError> {
     if let Some(frame) = checkpoints.load(index, request.width, request.height)? {
         checkpoints.hits.fetch_add(1, Ordering::Relaxed);
@@ -629,13 +642,14 @@ fn render_or_load(
     }
     if document.is_none() {
         *document = Some(
-            ScriptedWebDocument::new_with_base_dir(
+            ScriptedWebDocument::new_with_base_dir_and_ffmpeg(
                 request.source,
                 WebRenderOptions {
                     width: request.width,
                     height: request.height,
                 },
                 request.base_dir,
+                ffmpeg,
             )
             .map_err(|error| EncodeError::FrameSource(error.to_string()))?,
         );
@@ -949,7 +963,7 @@ mod tests {
     }
 
     #[test]
-    fn dependency_digest_tracks_recursive_modules_and_local_images() {
+    fn dependency_digest_tracks_recursive_modules_images_and_video_layers() {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -966,7 +980,9 @@ mod tests {
         .unwrap();
         fs::write(root.join("leaf.js"), "export const leaf = 1;").unwrap();
         fs::write(root.join("image.bin"), [1_u8, 2, 3]).unwrap();
-        let source = r#"<script type="module">import './dep.mjs';</script><img src="image.bin">"#;
+        fs::write(root.join("clip.bin"), [4_u8, 5, 6]).unwrap();
+        fs::write(root.join("poster.bin"), [7_u8, 8, 9]).unwrap();
+        let source = r#"<script type="module">import './dep.mjs';</script><img src="image.bin"><video src="clip.bin" poster="poster.bin"></video>"#;
         let digest = || {
             let mut hasher = Sha256::new();
             hash_page_dependencies(source, Some(&root), &mut hasher);
@@ -978,6 +994,12 @@ mod tests {
         fs::write(root.join("leaf.js"), "export const leaf = 1;").unwrap();
         assert_eq!(original, digest());
         fs::write(root.join("image.bin"), [1_u8, 2, 4]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("image.bin"), [1_u8, 2, 3]).unwrap();
+        fs::write(root.join("clip.bin"), [4_u8, 5, 7]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("clip.bin"), [4_u8, 5, 6]).unwrap();
+        fs::write(root.join("poster.bin"), [7_u8, 8, 10]).unwrap();
         assert_ne!(original, digest());
         let _ = fs::remove_dir_all(root);
     }

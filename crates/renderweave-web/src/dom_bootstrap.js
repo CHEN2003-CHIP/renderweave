@@ -2286,6 +2286,26 @@ class __RWImageElement extends __RWElement {
     set height(value) { this.setAttribute('height', String(Math.max(0, Math.trunc(Number(value) || 0)))); }
 }
 
+class __RWVideoElement extends __RWImageElement {
+    constructor(handle) {
+        super(handle);
+        this.__currentTime = 0;
+        this.__paused = true;
+        this.onloadedmetadata = null;
+        this.oncanplay = null;
+    }
+    get src() { return this.getAttribute('src') || ''; }
+    set src(value) { this.setAttribute('src', String(value)); }
+    get videoWidth() { return this.naturalWidth; }
+    get videoHeight() { return this.naturalHeight; }
+    get readyState() { const info = __rw_element_image_info(this.__handle); return info && info.length === 3 ? 4 : 0; }
+    get currentTime() { return this.__currentTime; }
+    set currentTime(value) { this.__currentTime = Math.max(0, Number(value) || 0); }
+    get paused() { return this.__paused; }
+    play() { this.__paused = false; return Promise.resolve(); }
+    pause() { this.__paused = true; }
+}
+
 const __rw_node_cache = new Map();
 function __rw_node(handle) {
     if (typeof handle !== 'number' || handle < 0) return null;
@@ -2295,7 +2315,7 @@ function __rw_node(handle) {
     let node = __rw_node_cache.get(handle);
     if (!node) {
         const tag = type === 1 ? (__rw_tag_name(handle) || '').toLowerCase() : '';
-        node = type === 1 ? (tag === 'canvas' ? new __RWCanvasElement(handle) : tag === 'img' ? new __RWImageElement(handle) : new __RWElement(handle)) : new __RWNode(handle, type);
+        node = type === 1 ? (tag === 'canvas' ? new __RWCanvasElement(handle) : tag === 'img' ? new __RWImageElement(handle) : tag === 'video' ? new __RWVideoElement(handle) : new __RWElement(handle)) : new __RWNode(handle, type);
         __rw_node_cache.set(handle, node);
     }
     return node;
@@ -2407,6 +2427,7 @@ globalThis.OffscreenCanvas = __RWOffscreenCanvas;
 globalThis.ImageBitmap = __RWImageBitmap;
 globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;
+globalThis.HTMLVideoElement = __RWVideoElement;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
 globalThis.WebGLBuffer = __RWWebGLBuffer;
 globalThis.WebGLTexture = __RWWebGLTexture;

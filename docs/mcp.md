@@ -58,6 +58,8 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
   `workers`, `ffmpeg`, preset, CRF, audio and `cache_dir`; it streams scripted Web/Three.js frames to a H.264 MP4.
   Static local `<audio src>` elements with `data-start`, `data-offset`, `data-duration`,
   `data-volume` and `loop` are mixed offline with the optional external audio input.
+  Static local `<video src>` elements render as delayed/offset/looped video layers using
+  the same `ffmpeg` executable and mix their audio unless `muted`.
   Pages may expose `__rw_set_time(seconds)` to update scene state before each explicit
   Rust timestamp sample. One request plus receipt is 374 bytes / 119 `cl100k_base` tokens;
   see [`results/web-video-tool.md`](results/web-video-tool.md).

@@ -723,6 +723,13 @@ tracks with the existing external `--audio`, pad silence to the video duration a
 one AAC stream. A release six-frame probe verified separate 440Hz/880Hz windows, a clean
 overlap, exact 0.6s picture/audio duration and looping after the first source pass.
 Evidence and limitations are in [web-audio-mix.md](docs/results/web-audio-mix.md).
+Static local `<video src>` elements now render as deterministic offline video layers
+with `poster`, delayed start, source offset, duration, playback-rate and loop controls.
+Rust probes the container with FFprobe, decodes changed timestamps through FFmpeg into
+the existing premultiplied image compositor, and includes video/poster bytes in checkpoint
+keys. Unmuted video audio is mixed through the same timeline. A release probe verified
+a red-to-blue source at delayed times, last-frame retention, repeat looping and a 660Hz
+embedded AAC track. See [local video layers](docs/results/web-video-layer.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the
