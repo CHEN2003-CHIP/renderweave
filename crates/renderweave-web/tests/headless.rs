@@ -876,6 +876,41 @@ fn canvas_path2d_reuses_paths_for_fill_stroke_clip_and_hit_testing() {
 }
 
 #[test]
+fn canvas_path2d_transformed_add_path_and_stroke_hit_testing() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 100px; height: 60px; }
+    </style></head><body><canvas width="100" height="60"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 100,
+            height: 60,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            const base = new Path2D(); base.rect(0, 0, 10, 10);
+            const transformed = new Path2D(); transformed.addPath(base, new DOMMatrix([2, 0, 0, 2, 20, 10]));
+            ctx.fillStyle = '#f97316'; ctx.fill(transformed);
+            if (!ctx.isPointInPath(transformed, 25, 15) || ctx.isPointInPath(base, 25, 15)) throw new Error('transformed Path2D hit');
+            const line = new Path2D(); line.moveTo(50, 15); line.lineTo(80, 15);
+            ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 4; ctx.stroke(line);
+            if (!ctx.isPointInStroke(line, 60, 15) || ctx.isPointInStroke(line, 60, 25)) throw new Error('Path2D stroke hit test');
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(25, 15), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(19, 15), Some([0, 0, 0, 255]));
+    assert_eq!(frame.pixel(60, 15), Some([34, 197, 94, 255]));
+    assert_eq!(frame.pixel(60, 25), Some([0, 0, 0, 255]));
+}
+
+#[test]
 fn canvas_2d_stroke_text_uses_vector_outlines_width_join_and_paint() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }

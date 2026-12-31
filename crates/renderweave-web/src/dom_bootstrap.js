@@ -609,7 +609,12 @@ class __RWPath2D {
     }
     addPath(path, transform = undefined) {
         if (!(path instanceof __RWPath2D)) throw new TypeError('addPath expects Path2D');
-        if (transform !== undefined) { const error = new Error('Path2D.addPath matrix transforms are not implemented'); error.name = 'NotSupportedError'; throw error; }
+        if (transform !== undefined) {
+            const matrix = __readMatrix2D(transform);
+            const encoded = path.__encode();
+            this.__add(8, ...matrix, encoded.length, ...encoded);
+            return;
+        }
         for (const command of path.__commands) this.__commands.push(command.slice());
     }
 }
@@ -712,7 +717,7 @@ class __RWCanvasRenderingContext2D {
         return __rw_canvas_is_point_in_path(this.__handle, Number(x), Number(y), fillRule === 'evenodd');
     }
     isPointInStroke(x, y) {
-        if (x instanceof __RWPath2D) { const error = new Error('Path2D stroke hit testing is not implemented'); error.name = 'NotSupportedError'; throw error; }
+        if (x instanceof __RWPath2D) return __rw_canvas_point_in_stroke_path_data(this.__handle, x.__encode(), Number(y), Number(arguments[2]));
         return __rw_canvas_is_point_in_stroke(this.__handle, Number(x), Number(y));
     }
     getTransform() { const values = __rw_canvas_transform_values(this.__handle); return values.length === 6 ? new __RWDOMMatrix(values) : new __RWDOMMatrix(); }

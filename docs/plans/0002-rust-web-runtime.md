@@ -800,9 +800,9 @@ added.
 
 Path2D now lives as a compact tagged command list in JS. Canvas bindings decode it into
 the existing Rust PathCommand stream and build temporary TinySkia paths for fill, stroke,
-clip and fill hit testing, so the context's active path is unchanged. Copy construction
-and untransformed addPath work. Rendered frames assert reused rounded fill/stroke,
-unaffected active rectangle, copy+addPath shapes and clipped blue pixels. The
-deterministic suite passes 44/44. SVG path strings, matrix-transformed addPath and Path2D
-stroke hit testing remain explicit gaps. Evidence is in `docs/results/canvas-path2d.md`;
-no performance or token claim is added.
+clip and hit testing, so the context's active path is unchanged. Copy construction and
+affine addPath work by recursively transforming nested commands. Rendered frames assert
+reused rounded fill/stroke, unaffected active rectangle, scaled/translated copy shapes,
+clipped blue pixels and stroke coverage. The deterministic suite passes 45/45. SVG path
+strings remain an explicit gap. Evidence is in `docs/results/canvas-path2d.md`; no
+performance or token claim is added.

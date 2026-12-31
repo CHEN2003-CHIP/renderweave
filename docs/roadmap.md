@@ -238,9 +238,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   `docs/results/canvas-text-spacing.md`; no performance or token claim.
 - Reusable Path2D objects now record compact commands in JS and decode to temporary Rust
   TinySkia paths for fill, stroke, clip and fill hit testing without changing active path
-  state. Copy construction and untransformed addPath work; rendered pixels verify all
-  four operations. The deterministic headless suite passes 44/44. SVG-string
-  construction, transformed addPath and Path2D stroke hit testing remain explicit gaps.
+  state. Copy construction, affine addPath transform and Path2D stroke hit testing work;
+  rendered pixels verify all operations. The deterministic headless suite passes 45/45.
+  SVG-string construction remains an explicit gap.
   Evidence is in `docs/results/canvas-path2d.md`; no performance or token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.

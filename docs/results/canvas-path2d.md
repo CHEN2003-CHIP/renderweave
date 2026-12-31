@@ -13,9 +13,12 @@ hit-testing operations without altering the context's active path.
   `isPointInPath(path,x,y[,rule])` temporarily build a TinySkia path and leave the
   context's current path untouched. Paint, gradients, patterns, line state, transforms,
   clipping, fill rules and visible pixels use the ordinary Canvas pipeline.
-- `addPath(other)` copies commands when no transform is supplied. Matrix-transformed
-  `addPath`, SVG path-string construction and Path2D stroke hit testing remain explicit
-  `NotSupportedError`s. Active-path functions continue to work unchanged.
+- `addPath(other, matrix)` records a nested command block headed by the affine matrix.
+  Rust recursively decodes the source, applies the matrix to Move/Line/Quad/Cubic/Rect
+  points and expands rectangles to transformed polygons, so rotated/scaled source paths
+  remain ordinary cubic/line commands. `isPointInStroke(path,x,y)` rasterizes temporary
+  coverage with real width/cap/join/dash/transform. SVG path-string construction remains
+  an explicit `NotSupportedError`; active-path functions continue unchanged.
 
 ## Verification
 
@@ -24,7 +27,12 @@ Path2D and reuses it for cyan fill, red stroke and fill hit tests. A separate ac
 rectangle is orange-filled afterward, proving the reusable fill did not overwrite the
 active path. Copy construction plus addPath creates two green rectangles. A third Path2D
 clips a whole-canvas blue fill to one rectangle; rendered pixels are blue inside and
-unchanged background immediately outside. The deterministic WebRuntime headless suite
-passes **44/44**.
+unchanged background immediately outside.
+
+`canvas_path2d_transformed_add_path_and_stroke_hit_testing` applies
+`DOMMatrix([2,0,0,2,20,10])` to a copied 10x10 rectangle: the rendered orange rectangle
+moves to x=20..40/y=10..30, x=19 stays background, and original coordinates no longer
+hit. A 4px green Path2D stroke hits its centerline at `(60,15)` and rejects `(60,25)`.
+The deterministic WebRuntime headless suite passes **45/45**.
 
 This is reusable geometry/API coverage without a release-performance or token claim.

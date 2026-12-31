@@ -3619,6 +3619,49 @@ impl CanvasSurface {
         mask.data()[py as usize * inner.width as usize + px as usize] != 0
     }
 
+    #[allow(clippy::cast_possible_truncation, clippy::too_many_lines)]
+    pub(crate) fn point_in_encoded_stroke(&self, encoded: &[f32], x: f32, y: f32) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
+        let Some(commands) = decode_path_commands(encoded) else {
+            return false;
+        };
+        let Some(path) = build_path_commands(&commands) else {
+            return false;
+        };
+        let inner = self.lock();
+        let (Ok(px), Ok(py)) = (
+            u32::try_from(x.floor() as i64),
+            u32::try_from(y.floor() as i64),
+        ) else {
+            return false;
+        };
+        if px >= inner.width || py >= inner.height {
+            return false;
+        }
+        let Some(mut coverage) = Pixmap::new(inner.width, inner.height) else {
+            return false;
+        };
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(255, 255, 255, 255);
+        let stroke = Stroke {
+            width: inner.state.line_width,
+            miter_limit: inner.state.miter_limit,
+            line_cap: inner.state.line_cap,
+            line_join: inner.state.line_join,
+            dash: if inner.state.line_dash.is_empty() {
+                None
+            } else {
+                StrokeDash::new(inner.state.line_dash.clone(), inner.state.line_dash_offset)
+            },
+        };
+        coverage.stroke_path(&path, &paint, &stroke, inner.state.transform, None);
+        coverage
+            .pixel(px, py)
+            .is_some_and(|pixel| pixel.alpha() != 0)
+    }
+
     /// Fills one line of system-font text. Solid paint uses the cached Fontdue coverage
     /// bitmap; gradient paint fills the vector outline through the normal `TinySkia` paint path.
     /// Returns 0 on success, 1 for an invalid or unavailable font, or 3 for invalid size.
@@ -7284,10 +7327,68 @@ fn decode_path_commands(encoded: &[f32]) -> Option<Vec<PathCommand>> {
                     [v[4], v[5], v[6], v[7]],
                 );
             }
+            8 => {
+                let v = take(&mut index, 7)?;
+                let count = v[6] as usize;
+                let nested = take(&mut index, count)?;
+                commands.extend(transform_path_commands(
+                    &decode_path_commands(nested)?,
+                    [v[0], v[1], v[2], v[3], v[4], v[5]],
+                ));
+            }
             _ => return None,
         }
     }
     Some(commands)
+}
+
+#[allow(clippy::cast_possible_truncation)]
+fn transform_path_commands(commands: &[PathCommand], matrix: [f32; 6]) -> Vec<PathCommand> {
+    let point = |x: f32, y: f32| {
+        (
+            matrix[0] * x + matrix[2] * y + matrix[4],
+            matrix[1] * x + matrix[3] * y + matrix[5],
+        )
+    };
+    let mut output = Vec::with_capacity(commands.len() + 4);
+    for command in commands {
+        match *command {
+            PathCommand::MoveTo(x, y) => {
+                let (x, y) = point(x, y);
+                output.push(PathCommand::MoveTo(x, y));
+            }
+            PathCommand::LineTo(x, y) => {
+                let (x, y) = point(x, y);
+                output.push(PathCommand::LineTo(x, y));
+            }
+            PathCommand::QuadTo(x1, y1, x, y) => {
+                let (x1, y1) = point(x1, y1);
+                let (x, y) = point(x, y);
+                output.push(PathCommand::QuadTo(x1, y1, x, y));
+            }
+            PathCommand::CubicTo(x1, y1, x2, y2, x, y) => {
+                let (x1, y1) = point(x1, y1);
+                let (x2, y2) = point(x2, y2);
+                let (x, y) = point(x, y);
+                output.push(PathCommand::CubicTo(x1, y1, x2, y2, x, y));
+            }
+            PathCommand::Rect(x, y, width, height) => {
+                let (x0, y0) = point(x, y);
+                let (x1, y1) = point(x + width, y);
+                let (x2, y2) = point(x + width, y + height);
+                let (x3, y3) = point(x, y + height);
+                output.extend([
+                    PathCommand::MoveTo(x0, y0),
+                    PathCommand::LineTo(x1, y1),
+                    PathCommand::LineTo(x2, y2),
+                    PathCommand::LineTo(x3, y3),
+                    PathCommand::Close,
+                ]);
+            }
+            PathCommand::Close => output.push(PathCommand::Close),
+        }
+    }
+    output
 }
 
 fn current_path_point(path: &[PathCommand]) -> Option<(f32, f32)> {

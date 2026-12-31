@@ -989,6 +989,19 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_canvas_point_in_stroke_path_data",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, values: Vec<f32>, x: f32, y: f32| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.point_in_encoded_stroke(&values, x, y))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_canvas_reset_context",
                 Function::new(context.clone(), move |handle: i64| {
                     if let Some(surface) = state.borrow().canvas_surface(handle) {
