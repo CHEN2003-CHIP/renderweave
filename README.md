@@ -82,6 +82,11 @@ cargo run --release -q -p renderweave-cli -- render-html \
   原生 patch，总 token 降 **68.2%**、墙钟快 **2.93×**；相对真实工具编辑 HyperFrames
   源码，总 token 降 **59.6%**、输出 token 降 **74.7%**、墙钟快 **3.33×**。这是首个
   在真实工具流程中验证到端到端总 token 收益的方案；范围仍是单一小编辑、单一模型。
+- 扩展到两个节点/两个属性的原子 `patch_nodes` 后，三轮中位 **30,614 总 token /
+  528 输出 / 1 次工具调用 / 12.7 秒**；编辑 HyperFrames CSS 中位 **307,355 / 4,862 /
+  14 次 / 78.7 秒**。结构化 MCP 总 token 降 **90.0%**、输出降 **89.1%**、墙钟快
+  **6.20×**，三次全部成功。HyperFrames 各轮为 130k–474k token、6–19 次工具调用，
+  波动保留在原始数据中。
 
 **适用边界**
 
@@ -431,6 +436,13 @@ reduced total tokens **59.6%**, output tokens **74.7%**, and wall time **3.33x**
 the first verified end-to-end total-token benefit in a real tool workflow, limited to
 this tiny single-model edit. Raw runs are in the
 [tool-trial report](docs/results/tool-trials.md).
+
+For a two-node, two-property atomic `patch_nodes` task, three MCP trials succeeded with
+medians of **30,614 total / 528 output tokens, one tool call and 12.7 s**. Direct
+HyperFrames CSS editing used **307,355 / 4,862, 14 calls and 78.7 s** across the same
+three-trial count. MCP reduced total tokens **90.0%**, output tokens **89.1%**, and wall
+time **6.20x**. HyperFrames runs varied from 130k–474k tokens and 6–19 calls; the raw
+variance is retained in the [tool-trial report](docs/results/tool-trials.md).
 
 ### Workspace
 

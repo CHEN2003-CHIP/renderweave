@@ -56,6 +56,14 @@ time fell 70.0% (3.33x). This is the first end-to-end total-token benefit measur
 real tool calls. It is still one small edit and one model; structured tools and direct
 approval are essential parts of the workflow.
 
+The atomic `patch_nodes` follow-up changed accent fill and card opacity together. Across
+three successful MCP trials the median was 30,614 total / 528 output tokens, one tool call
+and 12.7 s. Tool-based HyperFrames editing of the same two CSS properties needed a median
+307,355 total / 4,862 output tokens, 14 calls and 78.7 s, with a 130k–474k total range.
+MCP reduced total tokens 90.0%, output tokens 89.1%, and wall time 6.20x on this batch
+task. This demonstrates scaling value for structured atomic tools, while failed-call
+recovery, larger scenes, cross-model behaviour and rendering completion remain to test.
+
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
 `opacity_track` and `text`; multiple fields on one node apply atomically. Text content,
 font size, colour, alignment and line height are validated by the native IR. Animation track

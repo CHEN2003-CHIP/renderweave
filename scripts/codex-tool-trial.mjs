@@ -33,16 +33,19 @@ if (!Number.isSafeInteger(repetitions) || repetitions < 1) {
 const prompts = {
   native_patch: `You are editing a RenderWeave project in the current directory. Change node "accent" to fill [0,200,255,255]. You must use tools: create patch.json containing a compact NodePatch, then run .\\rweave.exe patch --scene scene.json --patch patch.json --output result.scene.json. Do not edit scene.json or result.scene.json directly. Check the command succeeds and finish with a one-sentence receipt summary.`,
   mcp_patch: `You are editing a RenderWeave project in the current directory. Change node "accent" to fill [0,200,255,255]. Use the renderweave MCP patch_scene tool directly with scene_path "scene.json", output_path "result.scene.json", and an inline patch object. Do not use shell commands, create patch files or edit files manually. After the tool succeeds, finish with a one-sentence receipt summary.`,
+  mcp_batch: `You are editing a RenderWeave project in the current directory. Make two changes atomically: set node "accent" fill to [0,200,255,255] and set node "card" opacity to 0.8. Use the renderweave MCP patch_nodes tool directly with scene_path "scene.json", output_path "result.scene.json", and an inline patches array containing one object per node. Do not use shell commands, create files or edit files manually. After the tool succeeds, finish with a one-sentence receipt summary.`,
   hyperframes: `You are editing a HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff while preserving all layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
+  hyperframes_batch: `You are editing a HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff and change the card element's opacity from 1.0 to 0.8 while preserving all layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
 };
 const arms = argument("--arms", Object.keys(prompts).join(",")).split(",").filter(Boolean);
 if (!arms.length || arms.some((arm) => !(arm in prompts))) {
   throw new Error("--arms contains an unknown arm");
 }
 
-function expectedScene() {
+function expectedScene(batch = false) {
   const expected = JSON.parse(sceneText);
   expected.nodes.find((node) => node.id === "accent").fill = [0, 200, 255, 255];
+  if (batch) expected.nodes.find((node) => node.id === "card").opacity = 0.8;
   return expected;
 }
 
@@ -50,6 +53,12 @@ function validateNative(directory) {
   const scene = fs.readFileSync(path.join(directory, "scene.json"), "utf8");
   const result = JSON.parse(fs.readFileSync(path.join(directory, "result.scene.json"), "utf8"));
   return scene === sceneText && JSON.stringify(result) === JSON.stringify(expectedScene());
+}
+
+function validateBatch(directory) {
+  const scene = fs.readFileSync(path.join(directory, "scene.json"), "utf8");
+  const result = JSON.parse(fs.readFileSync(path.join(directory, "result.scene.json"), "utf8"));
+  return scene === sceneText && JSON.stringify(result) === JSON.stringify(expectedScene(true));
 }
 
 function validateHyperframes(directory) {
@@ -62,11 +71,21 @@ function validateHyperframes(directory) {
     && /<\/html>\s*$/i.test(html);
 }
 
-const validators = { native_patch: validateNative, mcp_patch: validateNative, hyperframes: validateHyperframes };
+function validateHyperframesBatch(directory) {
+  if (!validateHyperframes(directory)) return false;
+  const html = fs.readFileSync(path.join(directory, "result.html"), "utf8").trim();
+  const card = /\.card\s*\{([^}]*)\}/i.exec(html);
+  return Boolean(card && /opacity\s*:\s*(0?\.8|0?\.80)/i.test(card[1]));
+}
+
+const validators = {
+  native_patch: validateNative, mcp_patch: validateNative, mcp_batch: validateBatch,
+  hyperframes: validateHyperframes, hyperframes_batch: validateHyperframesBatch,
+};
 
 function prepare(arm, directory) {
   fs.mkdirSync(directory, { recursive: true });
-  if (arm === "native_patch" || arm === "mcp_patch") {
+  if (arm === "native_patch" || arm === "mcp_patch" || arm === "mcp_batch") {
     fs.writeFileSync(path.join(directory, "scene.json"), sceneText, "utf8");
     if (arm === "native_patch") fs.copyFileSync(cli, path.join(directory, "rweave.exe"));
   } else {
@@ -82,7 +101,7 @@ function runTrial(arm, repetition) {
     "--model", model, "-s", "workspace-write", "-c", 'approval_policy="never"',
     "-C", directory, prompts[arm],
   ];
-  if (arm === "mcp_patch") {
+  if (arm === "mcp_patch" || arm === "mcp_batch") {
     const forwardMcp = mcp.replaceAll("\\", "/");
     const forwardRoot = directory.replaceAll("\\", "/");
     args.splice(args.length - 3, 0,
@@ -174,6 +193,12 @@ if (summaries.native_patch && summaries.hyperframes) {
   comparisons.patch_vs_hyperframes_source = {
     total_token_reduction_percent: reduction(summaries.hyperframes.median.total_tokens, summaries.native_patch.median.total_tokens),
     output_token_reduction_percent: reduction(summaries.hyperframes.median.output_tokens, summaries.native_patch.median.output_tokens),
+  };
+}
+if (summaries.mcp_batch && summaries.hyperframes_batch) {
+  comparisons.mcp_batch_vs_hyperframes_batch = {
+    total_token_reduction_percent: reduction(summaries.hyperframes_batch.median.total_tokens, summaries.mcp_batch.median.total_tokens),
+    output_token_reduction_percent: reduction(summaries.hyperframes_batch.median.output_tokens, summaries.mcp_batch.median.output_tokens),
   };
 }
 const report = {

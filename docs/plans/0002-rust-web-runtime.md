@@ -253,4 +253,7 @@ removed a costly binary-discovery loop. A direct structured MCP arm then succeed
 with one tool call per trial at a 29,907 total-token median, 68.2% below shell CLI patch
 and 59.6% below tool-based HyperFrames source editing. This is the first verified
 end-to-end tool token benefit, bounded to one tiny edit and one model; multi-node,
-retries, cross-model and render-success trials remain open.
+retries, cross-model and render-success trials remain open. A two-node/two-property
+`patch_nodes` follow-up also succeeded 3/3 with a 30,614 total-token median versus
+307,355 for direct HyperFrames CSS editing: 90.0% fewer total tokens, 89.1% fewer output
+tokens and 6.20x lower wall time, with one median MCP tool call versus 14.

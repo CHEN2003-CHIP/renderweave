@@ -97,13 +97,42 @@ token reduction. It depends on exposing the structured tool schema and approval 
 to the model; it does not show that a shell-only CLI or arbitrary HTML runtime saves
 tokens by itself.
 
+## Two-node atomic MCP batch arm
+
+The next task changed two nodes and two properties atomically: accent fill to
+`[0,200,255,255]` and card opacity from 1.0 to 0.8. The MCP arm used `patch_nodes` with
+an inline two-element patches array. The comparison directly edited both CSS rules in the
+HyperFrames project and saved the complete result document. All six runs succeeded;
+raw MCP data is in [`codex-mcp-batch-trials.json`](codex-mcp-batch-trials.json).
+
+| Trial | MCP total / output / tools / wall | HyperFrames batch total / output / tools / wall |
+|---:|---:|---:|
+| 1 | 46,326 / 759 / 2 / 13,943 ms | 474,288 / 8,127 / 19 / 119,183 ms |
+| 2 | 30,412 / 432 / 1 / 9,266 ms | 130,725 / 3,087 / 6 / 42,008 ms |
+| 3 | 30,614 / 528 / 1 / 12,690 ms | 307,355 / 4,862 / 14 / 78,741 ms |
+| **Median** | **30,614 / 528 / 1 / 12,690 ms** | **307,355 / 4,862 / 14 / 78,741 ms** |
+
+| Median comparison | MCP `patch_nodes` | HyperFrames source batch | Result |
+|---|---:|---:|---:|
+| Total tokens | 30,614 | 307,355 | MCP **90.0% lower** |
+| Output tokens | 528 | 4,862 | MCP **89.1% lower** |
+| Uncached input | 1,564 | 4,893 | MCP **68.0% lower** |
+| Tool calls | 1 | 14 | 13 fewer turns |
+| Wall time | 12,690 ms | 78,741 ms | MCP **6.20x faster** |
+
+The native MCP path stayed near 30k total tokens when moving from one property to two
+nodes/properties, while free-form HTML editing increased by about 4.15x in the median and
+showed large trajectory variance (6–19 tools). One MCP trial chose to call `inspect_scene`
+before `patch_nodes` and used two calls; the other two submitted the atomic patch directly.
+This variance is retained in the raw runs rather than discarded.
+
 ## Scope
 
-These trials measure one tiny fill edit with one model, Codex runtime/system prompt,
+These trials measure one tiny task with one model, Codex runtime/system prompt,
 workspace or MCP tools, tool outputs and retries. They exclude rendering, video encoding
 and human review. They do not establish a general token advantage for arbitrary HTML,
 complex scenes, multi-file projects or other models. The next step is to repeat the
-structured MCP arm with multi-node edits, tool errors/retries, more models and completed
+structured MCP arm with failed-tool recovery, larger scenes, more models and completed
 rendering verification.
 
 ## Reproduce
@@ -128,3 +157,6 @@ node scripts/codex-tool-trial.mjs `
   --model deepseek-v4-pro `
   --out-dir target/bench/codex-tool-trials/mcp-reproduction
 ```
+
+Reproduce the two-node atomic comparison with
+`--arms mcp_batch,hyperframes_batch --repetitions 3` and the same output option.

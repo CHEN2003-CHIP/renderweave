@@ -25,6 +25,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer
   total tokens than tool-based HyperFrames editing and 68.2% fewer than shell CLI patch.
+- Atomic MCP `patch_nodes` two-node/two-property trials: 3/3 success, 90.0% fewer total
+  tokens, 89.1% fewer output tokens and 6.20x lower wall time than source-file editing.
 - Ubuntu, Windows and macOS CI plus a dedicated real-FFmpeg job.
 
 ## Next engineering gates
@@ -39,8 +41,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 6. Chromium compatibility backend with pinned fonts/renderer and conformance corpus.
 7. Repeat the initial same-size HyperFrames comparison across larger fixtures and matched
    visual/codec quality, then add the pinned Chromium backend itself.
-8. Extend the successful structured-MCP token gate beyond one tiny fill edit to multi-node
-   edits, error/retry handling, several models, rendering success and total task cost.
+8. Extend the successful structured-MCP token gate to failed-tool recovery, larger and
+   multi-file scenes, several models, rendering success and total task cost.
 9. Extend the GPU fragment prototype to blend/depth/stencil/masks, multiple draws,
    persistent pipelines/resources, broader conformance corpus and dedicated VRAM metrics.
 
