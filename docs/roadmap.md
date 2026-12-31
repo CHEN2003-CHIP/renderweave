@@ -244,8 +244,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   deterministic WebRuntime headless suite passes 40/40. Evidence is in
   `docs/results/canvas-png-export.md`; no new performance or token claim.
 - Canvas letterSpacing and wordSpacing are stateful Rust text controls used by
-  measureText, solid/gradient fill and stroke outlines, with save/restore, reset, px/normal
-  parsing and invalid-value retention. Metric deltas and rendered width growth are
+  measureText, solid/gradient fill and stroke outlines, with save/restore, reset,
+  px/em/rem/percent/normal parsing and invalid-value retention. Metric deltas and rendered width growth are
   asserted; the deterministic headless suite passes 43/43. Evidence is in
   `docs/results/canvas-text-spacing.md`; no performance or token claim.
 - Reusable Path2D objects now record compact commands in JS and decode to temporary Rust

@@ -586,8 +586,8 @@ profiles or unrelated Chromium services:
   headline. Functional evidence is in
   [canvas-gradient-fill-text.md](docs/results/canvas-gradient-fill-text.md).
   Canvas `letterSpacing` and `wordSpacing` now affect glyph advances in measureText,
-  solid/gradient fillText and strokeText, with save/restore and reset support and px/normal
-  parsing. The CPU suite passes **43/43** with both metric growth and rendered-width
+  solid/gradient fillText and strokeText, with save/restore and reset support and
+  px/em/rem/percent/normal parsing. The CPU suite passes **43/43** with both metric growth and rendered-width
   assertions; evidence is in [canvas-text-spacing.md](docs/results/canvas-text-spacing.md).
   Canvas2D `createPattern` now snapshots Canvas or decoded-Image pixels into an owned
   premultiplied TinySkia pattern for `repeat` tiling. Pattern identity survives save and

@@ -809,6 +809,14 @@ fn canvas_text_spacing_updates_metrics_rendered_width_and_save_restore() {
             if (ctx.letterSpacing !== '4px' || letters < base + 10 || words < letters + 10) throw new Error('spacing metrics: ' + [base, letters, words]);
             ctx.restore();
             if (ctx.letterSpacing !== '0px' || ctx.wordSpacing !== '0px') throw new Error('spacing restore');
+            ctx.font = '700 40px Arial';
+            const relativeBase = ctx.measureText('A B').width;
+            ctx.save(); ctx.letterSpacing = '0.25em';
+            const emLetters = ctx.measureText('A B').width;
+            ctx.wordSpacing = '50%';
+            const percentWords = ctx.measureText('A B').width;
+            if (ctx.letterSpacing !== '10px' || ctx.wordSpacing !== '20px' || emLetters < relativeBase + 20 || percentWords < emLetters + 15) throw new Error('relative spacing: ' + [relativeBase, emLetters, percentWords]);
+            ctx.restore();
             ctx.fillText('AB', 10, 46);
             ",
         )

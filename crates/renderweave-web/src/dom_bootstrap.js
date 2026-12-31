@@ -576,11 +576,16 @@ function __readMatrix2D(value) {
     return values;
 }
 
-function __parseCanvasSpacing(value) {
+function __parseCanvasSpacing(value, fontSize) {
     const source = String(value).trim();
     if (source === '' || source.toLowerCase() === 'normal') return 0;
-    const match = /^(-?(?:\d+(?:\.\d*)?|\.\d+))(?:px)?$/i.exec(source);
-    return match ? Number(match[1]) : null;
+    const match = /^(-?(?:\d+(?:\.\d*)?|\.\d+))(px|em|rem|%)?$/i.exec(source);
+    if (!match) return null;
+    const amount = Number(match[1]), unit = (match[2] || 'px').toLowerCase();
+    if (unit === 'px') return amount;
+    if (unit === 'em') return amount * fontSize;
+    if (unit === 'rem') return amount * 16;
+    return amount * fontSize / 100;
 }
 
 class __RWPath2D {
@@ -769,9 +774,9 @@ class __RWCanvasRenderingContext2D {
     get imageSmoothingEnabled() { return __rw_canvas_image_smoothing(this.__handle); }
     set imageSmoothingEnabled(value) { __rw_canvas_set_image_smoothing(this.__handle, !!value); }
     get letterSpacing() { return __rw_canvas_letter_spacing(this.__handle) + 'px'; }
-    set letterSpacing(value) { const parsed = __parseCanvasSpacing(value); if (parsed !== null) __rw_canvas_set_letter_spacing(this.__handle, parsed); }
+    set letterSpacing(value) { const size = Number((/(\d+(?:\.\d+)?)px/i.exec(this.font) || [0, 10])[1]); const parsed = __parseCanvasSpacing(value, size); if (parsed !== null) __rw_canvas_set_letter_spacing(this.__handle, parsed); }
     get wordSpacing() { return __rw_canvas_word_spacing(this.__handle) + 'px'; }
-    set wordSpacing(value) { const parsed = __parseCanvasSpacing(value); if (parsed !== null) __rw_canvas_set_word_spacing(this.__handle, parsed); }
+    set wordSpacing(value) { const size = Number((/(\d+(?:\.\d+)?)px/i.exec(this.font) || [0, 10])[1]); const parsed = __parseCanvasSpacing(value, size); if (parsed !== null) __rw_canvas_set_word_spacing(this.__handle, parsed); }
     get direction() { return this.__direction; }
     set direction(value) { this.__direction = String(value); }
     get shadowColor() { return this.__shadowColor; }
