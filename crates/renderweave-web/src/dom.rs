@@ -627,9 +627,6 @@ impl ScriptedWebDocument {
                 Function::new(
                     context.clone(),
                     move |handle: i64, image_id: u32, repetition: String| -> i64 {
-                        if repetition != "repeat" {
-                            return -2;
-                        }
                         let web = state.borrow();
                         let Some(surface) = web.canvas_surface(handle) else {
                             return -1;
@@ -641,6 +638,7 @@ impl ScriptedWebDocument {
                             width,
                             height,
                             pixels.as_ref().clone(),
+                            &repetition,
                         )
                     },
                 )?,

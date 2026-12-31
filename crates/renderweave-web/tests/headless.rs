@@ -1006,9 +1006,6 @@ fn canvas_2d_repeating_pattern_snapshots_canvas_pixels_and_preserves_identity() 
             sourceContext.fillStyle = '#ff00ff'; sourceContext.fillRect(0, 0, 4, 4);
             ctx.fillRect(40, 0, 40, 20);
             ctx.restore();
-            let unsupported = false;
-            try { ctx.createPattern(source, 'repeat-x'); } catch (error) { unsupported = error.name === 'NotSupportedError'; }
-            if (!unsupported) throw new Error('unsupported pattern repetition was accepted');
             let invalid = false;
             try { ctx.createPattern(source, 'stretch'); } catch (error) { invalid = error.name === 'SyntaxError'; }
             if (!invalid) throw new Error('invalid pattern repetition was accepted');
@@ -1055,6 +1052,79 @@ fn canvas_2d_repeating_pattern_snapshots_canvas_pixels_and_preserves_identity() 
     assert_eq!(scaled.pixel(4, 3), Some([0, 255, 0, 255]));
     assert_eq!(scaled.pixel(3, 4), Some([0, 0, 255, 255]));
     assert_eq!(scaled.pixel(4, 4), Some([255, 255, 0, 255]));
+}
+
+#[test]
+fn canvas_2d_pattern_spread_modes_repeat_on_independent_axes_or_clip_to_origin() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 12px; height: 8px; }
+    </style></head><body><canvas width="12" height="8"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 12,
+            height: 8,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            const source = document.createElement('canvas'); source.width = 2; source.height = 2;
+            const sourceContext = source.getContext('2d');
+            sourceContext.fillStyle = '#ff0000'; sourceContext.fillRect(0, 0, 1, 1);
+            sourceContext.fillStyle = '#00ff00'; sourceContext.fillRect(1, 0, 1, 1);
+            sourceContext.fillStyle = '#0000ff'; sourceContext.fillRect(0, 1, 1, 1);
+            sourceContext.fillStyle = '#ffff00'; sourceContext.fillRect(1, 1, 1, 1);
+            globalThis.__repeatX = ctx.createPattern(source, 'repeat-x');
+            globalThis.__repeatY = ctx.createPattern(source, 'repeat-y');
+            globalThis.__noRepeat = ctx.createPattern(source, 'no-repeat');
+            ctx.imageSmoothingEnabled = false; ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, 12, 8); ctx.fillStyle = __repeatX; ctx.fillRect(0, 0, 12, 8);
+            ",
+        )
+        .unwrap();
+    let repeat_x = document.render_at_time(0.0).unwrap();
+    assert_eq!(repeat_x.pixel(0, 0), Some([255, 0, 0, 255]));
+    assert_eq!(repeat_x.pixel(1, 0), Some([0, 255, 0, 255]));
+    assert_eq!(repeat_x.pixel(2, 0), Some([255, 0, 0, 255]));
+    assert_eq!(repeat_x.pixel(0, 1), Some([0, 0, 255, 255]));
+    assert_eq!(repeat_x.pixel(1, 1), Some([255, 255, 0, 255]));
+    assert_eq!(repeat_x.pixel(0, 2), Some([0, 0, 0, 255]));
+
+    document
+        .execute(
+            r"
+            ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 12, 8);
+            ctx.fillStyle = __repeatY; ctx.fillRect(0, 0, 12, 8);
+            ",
+        )
+        .unwrap();
+    let repeat_y = document.render_at_time(1.0).unwrap();
+    assert_eq!(repeat_y.pixel(0, 0), Some([255, 0, 0, 255]));
+    assert_eq!(repeat_y.pixel(1, 0), Some([0, 255, 0, 255]));
+    assert_eq!(repeat_y.pixel(0, 1), Some([0, 0, 255, 255]));
+    assert_eq!(repeat_y.pixel(0, 2), Some([255, 0, 0, 255]));
+    assert_eq!(repeat_y.pixel(0, 3), Some([0, 0, 255, 255]));
+    assert_eq!(repeat_y.pixel(2, 0), Some([0, 0, 0, 255]));
+
+    document
+        .execute(
+            r"
+            ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 12, 8);
+            __noRepeat.setTransform({ e: 4 }); ctx.fillStyle = __noRepeat; ctx.fillRect(0, 0, 12, 8);
+            ",
+        )
+        .unwrap();
+    let no_repeat = document.render_at_time(2.0).unwrap();
+    assert_eq!(no_repeat.pixel(0, 0), Some([0, 0, 0, 255]));
+    assert_eq!(no_repeat.pixel(4, 0), Some([255, 0, 0, 255]));
+    assert_eq!(no_repeat.pixel(5, 0), Some([0, 255, 0, 255]));
+    assert_eq!(no_repeat.pixel(4, 1), Some([0, 0, 255, 255]));
+    assert_eq!(no_repeat.pixel(6, 0), Some([0, 0, 0, 255]));
+    assert_eq!(no_repeat.pixel(4, 2), Some([0, 0, 0, 255]));
 }
 
 #[test]

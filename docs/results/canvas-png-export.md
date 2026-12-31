@@ -38,6 +38,6 @@ The Web Canvas element now exports its current backing store as PNG through both
 - unsupported `toBlob` MIME types yield `null`, and a non-function callback throws
   `TypeError`.
 
-The complete deterministic WebRuntime headless suite passes **37/37**. Export is product
+The complete deterministic WebRuntime headless suite currently passes **38/38**. Export is product
 capability evidence rather than a release-performance or token claim; JPEG/WebP output and
 complete MIME Blob semantics remain separate gaps.

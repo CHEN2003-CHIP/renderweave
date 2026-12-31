@@ -696,13 +696,17 @@ pattern pixels only for a draw and applies current image smoothing and global al
 fill/stroke identity and save/restore are preserved, and paths, strokes and vector text
 all use the same shader. Tests tile a four-color Canvas at integer coordinates, verify
 the second tile and object identity, mutate the source, and confirm existing/current
-pattern regions remain identical. The deterministic headless suite passes 36/36. The
+pattern regions remain identical. The deterministic headless suite now passes 38/38. The
 animated patterned-text fixture emits two distinct frames and both source colors.
 `CanvasPattern.setTransform` now accepts a finite `DOMMatrix2DInit`-shaped object and
 stores its affine matrix with the owned pattern; TinySkia receives it as the pattern
 shader transform. The same headless test verifies a two-pixel translation, 2x tile scale
-on both axes and non-finite rejection. `repeat-x`, `repeat-y` and `no-repeat` are not yet
-implemented and are reported explicitly. Evidence is in
+on both axes and non-finite rejection. `repeat-x`, `repeat-y` and `no-repeat` synthesize
+transparent repeat periods sized from the Canvas rectangle inverse-mapped through both
+affine transforms; results are cached until transforms or dimensions change. A second
+test verifies independent-axis tiling and translated no-repeat origin clipping. The CPU
+suite passes 38/38. Safety caps are 65,536 per dimension and 64 Mi-pixels; larger mapped
+periods paint transparent. Evidence is in
 `docs/results/canvas-repeating-pattern.md`; no performance/token claim is added.
 
 Canvas PNG export is now available through `toDataURL` and asynchronous `toBlob`.
@@ -712,7 +716,7 @@ image crate PNG encoder. Data URLs are deterministic base64 strings. Blob callba
 queued as microtasks and receive a compact binary Blob with PNG MIME type; unsupported
 formats return `data:,` or null. Tests roundtrip a half-transparent RGBA fill through
 data URL -> Image -> second Canvas -> getImageData, check the PNG signature and callback
-error behavior. The deterministic headless suite passes 37/37. JPEG/WebP encoders and a
+error behavior. The deterministic headless suite passes 38/38. JPEG/WebP encoders and a
 complete multipart/text Blob implementation remain open. Evidence is in
 `docs/results/canvas-png-export.md`; this is product capability rather than a new
 performance or token result.

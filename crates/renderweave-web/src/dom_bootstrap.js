@@ -679,10 +679,6 @@ class __RWCanvasRenderingContext2D {
             const error = new Error('invalid CanvasPattern repetition');
             error.name = 'SyntaxError'; throw error;
         }
-        if (repetition !== 'repeat') {
-            const error = new Error('RenderWeave Canvas2D patterns currently support only repeat');
-            error.name = 'NotSupportedError'; throw error;
-        }
         let id;
         if (source instanceof __RWCanvasElement) {
             if (!source.__context) source.getContext('2d');

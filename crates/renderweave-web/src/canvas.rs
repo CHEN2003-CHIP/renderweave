@@ -52,8 +52,105 @@ struct CanvasGradient {
 
 #[derive(Clone, Debug)]
 struct CanvasPattern {
-    pixmap: Pixmap,
+    source: Pixmap,
+    tile: Option<Pixmap>,
     transform: Transform,
+    repetition: CanvasPatternRepetition,
+    prepared_for: Option<(u32, u32, Transform)>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CanvasPatternRepetition {
+    Repeat,
+    RepeatX,
+    RepeatY,
+    NoRepeat,
+}
+
+impl CanvasPattern {
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    fn prepare(&mut self, canvas_transform: Transform, canvas_width: u32, canvas_height: u32) {
+        if self.repetition == CanvasPatternRepetition::Repeat
+            || self.prepared_for == Some((canvas_width, canvas_height, canvas_transform))
+        {
+            return;
+        }
+        self.prepared_for = Some((canvas_width, canvas_height, canvas_transform));
+        let (Some(canvas_inverse), Some(pattern_inverse)) =
+            (canvas_transform.invert(), self.transform.invert())
+        else {
+            self.tile = None;
+            return;
+        };
+        let mut min_x = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for (x, y) in [
+            (0.0, 0.0),
+            (canvas_width as f32, 0.0),
+            (0.0, canvas_height as f32),
+            (canvas_width as f32, canvas_height as f32),
+        ] {
+            let mut point = Point::from_xy(x, y);
+            canvas_inverse.map_point(&mut point);
+            pattern_inverse.map_point(&mut point);
+            min_x = min_x.min(point.x);
+            max_x = max_x.max(point.x);
+            min_y = min_y.min(point.y);
+            max_y = max_y.max(point.y);
+        }
+        let required = |maximum: f32, minimum: f32, extent: u32| -> Option<u32> {
+            let value = maximum
+                .max(extent as f32 - minimum)
+                .max(extent as f32)
+                .ceil()
+                + 2.0;
+            let value = u32::try_from(value.max(1.0) as i64).ok()?;
+            (value <= 65_536).then_some(value)
+        };
+        let (Some(required_width), Some(required_height)) = (
+            required(max_x, min_x, self.source.width()),
+            required(max_y, min_y, self.source.height()),
+        ) else {
+            self.tile = None;
+            return;
+        };
+        let (width, height) = match self.repetition {
+            CanvasPatternRepetition::Repeat => unreachable!(),
+            CanvasPatternRepetition::RepeatX => (self.source.width(), required_height),
+            CanvasPatternRepetition::RepeatY => (required_width, self.source.height()),
+            CanvasPatternRepetition::NoRepeat => (required_width, required_height),
+        };
+        if u64::from(width)
+            .checked_mul(u64::from(height))
+            .is_none_or(|pixels| pixels > 64 * 1024 * 1024)
+        {
+            self.tile = None;
+            return;
+        }
+        let Some(mut tile) = Pixmap::new(width, height) else {
+            self.tile = None;
+            return;
+        };
+        let source_width = self.source.width();
+        let row_bytes = source_width as usize * 4;
+        for row in 0..self.source.height() as usize {
+            let source_start = row * row_bytes;
+            let target_start = row * width as usize * 4;
+            tile.data_mut()[target_start..target_start + row_bytes]
+                .copy_from_slice(&self.source.data()[source_start..source_start + row_bytes]);
+        }
+        self.tile = Some(tile);
+    }
+
+    fn pixmap(&self) -> Option<&Pixmap> {
+        if self.repetition == CanvasPatternRepetition::Repeat {
+            Some(&self.source)
+        } else {
+            self.tile.as_ref()
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -2273,11 +2370,11 @@ impl CanvasSurface {
     }
 
     pub(crate) fn create_pattern_from_canvas(&self, source: &Self, repetition: &str) -> i64 {
-        if repetition != "repeat" {
+        if !matches!(repetition, "repeat" | "repeat-x" | "repeat-y" | "no-repeat") {
             return -2;
         }
         let (width, height, pixels) = source.snapshot();
-        self.create_pattern_from_premultiplied(width, height, pixels.0.clone())
+        self.create_pattern_from_premultiplied(width, height, pixels.0.clone(), repetition)
     }
 
     pub(crate) fn create_pattern_from_premultiplied(
@@ -2285,7 +2382,15 @@ impl CanvasSurface {
         width: u32,
         height: u32,
         pixels: Vec<u8>,
+        repetition: &str,
     ) -> i64 {
+        let repetition = match repetition {
+            "repeat" => CanvasPatternRepetition::Repeat,
+            "repeat-x" => CanvasPatternRepetition::RepeatX,
+            "repeat-y" => CanvasPatternRepetition::RepeatY,
+            "no-repeat" => CanvasPatternRepetition::NoRepeat,
+            _ => return -2,
+        };
         let Some(size) = IntSize::from_wh(width, height) else {
             return -1;
         };
@@ -2298,8 +2403,11 @@ impl CanvasSurface {
         inner.patterns.insert(
             id,
             CanvasPattern {
-                pixmap,
+                source: pixmap,
+                tile: None,
                 transform: Transform::identity(),
+                repetition,
+                prepared_for: None,
             },
         );
         i64::from(id)
@@ -2316,6 +2424,7 @@ impl CanvasSurface {
         target.transform = Transform::from_row(
             matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5],
         );
+        target.prepared_for = None;
         true
     }
 
@@ -2607,6 +2716,13 @@ impl CanvasInner {
         self.snapshot = None;
     }
 
+    fn prepare_pattern_paints(&mut self) {
+        let transform = self.state.transform;
+        for pattern in self.patterns.values_mut() {
+            pattern.prepare(transform, self.width, self.height);
+        }
+    }
+
     fn paint_for<'a>(
         state: &DrawState,
         gradients: &HashMap<u32, CanvasGradient>,
@@ -2633,9 +2749,11 @@ impl CanvasInner {
                 }
             }
             PaintStyle::Pattern(id) => {
-                if let Some(pattern) = patterns.get(&id) {
+                if let Some(pattern) = patterns.get(&id)
+                    && let Some(pixmap) = pattern.pixmap()
+                {
                     paint.shader = SkiaPattern::new(
-                        pattern.pixmap.as_ref(),
+                        pixmap.as_ref(),
                         SpreadMode::Repeat,
                         if image_smoothing {
                             FilterQuality::Bilinear
@@ -2934,6 +3052,7 @@ impl CanvasSurface {
             let Some(rect) = Rect::from_xywh(x, y, width, height) else {
                 return;
             };
+            inner.prepare_pattern_paints();
             let paint = CanvasInner::paint_for(
                 &inner.state,
                 &inner.gradients,
@@ -2980,6 +3099,7 @@ impl CanvasSurface {
             let Some(path) = builder.finish() else {
                 return;
             };
+            inner.prepare_pattern_paints();
             let paint = CanvasInner::paint_for(
                 &inner.state,
                 &inner.gradients,
@@ -3095,6 +3215,7 @@ impl CanvasSurface {
             } else {
                 FillRule::Winding
             };
+            inner.prepare_pattern_paints();
             let paint = CanvasInner::paint_for(
                 &inner.state,
                 &inner.gradients,
@@ -3116,6 +3237,7 @@ impl CanvasSurface {
             let Some(path) = inner.build_path() else {
                 return;
             };
+            inner.prepare_pattern_paints();
             let paint = CanvasInner::paint_for(
                 &inner.state,
                 &inner.gradients,
@@ -3208,6 +3330,7 @@ impl CanvasSurface {
             else {
                 return 0;
             };
+            inner.prepare_pattern_paints();
             {
                 let CanvasInner {
                     pixmap,
@@ -3351,6 +3474,7 @@ impl CanvasSurface {
         else {
             return 0;
         };
+        inner.prepare_pattern_paints();
         {
             let CanvasInner {
                 pixmap,

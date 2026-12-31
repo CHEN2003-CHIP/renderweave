@@ -563,15 +563,16 @@ profiles or unrelated Chromium services:
   premultiplied TinySkia pattern for `repeat` tiling. Pattern identity survives save and
   restore, later source edits do not alter an existing pattern, and pattern paint works
   for rectangles, paths, strokes and glyph fills through the ordinary Paint path. The
-  CPU WebRuntime suite passes **36/36**. `CanvasPattern.setTransform` accepts a finite
+  CPU WebRuntime suite passes **38/38**. `CanvasPattern.setTransform` accepts a finite
   affine matrix dictionary and drives tile translation/scale/rotation through the pattern
-  shader. Independent-axis/no-repeat spread remains an explicit gap; evidence is in
+  shader. `repeat-x`, `repeat-y` and `no-repeat` use cached synthetic transparent periods
+  sized from inverse-transformed visible bounds; evidence is in
   [canvas-repeating-pattern.md](docs/results/canvas-repeating-pattern.md).
   Canvas backing stores can now be exported through `toDataURL('image/png')` and
   asynchronous `toBlob(callback,'image/png')`. Premultiplied pixels are converted back to
   straight RGBA8 before deterministic PNG encoding; data URLs and Blob payloads roundtrip
   through the runtime's Image loader with semi-transparent color preserved. The CPU
-  WebRuntime headless suite passes **37/37**. JPEG/WebP and full Blob MIME semantics remain
+  WebRuntime headless suite passes **38/38**. JPEG/WebP and full Blob MIME semantics remain
   explicit gaps; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through

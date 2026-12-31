@@ -189,15 +189,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   Image and paints it through TinySkia with `SpreadMode::Repeat`, current smoothing and
   global alpha. Pattern paint identity survives save/restore and can fill paths, strokes
   and text. Four-quadrant pixel tiling and source-mutation snapshot behavior are asserted;
-  the deterministic WebRuntime headless suite passes 36/36. `CanvasPattern.setTransform`
+  the deterministic WebRuntime headless suite passes 38/38. `CanvasPattern.setTransform`
   now applies finite affine pattern matrices, with translated and 2x-scaled tiles checked
-  in rendered frames. Other spread modes remain explicit gaps. Evidence is in
+  in rendered frames. `repeat-x`, `repeat-y` and `no-repeat` use cached transparent
+  synthetic periods sized from inverse-transformed visible bounds, including translated
+  origin clipping. Evidence is in
   `docs/results/canvas-repeating-pattern.md`; no new performance or token claim.
 - Canvas `toDataURL` and asynchronous `toBlob` now export deterministic PNG payloads,
   unpremultiplying the internal RGBA8 buffer before encoding. Semi-transparent pixel data
   roundtrips through the runtime Image loader, and Blob payloads are checked for size,
   MIME type and PNG signature. Unsupported MIME types return explicit null/`data:,`
-  fallbacks. The deterministic WebRuntime headless suite passes 37/37. Evidence is in
+  fallbacks. The deterministic WebRuntime headless suite passes 38/38. Evidence is in
   `docs/results/canvas-png-export.md`; no new performance or token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
