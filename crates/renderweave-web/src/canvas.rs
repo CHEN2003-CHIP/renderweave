@@ -4967,7 +4967,7 @@ fn gpu_native_composite_destination(inner: &CanvasInner) -> Option<Vec<u8>> {
         .pixels
         .as_slice();
     let expected = usize::try_from(width.checked_mul(height)?.checked_mul(4)?).ok()?;
-    if source.len() != expected || !source.chunks_exact(4).all(|pixel| pixel[3] == u8::MAX) {
+    if source.len() != expected {
         return None;
     }
     let row_bytes = usize::try_from(width.checked_mul(4)?).ok()?;

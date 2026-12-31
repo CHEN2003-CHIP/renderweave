@@ -150,6 +150,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   after RenderTarget sampling. A GPU-write-to-CPU-continuation probe produced identical
   CPU/GPU hashes and zero differing pixels. Evidence is in
   `docs/results/three-depth-fbo-benchmark.md`; token accounting is unchanged.
+- Non-opaque RGBA8 RenderTargets now retain raw RGBA hardware blending and reverse row
+  writeback. Three paired 640x360 Standard-PBR transparent-clear runs measured
+  32,847.461 ms CPU versus 1,039.838 ms deferred GPU (31.59x total) and 10,940.075 versus
+  98.109 ms warm frames (111.51x), with maximum channel difference nine at clear alpha
+  0.25. Alpha-zero smoke exposed a 27-level unpremultiplication boundary and is recorded
+  rather than generalized. Evidence is in
+  `docs/results/three-transparent-fbo-benchmark.md`; token accounting is unchanged.
 - WebGL fixed-function blending now passes all four RGB/alpha factors through the DOM
   bridge and evaluates them in one CPU/GPU factor model. Source-over/additive straight and
   premultiplied forms, Multiply, premultiplied Multiply, Screen and Subtractive are

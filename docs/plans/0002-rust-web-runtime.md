@@ -618,6 +618,17 @@ Evidence is in `docs/results/three-depth-fbo-benchmark.md` and
 `docs/results/webgl-fbo-depth-continuation.json`. Stencil, depth textures, other
 renderbuffer formats and asynchronous queues remain open; token accounting is unchanged.
 
+RGBA8 texture framebuffers now need not be opaque. Raw attachment alpha is preserved in
+the top-down seed and reverse writeback, while the default premultiplied canvas keeps its
+opaque-destination requirement. CPU FBO blending evaluates the same raw RGBA bytes as
+hardware. Three paired non-opaque Standard-PBR RenderTarget runs measured 32,847.461 ms
+CPU versus 1,039.838 ms deferred GPU (31.59x total) and 10,940.075 versus 98.109 ms warm
+frames (111.51x). At clear alpha 0.25, final frames differ in 31,833 pixels, mean absolute
+RGB difference 0.103222 and maximum nine levels with none above sixteen. A diagnostic
+clear-alpha-zero run reached 27 levels because final unpremultiplication amplifies
+intermediate rounding; it is retained as a boundary, not promoted as byte-close output.
+Evidence is in `docs/results/three-transparent-fbo-benchmark.md`; no new token claim.
+
 Fixed-function WebGL blending is now factor based rather than represented by one
 `blend_additive` boolean. The bridge forwards source/destination RGB and alpha factors;
 admitted `FUNC_ADD` tuples cover straight and premultiplied SourceOver/Additive, Multiply,

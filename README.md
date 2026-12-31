@@ -522,6 +522,13 @@ profiles or unrelated Chromium services:
   byte-identical CPU/GPU frames and zero differing pixels. Stencil, depth textures and
   other renderbuffer formats remain open; evidence is in
   [three-depth-fbo-benchmark.md](docs/results/three-depth-fbo-benchmark.md).
+  Non-opaque RGBA8 RenderTargets now enter the same raw hardware path: arbitrary alpha is
+  seeded and written back without premultiplied normalization. A transparent-clear
+  Standard-PBR scene measured **32,847.461 ms CPU versus 1,039.838 ms deferred GPU
+  (31.59x total)** and warm frames **10,940.075 versus 98.109 ms (111.51x)**, with maximum
+  channel difference nine at clear alpha 0.25. Alpha-zero rounding was measured at a
+  27-level extreme and is documented separately; evidence is in
+  [three-transparent-fbo-benchmark.md](docs/results/three-transparent-fbo-benchmark.md).
   Native WebGL blending now carries explicit RGB and alpha source/destination factors.
   Straight and premultiplied SourceOver/Additive, Multiply, premultiplied Multiply,
   Screen and Subtractive share one factor engine across GPU pipelines, CPU fragments,
