@@ -835,6 +835,47 @@ fn canvas_text_spacing_updates_metrics_rendered_width_and_save_restore() {
 }
 
 #[test]
+fn canvas_path2d_reuses_paths_for_fill_stroke_clip_and_hit_testing() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 100px; height: 70px; }
+    </style></head><body><canvas width="100" height="70"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 100,
+            height: 70,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            const reusable = new Path2D(); reusable.roundRect(5, 5, 30, 20, 4);
+            ctx.fillStyle = '#06b6d4'; ctx.fill(reusable);
+            ctx.beginPath(); ctx.rect(40, 5, 20, 20); ctx.fillStyle = '#f97316'; ctx.fill();
+            if (!ctx.isPointInPath(reusable, 15, 15) || ctx.isPointInPath(reusable, 50, 50)) throw new Error('Path2D fill hit test');
+            ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2; ctx.stroke(reusable);
+            const composed = new Path2D(); composed.rect(5, 35, 30, 20);
+            const copy = new Path2D(composed); copy.rect(40, 35, 20, 20);
+            ctx.fillStyle = '#22c55e'; ctx.fill(copy);
+            const clip = new Path2D(); clip.rect(65, 35, 20, 20);
+            ctx.save(); ctx.clip(clip); ctx.fillStyle = '#3b82f6'; ctx.fillRect(0, 0, 100, 70); ctx.restore();
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(20, 15), Some([6, 182, 212, 255]));
+    assert_eq!(frame.pixel(50, 15), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(5, 15), Some([239, 68, 68, 255]));
+    assert_eq!(frame.pixel(15, 45), Some([34, 197, 94, 255]));
+    assert_eq!(frame.pixel(50, 45), Some([34, 197, 94, 255]));
+    assert_eq!(frame.pixel(70, 45), Some([59, 130, 246, 255]));
+    assert_eq!(frame.pixel(86, 45), Some([0, 0, 0, 255]));
+}
+
+#[test]
 fn canvas_2d_stroke_text_uses_vector_outlines_width_join_and_paint() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }

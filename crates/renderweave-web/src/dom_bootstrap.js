@@ -583,6 +583,37 @@ function __parseCanvasSpacing(value) {
     return match ? Number(match[1]) : null;
 }
 
+class __RWPath2D {
+    constructor(initializer = undefined) {
+        this.__commands = [];
+        if (initializer instanceof __RWPath2D) this.__commands = initializer.__commands.map(command => command.slice());
+        else if (initializer !== undefined) { const error = new Error('SVG-path Path2D initialization is not implemented'); error.name = 'NotSupportedError'; throw error; }
+    }
+    __add(tag, ...values) { this.__commands.push([tag, ...values.map(Number)]); }
+    __encode() { return this.__commands.flat(); }
+    moveTo(x, y) { this.__add(0, x, y); }
+    lineTo(x, y) { this.__add(1, x, y); }
+    quadraticCurveTo(cx, cy, x, y) { this.__add(2, cx, cy, x, y); }
+    bezierCurveTo(c1x, c1y, c2x, c2y, x, y) { this.__add(3, c1x, c1y, c2x, c2y, x, y); }
+    closePath() { this.__add(4); }
+    rect(x, y, width, height) { this.__add(5, x, y, width, height); }
+    ellipse(x, y, radiusX, radiusY, rotation, startAngle, endAngle, anticlockwise = false) { this.__add(6, x, y, radiusX, radiusY, rotation, startAngle, endAngle, anticlockwise ? 1 : 0); }
+    arc(x, y, radius, startAngle, endAngle, anticlockwise = false) { this.ellipse(x, y, radius, radius, 0, startAngle, endAngle, anticlockwise); }
+    roundRect(x, y, width, height, radii = 0) {
+        let entries = typeof radii === 'number' ? [radii] : Array.from(radii, Number);
+        if (!entries.length) throw new RangeError('roundRect radii must not be empty');
+        entries = entries.slice(0, 4).map(Number);
+        if (entries.some(value => !Number.isFinite(value) || value < 0)) throw new RangeError('roundRect radii must be finite and non-negative');
+        const corners = entries.length === 1 ? Array(4).fill(entries[0]) : entries.length === 2 ? [entries[0], entries[1], entries[0], entries[1]] : entries.length === 3 ? [entries[0], entries[1], entries[2], entries[1]] : entries;
+        this.__add(7, x, y, width, height, ...corners);
+    }
+    addPath(path, transform = undefined) {
+        if (!(path instanceof __RWPath2D)) throw new TypeError('addPath expects Path2D');
+        if (transform !== undefined) { const error = new Error('Path2D.addPath matrix transforms are not implemented'); error.name = 'NotSupportedError'; throw error; }
+        for (const command of path.__commands) this.__commands.push(command.slice());
+    }
+}
+
 class __RWCanvasRenderingContext2D {
     constructor(canvas, handle) {
         Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
@@ -675,13 +706,13 @@ class __RWCanvasRenderingContext2D {
     isContextLost() { return false; }
     resetTransform() { __rw_canvas_reset_transform(this.__handle); }
     isPointInPath(x, y, fillRule = 'nonzero') {
-        if (x && typeof x === 'object') { const error = new Error('Path2D hit testing is not implemented'); error.name = 'NotSupportedError'; throw error; }
+        if (x instanceof __RWPath2D) { const rule = arguments.length >= 4 ? arguments[3] : fillRule; return __rw_canvas_point_in_path_data(this.__handle, x.__encode(), Number(y), Number(arguments[2]), String(rule) === 'evenodd'); }
         fillRule = String(fillRule);
         if (fillRule !== 'nonzero' && fillRule !== 'evenodd') throw new TypeError('unknown fill rule');
         return __rw_canvas_is_point_in_path(this.__handle, Number(x), Number(y), fillRule === 'evenodd');
     }
     isPointInStroke(x, y) {
-        if (x && typeof x === 'object') { const error = new Error('Path2D hit testing is not implemented'); error.name = 'NotSupportedError'; throw error; }
+        if (x instanceof __RWPath2D) { const error = new Error('Path2D stroke hit testing is not implemented'); error.name = 'NotSupportedError'; throw error; }
         return __rw_canvas_is_point_in_stroke(this.__handle, Number(x), Number(y));
     }
     getTransform() { const values = __rw_canvas_transform_values(this.__handle); return values.length === 6 ? new __RWDOMMatrix(values) : new __RWDOMMatrix(); }
@@ -714,9 +745,15 @@ class __RWCanvasRenderingContext2D {
     }
     arc(x, y, radius, startAngle, endAngle, anticlockwise = false) { __rw_canvas_arc(this.__handle, Number(x), Number(y), Number(radius), Number(startAngle), Number(endAngle), anticlockwise ? 1 : 0); }
     ellipse(x, y, radiusX, radiusY, rotation, startAngle, endAngle, anticlockwise = false) { __rw_canvas_ellipse(this.__handle, [Number(x), Number(y), Number(radiusX), Number(radiusY), Number(rotation), Number(startAngle), Number(endAngle), anticlockwise ? 1 : 0]); }
-    fill(fillRule = 'nonzero') { if (String(fillRule) === 'evenodd') __rw_canvas_fill_evenodd(this.__handle); else __rw_canvas_fill_default(this.__handle); }
-    stroke() { __rw_canvas_stroke(this.__handle); }
-    clip(fillRule = 'nonzero') { if (String(fillRule) === 'evenodd') __rw_canvas_clip_evenodd(this.__handle); else __rw_canvas_clip_default(this.__handle); }
+    fill(fillRule = 'nonzero') {
+        if (fillRule instanceof __RWPath2D) { const rule = arguments.length > 1 ? arguments[1] : 'nonzero'; __rw_canvas_fill_path_data(this.__handle, fillRule.__encode(), String(rule) === 'evenodd'); return; }
+        if (String(fillRule) === 'evenodd') __rw_canvas_fill_evenodd(this.__handle); else __rw_canvas_fill_default(this.__handle);
+    }
+    stroke(path = undefined) { if (path instanceof __RWPath2D) __rw_canvas_stroke_path_data(this.__handle, path.__encode()); else __rw_canvas_stroke(this.__handle); }
+    clip(fillRule = 'nonzero') {
+        if (fillRule instanceof __RWPath2D) { const rule = arguments.length > 1 ? arguments[1] : 'nonzero'; __rw_canvas_clip_path_data(this.__handle, fillRule.__encode(), String(rule) === 'evenodd'); return; }
+        if (String(fillRule) === 'evenodd') __rw_canvas_clip_evenodd(this.__handle); else __rw_canvas_clip_default(this.__handle);
+    }
     fillText(text, x, y) {
         const status = __rw_canvas_fill_text(this.__handle, String(text), Number(x), Number(y));
         if (status === 0) return;
@@ -2091,6 +2128,7 @@ globalThis.CanvasPattern = __RWCanvasPattern;
 globalThis.Blob = __RWBlob;
 globalThis.DOMMatrixReadOnly = __RWDOMMatrixReadOnly;
 globalThis.DOMMatrix = __RWDOMMatrix;
+globalThis.Path2D = __RWPath2D;
 globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;

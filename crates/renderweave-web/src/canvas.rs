@@ -2890,27 +2890,7 @@ impl CanvasInner {
     }
 
     fn build_path(&self) -> Option<Path> {
-        if self.path.is_empty() {
-            return None;
-        }
-        let mut builder = PathBuilder::new();
-        for command in &self.path {
-            match *command {
-                PathCommand::MoveTo(x, y) => builder.move_to(x, y),
-                PathCommand::LineTo(x, y) => builder.line_to(x, y),
-                PathCommand::QuadTo(x1, y1, x, y) => builder.quad_to(x1, y1, x, y),
-                PathCommand::CubicTo(x1, y1, x2, y2, x, y) => {
-                    builder.cubic_to(x1, y1, x2, y2, x, y);
-                }
-                PathCommand::Rect(x, y, width, height) => {
-                    if let Some(rect) = Rect::from_xywh(x, y, width, height) {
-                        builder.push_rect(rect);
-                    }
-                }
-                PathCommand::Close => builder.close(),
-            }
-        }
-        builder.finish()
+        build_path_commands(&self.path)
     }
 
     fn stroke_style(&self) -> Stroke {
@@ -3498,6 +3478,145 @@ impl CanvasSurface {
                 inner.state.clip = Some(mask);
             }
         });
+    }
+
+    pub(crate) fn fill_encoded_path(&self, encoded: &[f32], even_odd: bool) -> bool {
+        let Some(commands) = decode_path_commands(encoded) else {
+            return false;
+        };
+        let Some(path) = build_path_commands(&commands) else {
+            return false;
+        };
+        let mut inner = self.lock();
+        inner.prepare_pattern_paints();
+        {
+            let CanvasInner {
+                pixmap,
+                state,
+                gradients,
+                patterns,
+                image_smoothing,
+                ..
+            } = &mut *inner;
+            let paint =
+                CanvasInner::paint_for(state, gradients, patterns, *image_smoothing, state.fill);
+            pixmap.fill_path(
+                &path,
+                &paint,
+                if even_odd {
+                    FillRule::EvenOdd
+                } else {
+                    FillRule::Winding
+                },
+                state.transform,
+                state.clip.as_ref(),
+            );
+        }
+        inner.touch();
+        true
+    }
+
+    pub(crate) fn stroke_encoded_path(&self, encoded: &[f32]) -> bool {
+        let Some(commands) = decode_path_commands(encoded) else {
+            return false;
+        };
+        let Some(path) = build_path_commands(&commands) else {
+            return false;
+        };
+        let mut inner = self.lock();
+        inner.prepare_pattern_paints();
+        {
+            let CanvasInner {
+                pixmap,
+                state,
+                gradients,
+                patterns,
+                image_smoothing,
+                ..
+            } = &mut *inner;
+            let paint =
+                CanvasInner::paint_for(state, gradients, patterns, *image_smoothing, state.stroke);
+            let stroke = Stroke {
+                width: state.line_width,
+                miter_limit: state.miter_limit,
+                line_cap: state.line_cap,
+                line_join: state.line_join,
+                dash: if state.line_dash.is_empty() {
+                    None
+                } else {
+                    StrokeDash::new(state.line_dash.clone(), state.line_dash_offset)
+                },
+            };
+            pixmap.stroke_path(&path, &paint, &stroke, state.transform, state.clip.as_ref());
+        }
+        inner.touch();
+        true
+    }
+
+    pub(crate) fn clip_encoded_path(&self, encoded: &[f32], even_odd: bool) -> bool {
+        let Some(commands) = decode_path_commands(encoded) else {
+            return false;
+        };
+        let Some(path) = build_path_commands(&commands) else {
+            return false;
+        };
+        let mut inner = self.lock();
+        let rule = if even_odd {
+            FillRule::EvenOdd
+        } else {
+            FillRule::Winding
+        };
+        if let Some(mut mask) = inner.state.clip.clone() {
+            mask.intersect_path(&path, rule, true, inner.state.transform);
+            inner.state.clip = Some(mask);
+        } else if let Some(mut mask) = Mask::new(inner.width, inner.height) {
+            mask.fill_path(&path, rule, true, inner.state.transform);
+            inner.state.clip = Some(mask);
+        }
+        true
+    }
+
+    #[allow(clippy::cast_possible_truncation)]
+    pub(crate) fn point_in_encoded_path(
+        &self,
+        encoded: &[f32],
+        x: f32,
+        y: f32,
+        even_odd: bool,
+    ) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
+        let Some(commands) = decode_path_commands(encoded) else {
+            return false;
+        };
+        let Some(path) = build_path_commands(&commands) else {
+            return false;
+        };
+        let inner = self.lock();
+        let (Ok(px), Ok(py)) = (
+            u32::try_from(x.floor() as i64),
+            u32::try_from(y.floor() as i64),
+        ) else {
+            return false;
+        };
+        if px >= inner.width || py >= inner.height {
+            return false;
+        }
+        let Some(mut mask) = Mask::new(inner.width, inner.height) else {
+            return false;
+        };
+        mask.fill_path(
+            &path,
+            if even_odd {
+                FillRule::EvenOdd
+            } else {
+                FillRule::Winding
+            },
+            true,
+            inner.state.transform,
+        );
+        mask.data()[py as usize * inner.width as usize + px as usize] != 0
     }
 
     /// Fills one line of system-font text. Solid paint uses the cached Fontdue coverage
@@ -7078,6 +7197,97 @@ fn append_round_rect(
         path.push(PathCommand::LineTo(x, y));
     }
     path.push(PathCommand::Close);
+}
+
+fn build_path_commands(commands: &[PathCommand]) -> Option<Path> {
+    if commands.is_empty() {
+        return None;
+    }
+    let mut builder = PathBuilder::new();
+    for command in commands {
+        match *command {
+            PathCommand::MoveTo(x, y) => builder.move_to(x, y),
+            PathCommand::LineTo(x, y) => builder.line_to(x, y),
+            PathCommand::QuadTo(x1, y1, x, y) => builder.quad_to(x1, y1, x, y),
+            PathCommand::CubicTo(x1, y1, x2, y2, x, y) => builder.cubic_to(x1, y1, x2, y2, x, y),
+            PathCommand::Rect(x, y, width, height) => {
+                if let Some(rect) = Rect::from_xywh(x, y, width, height) {
+                    builder.push_rect(rect);
+                }
+            }
+            PathCommand::Close => builder.close(),
+        }
+    }
+    builder.finish()
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn decode_path_commands(encoded: &[f32]) -> Option<Vec<PathCommand>> {
+    if encoded.iter().any(|value| !value.is_finite()) {
+        return None;
+    }
+    let mut commands = Vec::new();
+    let mut index = 0;
+    let take = |index: &mut usize, count: usize| -> Option<&[f32]> {
+        let end = index.checked_add(count)?;
+        let values = encoded.get(*index..end)?;
+        *index = end;
+        Some(values)
+    };
+    while index < encoded.len() {
+        let tag = encoded[index] as u32;
+        index += 1;
+        match tag {
+            0 => {
+                let v = take(&mut index, 2)?;
+                commands.push(PathCommand::MoveTo(v[0], v[1]));
+            }
+            1 => {
+                let v = take(&mut index, 2)?;
+                commands.push(PathCommand::LineTo(v[0], v[1]));
+            }
+            2 => {
+                let v = take(&mut index, 4)?;
+                commands.push(PathCommand::QuadTo(v[0], v[1], v[2], v[3]));
+            }
+            3 => {
+                let v = take(&mut index, 6)?;
+                commands.push(PathCommand::CubicTo(v[0], v[1], v[2], v[3], v[4], v[5]));
+            }
+            4 => commands.push(PathCommand::Close),
+            5 => {
+                let v = take(&mut index, 4)?;
+                commands.push(PathCommand::Rect(v[0], v[1], v[2], v[3]));
+            }
+            6 => {
+                let v = take(&mut index, 8)?;
+                append_ellipse(
+                    &mut commands,
+                    v[0],
+                    v[1],
+                    v[2],
+                    v[3],
+                    v[4],
+                    v[5],
+                    v[6],
+                    v[7] != 0.0,
+                );
+            }
+            7 => {
+                let v = take(&mut index, 8)?;
+                append_round_rect(
+                    &mut commands,
+                    v[0],
+                    v[1],
+                    v[2],
+                    v[3],
+                    [v[4], v[5], v[6], v[7]],
+                );
+            }
+            _ => return None,
+        }
+    }
+    Some(commands)
 }
 
 fn current_path_point(path: &[PathCommand]) -> Option<(f32, f32)> {

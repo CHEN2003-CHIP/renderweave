@@ -898,6 +898,60 @@ impl ScriptedWebDocument {
             canvas_void!("__rw_canvas_stroke", |surface| surface.stroke());
             canvas_void!("__rw_canvas_clip_default", |surface| surface.clip(false));
             canvas_void!("__rw_canvas_clip_evenodd", |surface| surface.clip(true));
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_fill_path_data",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, values: Vec<f32>, even_odd: bool| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.fill_encoded_path(&values, even_odd))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_stroke_path_data",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, values: Vec<f32>| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.stroke_encoded_path(&values))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_clip_path_data",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, values: Vec<f32>, even_odd: bool| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.clip_encoded_path(&values, even_odd))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_point_in_path_data",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, values: Vec<f32>, x: f32, y: f32, even_odd: bool| -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.point_in_encoded_path(&values, x, y, even_odd)
+                            })
+                    },
+                )?,
+            )?;
 
             macro_rules! canvas_f32 {
                 ($name:literal, |$surface:ident, $($arg:ident),+| $body:expr) => {{

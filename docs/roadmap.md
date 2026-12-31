@@ -236,6 +236,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   parsing and invalid-value retention. Metric deltas and rendered width growth are
   asserted; the deterministic headless suite passes 43/43. Evidence is in
   `docs/results/canvas-text-spacing.md`; no performance or token claim.
+- Reusable Path2D objects now record compact commands in JS and decode to temporary Rust
+  TinySkia paths for fill, stroke, clip and fill hit testing without changing active path
+  state. Copy construction and untransformed addPath work; rendered pixels verify all
+  four operations. The deterministic headless suite passes 44/44. SVG-string
+  construction, transformed addPath and Path2D stroke hit testing remain explicit gaps.
+  Evidence is in `docs/results/canvas-path2d.md`; no performance or token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer
