@@ -37,8 +37,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   `MeshPhongMaterial` and a two-PointLight scene also pass CPU/GPU gates; one multi-light
   640x360 release pair measured 20.28x total and 21.51x render speedup.
   Smoothstep adds a passing stride-64 SpotLight gate; StandardMaterial BRDF also passes
-  within one-level rounding. PhysicalMaterial clearcoat>0 remains a known CPU interpreter
-  correctness failure despite GPU/chrome agreement, and is not admitted.
+  within one-level rounding. PhysicalMaterial exposed private-global leakage between
+  reused CPU fragment invocations; resetting initialized globals per invocation brings
+  clearcoat within one-level CPU/GPU agreement and adds a passing Physical gate.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

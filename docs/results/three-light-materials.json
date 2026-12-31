@@ -57,24 +57,31 @@
       "channels_differing_by_more_than_one": 0,
       "gpu_render_success": true
     },
-    "physical_failed_cpu_gate": {
+    "physical": {
       "material": "MeshPhysicalMaterial color 0x44aa88, roughness 0.55, metalness 0.2, clearcoat 0.3, clearcoatRoughness 0.2",
       "lights": "ambient plus one directional",
       "resolution": "160x90",
       "frames": 3,
       "cpu_backend": "interpreter",
-      "cpu_gpu_different_pixels": [2663, 2615, 2608],
-      "maximum_channel_difference": [73, 74, 75],
+      "cpu_gpu_different_pixels_after_fix": [202, 200, 196],
+      "maximum_channel_difference_after_fix": 1,
       "clearcoat_zero_cpu_gpu_agree": true,
-      "chrome_last_frame_oracle": {
-        "gpu_different_pixels": 190,
-        "gpu_mean_absolute_channel_difference": 0.0138889,
-        "gpu_psnr_db": 49.5572,
-        "cpu_different_pixels": 2609,
-        "cpu_mean_absolute_channel_difference": 6.768,
-        "cpu_psnr_db": 23.1950
+      "root_cause": "mutable private shader globals accumulated across fragment invocations in a reused CPU runtime",
+      "fix": "restore post-uniform global defaults at every interpreter and compiled-VM entry invocation",
+      "pre_fix_diagnosis": {
+        "cpu_gpu_different_pixels": [2663, 2615, 2608],
+        "maximum_channel_difference": [73, 74, 75],
+        "chrome_last_frame_oracle": {
+          "gpu_different_pixels": 190,
+          "gpu_mean_absolute_channel_difference": 0.0138889,
+          "gpu_psnr_db": 49.5572,
+          "cpu_different_pixels": 2609,
+          "cpu_mean_absolute_channel_difference": 6.768,
+          "cpu_psnr_db": 23.1950
+        }
       },
-      "status": "not admitted as passing; GPU upload and hardware output agree with Chrome, but the CPU interpreter incorrectly computes the clearcoat path"
+      "gpu_render_success": true,
+      "status": "passes CPU and GPU+reconcile gates"
     }
   },
   "release_multi_point_observation": {

@@ -1399,6 +1399,7 @@ fn remap_operation(kind: &mut OpKind, register_base: u32, local_base: u32) -> Op
 
 pub(crate) struct Executor<'texture> {
     globals: Vec<Value>,
+    global_defaults: Vec<Value>,
     pools: Vec<Vec<Frame>>,
     textures: &'texture HashMap<u32, Texture2D<'texture>>,
     discarded: bool,
@@ -1415,6 +1416,7 @@ impl<'texture> Executor<'texture> {
     pub(crate) fn new(runtime: Runtime<'texture>, function_count: usize) -> Self {
         Self {
             globals: runtime.globals,
+            global_defaults: runtime.global_defaults,
             pools: (0..function_count).map(|_| Vec::new()).collect(),
             textures: runtime.textures,
             discarded: false,
@@ -1428,6 +1430,7 @@ impl<'texture> Executor<'texture> {
         entry: usize,
         arguments: &[Value],
     ) -> Result<Option<Value>, ShaderError> {
+        self.globals.clone_from(&self.global_defaults);
         self.discarded = false;
         let value = self.execute(module, plan, entry, arguments)?;
         if self.discarded { Ok(None) } else { Ok(value) }

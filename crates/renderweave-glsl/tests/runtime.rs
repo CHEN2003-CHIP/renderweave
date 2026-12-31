@@ -590,3 +590,28 @@ fn compiled_smoothstep_matches_scalar_and_vector_glsl_semantics() {
         assert!((actual - expected).abs() < 1.0e-6, "{actual} vs {expected}");
     }
 }
+
+#[test]
+fn fragment_invocations_reset_mutable_private_globals() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        vec3 accumulator = vec3(0.0);
+        void addFragmentContribution() { accumulator += vec3(0.25, 0.5, 0.75); }
+        void main() {
+            addFragmentContribution();
+            gl_FragColor = vec4(accumulator, 1.0);
+        }
+        "#,
+    );
+    let textures = HashMap::new();
+    let mut executor = program.fragment_executor(&textures).unwrap();
+    let inputs = HashMap::new();
+    for _ in 0..3 {
+        assert_eq!(
+            executor.execute(&inputs, [0.0; 4]).unwrap(),
+            Some([0.25, 0.5, 0.75, 1.0])
+        );
+    }
+}

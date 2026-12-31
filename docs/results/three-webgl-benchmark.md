@@ -628,16 +628,22 @@ scene uploads `spotLights[1]` as a stride-64 struct and succeeds on both paths; 
 metalness 0.2 also passes both paths; its three debug frames differed at 206 / 201 / 203
 pixels, all by one level.
 
-`MeshPhysicalMaterial` is intentionally recorded as a failed CPU gate. With clearcoat
-enabled, CPU and GPU differ on about 2,600 pixels by up to 73–75 channel levels. Setting
-clearcoat to zero makes CPU and GPU agree. GPU leaf tracing confirms clearcoat=0.3 and
-clearcoatRoughness=0.2 are uploaded correctly. A Chrome SwiftShader screenshot oracle on
-the last frame is close to GPU (190 differing pixels, mean absolute channel difference
-0.0139, PSNR 49.56 dB) and far from CPU (2,609 pixels, mean difference 6.77, PSNR 23.20
-dB). The defect is therefore in the CPU interpreter's Physical/clearcoat evaluation;
-GPU hardware execution and uniform upload are not the source. Physical remains excluded
-from the passing corpus until the interpreter is fixed. Shadows and shadow samplers also
-remain open.
+`MeshPhysicalMaterial` initially exposed a CPU-only failure. With clearcoat enabled, CPU
+and GPU differed on about 2,600 pixels by up to 73–75 channel levels; setting clearcoat
+to zero made them agree. GPU leaf tracing confirmed clearcoat=0.3 and
+clearcoatRoughness=0.2 were uploaded correctly. A Chrome SwiftShader screenshot oracle
+was close to GPU (190 differing pixels, mean absolute channel difference 0.0139, PSNR
+49.56 dB) and far from CPU (2,609 pixels, mean difference 6.77, PSNR 23.20 dB).
+
+The cause was executor lifetime: Physical mutates private shader globals such as
+`clearcoatSpecularDirect` per fragment, but a reused CPU runtime retained those changes
+across invocations. The runtime now snapshots initialized globals after uniforms are
+bound and restores them at every interpreter or compiled-VM entry call. Nonzero global
+initializers are evaluated rather than assumed zero. A regression executes one reused
+fragment executor three times and verifies its private accumulator restarts each time.
+After the fix, Physical CPU/GPU differences are 202 / 200 / 196 pixels with maximum one
+channel level, and the real Three.js Physical gate passes on both paths. Shadows and
+shadow samplers remain open.
 
 ## Rejected GPU changes and the admission boundary
 

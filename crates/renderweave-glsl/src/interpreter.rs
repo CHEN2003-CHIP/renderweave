@@ -19,6 +19,7 @@ const MAX_LOOP_ITERATIONS: usize = 1_000_000;
 
 pub(crate) struct Runtime<'a> {
     pub(crate) globals: Vec<Value>,
+    pub(crate) global_defaults: Vec<Value>,
     locals: Vec<Vec<Value>>,
     discarded: bool,
     pub(crate) textures: &'a HashMap<u32, Texture2D<'a>>,
@@ -98,10 +99,17 @@ pub(crate) fn create_runtime<'a>(
     let globals = module
         .global_variables
         .iter()
-        .map(|(_, global)| Value::zero(module, global.ty))
-        .collect::<Vec<_>>();
+        .map(|(_, global)| {
+            if let Some(init) = global.init {
+                eval_global_expr(module, init)
+            } else {
+                Ok(Value::zero(module, global.ty))
+            }
+        })
+        .collect::<Result<Vec<_>, ShaderError>>()?;
     let mut runtime = Runtime {
         globals,
+        global_defaults: Vec::new(),
         locals: Vec::new(),
         discarded: false,
         textures,
@@ -132,6 +140,7 @@ pub(crate) fn create_runtime<'a>(
         }
         runtime.globals[handle.index()] = converted;
     }
+    runtime.global_defaults.clone_from(&runtime.globals);
     Ok(runtime)
 }
 
@@ -144,6 +153,7 @@ pub(crate) fn run_entry(
         .entry_points
         .first()
         .ok_or_else(|| ShaderError::Runtime("compiled shader has no entry point".to_owned()))?;
+    runtime.globals.clone_from(&runtime.global_defaults);
     runtime.discarded = false;
     let output = call_function(runtime, module, &entry.function, args, FrameKey::Entry)?;
     if runtime.discarded {
