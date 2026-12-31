@@ -1,0 +1,127 @@
+# RenderWeave industrialization scorecard
+
+This page is the audited entry point to current delivery evidence. Every number is tied
+to a fixture and report; it is not a general website or HyperFrames replacement claim.
+
+## Architecture and ownership
+
+| Crate | Responsibility |
+|---|---|
+| `renderweave-ir` | Versioned scene schema and validation |
+| `renderweave-html` | Strict supported HTML/CSS importer with typed unsupported errors |
+| `renderweave-script` | QuickJS scripting, timelines and CSS/GSAP-compatible animation sampling |
+| `renderweave-web` | Blitz DOM/layout, TinySkia Canvas2D, WebGL bridge, scripted runtime, video workers/checkpoints |
+| `renderweave-glsl` | GLSL frontend, deterministic interpreter, Naga→wgpu native fragment pipeline |
+| `renderweave-render` | Rust frame scene rasterization |
+| `renderweave-encode` | RGBA→H.264/FFmpeg boundary and atomic publication |
+| `renderweave-cache` | Verified frame/artifact caches and bounded eviction |
+| `renderweave-agent` / `renderweave-mcp` | Compact semantic editing tools and MCP protocol |
+| `renderweave-cli` / `renderweave-bench` | Product commands and reproducible measurements |
+
+All production crates forbid unsafe Rust. GPU resources, CPU conformance and cache
+ownership stay inside their named crates; evidence fixtures live under `fixtures/web`,
+reproduction scripts under `scripts`, raw JSON and human reports under `docs/results`.
+
+## WebGL performance and conformance
+
+All performance rows below are release-profile, 640x360, three frames, three fresh-process
+pairs on the RTX 4060 Laptop GPU through Vulkan unless stated. They compare Rust CPU and
+Rust deferred/native GPU paths on the same fixture. They are not Chrome timing claims.
+
+| Workload/state | CPU median | Rust GPU median | Total gain | Warm-frame gain | Pixel boundary |
+|---|---:|---:|---:|---:|---|
+| Straight SourceOver + Additive transparency | 30,488.768 ms | 957.724 ms | 31.83x | 108.37x | max 2 |
+| Default canvas depth test, depth write disabled | 30,082.090 ms | 1,030.330 ms | 29.20x | 103.02x | max 2 |
+| RGBA8 FBO + depth renderbuffer, opaque target | 31,757.107 ms | 1,059.729 ms | 29.97x | 104.06x | max 6 after sampling |
+| Screen custom blend | 40,720.461 ms | 1,076.406 ms | 37.83x | 147.54x | max 1 |
+| Subtract RGB / Add Alpha equations | 30,825.643 ms | 980.229 ms | 31.45x | 109.19x | max 1 |
+| Constant color blend + `blendColor` | 30,794.661 ms | 974.676 ms | 31.59x | 109.89x | max 4 |
+| Non-opaque RGBA8 FBO, clear alpha 0.25 | 32,847.461 ms | 1,039.838 ms | 31.59x | 111.51x | max 9, none >16 |
+
+Corresponding raw reports:
+
+- [deferred transparency](results/three-deferred-blend-benchmark.md)
+- [depth-aware default canvas](results/three-depth-native-blend-benchmark.md)
+- [depth-aware FBO](results/three-depth-fbo-benchmark.md)
+- [Screen blend](results/three-screen-blend-benchmark.md)
+- [general equations](results/three-subtract-blend-benchmark.md)
+- [constant blend color](results/three-constant-blend-benchmark.md)
+- [non-opaque FBO](results/three-transparent-fbo-benchmark.md)
+
+Native coverage now includes persistent depth test/write/readback, depth-enabled RGBA8
+FBOs, bottom/top writeback, arbitrary constant-free RGB/Alpha factors, separate Add /
+Subtract / ReverseSubtract / Min / Max equations, dynamic blendColor, color write masks
+(deferred and per-draw), lazy pipeline caching, multi-draw contour reconciliation and raw
+non-opaque FBO alpha. Release GPU integration tests pass **15/15**.
+
+Cold basic-material jobs can still lose to pipeline construction. The 160x90 basic smoke
+showed 7.487 ms warm GPU versus 22.455 ms CPU but a slower 15-frame total because the
+first frame compiled pipelines. Performance is always reported at the measured boundary.
+
+## Canvas2D and visual quality
+
+The deterministic CPU WebRuntime headless suite passes **46/46**. Coverage added around
+the existing Blitz/TinySkia renderer includes:
+
+- source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,
+  CanvasPattern transforms and DOMMatrix/DOMMatrixReadOnly interoperability;
+- concentric radial gradients, arcTo, roundRect, active-path reset and fill/stroke hit
+  testing;
+- solid, gradient and stroked system-font text through cached TrueType/CFF outlines,
+  letterSpacing/wordSpacing, save/restore and reset;
+- reusable Path2D with SVG M/L/H/V/C/S/Q/T/A/Z parsing, affine addPath and fill/stroke/
+  clip hit paths;
+- deterministic PNG, JPEG and lossless WebP data-URL/Blob export with alpha/signature
+  checks.
+
+An independent 96x96 radial-gradient/roundRect fixture compared with installed Chrome
+159 headless (`--disable-gpu`) measured **55.162 dB PSNR**, mean absolute channel
+difference **0.048358**, maximum 34, with 19 of 27,648 channels above four levels and
+four above sixteen. See [Chrome Canvas oracle](results/chrome-canvas-oracle.md). This is
+one external visual fixture; it is not arbitrary-site compatibility or byte identity.
+
+## Token and workflow benefits
+
+These measurements come from real model calls with recorded raw usage. Cached input,
+reasoning and output accounting remain as reported in the source trials.
+
+| Workflow | RenderWeave | HyperFrames/source edit | Token result |
+|---|---:|---:|---|
+| Same 160x100 ten-frame edit→MP4, pro model | 44,748 total / 1,055 output | 91,787 / 2,830 | **51.25% fewer total**, **62.75% fewer output**, 2.04x faster |
+| Same MP4 task, `deepseek-flash` | 59,564 total | 91,519 / 1,031 output | **34.92% fewer total**, **50.92% fewer output**, 2.61x faster |
+| 27-node/two-edit MP4, pro | 44,873 total median | 105,527 | **57.48% fewer**, 2.64x faster |
+| 27-node/two-edit MP4, flash | 60,293 total median | 161,699 | **62.71% fewer**, 2.98x faster |
+| 27-node 6.8 KB large-scene MCP edit | 30,725 total | 233,763 | **86.9% fewer**, 9.41x faster |
+
+The structured MCP arms completed 6/6 per model on the matched video tasks, 5/5 on
+preview/edit tasks and 6/6 on the large-scene task. Failure/recovery trials distinguish
+retry cost, and raw JSON remains under `docs/results/*trials*.json` and
+[tool-trials.md](results/tool-trials.md) / [mp4-trials.md](results/mp4-trials.md).
+Backend GPU speedups do not add token numbers; token claims come only from these model
+workflows.
+
+## Product pipeline
+
+`rweave render-web-preview` and MCP `render_web_preview` return compact PNG+receipts;
+`rweave render-web` and MCP `render_web` produce H.264 video. Request+receipt payloads
+measure 292/374 bytes and 98/119 `cl100k_base` tokens (payload only). Independent workers
+restored frame order and produced byte-identical MP4s. Verified RGBA checkpoints recover
+render progress after restart, and completed-artifact cache hits reduce repeated jobs to
+verification/copy time. The artifact/frame cache budgets are bounded and tested for
+corruption, eviction and atomic repair.
+
+## Open gates before calling the whole goal complete
+
+1. Native GPU stencil test/update and depth-stencil offscreen formats.
+2. Broader browser APIs: shadows, filters, conic/off-center gradients, lossy WebP,
+   complete Blob MIME/text behavior, complete DOMMatrix/Path2D corners.
+3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
+   corpus and repeated quality scores at larger resolutions.
+4. HyperFrames-scale multi-file, media-heavy, audio/video compositions and larger
+   cross-model token trials beyond the current structured-edit fixtures.
+5. Production operations: crash-safe encoder resume, observability, adapter fallback
+   diagnostics and VRAM accounting.
+
+The evidence supports a maturing Rust renderer with strong fixture-specific GPU gains,
+verified token savings on structured editing and high small-fixture visual agreement.
+It does not yet prove universal Chrome or HyperFrames replacement.

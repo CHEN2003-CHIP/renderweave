@@ -18,7 +18,7 @@
 
 [简体中文](#简体中文) · [English](#english)
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [Benchmarks](#measured-results) · [MCP](docs/mcp.md) · [Roadmap](docs/roadmap.md)
+[Quick start](#quick-start) · [Architecture](#architecture) · [Benchmarks](#measured-results) · [Industrialization scorecard](docs/industrialization-scorecard.md) · [MCP](docs/mcp.md) · [Roadmap](docs/roadmap.md)
 
 </div>
 
