@@ -83,18 +83,62 @@ The total-token, output-token, uncached-input and wall-time benefits therefore r
 across both tested models. Absolute totals differ because model input caching and tool
 plans differ.
 
+## Larger source and atomic two-change task
+
+A second matched workload kept the 160x100, 10 fps, one-second video boundary while
+expanding the source to 27 nodes: card, accent, caption and 24 translucent color-gradient
+tiles. The native Scene is 6,821 bytes; its visually aligned HyperFrames document is
+7,122 bytes, compared with 963 bytes for the small-arm HyperFrames document. The model
+made two changes atomically: accent fill to `[0,200,255,255]` / `#00c8ff`, and card
+opacity from 1 to 0.8. The 24 tiles, card geometry, caption and GSAP timing had to remain
+intact. RenderWeave used `patch_nodes` then `render_scene`; HyperFrames edited the larger
+document and rendered through its CLI. The independent validator checked decoded H.264
+properties and all 24 tile IDs/rules.
+
+| Model / metric | RenderWeave MCP | HyperFrames CLI | Difference |
+|---|---:|---:|---:|
+| `deepseek-v4-pro` total tokens | **44,873** | 105,527 | **-57.48%** |
+| Output tokens | **396** | 1,690 | **-76.57%** |
+| Uncached input | **863** | 5,364 | **-83.91%** |
+| Tool calls | **2** | 8 | **-75.0%** |
+| Wall time | **16.9 s** | 44.7 s | **2.64x faster** |
+| `deepseek-flash` total tokens | **60,293** | 161,699 | **-62.71%** |
+| Output tokens | **670** | 1,705 | **-60.70%** |
+| Uncached input | **1,904** | 5,846 | **-67.43%** |
+| Tool calls | **2** | 8 | **-75.0%** |
+| Wall time | **8.9 s** | 26.4 s | **2.98x faster** |
+
+Both models completed 3/3 tasks on each arm. RenderWeave produced the same MP4 SHA-256
+`568da923f146dae7c10a66f4468950dccd4ddb351008a3cd8becc8837a0434c0` in all six runs;
+HyperFrames produced
+`4f6d48521c79d0d50933d6c952b6a8762b10f48843f84faa6c3a0b5bf154345b` in all six.
+MP4 sizes were 4,546 and 4,683 bytes respectively. Decoding the paired pro outputs gave
+SSIM All **0.994440** and average PSNR **44.05 dB**; the remaining difference includes
+rasterization, translucent tile compositing and encoder behavior.
+
+The larger task includes one additional property edit, so small-to-large token changes
+are descriptive rather than a controlled scaling curve. RenderWeave stayed near its
+small-task total (44,748 -> 44,873 pro; 59,564 -> 60,293 flash). HyperFrames medians rose
+from 91,787 -> 105,527 pro and 91,519 -> 161,699 flash. The flash HyperFrames runs were
+121,964 / 229,623 / 161,699 total tokens and 26.4 / 46.6 / 24.9 s, so the median hides
+large plan variance; all raw runs are retained.
+
 ## Boundary
 
 This is the first matched evidence that the native edit-plus-MP4 path saves both total
-model tokens and wall time against an actual HyperFrames render. It is one small scene,
-three repetitions per model and two tested models. It does not establish savings for
-multi-file projects, long or media-heavy compositions, other models or quality-normalized
-codec output. The earlier large-scene results cover editing separately. Larger and more
-complex compositions and encoder-quality normalization remain next gates.
+model tokens and wall time against an actual HyperFrames render. It now covers a small
+scene and a 27-node/two-edit source, three repetitions per arm and two tested models.
+Both videos remain one-second, 160x100 and ten frames. The results do not establish
+savings for multi-file projects, long or media-heavy compositions, other models or
+quality-normalized codec output. Those composition and encoder-quality boundaries remain
+next gates.
 
 Raw events, usage, hashes and probe metadata are retained in
 [`codex-mp4-trials.json`](codex-mp4-trials.json) and
-[`codex-mp4-trials-deepseek-flash.json`](codex-mp4-trials-deepseek-flash.json). The
+[`codex-mp4-trials-deepseek-flash.json`](codex-mp4-trials-deepseek-flash.json). Large-task
+data are in [`codex-mp4-trials-large.json`](codex-mp4-trials-large.json) and
+[`codex-mp4-trials-large-deepseek-flash.json`](codex-mp4-trials-large-deepseek-flash.json).
+The
 portable FFmpeg archive used here
 had SHA-256 `B9BBBB3ACECE000CBEEC994F856649354E52C773807841E78908374B24D658FD`.
 

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; }
+    html, body { width: 160px; height: 100px; overflow: hidden; background: #080c18; }
+    .card { position: absolute; left: 20px; top: 15px; width: 120px; height: 70px; background: #1e293b; }
+    .accent { position: absolute; left: 30px; top: 30px; width: 40px; height: 20px; background: #ffb43c; }
+    .caption { position: absolute; left: 40px; top: 60px; width: 80px; height: 10px; background: rgba(230, 240, 255, 0.862745098); }
+    .tile-00 { position: absolute; left: 4px; top: 72px; width: 10px; height: 8px; background: rgba(30, 80, 200, 0.862745098); }
+    .tile-01 { position: absolute; left: 17px; top: 72px; width: 10px; height: 8px; background: rgba(37, 83, 195, 0.862745098); }
+    .tile-02 { position: absolute; left: 30px; top: 72px; width: 10px; height: 8px; background: rgba(44, 86, 190, 0.862745098); }
+    .tile-03 { position: absolute; left: 43px; top: 72px; width: 10px; height: 8px; background: rgba(51, 89, 185, 0.862745098); }
+    .tile-04 { position: absolute; left: 56px; top: 72px; width: 10px; height: 8px; background: rgba(58, 92, 180, 0.862745098); }
+    .tile-05 { position: absolute; left: 69px; top: 72px; width: 10px; height: 8px; background: rgba(65, 95, 175, 0.862745098); }
+    .tile-06 { position: absolute; left: 82px; top: 72px; width: 10px; height: 8px; background: rgba(72, 98, 170, 0.862745098); }
+    .tile-07 { position: absolute; left: 95px; top: 72px; width: 10px; height: 8px; background: rgba(79, 101, 165, 0.862745098); }
+    .tile-08 { position: absolute; left: 108px; top: 72px; width: 10px; height: 8px; background: rgba(86, 104, 160, 0.862745098); }
+    .tile-09 { position: absolute; left: 121px; top: 72px; width: 10px; height: 8px; background: rgba(93, 107, 155, 0.862745098); }
+    .tile-10 { position: absolute; left: 134px; top: 72px; width: 10px; height: 8px; background: rgba(100, 110, 150, 0.862745098); }
+    .tile-11 { position: absolute; left: 147px; top: 72px; width: 10px; height: 8px; background: rgba(107, 113, 145, 0.862745098); }
+    .tile-12 { position: absolute; left: 4px; top: 83px; width: 10px; height: 8px; background: rgba(114, 116, 140, 0.862745098); }
+    .tile-13 { position: absolute; left: 17px; top: 83px; width: 10px; height: 8px; background: rgba(121, 119, 135, 0.862745098); }
+    .tile-14 { position: absolute; left: 30px; top: 83px; width: 10px; height: 8px; background: rgba(128, 122, 130, 0.862745098); }
+    .tile-15 { position: absolute; left: 43px; top: 83px; width: 10px; height: 8px; background: rgba(135, 125, 125, 0.862745098); }
+    .tile-16 { position: absolute; left: 56px; top: 83px; width: 10px; height: 8px; background: rgba(142, 128, 120, 0.862745098); }
+    .tile-17 { position: absolute; left: 69px; top: 83px; width: 10px; height: 8px; background: rgba(149, 131, 115, 0.862745098); }
+    .tile-18 { position: absolute; left: 82px; top: 83px; width: 10px; height: 8px; background: rgba(156, 134, 110, 0.862745098); }
+    .tile-19 { position: absolute; left: 95px; top: 83px; width: 10px; height: 8px; background: rgba(163, 137, 105, 0.862745098); }
+    .tile-20 { position: absolute; left: 108px; top: 83px; width: 10px; height: 8px; background: rgba(170, 140, 100, 0.862745098); }
+    .tile-21 { position: absolute; left: 121px; top: 83px; width: 10px; height: 8px; background: rgba(177, 143, 95, 0.862745098); }
+    .tile-22 { position: absolute; left: 134px; top: 83px; width: 10px; height: 8px; background: rgba(184, 146, 90, 0.862745098); }
+    .tile-23 { position: absolute; left: 147px; top: 83px; width: 10px; height: 8px; background: rgba(191, 149, 85, 0.862745098); }
+  </style>
+</head>
+<body>
+  <div id="main" data-composition-id="main" data-start="0" data-duration="1" data-fps="10" data-width="160" data-height="100">
+    <div id="card" class="card clip" data-start="0" data-duration="1" data-track-index="0"></div>
+    <div id="accent" class="accent clip" data-start="0" data-duration="1" data-track-index="1"></div>
+    <div id="caption" class="caption clip" data-start="0" data-duration="1" data-track-index="2"></div>
+    <div id="tile-00" class="tile-00 clip" data-start="0" data-duration="1" data-track-index="3"></div>
+    <div id="tile-01" class="tile-01 clip" data-start="0" data-duration="1" data-track-index="4"></div>
+    <div id="tile-02" class="tile-02 clip" data-start="0" data-duration="1" data-track-index="5"></div>
+    <div id="tile-03" class="tile-03 clip" data-start="0" data-duration="1" data-track-index="6"></div>
+    <div id="tile-04" class="tile-04 clip" data-start="0" data-duration="1" data-track-index="7"></div>
+    <div id="tile-05" class="tile-05 clip" data-start="0" data-duration="1" data-track-index="8"></div>
+    <div id="tile-06" class="tile-06 clip" data-start="0" data-duration="1" data-track-index="9"></div>
+    <div id="tile-07" class="tile-07 clip" data-start="0" data-duration="1" data-track-index="10"></div>
+    <div id="tile-08" class="tile-08 clip" data-start="0" data-duration="1" data-track-index="11"></div>
+    <div id="tile-09" class="tile-09 clip" data-start="0" data-duration="1" data-track-index="12"></div>
+    <div id="tile-10" class="tile-10 clip" data-start="0" data-duration="1" data-track-index="13"></div>
+    <div id="tile-11" class="tile-11 clip" data-start="0" data-duration="1" data-track-index="14"></div>
+    <div id="tile-12" class="tile-12 clip" data-start="0" data-duration="1" data-track-index="15"></div>
+    <div id="tile-13" class="tile-13 clip" data-start="0" data-duration="1" data-track-index="16"></div>
+    <div id="tile-14" class="tile-14 clip" data-start="0" data-duration="1" data-track-index="17"></div>
+    <div id="tile-15" class="tile-15 clip" data-start="0" data-duration="1" data-track-index="18"></div>
+    <div id="tile-16" class="tile-16 clip" data-start="0" data-duration="1" data-track-index="19"></div>
+    <div id="tile-17" class="tile-17 clip" data-start="0" data-duration="1" data-track-index="20"></div>
+    <div id="tile-18" class="tile-18 clip" data-start="0" data-duration="1" data-track-index="21"></div>
+    <div id="tile-19" class="tile-19 clip" data-start="0" data-duration="1" data-track-index="22"></div>
+    <div id="tile-20" class="tile-20 clip" data-start="0" data-duration="1" data-track-index="23"></div>
+    <div id="tile-21" class="tile-21 clip" data-start="0" data-duration="1" data-track-index="24"></div>
+    <div id="tile-22" class="tile-22 clip" data-start="0" data-duration="1" data-track-index="25"></div>
+    <div id="tile-23" class="tile-23 clip" data-start="0" data-duration="1" data-track-index="26"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo('#accent', { x: -10 }, { x: 40, duration: 1, ease: 'none' }, 0);
+    tl.fromTo('#caption', { opacity: 0.2 }, { opacity: 1, duration: 1, ease: 'power2.out' }, 0);
+    window.__timelines = window.__timelines || {};
+    window.__timelines.main = tl;
+    tl.seek(0);
+  </script>
+</body>
+</html>

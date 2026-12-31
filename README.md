@@ -102,8 +102,15 @@ cargo run --release -q -p renderweave-cli -- render-html \
   两条成片解码比较为 SSIM All 0.996825、PSNR 46.41 dB。`deepseek-flash` 三轮同任务
   也 6/6 成功：RenderWeave **59,564 / 506 / 2 次 / 7.7 秒**，HyperFrames
   **91,519 / 1,031 / 5 次 / 20.1 秒**，总 token 降 **34.92%**、输出降 **50.92%**、
-  墙钟快 **2.61×**。收益方向在两个模型均复现。它仍是单一小场景的实际成片 TCO 证据，
-  不代表多文件或任意 HyperFrames 项目；方法与边界见
+  墙钟快 **2.61×**。收益方向在两个模型均复现。随后把工作流扩大到 **27 节点**原生
+  Scene（6,821 B）/ 7,122 B HyperFrames 源码，原子修改 accent 与 card opacity、保留
+  24 个 tile 并交付同类 MP4。`deepseek-v4-pro` 中位为 RenderWeave
+  **44,873 总 / 396 输出 / 2 调用 / 16.9 秒**，HyperFrames
+  **105,527 / 1,690 / 8 次 / 44.7 秒**，总 token 降 **57.48%**、输出降 **76.57%**、
+  墙钟快 **2.64×**；`deepseek-flash` 为 **60,293 / 670 / 2 / 8.9 秒** 对
+  **161,699 / 1,705 / 8 / 26.4 秒**，总 token 降 **62.71%**、墙钟快 **2.98×**。
+  两个场景、两个模型共 24/24 成片成功；它不代表多文件、长视频或任意 HyperFrames
+  项目，方法与原始波动见
   [MP4 配对报告](docs/results/mp4-trials.md)。
 - 跨模型 `deepseek-flash` 三轮四组全部成功：单属性 MCP 总 token 比 HyperFrames 编辑低
   **55.2%**、墙钟快 **3.17×**；双节点原子 MCP 低 **52.5%**、墙钟快 **2.01×**。两种模型
@@ -520,8 +527,16 @@ measured SSIM All 0.996825 / PSNR 46.41 dB. A `deepseek-flash` replication also 
 6/6: RenderWeave used **59,564 total / 506 output tokens, two calls and 7.7 s**, versus
 HyperFrames **91,519 / 1,031, five calls and 20.1 s**, reducing total tokens **34.92%**,
 output tokens **50.92%** and wall time **2.61x**. The direction reproduced on both models.
-This remains one small scene; the [MP4 trial report](docs/results/mp4-trials.md) records
-the exact task, permission boundary and raw samples.
+A larger matched task expanded the source to 27 nodes: 6,821 bytes of native JSON versus
+7,122 bytes of HyperFrames HTML, with atomic accent/card edits and all 24 tiles retained.
+For `deepseek-v4-pro`, RenderWeave used **44,873 total / 396 output tokens, two calls and
+16.9 s** versus HyperFrames **105,527 / 1,690, eight calls and 44.7 s** (57.48% fewer
+total tokens, 76.57% fewer output tokens, 2.64x faster). `deepseek-flash` measured
+**60,293 / 670 / two calls / 8.9 s** versus **161,699 / 1,705 / eight calls / 26.4 s**
+(62.71% fewer total tokens and 2.98x faster). Across both scenes and models, 24/24
+decoded deliverables succeeded. These remain one-second videos rather than multi-file or
+long-composition proof; the [MP4 trial report](docs/results/mp4-trials.md) records the
+exact tasks, permission boundary, variance and raw samples.
 
 The same four tool arms were repeated with `deepseek-flash` (12/12 tasks successful).
 Single-edit MCP used **44,955 total / 318 output tokens**, 55.2% fewer total and 85.1%

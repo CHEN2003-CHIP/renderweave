@@ -307,7 +307,10 @@ deliver a decoded 160x100, 10-frame H.264 MP4. MCP `patch_scene` plus `render_sc
 a 44,748 total-token, 393-output, two-call and 15.0-second median; HyperFrames 0.10.81
 editing plus its actual CLI render used 91,787, 1,055, eight and 30.6 seconds. Both arms
 succeeded 3/3 with stable per-arm hashes. A `deepseek-flash` repetition also succeeded
-6/6 and reduced total tokens 34.92% and wall time 2.61x. Larger/multi-file compositions
+6/6 and reduced total tokens 34.92% and wall time 2.61x. Expanding to a 27-node/7.1 KB
+HyperFrames source with two edits and 24 preserved tiles completed 12/12 across both
+models: pro used 44,873 versus 105,527 median total tokens (2.64x wall time), flash used
+60,293 versus 161,699 (62.71% and 2.98x). Multi-file, long and media-heavy compositions
 remain open; formal runs used full process permissions because Chrome cannot launch
 inside the nested Windows workspace sandbox.
 A `deepseek-flash` cross-model run then completed 12/12 tool trials. MCP reduced total

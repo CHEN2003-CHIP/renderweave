@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sceneText = fs.readFileSync(path.join(root, "fixtures/basic/scene.json"), "utf8");
 const hyperframesText = fs.readFileSync(path.join(root, "fixtures/token/hyperframes-small.html"), "utf8");
+const largeSceneText = fs.readFileSync(path.join(root, "fixtures/token/scene-large.json"), "utf8");
+const largeHyperframesText = fs.readFileSync(path.join(root, "fixtures/token/hyperframes-large-small.html"), "utf8");
 const cli = path.join(root, "target/release/rweave.exe");
 const mcp = path.join(root, "target/release/rweave-mcp.exe");
 
@@ -78,26 +80,32 @@ for (const required of [cli, mcp, ffmpeg, ffprobe, hyperframesModules, hyperfram
 const forwardedFfmpeg = ffmpeg.replaceAll("\\", "/");
 const prompts = {
   mcp_mp4: `You are completing a RenderWeave edit-and-encode task in the current directory. Use only the renderweave MCP tools. First call patch_scene with scene_path "scene.json", output_path "result.scene.json", and patch id "accent" with fill [0,200,255,255]. After it succeeds, call render_scene with scene_path "result.scene.json", output_path "result.mp4", ffmpeg "${forwardedFfmpeg}", preset "medium", and crf 16. Do not use shell commands or edit files manually. After both tools succeed, finish with a one-sentence summary including the encoded frame count and bytes.`,
+  mcp_mp4_large: `You are completing a RenderWeave edit-and-encode task with a 27-node scene in the current directory. Use only the renderweave MCP tools. First call patch_nodes with scene_path "scene.json", output_path "result.scene.json", and an inline patches array that atomically sets node "accent" fill to [0,200,255,255] and node "card" opacity to 0.8. After it succeeds, call render_scene with scene_path "result.scene.json", output_path "result.mp4", ffmpeg "${forwardedFfmpeg}", preset "medium", and crf 16. Preserve all 24 tiles. Do not use shell commands or edit files manually. After both tools succeed, finish with a one-sentence summary including the encoded frame count and bytes.`,
   hyperframes_mp4: `You are completing a HyperFrames composition and render task in the current directory. Change the accent element's CSS background from #ffb43c to #00c8ff while preserving the caption, layout, timing and GSAP motion. Edit index.html, then use the installed pinned project CLI to render the deliverable: npx --no-install hyperframes render --quality looks --workers 1 --output result.mp4. The project-local node_modules is already installed. FFmpeg, FFprobe, npm and HyperFrames caches are already configured for this trial; do not download or install packages. Do not stop after editing; verify result.mp4 exists. Finish with a one-sentence summary including the rendered duration and output path.`,
+  hyperframes_mp4_large: `You are completing a HyperFrames composition and render task with 27 rendered elements in the current directory. Change the accent element's CSS background from #ffb43c to #00c8ff and change the card element's opacity from 1 to 0.8, while preserving the caption, all 24 tile elements, their layout, timing and GSAP motion. Edit index.html, then use the installed pinned project CLI to render the deliverable: npx --no-install hyperframes render --quality looks --workers 1 --output result.mp4. The project-local node_modules is already installed. FFmpeg, FFprobe, npm and HyperFrames caches are already configured for this trial; do not download or install packages. Do not stop after editing; verify result.mp4 exists. Finish with a one-sentence summary including the rendered duration and output path.`,
 };
 const arms = argument("--arms", Object.keys(prompts).join(",")).split(",").filter(Boolean);
 if (!arms.length || arms.some((arm) => !(arm in prompts))) {
   throw new Error("--arms contains an unknown arm");
 }
 
-function expectedScene() {
-  const expected = JSON.parse(sceneText);
+const isNativeArm = (arm) => arm === "mcp_mp4" || arm === "mcp_mp4_large";
+const isLargeArm = (arm) => arm === "mcp_mp4_large" || arm === "hyperframes_mp4_large";
+
+function expectedScene(large = false) {
+  const expected = JSON.parse(large ? largeSceneText : sceneText);
   expected.nodes.find((node) => node.id === "accent").fill = [0, 200, 255, 255];
+  if (large) expected.nodes.find((node) => node.id === "card").opacity = 0.8;
   return expected;
 }
 
 function prepare(arm, directory) {
   fs.mkdirSync(directory, { recursive: true });
-  if (arm === "mcp_mp4") {
-    fs.writeFileSync(path.join(directory, "scene.json"), sceneText, "utf8");
+  if (isNativeArm(arm)) {
+    fs.writeFileSync(path.join(directory, "scene.json"), isLargeArm(arm) ? largeSceneText : sceneText, "utf8");
     return;
   }
-  fs.writeFileSync(path.join(directory, "index.html"), hyperframesText, "utf8");
+  fs.writeFileSync(path.join(directory, "index.html"), isLargeArm(arm) ? largeHyperframesText : hyperframesText, "utf8");
   fs.symlinkSync(hyperframesModules, path.join(directory, "node_modules"), "junction");
   fs.writeFileSync(path.join(directory, "package.json"), `${JSON.stringify({
     name: "hyperframes-mp4-trial",
@@ -158,12 +166,14 @@ function validateMp4(media) {
 function validate(arm, directory) {
   const media = inspectMp4(path.join(directory, "result.mp4"));
   if (!validateMp4(media)) throw new Error(`unexpected MP4 metadata: ${JSON.stringify(media)}`);
-  if (arm === "mcp_mp4") {
+  if (isNativeArm(arm)) {
+    const large = isLargeArm(arm);
     const source = fs.readFileSync(path.join(directory, "scene.json"), "utf8");
     const result = JSON.parse(fs.readFileSync(path.join(directory, "result.scene.json"), "utf8"));
-    if (source !== sceneText) throw new Error("source scene was modified");
-    if (JSON.stringify(result) !== JSON.stringify(expectedScene())) throw new Error("result scene differs from expected edit");
+    if (source !== (large ? largeSceneText : sceneText)) throw new Error("source scene was modified");
+    if (JSON.stringify(result) !== JSON.stringify(expectedScene(large))) throw new Error("result scene differs from expected edit");
   } else {
+    const large = isLargeArm(arm);
     const html = fs.readFileSync(path.join(directory, "index.html"), "utf8");
     const accent = /\.accent\s*\{([^}]*)\}/i.exec(html);
     if (!accent || !/background(?:-color)?\s*:\s*(#00c8ff|rgb\(\s*0\s*,\s*200\s*,\s*255\s*\))/i.test(accent[1])) {
@@ -172,6 +182,16 @@ function validate(arm, directory) {
     if (/#ffb43c/i.test(html)) throw new Error("old accent color remains in HyperFrames source");
     if (!/data-fps=["']10["']/i.test(html) || !/tl\.fromTo\(['"]#caption['"]/i.test(html)) {
       throw new Error("HyperFrames timing or caption motion was removed");
+    }
+    if (large) {
+      const card = /\.card\s*\{([^}]*)\}/i.exec(html);
+      if (!card || !/(?:^|;)\s*opacity\s*:\s*(?:0?\.8|0?\.80)(?:\s*;|\s*$)/i.test(card[1])) {
+        throw new Error("HyperFrames card opacity edit is missing");
+      }
+      if ((html.match(/id=["']tile-\d\d["']/g) || []).length !== 24
+        || (html.match(/\.tile-\d\d\s*\{/g) || []).length !== 24) {
+        throw new Error("HyperFrames did not preserve all 24 tiles");
+      }
     }
   }
   return media;
@@ -185,7 +205,7 @@ function runTrial(arm, repetition) {
     "--model", model, "-s", sandbox, "-c", 'approval_policy="never"',
     "-C", directory, prompts[arm],
   ];
-  if (arm === "mcp_mp4") {
+  if (isNativeArm(arm)) {
     const forwardMcp = mcp.replaceAll("\\", "/");
     const forwardRoot = directory.replaceAll("\\", "/");
     args.splice(args.length - 3, 0,
@@ -295,10 +315,14 @@ const summaries = Object.fromEntries(arms.map((arm) => {
 }));
 const reduction = (base, current) => base && current != null ? ((base - current) / base) * 100 : null;
 const comparisons = {};
-if (summaries.mcp_mp4 && summaries.hyperframes_mp4) {
-  const rw = summaries.mcp_mp4.median;
-  const hf = summaries.hyperframes_mp4.median;
-  comparisons.mcp_mp4_vs_hyperframes_mp4 = {
+for (const [nativeArm, hyperframesArm, key] of [
+  ["mcp_mp4", "hyperframes_mp4", "mcp_mp4_vs_hyperframes_mp4"],
+  ["mcp_mp4_large", "hyperframes_mp4_large", "mcp_mp4_large_vs_hyperframes_mp4_large"],
+]) {
+  if (!summaries[nativeArm] || !summaries[hyperframesArm]) continue;
+  const rw = summaries[nativeArm].median;
+  const hf = summaries[hyperframesArm].median;
+  comparisons[key] = {
     total_token_reduction_percent: reduction(hf.total_tokens, rw.total_tokens),
     output_token_reduction_percent: reduction(hf.output_tokens, rw.output_tokens),
     uncached_input_reduction_percent: reduction(hf.uncached_input_tokens, rw.uncached_input_tokens),

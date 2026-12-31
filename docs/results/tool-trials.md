@@ -236,7 +236,10 @@ eight calls and 30.6 s. The complete 51.25% total-token reduction, 62.75% output
 reduction, 2.04x wall-time result, quality comparison and permissions boundary are in
 [`mp4-trials.md`](mp4-trials.md). `deepseek-flash` replicated 6/6 on the same task:
 RenderWeave used a 59,564 total-token median versus 91,519 for HyperFrames (34.92%
-lower), with 50.92% fewer output tokens and 2.61x lower wall time.
+lower), with 50.92% fewer output tokens and 2.61x lower wall time. A 27-node/two-edit
+MP4 task then completed 6/6 per model: RenderWeave used 44,873 / 60,293 total tokens
+for pro/flash versus 105,527 / 161,699 for HyperFrames, with 2.64x / 2.98x lower wall
+time. All per-run size, hashes, tokens and decoded metadata are in the MP4 report.
 
 ## Scope
 
@@ -245,7 +248,8 @@ workspace or MCP tools, tool outputs, retries and native preview rendering when
 requested. They exclude human review. MP4 delivery is measured separately in the
 matched report linked above. They do not establish a general token advantage for
 arbitrary HTML, complex scenes, multi-file projects or other models. MP4 delivery itself
-replicated across two models for the small scene; more complex compositions remain open.
+replicated across two models for both the small scene and a 27-node/two-edit scene;
+multi-file and long/media-heavy compositions remain open.
 
 ## Reproduce
 
