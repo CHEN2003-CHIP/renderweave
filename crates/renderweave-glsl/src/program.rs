@@ -3,11 +3,11 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use naga::front::glsl::{Frontend, Options};
-use naga::{AddressSpace, ShaderStage as NagaStage, TypeInner, VectorSize};
+use naga::{AddressSpace, Expression, ShaderStage as NagaStage, TypeInner, VectorSize};
 use smallvec::SmallVec;
 use thiserror::Error;
 
-use crate::interpreter::{Runtime, create_runtime, execute_entry, run_entry};
+use crate::interpreter::{Runtime, create_runtime, execute_entry, run_entry_with_derivatives};
 use crate::translate::legacy_glsl_to_vulkan;
 use crate::value::{Texture2D, UniformValue, Value, vector_len};
 use crate::vm::{CompiledProgram, Executor as VmExecutor};
@@ -375,6 +375,11 @@ enum FragmentBackend<'a> {
 }
 
 impl FragmentExecutor<'_> {
+    /// Whether this executor must receive explicit varying derivatives.
+    pub const fn uses_derivatives(&self) -> bool {
+        self.program.uses_fragment_derivatives()
+    }
+
     /// Executes one fragment with interpolated varying inputs and returns non-premultiplied
     /// linear RGBA, or `None` for `discard`.
     pub fn execute(
@@ -382,12 +387,33 @@ impl FragmentExecutor<'_> {
         inputs: &HashMap<String, Vec<f32>>,
         frag_coord: [f32; 4],
     ) -> Result<Option<[f32; 4]>, ShaderError> {
+        self.execute_with_derivatives(inputs, &HashMap::new(), &HashMap::new(), frag_coord)
+    }
+
+    /// Executes one fragment with explicit screen-space derivatives for its interpolated
+    /// varying inputs. Derivative expressions in helper functions use these vectors to
+    /// evaluate `dFdx`, `dFdy` and `fwidth` with finite screen-space semantics.
+    pub fn execute_with_derivatives(
+        &mut self,
+        inputs: &HashMap<String, Vec<f32>>,
+        horizontal_input_derivatives: &HashMap<String, Vec<f32>>,
+        vertical_input_derivatives: &HashMap<String, Vec<f32>>,
+        frag_coord: [f32; 4],
+    ) -> Result<Option<[f32; 4]>, ShaderError> {
         let _ = frag_coord;
         let args = fragment_arguments(&self.program.fragment, inputs)?;
+        let derivatives = fragment_argument_derivatives(
+            &self.program.fragment,
+            horizontal_input_derivatives,
+            vertical_input_derivatives,
+        )?;
         let output = match &mut self.backend {
-            FragmentBackend::Interpreter(runtime) => {
-                run_entry(runtime, &self.program.fragment.module, args.into_vec())?
-            }
+            FragmentBackend::Interpreter(runtime) => run_entry_with_derivatives(
+                runtime,
+                &self.program.fragment.module,
+                args.into_vec(),
+                derivatives,
+            )?,
             FragmentBackend::Compiled(executor) => {
                 let module = &self.program.fragment.module;
                 let plan = self.program.fragment_plan.as_ref().ok_or_else(|| {
@@ -458,6 +484,7 @@ pub struct Program {
     uniforms: Vec<UniformInfo>,
     uniform_values: Vec<Option<UniformValue>>,
     fragment_plan: Option<CompiledProgram>,
+    fragment_derivatives: bool,
     #[cfg(feature = "gpu")]
     pub(crate) gpu_pipeline: OnceLock<Option<crate::gpu::GpuPipeline>>,
 }
@@ -588,6 +615,12 @@ impl Program {
         let fragment = fragment.clone_for_link();
         let fragment_plan =
             crate::vm::compile(&fragment.module, &fragment.module.entry_points[0].function);
+        let fragment_derivatives = fragment.module.functions.iter().any(|(_, function)| {
+            function
+                .expressions
+                .iter()
+                .any(|(_, expression)| matches!(expression, Expression::Derivative { .. }))
+        });
         Ok(Self {
             vertex: vertex.clone_for_link(),
             fragment,
@@ -595,6 +628,7 @@ impl Program {
             uniforms,
             uniform_values,
             fragment_plan,
+            fragment_derivatives,
             #[cfg(feature = "gpu")]
             gpu_pipeline: OnceLock::new(),
         })
@@ -616,6 +650,11 @@ impl Program {
     /// interpreter, for example because it contains control flow or dynamic pointer access.
     pub const fn uses_compiled_fragment_path(&self) -> bool {
         self.fragment_plan.is_some()
+    }
+
+    /// Whether the fragment shader contains `dFdx`, `dFdy` or `fwidth` expressions.
+    pub const fn uses_fragment_derivatives(&self) -> bool {
+        self.fragment_derivatives
     }
 
     /// Stable location index for `name`, or `None` when no such uniform was declared.
@@ -849,6 +888,35 @@ fn fragment_arguments(
         args.push(value);
     }
     Ok(args)
+}
+
+fn fragment_argument_derivatives(
+    shader: &Shader,
+    horizontal_input_derivatives: &HashMap<String, Vec<f32>>,
+    vertical_input_derivatives: &HashMap<String, Vec<f32>>,
+) -> Result<Vec<(Value, Value)>, ShaderError> {
+    let entry = &shader.module.entry_points[0];
+    let mut derivatives = Vec::with_capacity(entry.function.arguments.len());
+    for argument in &entry.function.arguments {
+        let name = argument.name.as_deref().unwrap_or_default();
+        let zero = zero_components(&shader.module, argument.ty);
+        let dx = vector_argument(
+            &shader.module,
+            argument.ty,
+            horizontal_input_derivatives
+                .get(name)
+                .map_or(&zero, Vec::as_slice),
+        )?;
+        let dy = vector_argument(
+            &shader.module,
+            argument.ty,
+            vertical_input_derivatives
+                .get(name)
+                .map_or(&zero, Vec::as_slice),
+        )?;
+        derivatives.push((dx, dy));
+    }
+    Ok(derivatives)
 }
 
 fn fragment_color(

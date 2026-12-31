@@ -100,16 +100,20 @@
       "lights": "ambient plus one directional",
       "resolution": "160x90",
       "frames": 3,
-      "cpu_gpu_different_pixels": [1310, 1297, 1302],
-      "maximum_channel_difference": [39, 37, 36],
+      "pre_derivative_cpu_gpu_different_pixels": [1310, 1297, 1302],
+      "pre_derivative_maximum_channel_difference": [39, 37, 36],
+      "post_derivative_cpu_gpu_different_pixels": [68, 70, 72],
+      "post_derivative_maximum_channel_difference": [1, 1, 28],
+      "post_derivative_pixels_differing_by_more_than_one": [0, 0, 3],
       "chrome_last_frame_oracle": {
         "cpu_different_pixels": 2581,
-        "cpu_psnr_db": 18.2421,
+        "cpu_psnr_db": 16.9732,
         "gpu_different_pixels": 2581,
         "gpu_psnr_db": 16.9793
       },
-      "cpu_known_gap": "single-point derivative evaluation currently returns zero; Three.js normal mapping requires fragment-quad dFdx/dFdy semantics",
-      "status": "not admitted; neither CPU nor GPU matches the Chrome oracle on this steep synthetic normal texture"
+      "cpu_change": "interpolated varying derivatives propagate through private globals, locals and helper arguments; derivative shaders bypass the compiled VM",
+      "remaining_gap": "CPU and GPU now approximately agree, but both still differ substantially from the Chrome SwiftShader screenshot oracle on this steep synthetic normal texture",
+      "status": "not admitted; CPU/GPU convergence improved, Chrome normal-map semantics and edge agreement remain unresolved"
     }
   },
   "release_multi_point_observation": {

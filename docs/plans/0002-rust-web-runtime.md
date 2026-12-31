@@ -217,8 +217,11 @@ level (202/200/196 differing pixels) and passes the real Three.js gate. Shadows/
 samplers, WebGL2 and broader public corpora remain open. A lit textured Standard PBR
 gate combines DataTexture sampling, `vMapUv`, non-comparison sampler bindings and light
 structs with at most one-level CPU/GPU differences; the passing corpus is now ten
-scenarios. Normal mapping is a measured failure: CPU derivatives are zero and both CPU
-and GPU diverge from a Chrome oracle on the steep normal fixture, so it is not admitted.
+scenarios. CPU rasterization now supplies analytic varying derivatives through Private
+globals, locals and helper arguments; derivative shaders bypass the compiled VM.
+Normal-map CPU/GPU disagreement fell from about 1,300 pixels to 68/70/72 pixels (only
+three edge outliers on frame two). CPU and GPU now approximately agree but both still
+diverge from the Chrome oracle on the steep fixture, so normal maps are not admitted.
 End-to-end batching, persistent
 resources that beat reallocation and native GPU stencil/partial-depth pipelines also
 remain open.

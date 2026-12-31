@@ -3131,7 +3131,8 @@ fn build_glsl_textures<'a>(
     clippy::too_many_lines,
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
+    clippy::cast_sign_loss,
+    clippy::similar_names
 )]
 fn collect_glsl_fragments(
     state: &WebGlState,
@@ -3197,6 +3198,7 @@ fn collect_glsl_fragments(
     }
     let mut writes = Vec::new();
     let mut fragments = program.fragment_executor(textures)?;
+    let uses_derivatives = fragments.uses_derivatives();
     let mut inputs: HashMap<String, Vec<f32>> = vertices
         .first()
         .map(|vertex| {
@@ -3207,6 +3209,15 @@ fn collect_glsl_fragments(
                 .collect()
         })
         .unwrap_or_default();
+    let mut input_dx = if uses_derivatives {
+        inputs
+            .iter()
+            .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
+            .collect::<HashMap<_, _>>()
+    } else {
+        HashMap::new()
+    };
+    let mut input_dy = input_dx.clone();
     let left_i32 = i32::try_from(left).unwrap_or(i32::MAX);
     let top_i32 = i32::try_from(top_row).unwrap_or(i32::MAX);
     for triangle in vertices.chunks_exact(3) {
@@ -3222,6 +3233,12 @@ fn collect_glsl_fragments(
         if denominator.abs() < 1.0e-8 {
             continue;
         }
+        let inverse_denominator = 1.0 / denominator;
+        let dl0_dx = (by - cy) * inverse_denominator;
+        let dl0_dy = (cx - bx) * inverse_denominator;
+        let dl1_dx = (cy - ay) * inverse_denominator;
+        let dl1_dy = (ax - cx) * inverse_denominator;
+        let (dl2_dx, dl2_dy) = (-dl0_dx - dl1_dx, -dl0_dy - dl1_dy);
         let min_x = ax.min(bx).min(cx).floor() as i32;
         let max_x = ax.max(bx).max(cx).ceil() as i32;
         let min_y = ay.min(by).min(cy).floor() as i32;
@@ -3260,6 +3277,31 @@ fn collect_glsl_fragments(
                     continue;
                 }
                 let weights = [p0 / perspective, p1 / perspective, p2 / perspective];
+                let inverse_perspective = 1.0 / perspective;
+                let dp0_dx = dl0_dx / a.clip_w;
+                let dp1_dx = dl1_dx / b.clip_w;
+                let dp2_dx = dl2_dx / c.clip_w;
+                let d_perspective_dx = dp0_dx + dp1_dx + dp2_dx;
+                let dp0_dy = dl0_dy / a.clip_w;
+                let dp1_dy = dl1_dy / b.clip_w;
+                let dp2_dy = dl2_dy / c.clip_w;
+                let d_perspective_dy = dp0_dy + dp1_dy + dp2_dy;
+                let weights_dx = [
+                    dp0_dx * inverse_perspective
+                        - weights[0] * d_perspective_dx * inverse_perspective,
+                    dp1_dx * inverse_perspective
+                        - weights[1] * d_perspective_dx * inverse_perspective,
+                    dp2_dx * inverse_perspective
+                        - weights[2] * d_perspective_dx * inverse_perspective,
+                ];
+                let weights_dy = [
+                    dp0_dy * inverse_perspective
+                        - weights[0] * d_perspective_dy * inverse_perspective,
+                    dp1_dy * inverse_perspective
+                        - weights[1] * d_perspective_dy * inverse_perspective,
+                    dp2_dy * inverse_perspective
+                        - weights[2] * d_perspective_dy * inverse_perspective,
+                ];
                 let depth = l0 * a.depth + l1 * b.depth + l2 * c.depth;
                 for (name, first) in &a.varyings {
                     let second = b.varyings.get(name);
@@ -3282,8 +3324,45 @@ fn collect_glsl_fragments(
                                 .unwrap_or(0.0)
                                 * weights[2];
                     }
+                    if !uses_derivatives {
+                        continue;
+                    }
+                    let dx = input_dx.get_mut(name).ok_or_else(|| {
+                        GlslShaderError::Runtime(format!(
+                            "varying derivative '{name}' was not initialized"
+                        ))
+                    })?;
+                    let dy = input_dy.get_mut(name).ok_or_else(|| {
+                        GlslShaderError::Runtime(format!(
+                            "varying derivative '{name}' was not initialized"
+                        ))
+                    })?;
+                    for (component, first) in first.iter().enumerate() {
+                        let second = second
+                            .and_then(|values| values.get(component))
+                            .copied()
+                            .unwrap_or(0.0);
+                        let third = third
+                            .and_then(|values| values.get(component))
+                            .copied()
+                            .unwrap_or(0.0);
+                        dx[component] =
+                            first * weights_dx[0] + second * weights_dx[1] + third * weights_dx[2];
+                        dy[component] =
+                            first * weights_dy[0] + second * weights_dy[1] + third * weights_dy[2];
+                    }
                 }
-                if let Some(mut color) = fragments.execute(&inputs, [px, py, 0.0, 1.0])? {
+                let rendered = if uses_derivatives {
+                    fragments.execute_with_derivatives(
+                        &inputs,
+                        &input_dx,
+                        &input_dy,
+                        [px, py, 0.0, 1.0],
+                    )?
+                } else {
+                    fragments.execute(&inputs, [px, py, 0.0, 1.0])?
+                };
+                if let Some(mut color) = rendered {
                     for channel in &mut color {
                         *channel = channel.clamp(0.0, 1.0);
                     }

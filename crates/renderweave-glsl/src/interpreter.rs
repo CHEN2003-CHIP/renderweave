@@ -20,10 +20,14 @@ const MAX_LOOP_ITERATIONS: usize = 1_000_000;
 pub(crate) struct Runtime<'a> {
     pub(crate) globals: Vec<Value>,
     pub(crate) global_defaults: Vec<Value>,
+    global_derivatives: Vec<(Value, Value)>,
     locals: Vec<Vec<Value>>,
+    local_derivatives: Vec<Vec<(Value, Value)>>,
+    argument_derivatives: Vec<Vec<(Value, Value)>>,
     discarded: bool,
     pub(crate) textures: &'a HashMap<u32, Texture2D<'a>>,
     frame_pools: HashMap<FrameKey, Vec<Frame>>,
+    track_derivatives: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -110,10 +114,14 @@ pub(crate) fn create_runtime<'a>(
     let mut runtime = Runtime {
         globals,
         global_defaults: Vec::new(),
+        global_derivatives: Vec::new(),
         locals: Vec::new(),
+        local_derivatives: Vec::new(),
+        argument_derivatives: Vec::new(),
         discarded: false,
         textures,
         frame_pools: HashMap::new(),
+        track_derivatives: false,
     };
     for (handle, global) in module.global_variables.iter() {
         let sampled_texture = global.space == AddressSpace::Handle
@@ -141,6 +149,11 @@ pub(crate) fn create_runtime<'a>(
         runtime.globals[handle.index()] = converted;
     }
     runtime.global_defaults.clone_from(&runtime.globals);
+    runtime.global_derivatives = runtime
+        .globals
+        .iter()
+        .map(|value| (zero_like(value), zero_like(value)))
+        .collect();
     Ok(runtime)
 }
 
@@ -149,13 +162,52 @@ pub(crate) fn run_entry(
     module: &Module,
     args: Vec<Value>,
 ) -> Result<Option<Value>, ShaderError> {
+    let derivatives = vec![
+        (
+            Value::Scalar(ScalarValue::Float(0.0)),
+            Value::Scalar(ScalarValue::Float(0.0))
+        );
+        args.len()
+    ];
+    run_entry_internal(runtime, module, args, derivatives, false)
+}
+
+pub(crate) fn run_entry_with_derivatives(
+    runtime: &mut Runtime<'_>,
+    module: &Module,
+    args: Vec<Value>,
+    derivatives: Vec<(Value, Value)>,
+) -> Result<Option<Value>, ShaderError> {
+    run_entry_internal(runtime, module, args, derivatives, true)
+}
+
+fn run_entry_internal(
+    runtime: &mut Runtime<'_>,
+    module: &Module,
+    args: Vec<Value>,
+    derivatives: Vec<(Value, Value)>,
+    track_derivatives: bool,
+) -> Result<Option<Value>, ShaderError> {
     let entry = module
         .entry_points
         .first()
         .ok_or_else(|| ShaderError::Runtime("compiled shader has no entry point".to_owned()))?;
     runtime.globals.clone_from(&runtime.global_defaults);
+    runtime.track_derivatives = track_derivatives;
+    if track_derivatives {
+        for (derivative, value) in runtime.global_derivatives.iter_mut().zip(&runtime.globals) {
+            *derivative = (zero_like(value), zero_like(value));
+        }
+    }
     runtime.discarded = false;
-    let output = call_function(runtime, module, &entry.function, args, FrameKey::Entry)?;
+    let output = call_function(
+        runtime,
+        module,
+        &entry.function,
+        args,
+        derivatives,
+        FrameKey::Entry,
+    )?;
     if runtime.discarded {
         Ok(None)
     } else {
@@ -168,9 +220,11 @@ fn call_function(
     module: &Module,
     function: &Function,
     args: Vec<Value>,
+    derivatives: Vec<(Value, Value)>,
     key: FrameKey,
 ) -> Result<Option<Value>, ShaderError> {
     let depth = runtime.locals.len();
+    runtime.argument_derivatives.push(derivatives);
     runtime.locals.push(
         function
             .local_variables
@@ -178,6 +232,20 @@ fn call_function(
             .map(|(_, local)| Value::zero(module, local.ty))
             .collect(),
     );
+    runtime
+        .local_derivatives
+        .push(if runtime.track_derivatives {
+            function
+                .local_variables
+                .iter()
+                .map(|(_, local)| {
+                    let value = Value::zero(module, local.ty);
+                    (zero_like(&value), zero_like(&value))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        });
     let mut frame = Frame::take(runtime, key, depth, args, function.expressions.len());
     for (index, (_, local)) in function.local_variables.iter().enumerate() {
         if let Some(init) = local.init {
@@ -185,12 +253,41 @@ fn call_function(
                 eval_expr(module, runtime, function, &mut frame, init).map_err(|error| {
                     function_error(function.name.as_deref(), frame.args.len(), error)
                 })?;
+            let derivatives = if runtime.track_derivatives {
+                Some((
+                    eval_expr_derivative(
+                        module,
+                        runtime,
+                        function,
+                        &frame,
+                        init,
+                        DerivativeAxis::X,
+                    )?
+                    .unwrap_or_else(|| zero_like(&value)),
+                    eval_expr_derivative(
+                        module,
+                        runtime,
+                        function,
+                        &frame,
+                        init,
+                        DerivativeAxis::Y,
+                    )?
+                    .unwrap_or_else(|| zero_like(&value)),
+                ))
+            } else {
+                None
+            };
             runtime.locals[depth][index] = value;
+            if let Some(derivatives) = derivatives {
+                runtime.local_derivatives[depth][index] = derivatives;
+            }
         }
     }
     let flow = exec_block(module, runtime, function, &mut frame, &function.body)
         .map_err(|error| function_error(function.name.as_deref(), frame.args.len(), error))?;
     runtime.locals.pop();
+    runtime.local_derivatives.pop();
+    runtime.argument_derivatives.pop();
     frame.recycle(runtime, key);
     match flow {
         Flow::Return(value) => Ok(value),
@@ -342,8 +439,47 @@ fn exec_statement(
                     "store target is not a pointer".to_owned(),
                 ));
             };
-            let value = eval_expr(module, runtime, function, frame, *value)?;
+            let value_handle = *value;
+            let value = eval_expr(module, runtime, function, frame, value_handle)?;
+            let derivative_target =
+                (runtime.track_derivatives && pointer.path.is_empty()).then_some(pointer.storage);
+            let derivatives = if derivative_target.is_some() {
+                Some((
+                    eval_expr_derivative(
+                        module,
+                        runtime,
+                        function,
+                        frame,
+                        value_handle,
+                        DerivativeAxis::X,
+                    )?
+                    .unwrap_or_else(|| zero_like(&value)),
+                    eval_expr_derivative(
+                        module,
+                        runtime,
+                        function,
+                        frame,
+                        value_handle,
+                        DerivativeAxis::Y,
+                    )?
+                    .unwrap_or_else(|| zero_like(&value)),
+                ))
+            } else {
+                None
+            };
             write_pointer(runtime, &pointer, value)?;
+            if let (Some(target), Some((derivative_x, derivative_y))) =
+                (derivative_target, derivatives)
+            {
+                match target {
+                    Storage::Global(index) => {
+                        runtime.global_derivatives[index] = (derivative_x, derivative_y);
+                    }
+                    Storage::Local { depth, index } => {
+                        runtime.local_derivatives[depth][index] = (derivative_x, derivative_y);
+                    }
+                }
+            }
             Ok(Flow::Normal)
         }
         Statement::Call {
@@ -355,6 +491,31 @@ fn exec_statement(
             for argument in arguments {
                 values.push(eval_expr(module, runtime, function, frame, *argument)?);
             }
+            let mut derivatives = Vec::new();
+            if runtime.track_derivatives {
+                derivatives.reserve(arguments.len());
+                for (argument, value) in arguments.iter().zip(&values) {
+                    let dx = eval_expr_derivative(
+                        module,
+                        runtime,
+                        function,
+                        frame,
+                        *argument,
+                        DerivativeAxis::X,
+                    )?
+                    .unwrap_or_else(|| zero_like(value));
+                    let dy = eval_expr_derivative(
+                        module,
+                        runtime,
+                        function,
+                        frame,
+                        *argument,
+                        DerivativeAxis::Y,
+                    )?
+                    .unwrap_or_else(|| zero_like(value));
+                    derivatives.push((dx, dy));
+                }
+            }
             let callee_handle = *callee;
             let callee = &module.functions[callee_handle];
             let returned = call_function(
@@ -362,6 +523,7 @@ fn exec_statement(
                 module,
                 callee,
                 values,
+                derivatives,
                 FrameKey::Function(callee_handle.index()),
             )?;
             if let Some(result) = result {
@@ -530,19 +692,24 @@ fn eval_expr(
         }
         Expression::Derivative { axis, expr, .. } => {
             let value = eval_expr(module, runtime, function, frame, *expr)?;
+            let dx =
+                eval_expr_derivative(module, runtime, function, frame, *expr, DerivativeAxis::X)?
+                    .unwrap_or_else(|| zero_like(&value));
+            let dy =
+                eval_expr_derivative(module, runtime, function, frame, *expr, DerivativeAxis::Y)?
+                    .unwrap_or_else(|| zero_like(&value));
             match axis {
-                DerivativeAxis::X | DerivativeAxis::Y | DerivativeAxis::Width => {
-                    // A single-point shader evaluation has no neighboring fragments. Return zero
-                    // instead of fabricating a derivative; derivative-dependent effects will use
-                    // the future 2x2 fragment-quad evaluator.
-                    if value.as_vector().is_some() {
-                        Value::Vector(
-                            vec![ScalarValue::Float(0.0); value.as_vector().map_or(0, |v| v.len())]
-                                .into(),
-                        )
-                    } else {
-                        Value::Scalar(ScalarValue::Float(0.0))
-                    }
+                DerivativeAxis::X => dx,
+                DerivativeAxis::Y => dy,
+                DerivativeAxis::Width => {
+                    let dx = dx.as_vector().unwrap_or_default();
+                    let dy = dy.as_vector().unwrap_or_default();
+                    let values = dx
+                        .iter()
+                        .zip(dy)
+                        .map(|(dx, dy)| dx.abs() + dy.abs())
+                        .collect::<Vec<_>>();
+                    float_result(&value, &values)?
                 }
             }
         }
@@ -1372,6 +1539,129 @@ fn fetch_rgba(texture: &Texture2D<'_>, x: i32, y: i32, wrap_s: u32, wrap_t: u32)
     let y = wrap_texel(y, texture.height, wrap_t);
     let index = ((y as usize * texture.width as usize) + x as usize) * 4;
     std::array::from_fn(|channel| f32::from(texture.pixels[index + channel]) / 255.0)
+}
+
+fn zero_like(value: &Value) -> Value {
+    match value {
+        Value::Vector(values) => Value::Vector(vec![ScalarValue::Float(0.0); values.len()].into()),
+        Value::Matrix { columns, rows, .. } => Value::Matrix {
+            columns: *columns,
+            rows: *rows,
+            values: vec![0.0; columns.saturating_mul(*rows)].into(),
+        },
+        Value::Struct(values) => Value::Struct(values.iter().map(zero_like).collect()),
+        Value::Array(values) => Value::Array(values.iter().map(zero_like).collect()),
+        _ => Value::Scalar(ScalarValue::Float(0.0)),
+    }
+}
+
+#[allow(clippy::only_used_in_recursion)]
+fn eval_expr_derivative(
+    module: &Module,
+    runtime: &Runtime<'_>,
+    function: &Function,
+    frame: &Frame,
+    handle: Handle<Expression>,
+    axis: DerivativeAxis,
+) -> Result<Option<Value>, ShaderError> {
+    if !runtime.track_derivatives {
+        return Ok(None);
+    }
+    match &function.expressions[handle] {
+        Expression::Load { pointer } => {
+            let derivative = match &function.expressions[*pointer] {
+                Expression::GlobalVariable(global) => {
+                    runtime.global_derivatives.get(global.index()).cloned()
+                }
+                Expression::LocalVariable(local) => runtime
+                    .local_derivatives
+                    .last()
+                    .and_then(|values| values.get(local.index()))
+                    .cloned(),
+                _ => None,
+            };
+            let result = derivative.map(|(dx, dy)| match axis {
+                DerivativeAxis::X | DerivativeAxis::Width => dx.clone(),
+                DerivativeAxis::Y => dy.clone(),
+            });
+            Ok(result)
+        }
+        Expression::FunctionArgument(index) => {
+            let result = runtime
+                .argument_derivatives
+                .last()
+                .and_then(|values| values.get(*index as usize))
+                .map(|(dx, dy)| match axis {
+                    DerivativeAxis::X | DerivativeAxis::Width => dx.clone(),
+                    DerivativeAxis::Y => dy.clone(),
+                });
+            Ok(result)
+        }
+        Expression::Swizzle {
+            size,
+            vector,
+            pattern,
+        } => {
+            let Some(vector) =
+                eval_expr_derivative(module, runtime, function, frame, *vector, axis)?
+            else {
+                return Ok(None);
+            };
+            let Some(source) = vector.as_vector() else {
+                return Ok(None);
+            };
+            let mut values = Vec::with_capacity(vector_len(*size));
+            for component in &pattern[..vector_len(*size)] {
+                values.push(ScalarValue::Float(
+                    *source.get(*component as usize).ok_or_else(|| {
+                        ShaderError::Runtime("derivative swizzle is out of range".to_owned())
+                    })?,
+                ));
+            }
+            Ok(Some(Value::Vector(values.into())))
+        }
+        Expression::AccessIndex { base, index } => {
+            let Some(base) = eval_expr_derivative(module, runtime, function, frame, *base, axis)?
+            else {
+                return Ok(None);
+            };
+            Ok(Some(access_value(module, base, *index as usize)?))
+        }
+        Expression::Unary {
+            op: UnaryOperator::Negate,
+            expr,
+        } => {
+            let Some(value) = eval_expr_derivative(module, runtime, function, frame, *expr, axis)?
+            else {
+                return Ok(None);
+            };
+            Ok(Some(unary(UnaryOperator::Negate, value)?))
+        }
+        Expression::Splat { size, value } => {
+            let Some(value) = eval_expr_derivative(module, runtime, function, frame, *value, axis)?
+            else {
+                return Ok(None);
+            };
+            let Some(scalar) = value.as_scalar() else {
+                return Ok(None);
+            };
+            Ok(Some(Value::Vector(vec![scalar; vector_len(*size)].into())))
+        }
+        Expression::Binary {
+            op: op @ (BinaryOperator::Add | BinaryOperator::Subtract),
+            left,
+            right,
+        } => {
+            let (Some(left), Some(right)) = (
+                eval_expr_derivative(module, runtime, function, frame, *left, axis)?,
+                eval_expr_derivative(module, runtime, function, frame, *right, axis)?,
+            ) else {
+                return Ok(None);
+            };
+            Ok(Some(binary(*op, left, right)?))
+        }
+        _ => Ok(None),
+    }
 }
 
 pub(crate) fn relational(function: RelationalFunction, value: Value) -> Result<Value, ShaderError> {

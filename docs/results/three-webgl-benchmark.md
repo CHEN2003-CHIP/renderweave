@@ -653,13 +653,20 @@ at most one level across three 160x90 frames. The earlier all-black probe was re
 because it lacked lights; only the corrected fixture is reported here. The passing
 real-Three.js corpus is now 10 scenarios.
 
-A lit normal-map probe is not admitted. With a steep 2x2 normal texture, CPU/GPU differ
-at 1,310 / 1,297 / 1,302 pixels by up to 39 levels. CPU single-point derivatives are
-currently zero, so it cannot build Three.js's screen-space tangent frame. A Chrome
-SwiftShader screenshot oracle on frame three differs from both sides substantially
-(CPU PSNR 18.24 dB, GPU 16.98 dB with 2,581 differing pixels each), so GPU normal-map
-semantics also require investigation rather than being declared correct. Shadow maps,
-normal-map derivatives and comparison samplers are the next material boundary.
+A lit normal-map probe remains excluded, but its CPU derivative gap is substantially
+closed. Rasterization now computes analytic screen derivatives for perspective-correct
+varyings; the interpreter propagates them through private globals, locals and helper
+arguments. `dFdx`, `dFdy` and `fwidth` return real values for those flowing expressions,
+while shaders containing derivative instructions bypass the compiled VM.
+
+Before this change CPU/GPU differed at 1,310 / 1,297 / 1,302 pixels by up to 39 levels.
+After it, 68 / 70 / 72 pixels differ: frames zero and one have maximum one-level rounding,
+and frame two has three edge pixels up to 28 levels. CPU and GPU now approximately agree,
+but both remain far from the Chrome SwiftShader screenshot oracle on this deliberately
+steep synthetic normal texture (CPU 16.97 dB, GPU 16.98 dB, 2,581 differing pixels). The
+remaining issue is no longer zero CPU derivatives; Chrome normal-map texture/derivative
+semantics and edge behavior need a separate conformance investigation. Normal maps,
+shadow maps and comparison samplers are therefore not yet part of the passing corpus.
 
 ## Rejected GPU changes and the admission boundary
 

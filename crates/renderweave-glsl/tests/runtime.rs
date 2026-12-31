@@ -615,3 +615,45 @@ fn fragment_invocations_reset_mutable_private_globals() {
         );
     }
 }
+
+#[test]
+fn interpreter_propagates_varying_derivatives_through_helpers() {
+    let program = link(
+        "precision highp float; attribute vec2 position; varying vec2 vUv; varying vec3 vView; void main() { vUv = position; vView = vec3(position, 1.0); gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        varying vec2 vUv;
+        varying vec3 vView;
+        vec3 derivativeSample(vec3 view, vec2 uv) {
+            return vec3(dFdx(view).x, dFdx(uv).x, dFdy(uv).y);
+        }
+        void main() {
+            vec3 sampleValue = derivativeSample(vView, vUv);
+            gl_FragColor = vec4(sampleValue, fwidth(vUv).x);
+        }
+        "#,
+    );
+    assert!(!program.uses_compiled_fragment_path());
+    let inputs = HashMap::from([
+        ("vUv".to_owned(), vec![0.4, 0.6]),
+        ("vView".to_owned(), vec![1.0, 2.0, 3.0]),
+    ]);
+    let dx = HashMap::from([
+        ("vUv".to_owned(), vec![0.5, 0.25]),
+        ("vView".to_owned(), vec![-0.25, 0.0, 0.0]),
+    ]);
+    let dy = HashMap::from([
+        ("vUv".to_owned(), vec![0.125, 0.75]),
+        ("vView".to_owned(), vec![0.5, 0.0, 0.0]),
+    ]);
+    let textures = HashMap::new();
+    let mut executor = program.fragment_executor(&textures).unwrap();
+    let actual = executor
+        .execute_with_derivatives(&inputs, &dx, &dy, [0.0; 4])
+        .unwrap()
+        .unwrap();
+    let expected = [-0.25, 0.5, 0.75, 0.625];
+    for (actual, expected) in actual.into_iter().zip(expected) {
+        assert!((actual - expected).abs() < 1.0e-6, "{actual} vs {expected}");
+    }
+}

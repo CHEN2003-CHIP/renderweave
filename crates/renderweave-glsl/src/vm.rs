@@ -585,6 +585,7 @@ enum OpKind {
         function: RelationalFunction,
         argument: u32,
     },
+    #[allow(dead_code)]
     Derivative {
         dst: u32,
         axis: DerivativeAxis,
@@ -1199,11 +1200,6 @@ impl FunctionBuilder<'_> {
                 condition: self.value(*condition)?,
                 accept: self.value(*accept)?,
                 reject: self.value(*reject)?,
-            },
-            Expression::Derivative { axis, expr, .. } => OpKind::Derivative {
-                dst,
-                axis: *axis,
-                src: self.value(*expr)?,
             },
             Expression::Relational { fun, argument } => OpKind::Relational {
                 dst,
