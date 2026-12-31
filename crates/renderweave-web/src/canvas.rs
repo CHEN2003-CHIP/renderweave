@@ -4634,8 +4634,7 @@ fn collect_glsl_fragments(
         batch_active || std::env::var_os("RW_GPU_DEFER_BLEND").is_some_and(|value| value != "0");
     let native_blend = (native_destination.is_some() || batch_active)
         && gpu_native_composite_admission(state, canvas_width, canvas_height, vertices)
-        && (!state.depth_enabled || defer_requested)
-        && (state.color_mask == [true; 4] || defer_requested);
+        && (!state.depth_enabled || defer_requested);
     let gpu_admitted =
         native_blend || gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
     if std::env::var_os("RW_GPU_TRACE").is_some() {
@@ -4747,6 +4746,7 @@ fn collect_glsl_fragments(
                             destination,
                             blend,
                             scissor,
+                            color_mask: color_mask_bits,
                         },
                     )
                 });
@@ -4761,6 +4761,7 @@ fn collect_glsl_fragments(
                         destination,
                         &mut frame,
                         state.blend,
+                        state.color_mask,
                     )?;
                     return Ok(GlslRenderOutput::CompositedGpu(frame));
                 }
@@ -5522,6 +5523,7 @@ fn reconcile_native_blend_edges(
     destination: &[u8],
     frame: &mut renderweave_glsl::gpu::GpuFrame,
     blend: GpuBlendMode,
+    color_mask: [bool; 4],
 ) -> Result<(), GlslShaderError> {
     const EDGE_BAND_PIXELS: f32 = 0.05;
     let width = frame.width() as usize;
@@ -5690,7 +5692,14 @@ fn reconcile_native_blend_edges(
                 channel_from_unit(color[2].clamp(0.0, 1.0)),
                 channel_from_unit(color[3].clamp(0.0, 1.0)),
             ];
-            result = blend_rgba(blend, source, result);
+            let previous = result;
+            let mut blended = blend_rgba(blend, source, previous);
+            for (channel, value) in blended.iter_mut().enumerate() {
+                if !color_mask[channel] {
+                    *value = previous[channel];
+                }
+            }
+            result = blended;
             let alpha = result[3];
             for channel in &mut result[..3] {
                 *channel = (*channel).min(alpha);

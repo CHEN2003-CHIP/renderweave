@@ -529,9 +529,10 @@ profiles or unrelated Chromium services:
   channel difference nine at clear alpha 0.25. Alpha-zero rounding was measured at a
   27-level extreme and is documented separately; evidence is in
   [three-transparent-fbo-benchmark.md](docs/results/three-transparent-fbo-benchmark.md).
-  Deferred native WebGL draws now snapshot four-bit color write masks per draw. Mask
+  Native WebGL draws now snapshot four-bit color write masks per draw in deferred and
+  per-draw compositors. Mask
   variants enter the bounded GPU pipeline cache; hardware enabled channels blend while
-  masked channels retain the seeded destination, and CPU contour replay applies the same
+  masked channels retain the seeded destination, and CPU contour correction/replay uses the same
   mask. Release GPU tests pass **15/15**; evidence is in
   [webgl-native-color-mask.md](docs/results/webgl-native-color-mask.md).
   Native WebGL blending now carries explicit RGB and alpha source/destination factors.

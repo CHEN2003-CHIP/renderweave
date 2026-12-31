@@ -828,10 +828,11 @@ parameterization and cubic Béziers. Malformed input raises SyntaxError and rend
 rectangle/arc pixels are asserted. The deterministic suite passes 46/46. Evidence is in
 `docs/results/canvas-path2d.md`; no performance or token claim is added.
 
-Deferred native WebGL compositing now accepts partial color masks. Each queued draw
+Native WebGL compositing now accepts partial color masks in deferred and per-draw paths. Each queued draw
 snapshots four bits; GpuCompositeSession keys its lazy pipeline by mask and uses wgpu
 ColorWrites, while CPU full-suffix contour replay preserves masked destination channels.
-The non-deferred per-draw compositor remains full-mask only. A release GPU test blends
+GpuComposition/GpuCompositor carry the bits into the same pipeline key and contour rule.
+A release GPU test blends
 red/blue channels into [10,20,30,255] with green/alpha masked and verifies
 [255,20,0,255]. All 15 GPU tests and 46 CPU headless tests pass. Evidence is in
 `docs/results/webgl-native-color-mask.md`; no new performance or token result is claimed.

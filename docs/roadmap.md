@@ -254,7 +254,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   affine addPath transform and Path2D stroke hit testing work; rendered pixels verify all
   operations. The deterministic headless suite passes 46/46.
   Evidence is in `docs/results/canvas-path2d.md`; no performance or token claim.
-- Deferred native WebGL blending snapshots four-bit color write masks per draw, keys lazy
+- Native WebGL blending snapshots four-bit color write masks per draw in deferred and
+  per-draw paths, keys lazy
   GPU pipeline variants by mask, preserves masked destination channels and applies the
   same rule during CPU contour suffix replay. The release GPU suite passes 15/15 with a
   masked retention/write byte assertion. Evidence is in

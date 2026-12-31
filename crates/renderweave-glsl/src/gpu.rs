@@ -320,6 +320,8 @@ pub struct GpuComposition<'a> {
     pub blend: GpuBlendMode,
     /// Optional top-left-origin `[x, y, width, height]` hardware scissor rectangle.
     pub scissor: Option<[u32; 4]>,
+    /// RGBA color write bits, low bit red through bit three alpha.
+    pub color_mask: u8,
 }
 
 impl GpuFrame {
@@ -1004,6 +1006,7 @@ enum GpuCommandMode {
     Composite {
         blend: GpuBlendMode,
         scissor: Option<[u32; 4]>,
+        color_mask: u8,
     },
 }
 
@@ -1486,6 +1489,7 @@ impl GpuCompositor {
                 mode: GpuCommandMode::Composite {
                     blend: composition.blend,
                     scissor: composition.scissor,
+                    color_mask: composition.color_mask & 0x0F,
                 },
                 destination: Some(composition.destination),
             },
@@ -1848,6 +1852,7 @@ impl Program {
                 mode: GpuCommandMode::Composite {
                     blend: composition.blend,
                     scissor: composition.scissor,
+                    color_mask: composition.color_mask & 0x0F,
                 },
                 destination: Some(composition.destination),
             },
@@ -2007,7 +2012,11 @@ impl Program {
         let (selected_pipeline, composite, scissor) = match mode {
             GpuCommandMode::Replace => (&pipeline.pipeline, false, None),
             GpuCommandMode::DepthTested => (&pipeline.depth_tested_pipeline, false, None),
-            GpuCommandMode::Composite { blend, scissor } => {
+            GpuCommandMode::Composite {
+                blend,
+                scissor,
+                color_mask,
+            } => {
                 let destination = destination?;
                 let pixel_count = usize::try_from(width.checked_mul(height)?).ok()?;
                 if destination.len() != pixel_count.checked_mul(4)? {
@@ -2048,8 +2057,12 @@ impl Program {
                 {
                     return None;
                 }
-                composite_pipeline =
-                    pipeline.composite_pipeline(runtime, blend, GpuDepthState::default(), 0x0F)?;
+                composite_pipeline = pipeline.composite_pipeline(
+                    runtime,
+                    blend,
+                    GpuDepthState::default(),
+                    color_mask,
+                )?;
                 (composite_pipeline.as_ref(), true, scissor)
             }
         };

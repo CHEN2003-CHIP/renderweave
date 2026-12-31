@@ -14,9 +14,9 @@ transparent compositing.
 - CPU full-suffix contour replay applies the same per-draw mask after factor evaluation,
   retaining prior destination values for masked channels. Hardware readback remains the
   final frame except for contour candidates.
-- The non-deferred per-draw compositor remains full-mask only; partial masks require
-  `RW_GPU_DEFER_BLEND=1`. Opaque fragment, scissor and clear color masks keep their
-  separate existing paths.
+- GpuComposition/per-draw GpuCompositor draws now carry the same mask bits and pipeline
+  key. Partial masks therefore work with or without `RW_GPU_DEFER_BLEND`; contour replay
+  applies the same channel retention rule to the per-draw result.
 
 ## Verification
 

@@ -90,6 +90,7 @@ fn hardware_compositing_blends_ordered_triangles_and_honors_scissor() {
                 destination: &destination,
                 blend: GpuBlendMode::SourceOver,
                 scissor: Some([1, 2, 2, 1]),
+                color_mask: 0x0F,
             },
         )
         .expect("hardware source-over output");
@@ -133,6 +134,7 @@ fn hardware_compositing_blends_ordered_triangles_and_honors_scissor() {
                 destination: &destination,
                 blend: GpuBlendMode::Additive,
                 scissor: None,
+                color_mask: 0x0F,
             },
         )
         .expect("hardware additive output");
@@ -193,6 +195,7 @@ fn hardware_compositor_reuses_its_target_across_destinations() {
                     destination: &destination,
                     blend: GpuBlendMode::SourceOver,
                     scissor: None,
+                    color_mask: 0x0F,
                 },
             )
             .expect("reused target frame");
