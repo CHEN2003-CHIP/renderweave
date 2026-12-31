@@ -71,6 +71,14 @@ usage was 45,255 total / 357 output tokens and 10.5 s; recovery cost about 15.3k
 and 3.52 s over first-call success, demonstrating safe no-partial-write semantics while
 keeping retry overhead visible.
 
+The server additionally exposes `render_preview`, a deterministic Rust PNG render without
+FFmpeg. Five real-model tasks first patched the scene and then rendered frame 5 through
+MCP; all 5/5 produced a decodable 160x100 PNG (743 bytes) with exactly two completed tool
+calls. Median usage was 45,513 total / 269 output tokens and 8.62 s; raster time was below
+1 ms receipt resolution. Compared with patch-only, preview added one call and about 15.6k
+total tokens in the model workflow. This validates the edit-to-rendered-artifact loop;
+MP4 encoding and HyperFrames full-task TCO remain open.
+
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
 `opacity_track` and `text`; multiple fields on one node apply atomically. Text content,
 font size, colour, alignment and line height are validated by the native IR. Animation track

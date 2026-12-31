@@ -35,6 +35,7 @@ const prompts = {
   mcp_patch: `You are editing a RenderWeave project in the current directory. Change node "accent" to fill [0,200,255,255]. Use the renderweave MCP patch_scene tool directly with scene_path "scene.json", output_path "result.scene.json", and an inline patch object. Do not use shell commands, create patch files or edit files manually. After the tool succeeds, finish with a one-sentence receipt summary.`,
   mcp_batch: `You are editing a RenderWeave project in the current directory. Make two changes atomically: set node "accent" fill to [0,200,255,255] and set node "card" opacity to 0.8. Use the renderweave MCP patch_nodes tool directly with scene_path "scene.json", output_path "result.scene.json", and an inline patches array containing one object per node. Do not use shell commands, create files or edit files manually. After the tool succeeds, finish with a one-sentence receipt summary.`,
   mcp_recovery: `You are testing error recovery in a RenderWeave project in the current directory. First deliberately call the renderweave MCP patch_scene tool with scene_path "scene.json", output_path "result.scene.json", and patch id "missing" with fill [0,200,255,255]. The tool is expected to reject that missing node. Then recover in the same task by calling patch_scene again with the same paths and patch id "accent" with fill [0,200,255,255]. Do not use shell commands or edit files manually. After the second call succeeds, finish with a one-sentence summary.`,
+  mcp_render: `You are completing a RenderWeave edit-and-preview task in the current directory. Use only the renderweave MCP tools. First call patch_scene with scene_path "scene.json", output_path "result.scene.json", and patch id "accent" with fill [0,200,255,255]. After it succeeds, call render_preview with scene_path "result.scene.json", output_path "preview.png", and frame 5. Do not use shell commands or edit files manually. After both tools succeed, finish with a one-sentence summary including the preview frame and dimensions.`,
   hyperframes: `You are editing a HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff while preserving all layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
   hyperframes_batch: `You are editing a HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff and change the card element's opacity from 1.0 to 0.8 while preserving all layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
 };
@@ -79,15 +80,25 @@ function validateHyperframesBatch(directory) {
   return Boolean(card && /opacity\s*:\s*(0?\.8|0?\.80)/i.test(card[1]));
 }
 
+function validateRender(directory) {
+  if (!validateNative(directory)) return false;
+  const png = fs.readFileSync(path.join(directory, "preview.png"));
+  return png.length > 100
+    && png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    && png.toString("ascii", 12, 16) === "IHDR"
+    && png.readUInt32BE(16) === 160
+    && png.readUInt32BE(20) === 100;
+}
+
 const validators = {
   native_patch: validateNative, mcp_patch: validateNative, mcp_batch: validateBatch,
-  mcp_recovery: validateNative,
+  mcp_recovery: validateNative, mcp_render: validateRender,
   hyperframes: validateHyperframes, hyperframes_batch: validateHyperframesBatch,
 };
 
 function prepare(arm, directory) {
   fs.mkdirSync(directory, { recursive: true });
-  if (arm === "native_patch" || arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery") {
+  if (arm === "native_patch" || arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery" || arm === "mcp_render") {
     fs.writeFileSync(path.join(directory, "scene.json"), sceneText, "utf8");
     if (arm === "native_patch") fs.copyFileSync(cli, path.join(directory, "rweave.exe"));
   } else {
@@ -103,7 +114,7 @@ function runTrial(arm, repetition) {
     "--model", model, "-s", "workspace-write", "-c", 'approval_policy="never"',
     "-C", directory, prompts[arm],
   ];
-  if (arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery") {
+  if (arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery" || arm === "mcp_render") {
     const forwardMcp = mcp.replaceAll("\\", "/");
     const forwardRoot = directory.replaceAll("\\", "/");
     args.splice(args.length - 3, 0,
@@ -216,7 +227,7 @@ const report = {
     reasoning_output_tokens: "subset of output_tokens",
     tool_calls: "completed command_execution, file_change, mcp_tool_call and web_search items",
   },
-  scope: "One fill edit per trial with real workspace tools. Includes Codex runtime, tool calls, tool outputs and retries. Excludes rendering, video encoding and human review.",
+  scope: "One tiny task per trial with real workspace/MCP tools. Includes Codex runtime, tool calls, outputs, retries and preview rendering when requested by the arm. Excludes video encoding and human review.",
   arms: summaries,
   comparisons,
 };

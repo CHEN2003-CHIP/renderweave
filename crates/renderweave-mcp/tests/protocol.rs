@@ -22,6 +22,10 @@ fn stdio_server_initializes_lists_tools_and_applies_a_patch() {
         "renderweave-mcp-{}-{nonce}.json",
         std::process::id()
     ));
+    let preview = std::env::temp_dir().join(format!(
+        "renderweave-mcp-{}-{nonce}.png",
+        std::process::id()
+    ));
     let mut child = Command::new(env!("CARGO_BIN_EXE_rweave-mcp"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -31,6 +35,7 @@ fn stdio_server_initializes_lists_tools_and_applies_a_patch() {
         serde_json::json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}),
         serde_json::json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}),
         serde_json::json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"patch_scene","arguments":{"scene_path":fixture("scene.json"),"patch":{"id":"accent","fill":[0,200,255,255]},"output_path":output}}}),
+        serde_json::json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"render_preview","arguments":{"scene_path":output,"output_path":preview,"frame":4}}}),
     ];
     {
         let stdin = child.stdin.as_mut().unwrap();
@@ -50,9 +55,9 @@ fn stdio_server_initializes_lists_tools_and_applies_a_patch() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(responses.len(), 3);
+    assert_eq!(responses.len(), 4);
     assert_eq!(responses[0]["result"]["serverInfo"]["name"], "renderweave");
-    assert_eq!(responses[1]["result"]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(responses[1]["result"]["tools"].as_array().unwrap().len(), 6);
     assert_eq!(responses[2]["result"]["isError"], false);
     let receipt: serde_json::Value = serde_json::from_str(
         responses[2]["result"]["content"][0]["text"]
@@ -61,8 +66,21 @@ fn stdio_server_initializes_lists_tools_and_applies_a_patch() {
     )
     .unwrap();
     assert_eq!(receipt["changed_fields"], serde_json::json!(["fill"]));
+    assert_eq!(responses[3]["result"]["isError"], false);
+    let preview_receipt: serde_json::Value = serde_json::from_str(
+        responses[3]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(preview_receipt["frame"], 4);
+    assert_eq!(preview_receipt["width"], 160);
+    assert_eq!(preview_receipt["height"], 100);
+    let decoded = image::open(&preview).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (160, 100));
     assert!(output.exists());
     let _ = fs::remove_file(output);
+    let _ = fs::remove_file(preview);
 }
 
 #[test]

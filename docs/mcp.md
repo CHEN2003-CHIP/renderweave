@@ -29,7 +29,7 @@ with MCP tool error content. Without `--root`, the adapter retains the original 
 single-user behaviour for backward compatibility.
 
 Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
-`tools/list` and `tools/call`. The adapter currently advertises five tools:
+`tools/list` and `tools/call`. The adapter currently advertises six tools:
 
 - `inspect_scene`: validates `scene_path` and returns compact revision, dimensions,
   frame/node counts and native animation capabilities.
@@ -42,6 +42,9 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
 - `render_scene`: accepts `scene_path`, `output_path` and optional `ffmpeg`, `preset`
   and `crf`; it streams native frames to FFmpeg and returns frame count, output bytes
   and elapsed encode milliseconds.
+- `render_preview`: accepts `scene_path`, `output_path` and optional `frame`; it renders
+  one scheduled frame with the deterministic Rust rasterizer, writes a PNG and returns
+  frame, dimensions, revision, file bytes and elapsed milliseconds without FFmpeg.
 - `render_html`: accepts `input_path`, `output_path` and optional dimensions, frame
   rate, duration, FFmpeg, preset, CRF and audio; supported HTML is compiled and encoded
   in one tool call without writing an intermediate scene.

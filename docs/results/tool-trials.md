@@ -150,13 +150,42 @@ therefore works without partial writes, while retry cost remains material relati
 tiny one-node edit. Raw events and usage are in
 [`codex-mcp-recovery-trials.json`](codex-mcp-recovery-trials.json).
 
+## Complete edit-and-render task
+
+FFmpeg was unavailable locally and package retrieval failed on TLS, so video encoding was
+not used as the success gate. The MCP server now exposes `render_preview`, which calls the
+existing deterministic Rust rasterizer and writes a PNG without external processes. The
+new integration test patches a scene through MCP and renders frame 4 in the same stdio
+session, decodes the PNG and verifies 160x100 output.
+
+Five model trials then completed a full edit-preview loop using only MCP tools: first
+`patch_scene`, then `render_preview(result.scene.json, preview.png, frame=5)`. Every run
+produced valid scene JSON plus a decodable 160x100 PNG (743 bytes); the renderer returned
+frame 5 and elapsed below 1 ms in each run.
+
+| Trial | Total | Input | Cached | Uncached | Output | Tools | Wall | PNG bytes |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 45,513 | 45,244 | 36,864 | 8,380 | 269 | 2 | 13,832 ms | 743 |
+| 2 | 45,535 | 45,258 | 43,520 | 1,738 | 277 | 2 | 8,622 ms | 743 |
+| 3 | 45,460 | 45,222 | 43,520 | 1,702 | 238 | 2 | 7,711 ms | 743 |
+| 4 | 45,802 | 45,416 | 43,776 | 1,640 | 386 | 2 | 13,759 ms | 743 |
+| 5 | 45,488 | 45,236 | 43,520 | 1,716 | 252 | 2 | 8,133 ms | 743 |
+| **Median** | **45,513** | **45,244** | **43,520** | **1,716** | **269** | **2** | **8,622 ms** | **743** |
+
+Against the patch-only MCP task, rendering the preview added a median 15,606 total
+tokens, 47 output tokens, one tool call and 1.60 s in this model workflow. Actual raster
+time was below the receipt's 1 ms integer resolution. Raw usage and tool receipts are in
+[`codex-mcp-render-trials.json`](codex-mcp-render-trials.json). This verifies the complete
+edit-to-rendered-artifact loop for a native preview; MP4 encoding, HyperFrames CLI rendering
+and matched video quality/TCO were not available in this environment and remain open.
+
 ## Scope
 
-These trials measure one tiny task with one model, Codex runtime/system prompt,
-workspace or MCP tools, tool outputs and retries. They exclude rendering, video encoding
-and human review. They do not establish a general token advantage for arbitrary HTML,
-complex scenes, multi-file projects or other models. The next step is to repeat the
-structured MCP arm with larger scenes, more models and completed rendering verification.
+These trials measure small tasks with one model, Codex runtime/system prompt, workspace
+or MCP tools, tool outputs, retries and native preview rendering when requested. They
+exclude MP4 video encoding and human review. They do not establish a general token
+advantage for arbitrary HTML, complex scenes, multi-file projects or other models. The
+next step is multi-file and cross-model validation plus the remaining MP4 encoding gates.
 
 ## Reproduce
 

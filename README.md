@@ -90,6 +90,10 @@ cargo run --release -q -p renderweave-cli -- render-html \
 - 失败恢复试验五轮均先用错误节点触发 MCP `isError`，再改用正确节点成功写出结果；
   原场景保持字节不变。中位 **45,255 总 token / 357 输出 / 2 次调用 / 10.5 秒**，
   相对直接成功 MCP 增加约 15.3k token 和 3.52 秒，但未产生部分写入。
+- MCP 新增无 FFmpeg 依赖的 `render_preview`，五轮真实“修改后渲染”任务均以 2 次调用
+  成功生成可解码的 160×100 PNG（743 字节），中位 **45,513 总 token / 269 输出 /
+  8.62 秒**。实际光栅耗时低于返回值的 1 ms 分辨率；相比只修改场景，模型多花一轮调用
+  和约 15.6k token。该结果验证原生预览闭环，MP4 编码与 HyperFrames CLI 全流程仍未测。
 
 **适用边界**
 
@@ -465,6 +469,14 @@ failure), then corrected to `accent` in the same task. Every run used exactly tw
 left the original scene byte-identical, and produced only the valid final result. Median
 usage was **45,255 total / 357 output tokens, 2 calls and 10.5 s**—about 15.3k tokens and
 3.52 s over first-call success, with no partial publication.
+
+The MCP server now also exposes `render_preview`, using the deterministic Rust rasterizer
+to write PNG without FFmpeg. Five model edit-render trials each made exactly two calls
+(`patch_scene`, then `render_preview`) and produced a decodable 160x100 PNG of 743 bytes.
+Median usage was **45,513 total / 269 output tokens and 8.62 s**; raster time was below
+the receipt's 1 ms resolution. The preview call added about 15.6k tokens over patch-only.
+This closes the native edit-to-rendered-artifact loop; MP4 encoding and matched
+HyperFrames CLI full-task TCO were unavailable and remain unverified.
 
 ### Workspace
 

@@ -4,6 +4,7 @@ use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::Instant;
 
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
@@ -148,6 +149,11 @@ fn tools_list() -> Value {
                 "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51},"audio":{"type":"string"}},"required":["scene_path","output_path"],"additionalProperties":false}
             },
             {
+                "name":"render_preview",
+                "description":"Render one scheduled frame with the deterministic Rust rasterizer and write a PNG preview. Returns frame, dimensions, revision, bytes and elapsed milliseconds.",
+                "inputSchema":{"type":"object","properties":{"scene_path":{"type":"string"},"output_path":{"type":"string"},"frame":{"type":"integer","minimum":0}},"required":["scene_path","output_path"],"additionalProperties":false}
+            },
+            {
                 "name":"render_html",
                 "description":"Compile supported HTML/CSS in memory and encode directly to H.264 MP4 without an intermediate scene file.",
                 "inputSchema":{"type":"object","properties":{"input_path":{"type":"string"},"output_path":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"},"fps":{"type":"integer"},"duration_us":{"type":"integer"},"background":{"type":"string"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51},"audio":{"type":"string"}},"required":["input_path","output_path"],"additionalProperties":false}
@@ -170,6 +176,7 @@ fn call_tool(params: &Value) -> Value {
         "patch_scene" => patch_scene(&arguments),
         "patch_nodes" => patch_nodes(&arguments),
         "render_scene" => render_scene(&arguments),
+        "render_preview" => render_preview(&arguments),
         "render_html" => render_html(&arguments),
         other => Err(format!("unknown tool: {other}")),
     };
@@ -227,6 +234,41 @@ fn patch_nodes(arguments: &Value) -> Result<String, String> {
     fs::write(&output, format!("{next}\n"))
         .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
     serde_json::to_string(&receipt).map_err(|error| error.to_string())
+}
+
+fn render_preview(arguments: &Value) -> Result<String, String> {
+    let scene = load_scene(required_string(arguments, "scene_path")?)?;
+    let output = checked_output(required_string(arguments, "output_path")?)?;
+    let frame = arguments.get("frame").and_then(Value::as_u64).unwrap_or(0);
+    let frame_u32 = u32::try_from(frame).map_err(|_| "frame is too large".to_owned())?;
+    if frame_u32 >= scene.frame_count() {
+        return Err(format!(
+            "frame {frame_u32} is outside 0..{}",
+            scene.frame_count()
+        ));
+    }
+    let revision = scene.revision_id().map_err(|error| error.to_string())?;
+    let started = Instant::now();
+    let rendered =
+        renderweave_render::render_frame(&scene, frame_u32).map_err(|error| error.to_string())?;
+    image::save_buffer_with_format(
+        &output,
+        rendered.pixels(),
+        rendered.width(),
+        rendered.height(),
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+    let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let bytes = fs::metadata(&output)
+        .map_err(|error| format!("cannot inspect {}: {error}", output.display()))?
+        .len();
+    Ok(json!({
+        "frame":frame_u32,"frames":scene.frame_count(),"width":rendered.width(),
+        "height":rendered.height(),"revision":revision,"bytes":bytes,"elapsed_ms":elapsed_ms
+    })
+    .to_string())
 }
 
 fn render_scene(arguments: &Value) -> Result<String, String> {

@@ -2539,10 +2539,12 @@ dependencies = [
 name = "renderweave-mcp"
 version = "0.1.0"
 dependencies = [
+ "image",
  "renderweave-agent",
  "renderweave-encode",
  "renderweave-html",
  "renderweave-ir",
+ "renderweave-render",
  "serde_json",
 ]
 

@@ -271,3 +271,9 @@ Five failed-call recovery trials then forced a missing-node MCP error followed b
 corrected call: all 5/5 recovered with no partial output, a 45,255 total-token median and
 two calls. Retry cost was about 15.3k tokens over immediate success and is counted rather
 than hidden.
+MCP also exposes `render_preview`, backed by the deterministic Rust rasterizer and PNG
+encoding without FFmpeg. Five edit-then-render tasks all succeeded with two MCP calls,
+a 45,513 total-token median and decodable 160x100 PNG output; raster elapsed was below
+the receipt's 1 ms resolution. This validates the native edit-to-rendered-artifact loop.
+MP4 encoding and a matched HyperFrames CLI full-task TCO run remain open because FFmpeg
+was unavailable locally.

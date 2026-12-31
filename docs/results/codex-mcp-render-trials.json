@@ -1,0 +1,149 @@
+{
+  "benchmark": "codex-real-model-tool-trial-v1",
+  "environment": {
+    "runner": "codex exec --ephemeral --json -s workspace-write",
+    "model": "deepseek-v4-pro",
+    "node": "v24.10.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "repetitions": 5,
+    "user_configuration_loaded": true
+  },
+  "accounting": {
+    "total_tokens": "input_tokens + output_tokens from turn.completed",
+    "cached_input_tokens": "subset of input_tokens",
+    "reasoning_output_tokens": "subset of output_tokens",
+    "tool_calls": "completed command_execution, file_change, mcp_tool_call and web_search items"
+  },
+  "scope": "One tiny task per trial with real workspace/MCP tools. Includes Codex runtime, tool calls, outputs, retries and preview rendering when requested by the arm. Excludes video encoding and human review.",
+  "arms": {
+    "mcp_render": {
+      "arm": "mcp_render",
+      "trials": 5,
+      "successes": 5,
+      "median": {
+        "input_tokens": 45244,
+        "cached_input_tokens": 43520,
+        "uncached_input_tokens": 1716,
+        "output_tokens": 269,
+        "reasoning_output_tokens": 40,
+        "total_tokens": 45513,
+        "tool_calls": 2,
+        "wall_ms": 8622
+      },
+      "runs": [
+        {
+          "arm": "mcp_render",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 13832,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call",
+            "mcp_tool_call"
+          ],
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 45244,
+            "cached_input_tokens": 36864,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 269,
+            "reasoning_output_tokens": 43
+          },
+          "total_tokens": 45513,
+          "uncached_input_tokens": 8380
+        },
+        {
+          "arm": "mcp_render",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 8622,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call",
+            "mcp_tool_call"
+          ],
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 45258,
+            "cached_input_tokens": 43520,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 277,
+            "reasoning_output_tokens": 40
+          },
+          "total_tokens": 45535,
+          "uncached_input_tokens": 1738
+        },
+        {
+          "arm": "mcp_render",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 7711,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call",
+            "mcp_tool_call"
+          ],
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 45222,
+            "cached_input_tokens": 43520,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 238,
+            "reasoning_output_tokens": 18
+          },
+          "total_tokens": 45460,
+          "uncached_input_tokens": 1702
+        },
+        {
+          "arm": "mcp_render",
+          "repetition": 4,
+          "exit_code": 0,
+          "wall_ms": 13759,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call",
+            "mcp_tool_call"
+          ],
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 45416,
+            "cached_input_tokens": 43776,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 386,
+            "reasoning_output_tokens": 143
+          },
+          "total_tokens": 45802,
+          "uncached_input_tokens": 1640
+        },
+        {
+          "arm": "mcp_render",
+          "repetition": 5,
+          "exit_code": 0,
+          "wall_ms": 8133,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call",
+            "mcp_tool_call"
+          ],
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 45236,
+            "cached_input_tokens": 43520,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 252,
+            "reasoning_output_tokens": 35
+          },
+          "total_tokens": 45488,
+          "uncached_input_tokens": 1716
+        }
+      ]
+    }
+  },
+  "comparisons": {}
+}

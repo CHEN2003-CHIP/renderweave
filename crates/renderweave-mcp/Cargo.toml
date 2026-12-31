@@ -15,6 +15,8 @@ renderweave-agent = { path = "../renderweave-agent" }
 renderweave-ir = { path = "../renderweave-ir" }
 renderweave-encode = { path = "../renderweave-encode" }
 renderweave-html = { path = "../renderweave-html" }
+renderweave-render = { path = "../renderweave-render" }
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
 serde_json.workspace = true
 
 [dev-dependencies]
