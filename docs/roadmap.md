@@ -36,6 +36,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   warm-frame time than Rust CPU; Chrome SwiftShader remains faster on this fixture.
   `MeshPhongMaterial` and a two-PointLight scene also pass CPU/GPU gates; one multi-light
   640x360 release pair measured 20.28x total and 21.51x render speedup.
+  Smoothstep adds a passing stride-64 SpotLight gate; StandardMaterial BRDF also passes
+  within one-level rounding. PhysicalMaterial clearcoat>0 remains a known CPU interpreter
+  correctness failure despite GPU/chrome agreement, and is not admitted.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

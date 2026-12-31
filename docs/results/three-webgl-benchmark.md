@@ -619,8 +619,25 @@ uploads `pointLights[2]` as two stride-48 struct records; three GPU draws succee
 pair at 640x360 took 17,008.50 ms CPU versus 838.79 ms GPU+reconcile (20.28x total,
 21.51x render, warm frames 1,688.31 versus 10.35 ms). This is one pair, and its final
 hash differs because of the measured one-level rounding; raw samples are in
-`docs/results/three-light-materials.json`. Standard/Physical, spot lights, shadows and
-shadow samplers remain open.
+`docs/results/three-light-materials.json`.
+
+SpotLight exposed a CPU math gap rather than a uniform-layout gap. The interpreter now
+implements scalar/vector `smoothstep` with matching compiled-VM tests. The real spot
+scene uploads `spotLights[1]` as a stride-64 struct and succeeds on both paths; 389 / 384
+/ 391 pixels differed by one level. `MeshStandardMaterial` with roughness 0.55 and
+metalness 0.2 also passes both paths; its three debug frames differed at 206 / 201 / 203
+pixels, all by one level.
+
+`MeshPhysicalMaterial` is intentionally recorded as a failed CPU gate. With clearcoat
+enabled, CPU and GPU differ on about 2,600 pixels by up to 73–75 channel levels. Setting
+clearcoat to zero makes CPU and GPU agree. GPU leaf tracing confirms clearcoat=0.3 and
+clearcoatRoughness=0.2 are uploaded correctly. A Chrome SwiftShader screenshot oracle on
+the last frame is close to GPU (190 differing pixels, mean absolute channel difference
+0.0139, PSNR 49.56 dB) and far from CPU (2,609 pixels, mean difference 6.77, PSNR 23.20
+dB). The defect is therefore in the CPU interpreter's Physical/clearcoat evaluation;
+GPU hardware execution and uniform upload are not the source. Physical remains excluded
+from the passing corpus until the interpreter is fixed. Shadows and shadow samplers also
+remain open.
 
 ## Rejected GPU changes and the admission boundary
 

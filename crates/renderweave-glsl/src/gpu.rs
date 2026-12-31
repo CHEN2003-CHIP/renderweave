@@ -836,6 +836,15 @@ impl GpuPipeline {
                 GpuBinding::Uniform { leaves, size, .. } => {
                     let mut bytes = vec![0_u8; usize::try_from(*size).ok()?];
                     for leaf in leaves {
+                        if std::env::var_os("RW_GPU_TRACE").is_some() {
+                            eprintln!(
+                                "gpu uniform leaf name={} offset={} kind={:?} value={:?}",
+                                leaf.name,
+                                leaf.offset,
+                                leaf.kind,
+                                program.uniform_value(&leaf.name)
+                            );
+                        }
                         let packed =
                             pack_uniform(leaf.kind, program.uniform_value(&leaf.name), leaf.size)?;
                         let start = usize::try_from(leaf.offset).ok()?;

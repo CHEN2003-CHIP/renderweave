@@ -1400,6 +1400,7 @@ pub(crate) fn relational(function: RelationalFunction, value: Value) -> Result<V
     })
 }
 
+#[allow(clippy::float_cmp)]
 pub(crate) fn math(
     function: MathFunction,
     arg: Value,
@@ -1464,6 +1465,49 @@ pub(crate) fn math(
                 })
                 .collect::<Vec<_>>();
             return float_result(&arg, &values);
+        }
+        F::SmoothStep => {
+            let Some(high) = arg1 else {
+                return Err(ShaderError::Runtime(
+                    "smoothstep needs three arguments".to_owned(),
+                ));
+            };
+            let Some(value) = arg2 else {
+                return Err(ShaderError::Runtime(
+                    "smoothstep needs three arguments".to_owned(),
+                ));
+            };
+            let low = arg
+                .as_vector()
+                .ok_or_else(|| ShaderError::Runtime("smoothstep low is not numeric".to_owned()))?;
+            let high = high
+                .as_vector()
+                .ok_or_else(|| ShaderError::Runtime("smoothstep high is not numeric".to_owned()))?;
+            let x = value.as_vector().ok_or_else(|| {
+                ShaderError::Runtime("smoothstep value is not numeric".to_owned())
+            })?;
+            let length = low.len().max(high.len()).max(x.len());
+            if [low.len(), high.len(), x.len()]
+                .into_iter()
+                .any(|candidate| candidate != 1 && candidate != length)
+            {
+                return Err(ShaderError::Runtime(
+                    "smoothstep vector lengths differ".to_owned(),
+                ));
+            }
+            let values = (0..length)
+                .map(|index| {
+                    let low = low[if low.len() == 1 { 0 } else { index }];
+                    let high = high[if high.len() == 1 { 0 } else { index }];
+                    let x = x[if x.len() == 1 { 0 } else { index }];
+                    if low == high {
+                        return if x < low { 0.0 } else { 1.0 };
+                    }
+                    let t = ((x - low) / (high - low)).clamp(0.0, 1.0);
+                    t * t * (3.0 - 2.0 * t)
+                })
+                .collect::<Vec<_>>();
+            return float_result(&value, &values);
         }
         F::Dot => {
             let a = arg

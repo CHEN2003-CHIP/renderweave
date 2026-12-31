@@ -792,11 +792,17 @@ impl Program {
     ) -> Result<FragmentExecutor<'a>, ShaderError> {
         let runtime = create_runtime(self, &self.fragment, textures)?;
         let backend = if self.fragment_plan.is_some() {
+            if std::env::var_os("RW_GLSL_TRACE").is_some() {
+                eprintln!("GLSL fragment backend=compiled");
+            }
             FragmentBackend::Compiled(VmExecutor::new(
                 runtime,
                 self.fragment.module.functions.len() + 1,
             ))
         } else {
+            if std::env::var_os("RW_GLSL_TRACE").is_some() {
+                eprintln!("GLSL fragment backend=interpreter");
+            }
             FragmentBackend::Interpreter(runtime)
         };
         Ok(FragmentExecutor {

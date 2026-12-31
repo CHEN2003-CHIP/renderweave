@@ -207,10 +207,13 @@ its one-pixel completion boundary and remains faster on this fixture.
 Real `MeshPhongMaterial` with specular/shininess and two PointLight structs now also
 pass CPU/GPU gates. The multi-light GPU scene uses two stride-48 records; debug agreement
 was within one 8-bit level and a single 640x360 release pair measured 20.28x total and
-21.51x render speedup over Rust CPU. Spot/Standard/Physical lights and shadows remain.
-End-to-end batching, resource persistence that beats reallocation, native GPU stencil and
-partial-depth pipelines, WebGL2, spot-light and shadow structures,
-Standard/Physical material families and a public compatibility corpus remain open.
+21.51x render speedup over Rust CPU. Scalar/vector smoothstep support adds a passing real
+SpotLight gate with one stride-64 record, and real StandardMaterial BRDF passes both
+paths with at most one-level rounding. PhysicalMaterial is intentionally failing CPU:
+clearcoat>0 makes the interpreter diverge from both Chrome and GPU, while clearcoat=0
+agrees. Fixing that interpreter path, shadows/shadow samplers, WebGL2 and broader public
+corpora remain open. End-to-end batching, persistent resources that beat reallocation and
+native GPU stencil/partial-depth pipelines also remain open.
 An `Rgba8Unorm` fast-target experiment was also reverted: despite half the readback bytes,
 three 1280x720 runs regressed to 1,939.68–2,044.88 ms and 39–52 ms warm frames, so the
 RGBA16Float path remains faster on the measured adapter.

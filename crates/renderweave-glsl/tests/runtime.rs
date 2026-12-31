@@ -569,3 +569,24 @@ fn reflected_struct_array_members_rebuild_nested_uniform_values() {
         assert!((actual - expected).abs() < 1.0e-6, "{actual} vs {expected}");
     }
 }
+
+#[test]
+fn compiled_smoothstep_matches_scalar_and_vector_glsl_semantics() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        void main() {
+            float scalar = smoothstep(0.0, 1.0, 0.25);
+            vec3 vector = smoothstep(vec3(0.0), vec3(1.0), vec3(-1.0, 0.25, 2.0));
+            gl_FragColor = vec4(vector.xy, scalar, 1.0);
+        }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    let actual = program.execute_fragment([0.0; 4]).unwrap().unwrap();
+    let expected = [0.0, 0.15625, 0.15625, 1.0];
+    for (actual, expected) in actual.into_iter().zip(expected) {
+        assert!((actual - expected).abs() < 1.0e-6, "{actual} vs {expected}");
+    }
+}

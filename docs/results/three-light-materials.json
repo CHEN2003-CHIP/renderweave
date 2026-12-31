@@ -7,7 +7,10 @@
     "backend": "Vulkan",
     "fixtures": [
       "fixtures/web/three-phong.js",
-      "fixtures/web/three-multi-point.js"
+      "fixtures/web/three-multi-point.js",
+      "fixtures/web/three-spot.js",
+      "fixtures/web/three-standard.js",
+      "fixtures/web/three-physical.js"
     ]
   },
   "compatibility": {
@@ -31,6 +34,47 @@
       "maximum_channel_difference": 1,
       "channels_differing_by_more_than_one": 0,
       "gpu_render_success": true
+    },
+    "spot_light": {
+      "material": "MeshLambertMaterial color 0x44aa88",
+      "lights": "ambient plus one spot light, intensity 20, angle pi/4, penumbra 0.3, decay 2",
+      "gpu_global": "spotLights[1] array of stride-64 structs",
+      "cpu_math_added": "smoothstep scalar/vector",
+      "resolution": "160x90",
+      "frames": 3,
+      "cpu_gpu_different_pixels": [389, 384, 391],
+      "maximum_channel_difference": 1,
+      "channels_differing_by_more_than_one": 0,
+      "gpu_render_success": true
+    },
+    "standard": {
+      "material": "MeshStandardMaterial color 0x44aa88, roughness 0.55, metalness 0.2",
+      "lights": "ambient plus one directional",
+      "resolution": "160x90",
+      "frames": 3,
+      "cpu_gpu_different_pixels": [206, 201, 203],
+      "maximum_channel_difference": 1,
+      "channels_differing_by_more_than_one": 0,
+      "gpu_render_success": true
+    },
+    "physical_failed_cpu_gate": {
+      "material": "MeshPhysicalMaterial color 0x44aa88, roughness 0.55, metalness 0.2, clearcoat 0.3, clearcoatRoughness 0.2",
+      "lights": "ambient plus one directional",
+      "resolution": "160x90",
+      "frames": 3,
+      "cpu_backend": "interpreter",
+      "cpu_gpu_different_pixels": [2663, 2615, 2608],
+      "maximum_channel_difference": [73, 74, 75],
+      "clearcoat_zero_cpu_gpu_agree": true,
+      "chrome_last_frame_oracle": {
+        "gpu_different_pixels": 190,
+        "gpu_mean_absolute_channel_difference": 0.0138889,
+        "gpu_psnr_db": 49.5572,
+        "cpu_different_pixels": 2609,
+        "cpu_mean_absolute_channel_difference": 6.768,
+        "cpu_psnr_db": 23.1950
+      },
+      "status": "not admitted as passing; GPU upload and hardware output agree with Chrome, but the CPU interpreter incorrectly computes the clearcoat path"
     }
   },
   "release_multi_point_observation": {

@@ -196,6 +196,9 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   `MeshPhongMaterial`（specular + shininess）与双 PointLight 场景也已通过 CPU/GPU
   门禁；多光源使用两个 stride-48 Struct，debug 像素差均不超过 1 个灰阶。双点光源
   640×360 单组 release 观测为 CPU **17,008.50 ms** 对 GPU **838.79 ms（20.28×）**。
+  SpotLight 补齐 CPU `smoothstep` 后与 Standard BRDF 均通过 CPU/GPU 门禁，最大差
+  1 个灰阶。PhysicalMaterial 的 clearcoat>0 仍暴露 CPU interpreter 错误：GPU 与
+  Chrome oracle 接近（PSNR 49.56 dB），CPU 远离（23.20 dB）；Physical 暂不计入通过语料。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -329,6 +332,10 @@ profiles or unrelated Chromium services:
   also pass CPU/GPU gates, with debug differences limited to one 8-bit level. One
   640x360 multi-light release pair measured **20.28x faster total** and **21.51x faster
   render** on GPU versus Rust CPU.
+  Smoothstep support adds passing SpotLight and Standard BRDF gates with at most one-level
+  rounding. `MeshPhysicalMaterial` remains a documented CPU failure when clearcoat is
+  nonzero: GPU agrees with a Chrome oracle (49.56 dB PSNR) while CPU interpreter output
+  does not (23.20 dB), so Physical is excluded from the passing corpus.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
