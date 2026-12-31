@@ -2974,6 +2974,12 @@ enum CanvasFilterOp {
     HueRotate(f32),
     Invert(f32),
     Opacity(f32),
+    DropShadow {
+        offset_x: f32,
+        offset_y: f32,
+        blur: f32,
+        color: [u8; 4],
+    },
 }
 
 fn parse_filter_amount(value: &str, default: f32) -> Result<f32, ()> {
@@ -3014,6 +3020,76 @@ fn parse_filter_angle(value: &str) -> Result<f32, ()> {
     }
 }
 
+fn split_filter_arguments(value: &str) -> Result<Vec<&str>, ()> {
+    let bytes = value.as_bytes();
+    let mut arguments = Vec::new();
+    let mut depth = 0_u32;
+    let mut start = None;
+    for (index, byte) in bytes.iter().copied().enumerate() {
+        if byte == b'(' {
+            depth = depth.checked_add(1).ok_or(())?;
+            start.get_or_insert(index);
+        } else if byte == b')' {
+            depth = depth.checked_sub(1).ok_or(())?;
+        } else if byte.is_ascii_whitespace() && depth == 0 {
+            if let Some(start) = start.take() {
+                arguments.push(&value[start..index]);
+            }
+        } else {
+            start.get_or_insert(index);
+        }
+    }
+    if depth != 0 {
+        return Err(());
+    }
+    if let Some(start) = start {
+        arguments.push(&value[start..]);
+    }
+    Ok(arguments)
+}
+
+fn parse_filter_pixels(value: &str, allow_negative: bool) -> Result<f32, ()> {
+    let number = value.strip_suffix("px").ok_or(())?;
+    let number = number.parse::<f32>().map_err(|_| ())?;
+    if !number.is_finite() || (!allow_negative && number < 0.0) {
+        return Err(());
+    }
+    Ok(number)
+}
+
+fn parse_drop_shadow(argument: &str) -> Result<CanvasFilterOp, ()> {
+    let arguments = split_filter_arguments(argument)?;
+    if arguments.is_empty() {
+        return Err(());
+    }
+    let mut lengths = Vec::new();
+    let mut color = None;
+    for argument in arguments {
+        if let Ok(length) = parse_filter_pixels(argument, lengths.len() < 2) {
+            lengths.push(length);
+        } else if color.is_none()
+            && let Some(parsed) = parse_color(argument)
+        {
+            color = Some(parsed);
+        } else {
+            return Err(());
+        }
+    }
+    if !(2..=3).contains(&lengths.len()) {
+        return Err(());
+    }
+    let blur = lengths.get(2).copied().unwrap_or(0.0);
+    if blur < 0.0 {
+        return Err(());
+    }
+    Ok(CanvasFilterOp::DropShadow {
+        offset_x: lengths[0],
+        offset_y: lengths[1],
+        blur,
+        color: color.unwrap_or([0, 0, 0, 255]),
+    })
+}
+
 fn parse_canvas_filter(value: &str) -> Result<Vec<CanvasFilterOp>, ()> {
     let value = value.trim();
     if value.eq_ignore_ascii_case("none") {
@@ -3040,13 +3116,19 @@ fn parse_canvas_filter(value: &str) -> Result<Vec<CanvasFilterOp>, ()> {
         let name = value[name_start..index].to_ascii_lowercase();
         index += 1;
         let argument_start = index;
-        while index < bytes.len() && bytes[index] != b')' {
+        let mut nested = 0_u32;
+        while index < bytes.len() {
             if bytes[index] == b'(' {
-                return Err(());
+                nested = nested.checked_add(1).ok_or(())?;
+            } else if bytes[index] == b')' {
+                if nested == 0 {
+                    break;
+                }
+                nested = nested.checked_sub(1).ok_or(())?;
             }
             index += 1;
         }
-        if index >= bytes.len() {
+        if index >= bytes.len() || nested != 0 {
             return Err(());
         }
         let argument = value[argument_start..index].trim();
@@ -3072,6 +3154,7 @@ fn parse_canvas_filter(value: &str) -> Result<Vec<CanvasFilterOp>, ()> {
             "opacity" => {
                 CanvasFilterOp::Opacity(parse_filter_amount(argument, 1.0)?.clamp(0.0, 1.0))
             }
+            "drop-shadow" => parse_drop_shadow(argument)?,
             _ => return Err(()),
         };
         operations.push(operation);
@@ -3216,6 +3299,91 @@ fn blur_filter_pixmap(pixmap: &mut Pixmap, sigma: f32) {
     }
 }
 
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines
+)]
+fn apply_drop_shadow_filter(
+    pixmap: &mut Pixmap,
+    offset_x: f32,
+    offset_y: f32,
+    blur: f32,
+    color: [u8; 4],
+) {
+    let width = pixmap.width() as usize;
+    let height = pixmap.height() as usize;
+    let source = pixmap.clone();
+    let mut alpha = source
+        .pixels()
+        .iter()
+        .map(|pixel| f32::from(pixel.alpha()) / 255.0)
+        .collect::<Vec<_>>();
+    if blur > 0.0 {
+        alpha = blur_scalar(&alpha, width, height, blur * 0.5);
+    }
+    let sample = |x: f32, y: f32| {
+        let x0 = x.floor() as isize;
+        let y0 = y.floor() as isize;
+        let fraction_x = x - x0 as f32;
+        let fraction_y = y - y0 as f32;
+        let mut value = 0.0;
+        for (offset_y, weight_y) in [(0, 1.0 - fraction_y), (1, fraction_y)] {
+            for (offset_x, weight_x) in [(0, 1.0 - fraction_x), (1, fraction_x)] {
+                let source_x = x0 + offset_x;
+                let source_y = y0 + offset_y;
+                if source_x >= 0
+                    && source_y >= 0
+                    && source_x < width as isize
+                    && source_y < height as isize
+                {
+                    value +=
+                        alpha[source_y as usize * width + source_x as usize] * weight_x * weight_y;
+                }
+            }
+        }
+        value
+    };
+    let Some(mut shadow) = Pixmap::new(pixmap.width(), pixmap.height()) else {
+        return;
+    };
+    let color_alpha = f32::from(color[3]) / 255.0;
+    for y in 0..height {
+        for x in 0..width {
+            let coverage = (sample(x as f32 - offset_x, y as f32 - offset_y) * color_alpha * 255.0)
+                .round()
+                .clamp(0.0, 255.0) as u8;
+            let scale = |channel: u8| {
+                u8::try_from((u16::from(channel) * u16::from(coverage) + 127) / 255)
+                    .unwrap_or_default()
+            };
+            if coverage != 0
+                && let Some(pixel) = PremultipliedColorU8::from_rgba(
+                    scale(color[0]).min(coverage),
+                    scale(color[1]).min(coverage),
+                    scale(color[2]).min(coverage),
+                    coverage,
+                )
+            {
+                shadow.pixels_mut()[y * width + x] = pixel;
+            }
+        }
+    }
+    let Some(mut output) = Pixmap::new(pixmap.width(), pixmap.height()) else {
+        return;
+    };
+    let paint = PixmapPaint {
+        opacity: 1.0,
+        blend_mode: BlendMode::SourceOver,
+        quality: FilterQuality::Nearest,
+    };
+    output.draw_pixmap(0, 0, shadow.as_ref(), &paint, Transform::identity(), None);
+    output.draw_pixmap(0, 0, source.as_ref(), &paint, Transform::identity(), None);
+    *pixmap = output;
+}
+
 #[allow(clippy::many_single_char_names)]
 fn apply_color_filter(
     operation: CanvasFilterOp,
@@ -3301,7 +3469,7 @@ fn apply_color_filter(
             alpha,
         ),
         CanvasFilterOp::Opacity(amount) => (red, green, blue, clamp(alpha * amount)),
-        CanvasFilterOp::Blur(_) => (red, green, blue, alpha),
+        CanvasFilterOp::Blur(_) | CanvasFilterOp::DropShadow { .. } => (red, green, blue, alpha),
     }
 }
 
@@ -3311,9 +3479,21 @@ fn apply_canvas_filter(pixmap: &mut Pixmap, specification: &str) {
         return;
     };
     for operation in operations {
-        if let CanvasFilterOp::Blur(sigma) = operation {
-            blur_filter_pixmap(pixmap, sigma);
-            continue;
+        match operation {
+            CanvasFilterOp::Blur(sigma) => {
+                blur_filter_pixmap(pixmap, sigma);
+                continue;
+            }
+            CanvasFilterOp::DropShadow {
+                offset_x,
+                offset_y,
+                blur,
+                color,
+            } => {
+                apply_drop_shadow_filter(pixmap, offset_x, offset_y, blur, color);
+                continue;
+            }
+            _ => {}
         }
         for pixel in pixmap.pixels_mut() {
             if pixel.alpha() == 0 {

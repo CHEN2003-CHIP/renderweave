@@ -291,7 +291,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   box approximation remain explicit limits. Evidence is in
   `docs/results/canvas-shadows.md`; no performance or token claim.
 - Canvas2D CSS filter chains now apply ordered blur, brightness, contrast, grayscale,
-  sepia, saturate, hue rotation, invert and opacity before shadows and final clipping.
+  sepia, saturate, hue rotation, invert, opacity and subpixel drop-shadow before shadows
+  and final clipping.
   Invalid or unsupported filters retain prior state. A 96x96 Chrome 159 oracle measured
   54.339 dB PSNR, mean absolute channel difference 0.083695, maximum 18 and one of 27,648
   channels above sixteen. Evidence is in `docs/results/canvas-filters.md`; no performance

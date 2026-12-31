@@ -658,7 +658,8 @@ profiles or unrelated Chromium services:
   suite passes **54/54**. Fractional offsets and large-blur approximation remain explicit
   limits; evidence is in [canvas-shadows.md](docs/results/canvas-shadows.md).
   Canvas CSS filters now execute ordered blur, brightness, contrast, grayscale, sepia,
-  saturate, hue-rotate, invert and opacity chains before shadows and final clipping. A
+  saturate, hue-rotate, invert, opacity and subpixel drop-shadow chains before shadows
+  and final clipping. A
   96x96 Chrome 159 filter fixture measured **54.339 dB PSNR**, mean absolute channel
   difference **0.083695**, maximum 18 and one of 27,648 channels above sixteen. Evidence
   is in [canvas-filters.md](docs/results/canvas-filters.md).

@@ -12,6 +12,7 @@ The parser accepts ordered chains of:
 - `brightness()`, `contrast()`, `grayscale()`, `sepia()`, `saturate()`
 - `hue-rotate(deg|rad|grad|turn)`
 - `invert()`, `opacity()`
+- `drop-shadow(offset-x offset-y [blur] [color])`, with color before or after lengths
 - numeric or percent amounts, with CSS default values for omitted arguments
 
 Color operations run on straight-alpha values and premultiply back into RGBA8. Blur runs
@@ -19,17 +20,24 @@ on premultiplied RGBA channels so transparent edges do not acquire dark color fr
 As with shadows, blur values through 32 px use a separable Gaussian kernel; larger radii
 use three box passes. Function order is preserved.
 
+Drop-shadow is a chain operation: it blurs the current premultiplied source alpha,
+bilinear-samples subpixel offsets, premultiplies the selected color, and outputs the
+shadow composited behind the processed source. This differs from the Canvas `shadow*`
+drawing attributes, which composite an offset shadow before a separate unfiltered source.
+
 The shared isolated-source path applies filters to the same drawing operations as shadows,
 including rectangles, paths, strokes, text and drawImage. Filters are then shadowed and
-composited through the current clip and composite mode. `drop-shadow()`, `url()`, SVG
-reference filters and arbitrary nested CSS functions remain explicit unsupported syntax;
+composited through the current clip and composite mode. `url()`, SVG reference filters
+and arbitrary nested CSS functions remain explicit unsupported syntax;
 an invalid assignment leaves the previous valid filter unchanged.
 
 ## Verification
 
 The deterministic headless suite passes **54/54**. Its filter test asserts grayscale,
 sepia interpolation, brightness, opacity, invalid-value retention, ordered chaining,
-Gaussian blur halo/center pixels, save/restore and return to `none`.
+Gaussian blur halo/center pixels, nested `rgba()` drop-shadow arguments, drop-shadow
+source preservation and halo, invalid drop-shadow retention, save/restore and return to
+`none`.
 
 ## Real Chrome visual oracle
 
@@ -50,5 +58,7 @@ the result to:
 | Channels above sixteen levels | 1 |
 
 Raw values are in [chrome-canvas-filter-oracle.json](chrome-canvas-filter-oracle.json).
-This supports visual maturity for the fixed filter fixture without claiming arbitrary-site
+The oracle fixture does not include drop-shadow, so its numeric score applies only to
+the listed color/opacity/blur functions. This supports visual maturity for that fixed
+fixture without claiming arbitrary-site
 filter compatibility or byte identity. No new performance or token claim is made.

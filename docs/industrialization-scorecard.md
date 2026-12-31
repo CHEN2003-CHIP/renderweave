@@ -86,7 +86,8 @@ the existing Blitz/TinySkia renderer includes:
   drawImage, with native save/restore, invalid-state handling, source coverage blur,
   clip and composite-mode coordination;
 - ordered Canvas CSS filters for blur, brightness, contrast, grayscale, sepia,
-  saturate, hue rotation, invert and opacity, applied before shadows and final clip;
+  saturate, hue rotation, invert, opacity and subpixel drop-shadow chains, applied before
+  Canvas shadow attributes and final clip;
 - reusable Path2D with SVG M/L/H/V/C/S/Q/T/A/Z parsing, tangent arcTo, affine addPath
   and fill/stroke/clip hit paths;
 - deterministic PNG, JPEG and lossless WebP data-URL/Blob export with alpha/signature
@@ -115,8 +116,9 @@ A third 96x96 filter fixture against Chrome 159 measured **54.339 dB PSNR**, mea
 channel difference **0.083695**, maximum 18, with 83 of 27,648 channels above four levels
 and one above sixteen. The oracle caught and verified a corrected partial-sepia matrix.
 See [Canvas filters](results/canvas-filters.md) and
-[Chrome filter oracle](results/chrome-canvas-filter-oracle.md). Unsupported drop-shadow,
-URL and SVG-reference filters remain explicit syntax errors that retain prior state.
+[Chrome filter oracle](results/chrome-canvas-filter-oracle.md). The oracle fixture does
+not include drop-shadow. URL and SVG-reference filters remain explicit syntax errors that
+retain prior state.
 
 ## Token and workflow benefits
 
@@ -152,7 +154,7 @@ corruption, eviction and atomic repair.
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
    for the stateful per-draw hardware path.
-2. Broader browser APIs: Canvas drop-shadow/URL/SVG filters, subpixel shadow offsets,
+2. Broader browser APIs: Canvas URL/SVG filters, subpixel shadow attributes,
    conic/off-center gradients, lossy WebP, multipart/streaming Blob behavior, complete
    DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.

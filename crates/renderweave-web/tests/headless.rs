@@ -3288,6 +3288,14 @@ fn canvas_filter_applies_ordered_color_alpha_and_blur_operations() {
 
         ctx.save(); ctx.filter = 'sepia(1)'; ctx.restore();
         if (ctx.filter !== 'blur(3px)') throw new Error('filter save/restore');
+        ctx.clearRect(0, 0, 64, 64);
+        ctx.filter = 'drop-shadow(rgba(0, 255, 0, 1) 4px 3px 2px)';
+        ctx.fillRect(8, 8, 10, 10);
+        const source = pixel(10, 10), drop = pixel(20, 18);
+        if (!(source[0] > 250 && source[1] < 10)) throw new Error('drop-shadow changed source: ' + source.join(','));
+        if (!(drop[1] > 100 && drop[0] < 80 && drop[3] > 80)) throw new Error('drop-shadow halo: ' + drop.join(','));
+        ctx.filter = 'drop-shadow(4px)';
+        if (ctx.filter !== 'drop-shadow(rgba(0, 255, 0, 1) 4px 3px 2px)') throw new Error('invalid drop-shadow replaced state');
         ctx.filter = 'none'; ctx.clearRect(0, 0, 64, 64);
         ctx.fillRect(0, 0, 8, 8); value = pixel(4, 4);
         if (value.join(',') !== '255,0,0,255') throw new Error('cleared filter: ' + value.join(','));
