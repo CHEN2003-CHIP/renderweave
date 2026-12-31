@@ -3262,6 +3262,7 @@ fn gpu_fragment_admission(
     height: u32,
     vertices: &[GlslVertex],
 ) -> bool {
+    let reconcile = std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0");
     let clear_depth_passes = (state.depth_func == 0x0201
         || state.depth_func == 0x0203
         || state.depth_func == 0x0205
@@ -3281,7 +3282,6 @@ fn gpu_fragment_admission(
     } else {
         !state.cull_enabled
     };
-    let reconcile = std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0");
     let multi_ok = vertices.len() != 3
         && reconcile
         && vertices.len() >= 3
@@ -3298,7 +3298,7 @@ fn gpu_fragment_admission(
                 i32::try_from(width).unwrap_or(i32::MAX),
                 i32::try_from(height).unwrap_or(i32::MAX),
             ]
-        && depth_is_clear
+        && (depth_is_clear || reconcile && vertices.len() == 3)
         && cull_passes
         && (!state.stencil_enabled || reconcile && vertices.len() == 3)
         && (reconcile

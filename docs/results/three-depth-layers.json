@@ -1,0 +1,95 @@
+{
+  "benchmark": "three-depth-layers-v1",
+  "environment": {
+    "platform": "Windows x86-64",
+    "rust": "1.95",
+    "adapter": "NVIDIA GeForce RTX 4060 Laptop GPU / Vulkan / DiscreteGpu",
+    "binary": "target/release/rw-web-three-bench.exe",
+    "three": "0.160.0",
+    "fixture": "fixtures/web/three-depth-layers.js",
+    "workload": "eight transformed overlapping textured Mesh draws with depth test and depth writes per frame"
+  },
+  "protocol": {
+    "frames_per_run": 10,
+    "fps": 10,
+    "timing": "binary-reported init_ms and render_ms; total is init_ms + render_ms",
+    "cpu_env": "no RW_GPU_FRAGMENTS or RW_GPU_RECONCILE",
+    "gpu_env": "RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1",
+    "warm_frame": "per-run median excluding the first timed frame, then median across runs",
+    "repetitions": {
+      "640x360": 5,
+      "1280x720": 3
+    },
+    "scope": "headless Rust runtime only; excludes browser launch, video encoding, HyperFrames and human review"
+  },
+  "results": {
+    "640x360": {
+      "cpu": {
+        "init_ms": [51.775, 49.074, 49.889, 48.958, 50.757],
+        "render_ms": [3386.921, 3372.141, 3323.767, 3388.618, 3306.169],
+        "total_ms_median": 3421.215,
+        "render_ms_median": 3372.141,
+        "warm_frame_ms_median": 331.986,
+        "pixel_hash_fnv64": "4b9c78ef1f2c41ab"
+      },
+      "gpu_reconcile": {
+        "init_ms": [50.598, 51.335, 51.627, 49.165, 50.893],
+        "render_ms": [1086.491, 1214.681, 1053.741, 1261.826, 1133.854],
+        "total_ms_median": 1184.747,
+        "render_ms_median": 1133.854,
+        "warm_frame_ms_median": 42.011,
+        "pixel_hash_fnv64": "5ffa242034cc64e1"
+      },
+      "speedup": {
+        "total": 2.8877,
+        "render": 2.9741,
+        "warm_frame": 7.9024
+      }
+    },
+    "1280x720": {
+      "cpu": {
+        "init_ms": [49.492, 50.436, 50.209],
+        "render_ms": [13135.210, 13199.698, 13116.558],
+        "total_ms_median": 13184.702,
+        "render_ms_median": 13135.210,
+        "warm_frame_ms_median": 1310.639,
+        "pixel_hash_fnv64": "b0bf7ea54b91bae0"
+      },
+      "gpu_reconcile": {
+        "init_ms": [50.257, 50.896, 50.247],
+        "render_ms": [2196.153, 2232.957, 2382.124],
+        "total_ms_median": 2283.853,
+        "render_ms_median": 2232.957,
+        "warm_frame_ms_median": 153.457,
+        "pixel_hash_fnv64": "f145bad2821e1099"
+      },
+      "speedup": {
+        "total": 5.7730,
+        "render": 5.8824,
+        "warm_frame": 8.5408
+      }
+    }
+  },
+  "accuracy_640x360": {
+    "frames_compared": 10,
+    "pixels_compared": 2304000,
+    "different_pixels": 8978,
+    "different_pixel_percent": 0.38967,
+    "pixels_with_channel_difference_above_one": 102,
+    "maximum_channel_difference": 166,
+    "ssim_luma_gaussian_11_sigma_1_5_mean": 0.999965741,
+    "ssim_luma_gaussian_11_sigma_1_5_min_frame": 0.999925051,
+    "psnr_rgb_all_pixels_db": 56.5678,
+    "psnr_frame_mean_db": 58.9496,
+    "interpretation": "most different pixels differ by one 8-bit level from hardware varying interpolation; rare large differences are nearest-neighbor texture sample choices on checker boundaries"
+  },
+  "execution_trace": {
+    "resolution": "160x90",
+    "frames": 2,
+    "draws": 16,
+    "admission_true": 16,
+    "admission_false": 0,
+    "render_gpu_success_true": 16,
+    "render_gpu_success_false": 0
+  }
+}

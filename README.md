@@ -150,10 +150,17 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   显存未计入，572.75 MiB 是宿主工作集，私有提交为 747.51 MiB。
   另设 `RW_GPU_RECONCILE=1` 精度模式：只对 GPU/CPU 边缘覆盖不一致的像素执行 CPU
   片元或清除，并额外准入 blend、加性混合、颜色掩码与 scissor；GL clip z 通过
-  `(z+w)/2` 转成 WebGPU 深度，GPU 写入后 CPU 后续 draw 可正确比较。该组合下 27 个
+  `(z+w)/2` 转成 WebGPU 深度，GPU 写入后 CPU 后续 draw 可正确比较。该组合下 28 个
   WebRuntime 无头测试全部通过；代价约为热帧 +3–5 ms、默认总耗时约 +15%，因此默认
   性能路径保持原生 GPU 覆盖与窄准入。协调模式还支持无深度/混合/culling 的单次
-  多三角形 draw，包含 strip/fan 展开，以及单三角形 stencil func/op/mask。
+  多三角形 draw，包含 strip/fan 展开，以及单三角形 stencil func/op/mask。它也能让
+  后续单三角形 draw 在 CPU 深度缓冲非清空时走 GPU，由 CPU 精确执行深度比较与提交；
+  depth-fail、写掩码及不改颜色/深度的行为已有像素测试。8 个重叠 Three.js Mesh 的
+  10 帧深度夹具在 1280×720、3 组 release 样本中，中位总耗时由 CPU 的
+  **13,184.70 ms** 降到 **2,283.85 ms（5.77×）**，热帧 **8.54×**；640×360、5 组样本
+  为 **2.89× / 7.90×**。该结果仍逐 draw 提交/读回，不是跨 draw 批处理。硬件插值
+  并非逐位相同：640×360 十帧中 0.390% 像素有差异，绝大多数只差 1 个灰阶；完整
+  边界、SSIM/PSNR 与原始样本见结果报告。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -254,12 +261,20 @@ profiles or unrelated Chromium services:
   not measured; 572.75 MiB is host working set and 747.51 MiB is private commit.
   A separate `RW_GPU_RECONCILE=1` accuracy mode replays only mismatched CPU edge pixels
   and additionally admits blend/additive blend, color masks and scissor. GL clip depth is
-  converted with `(z+w)/2` so later CPU draws see GPU-written depth. All 27 WebRuntime
+  converted with `(z+w)/2` so later CPU draws see GPU-written depth. All 28 WebRuntime
   headless tests pass with this GPU+reconcile configuration; it costs roughly 3–5 ms per
   warm frame and about 15% end-to-end, so native GPU coverage and narrow admission remain
   the fast default. Reconciled mode also handles multiple triangles in one draw when
   depth/blend/culling are disabled, including CPU-expanded strips and fans, and applies
   single-triangle stencil func/op/masks in the CPU compositor after GPU shading.
+  Reconciled single-triangle draws can also enter the GPU when earlier CPU depth writes
+  already exist; CPU applies the comparison, depth-fail stencil operation and masked
+  color/depth commit. A 10-frame eight-Mesh Three.js depth fixture measured a 1280x720
+  median total of **2,283.85 ms versus 13,184.70 ms CPU (5.77x)** across three pairs and
+  an **8.54x** warm-frame speedup; 640x360 measured 2.89x total and 7.90x warm across
+  five pairs. These are separate submissions/readbacks rather than cross-draw batching.
+  GPU interpolation is not bit-identical: 0.390% of 640x360 pixels differed, almost all
+  by one 8-bit level, with rare adjacent-texel outliers on nearest-neighbor boundaries.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the

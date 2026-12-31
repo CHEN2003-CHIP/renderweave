@@ -1621,6 +1621,84 @@ fn webgl_stencil_separate_faces_apply_ref_masks_and_operations() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
+fn webgl_depth_failure_updates_stencil_without_writing_color_or_depth() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 16px; height: 16px; }
+    </style></head><body><canvas id="stage" width="16" height="16"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const vertex = gl.createShader(gl.VERTEX_SHADER);
+        gl.shaderSource(vertex, `precision highp float;
+            attribute vec2 position;
+            attribute float depth;
+            void main() { gl_Position = vec4(position, depth, 1.0); }`);
+        gl.compileShader(vertex);
+        if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(vertex));
+        const fragment = gl.createShader(gl.FRAGMENT_SHADER);
+        gl.shaderSource(fragment, 'precision highp float; uniform vec4 tint; void main(){ gl_FragColor = tint; }');
+        gl.compileShader(fragment);
+        if (!gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(fragment));
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+        gl.bindAttribLocation(program, 0, 'position'); gl.bindAttribLocation(program, 1, 'depth');
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        const tint = gl.getUniformLocation(program, 'tint');
+        const positions = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.9,-0.9, 0.9,-0.9, 0,0.9]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        const depths = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, depths);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(3), gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
+        const setDepth = value => {
+            gl.bindBuffer(gl.ARRAY_BUFFER, depths);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array([value, value, value]));
+        };
+        const draw = (r, g, b, a) => { gl.uniform4f(tint, r, g, b, a); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+        const expect = (expected, label) => {
+            const pixel = new Uint8Array(4);
+            gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            if (pixel.join(',') !== expected.join(',')) throw new Error(label + ': ' + pixel.join(','));
+        };
+
+        gl.clearColor(0, 0, 0, 1); gl.clearDepth(1); gl.clearStencil(0); gl.stencilMask(0xff);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+        gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 0, 0xff);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        setDepth(-0.5); draw(0, 1, 0, 1); expect([0,255,0,255], 'near draw did not establish depth');
+
+        gl.stencilFunc(gl.ALWAYS, 9, 0xff); gl.stencilOp(gl.KEEP, gl.REPLACE, gl.KEEP);
+        setDepth(0.5); draw(1, 0, 0, 1);
+        expect([0,255,0,255], 'depth-failing draw changed color');
+        gl.disable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.stencilFunc(gl.EQUAL, 9, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(0, 0, 1, 1); expect([0,0,255,255], 'depth-fail operation did not update stencil');
+
+        gl.disable(gl.STENCIL_TEST); gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT);
+        setDepth(0.0); draw(1, 1, 0, 1);
+        expect([0,0,0,255], 'depth-failing draw overwrote the nearer depth');
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('depth-fail state set a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        document.render_at_time(0.0).unwrap().pixel(8, 8),
+        Some([0, 0, 0, 255])
+    );
+}
+
+#[test]
 fn webgl_tex_image_accepts_canvas_imagedata_flip_and_premultiply() {
     let html = r#"<!doctype html><html><body><canvas id="stage" width="8" height="8"></canvas><script>
         const gl = document.querySelector('#stage').getContext('webgl');

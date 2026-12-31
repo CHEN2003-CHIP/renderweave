@@ -429,14 +429,18 @@ single-triangle fragment, while CPU applies the same premultiplied composition r
 the general path. The custom transfer vertex stage now converts GL clip-space depth with
 `(z + w) / 2` into WebGPU NDC depth, so a GPU draw updates the CPU depth buffer with the
 correct window depth for following draws. Under `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`,
-all 27 WebRuntime headless tests pass, including the original exact-pixel depth write /
+all 28 WebRuntime headless tests pass, including the original exact-pixel depth write /
 mask, culling, stencil, blend, additive blend, color-mask and scissor assertions. In
 reconciled mode the CPU compositor applies single-triangle stencil comparisons,
 references, value/write masks, per-face operations, and stencil-fail updates after GPU
 fragment evaluation. The added exact-pixel test switches front/back classification and
 `FRONT`/`BACK` state, then checks REPLACE/INVERT, distinct write masks and a REPLACE fail
-operation. The depth-fail transition is encoded but is not claimed as validated: a normal
-fragment in an admitted depth-enabled draw passes the clear-depth comparison.
+operation. A second added test establishes a near depth, issues a farther draw whose
+stencil comparison passes but whose `LESS` depth comparison fails, then proves that the
+depth-fail REPLACE updated stencil without changing color or overwriting depth. This is
+possible because reconciled admission accepts a single triangle even when the CPU depth
+buffer already contains earlier writes; the CPU compositor applies the comparison rather
+than relying on the GPU target's private depth buffer.
 The final reconciled release observation was 1,929.63 ms versus 1,764.53 ms for the fast
 default, both with hash `077d331341bbc782`.
 After the stencil extension, one default-mode release validation took 57.82 ms init and
@@ -449,9 +453,44 @@ GPU still shades the interior, while missing/extra edge pixels are replayed or c
 match that last-writer CPU rule. This covers one draw call; independent multi-draw command
 buffering remains open.
 
+Reconciled mode can also send each independent single-triangle draw to the GPU when the
+CPU depth buffer is no longer clear. Each draw still has its own submission and readback;
+this is state coverage rather than cross-draw batching. With `RW_GPU_TRACE=1`, two frames
+of the eight-layer fixture below logged 16 admissions, 16 successful GPU renders and no
+CPU fallback.
+
+### Sequential depth-draw benchmark
+
+`fixtures/web/three-depth-layers.js` renders eight transformed, overlapping textured
+`THREE.Mesh` objects per frame with depth test and depth writes enabled. The release
+benchmark ran 10 frames at 10 fps. The CPU row has neither GPU variable; the reconciled
+row sets `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`.
+
+| Resolution | Repetitions | CPU total median | Reconciled total median | Total speedup | Warm frame median | Warm speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| 640x360 | 5 | 3,421.22 ms | **1,184.75 ms** | **2.89x** | 331.99 vs 42.01 ms | **7.90x** |
+| 1280x720 | 3 | 13,184.70 ms | **2,283.85 ms** | **5.77x** | 1,310.64 vs 153.46 ms | **8.54x** |
+
+At 1280x720 the reconciled render-only medians were 2,232.96 ms versus 13,135.21 ms
+(**5.88x**). GPU first frames include pipeline construction (about 0.67-0.99 seconds in
+these samples), so the total ratios are lower than warm-frame ratios. All CPU repetitions
+at a resolution produced the same pixel hash, as did all reconciled repetitions. The two
+backends did not produce the same hash.
+
+At 640x360 across all ten compared frames, 8,978 of 2,304,000 pixels differed (0.390%).
+Of those, only 102 pixels had a channel difference above one 8-bit level. Luma SSIM with
+an 11x11 Gaussian window (sigma 1.5) averaged **0.999965741**, with a lowest frame of
+0.999925051; all-pixel RGB PSNR was **56.57 dB**. Most differences are one-level rounding
+from hardware varying interpolation. Rare larger differences occur where a
+nearest-neighbor checker texture boundary makes GPU and CPU choose adjacent texels; the
+maximum was 166. Reconciled mode therefore preserves the tested depth and stencil state,
+coverage policy and CPU compositing rules, but it does not claim byte-identical arbitrary
+shader interpolation. Raw samples, ratios and the accuracy protocol are in
+`docs/results/three-depth-layers.json`.
+
 ## Rejected GPU changes and the admission boundary
 
-Two follow-up experiments were measured and deliberately not kept.
+Three follow-up experiments were measured and deliberately not kept.
 
 1. Reusing per-program vertex/uniform buffers, texture views, samplers, bind group,
    color/depth targets and readback buffer raised 1280x720 GPU time to 1,799–1,870 ms
@@ -465,7 +504,7 @@ Two follow-up experiments were measured and deliberately not kept.
    rasterizer intentionally includes a boundary column required by the exact-pixel test.
    This is a top-left/inclusive-edge policy difference, not a Y-axis flip. The CPU
    coverage coordinator now reproduces the exact-pixel CPU policy, and reconciled mode
-   admits blend/color-mask/scissor states that pass the full 27-test headless suite. The
+   admits blend/color-mask/scissor states that pass the full 28-test headless suite. The
    unreconciled fast default retains the narrower admission; broader multi-draw corpora
    remain required before widening it.
 3. Using `Rgba8Unorm` instead of `Rgba16Float` for the fast target was slower despite
