@@ -848,14 +848,14 @@ class __RWCanvasRenderingContext2D {
     set wordSpacing(value) { const size = Number((/(\d+(?:\.\d+)?)px/i.exec(this.font) || [0, 10])[1]); const parsed = __parseCanvasSpacing(value, size); if (parsed !== null) __rw_canvas_set_word_spacing(this.__handle, parsed); }
     get direction() { return this.__direction; }
     set direction(value) { this.__direction = String(value); }
-    get shadowColor() { return this.__shadowColor; }
-    set shadowColor(value) { this.__shadowColor = String(value); }
-    get shadowBlur() { return this.__shadowBlur; }
-    set shadowBlur(value) { this.__shadowBlur = Number(value); }
-    get shadowOffsetX() { return this.__shadowOffsetX; }
-    set shadowOffsetX(value) { this.__shadowOffsetX = Number(value); }
-    get shadowOffsetY() { return this.__shadowOffsetY; }
-    set shadowOffsetY(value) { this.__shadowOffsetY = Number(value); }
+    get shadowColor() { return __rw_canvas_shadow_color(this.__handle); }
+    set shadowColor(value) { __rw_canvas_set_shadow_color(this.__handle, String(value)); }
+    get shadowBlur() { return __rw_canvas_shadow_blur(this.__handle); }
+    set shadowBlur(value) { __rw_canvas_set_shadow_blur(this.__handle, Number(value)); }
+    get shadowOffsetX() { return __rw_canvas_shadow_offset_x(this.__handle); }
+    set shadowOffsetX(value) { __rw_canvas_set_shadow_offset_x(this.__handle, Number(value)); }
+    get shadowOffsetY() { return __rw_canvas_shadow_offset_y(this.__handle); }
+    set shadowOffsetY(value) { __rw_canvas_set_shadow_offset_y(this.__handle, Number(value)); }
 
     save() { __rw_canvas_save(this.__handle); }
     restore() { __rw_canvas_restore(this.__handle); }

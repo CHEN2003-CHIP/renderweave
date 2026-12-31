@@ -72,7 +72,7 @@ first frame compiled pipelines. Performance is always reported at the measured b
 
 ## Canvas2D and visual quality
 
-The deterministic CPU WebRuntime headless suite passes **51/51**. Coverage added around
+The deterministic CPU WebRuntime headless suite passes **53/53**. Coverage added around
 the existing Blitz/TinySkia renderer includes:
 
 - source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,
@@ -82,6 +82,9 @@ the existing Blitz/TinySkia renderer includes:
   testing;
 - solid, gradient and stroked system-font text through cached TrueType/CFF outlines,
   letterSpacing/wordSpacing, save/restore and reset;
+- offset and blurred Canvas shadows for rectangles, filled/stroked paths, text and
+  drawImage, with native save/restore, invalid-state handling, source coverage blur,
+  clip and composite-mode coordination;
 - reusable Path2D with SVG M/L/H/V/C/S/Q/T/A/Z parsing, tangent arcTo, affine addPath
   and fill/stroke/clip hit paths;
 - deterministic PNG, JPEG and lossless WebP data-URL/Blob export with alpha/signature
@@ -98,6 +101,13 @@ An independent 96x96 radial-gradient/roundRect fixture compared with installed C
 difference **0.048358**, maximum 34, with 19 of 27,648 channels above four levels and
 four above sixteen. See [Chrome Canvas oracle](results/chrome-canvas-oracle.md). This is
 one external visual fixture; it is not arbitrary-site compatibility or byte identity.
+
+A second 96x96 shadow fixture compared against Chrome 159 measured **51.012 dB PSNR**,
+mean absolute channel difference **0.160590**, maximum 17, with 114 of 27,648 channels
+above four levels and one above sixteen. It covers offset, partial-alpha, stroke,
+Gaussian/box blur and path shadows. See [Canvas shadows](results/canvas-shadows.md) and
+[Chrome shadow oracle](results/chrome-canvas-shadow-oracle.md). Fractional offsets and
+large-blur approximation remain explicit boundaries.
 
 ## Token and workflow benefits
 
@@ -133,7 +143,7 @@ corruption, eviction and atomic repair.
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
    for the stateful per-draw hardware path.
-2. Broader browser APIs: shadows, filters, conic/off-center gradients, lossy WebP,
+2. Broader browser APIs: filters, subpixel shadow offsets, conic/off-center gradients, lossy WebP,
    multipart/streaming Blob behavior, complete DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance

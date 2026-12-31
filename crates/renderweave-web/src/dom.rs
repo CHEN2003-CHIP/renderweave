@@ -834,6 +834,86 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_canvas_set_shadow_color",
+                Function::new(context.clone(), move |handle: i64, value: String| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_shadow_color(&value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_shadow_color",
+                Function::new(context.clone(), move |handle: i64| -> String {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or_else(String::new, |surface| surface.shadow_color())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_shadow_blur",
+                Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_shadow_blur(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_shadow_blur",
+                Function::new(context.clone(), move |handle: i64| -> f32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0.0, |surface| surface.shadow_blur())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_shadow_offset_x",
+                Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_shadow_offset_x(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_shadow_offset_x",
+                Function::new(context.clone(), move |handle: i64| -> f32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0.0, |surface| surface.shadow_offset_x())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_shadow_offset_y",
+                Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_shadow_offset_y(value))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_shadow_offset_y",
+                Function::new(context.clone(), move |handle: i64| -> f32 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(0.0, |surface| surface.shadow_offset_y())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_canvas_set_letter_spacing",
                 Function::new(context.clone(), move |handle: i64, value: f32| -> bool {
                     state

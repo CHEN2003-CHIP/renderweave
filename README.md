@@ -548,7 +548,7 @@ profiles or unrelated Chromium services:
   renderbuffers with completeness, masked clear, CPU fallback and deferred GPU writeback.
   Synchronous `GpuCompositor::render_with_state` now seeds and returns depth/stencil on
   every native draw without requiring deferred batching. The current release GPU suite
-  passes **21/21** and the deterministic headless suite passes **51/51**. Admission is
+  passes **21/21** and the deterministic headless suite passes **53/53**. Admission is
   opt-in for deferred or per-draw blended draws, full-mask unblended default-canvas
   stencil, and blended framebuffer stencil; unblended framebuffer stencil stays on CPU. See
   [three-native-stencil-benchmark.md](docs/results/three-native-stencil-benchmark.md).
@@ -651,6 +651,12 @@ profiles or unrelated Chromium services:
   transferToImageBitmap; OffscreenCanvas/ImageBitmap are accepted by drawImage,
   createPattern and WebGL texImage2D. The CPU suite passes **49/49**; evidence is in
   [offscreen-canvas.md](docs/results/offscreen-canvas.md).
+  Canvas shadows now render through an isolated source coverage mask with offset and
+  blur, native save/restore and validated state for rectangles, paths, strokes, text and
+  drawImage. A 96x96 shadow fixture against installed Chrome 159 measured **51.012 dB
+  PSNR**, mean absolute channel difference **0.160590** and maximum 17. The current CPU
+  suite passes **53/53**. Fractional offsets and large-blur approximation remain explicit
+  limits; evidence is in [canvas-shadows.md](docs/results/canvas-shadows.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
 `rweave render-web-preview` / `render_web` and MCP `render_web_preview` / `render_web`.

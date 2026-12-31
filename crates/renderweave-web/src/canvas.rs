@@ -248,6 +248,10 @@ struct DrawState {
     line_dash_offset: f32,
     letter_spacing: f32,
     word_spacing: f32,
+    shadow_color: [u8; 4],
+    shadow_blur: f32,
+    shadow_offset_x: f32,
+    shadow_offset_y: f32,
 }
 
 #[allow(clippy::struct_excessive_bools)]
@@ -556,6 +560,10 @@ impl Default for DrawState {
             line_dash_offset: 0.0,
             letter_spacing: 0.0,
             word_spacing: 0.0,
+            shadow_color: [0; 4],
+            shadow_blur: 0.0,
+            shadow_offset_x: 0.0,
+            shadow_offset_y: 0.0,
         }
     }
 }
@@ -2751,6 +2759,66 @@ impl CanvasSurface {
         self.lock().image_smoothing
     }
 
+    pub(crate) fn set_shadow_color(&self, value: &str) -> bool {
+        let Some(color) = parse_color(value) else {
+            return false;
+        };
+        self.lock().state.shadow_color = color;
+        true
+    }
+
+    pub(crate) fn shadow_color(&self) -> String {
+        let [red, green, blue, alpha] = self.lock().state.shadow_color;
+        let alpha = if alpha == u8::MAX {
+            "1".to_owned()
+        } else if alpha == 0 {
+            "0".to_owned()
+        } else {
+            let value = f32::from(alpha) / 255.0;
+            format!("{value:.6}")
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_owned()
+        };
+        format!("rgba({red}, {green}, {blue}, {alpha})")
+    }
+
+    pub(crate) fn set_shadow_blur(&self, value: f32) -> bool {
+        if !value.is_finite() || value < 0.0 {
+            return false;
+        }
+        self.lock().state.shadow_blur = value;
+        true
+    }
+
+    pub(crate) fn shadow_blur(&self) -> f32 {
+        self.lock().state.shadow_blur
+    }
+
+    pub(crate) fn set_shadow_offset_x(&self, value: f32) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        self.lock().state.shadow_offset_x = value;
+        true
+    }
+
+    pub(crate) fn shadow_offset_x(&self) -> f32 {
+        self.lock().state.shadow_offset_x
+    }
+
+    pub(crate) fn set_shadow_offset_y(&self, value: f32) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        self.lock().state.shadow_offset_y = value;
+        true
+    }
+
+    pub(crate) fn shadow_offset_y(&self) -> f32 {
+        self.lock().state.shadow_offset_y
+    }
+
     pub(crate) fn set_letter_spacing(&self, value: f32) -> bool {
         if !value.is_finite() {
             return false;
@@ -2876,6 +2944,97 @@ impl CanvasSurface {
     }
 }
 
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines
+)]
+fn blur_shadow_alpha(alpha: &[f32], width: usize, height: usize, sigma: f32) -> Vec<f32> {
+    if width == 0 || height == 0 || alpha.len() != width.saturating_mul(height) {
+        return alpha.to_vec();
+    }
+    if sigma <= 32.0 {
+        let radius = (sigma * 3.0).ceil().max(1.0) as usize;
+        let mut kernel = (-(radius as isize)..=radius as isize)
+            .map(|offset| {
+                let offset = offset as f32;
+                (-(offset * offset) / (2.0 * sigma * sigma)).exp()
+            })
+            .collect::<Vec<_>>();
+        let total = kernel.iter().sum::<f32>();
+        if total > 0.0 {
+            for weight in &mut kernel {
+                *weight /= total;
+            }
+            let mut horizontal = vec![0.0; alpha.len()];
+            for y in 0..height {
+                for x in 0..width {
+                    let mut value = 0.0;
+                    for (kernel_index, weight) in kernel.iter().enumerate() {
+                        let source_x = x as isize + kernel_index as isize - radius as isize;
+                        if source_x >= 0 && source_x < width as isize {
+                            value += alpha[y * width + source_x as usize] * weight;
+                        }
+                    }
+                    horizontal[y * width + x] = value;
+                }
+            }
+            let mut output = vec![0.0; alpha.len()];
+            for y in 0..height {
+                for x in 0..width {
+                    let mut value = 0.0;
+                    for (kernel_index, weight) in kernel.iter().enumerate() {
+                        let source_y = y as isize + kernel_index as isize - radius as isize;
+                        if source_y >= 0 && source_y < height as isize {
+                            value += horizontal[source_y as usize * width + x] * weight;
+                        }
+                    }
+                    output[y * width + x] = value;
+                }
+            }
+            return output;
+        }
+    }
+    let radius = (sigma.round() as usize).max(1);
+    let window = (radius * 2 + 1) as f32;
+    let mut values = alpha.to_vec();
+    for _ in 0..3 {
+        let mut horizontal = vec![0.0; values.len()];
+        for y in 0..height {
+            let row = &values[y * width..(y + 1) * width];
+            let mut sum = row[..=radius.min(width - 1)].iter().sum::<f32>();
+            for x in 0..width {
+                horizontal[y * width + x] = sum / window;
+                if x + radius + 1 < width {
+                    sum += row[x + radius + 1];
+                }
+                if x >= radius {
+                    sum -= row[x - radius];
+                }
+            }
+        }
+        let mut output = vec![0.0; values.len()];
+        for x in 0..width {
+            let mut sum = (0..=radius.min(height - 1))
+                .map(|y| horizontal[y * width + x])
+                .sum::<f32>();
+            for y in 0..height {
+                output[y * width + x] = sum / window;
+                if y + radius + 1 < height {
+                    sum += horizontal[(y + radius + 1) * width + x];
+                }
+                if y >= radius {
+                    sum -= horizontal[(y - radius) * width + x];
+                }
+            }
+        }
+        values = output;
+    }
+    values
+}
+
 impl CanvasInner {
     fn new(width: u32, height: u32) -> Option<Self> {
         Some(Self {
@@ -2906,6 +3065,112 @@ impl CanvasInner {
     fn touch(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         self.snapshot = None;
+    }
+
+    fn with_canvas_shadow<R>(&mut self, draw: impl FnOnce(&mut Self) -> R) -> R {
+        if self.state.shadow_color[3] == 0 {
+            return draw(self);
+        }
+        let Some(source) = Pixmap::new(self.width, self.height) else {
+            return draw(self);
+        };
+        let destination = std::mem::replace(&mut self.pixmap, source);
+        let blend = self.state.blend;
+        let clip = self.state.clip.take();
+        self.state.blend = BlendMode::SourceOver;
+        let result = draw(self);
+        self.state.blend = blend;
+        self.state.clip = clip;
+        let source = std::mem::replace(&mut self.pixmap, destination);
+        self.composite_canvas_shadow(&source);
+        result
+    }
+
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss
+    )]
+    fn composite_canvas_shadow(&mut self, source: &Pixmap) {
+        let width = self.width as usize;
+        let height = self.height as usize;
+        let mut alpha = source
+            .pixels()
+            .iter()
+            .map(|pixel| f32::from(pixel.alpha()) / 255.0)
+            .collect::<Vec<_>>();
+        if alpha.iter().all(|value| *value == 0.0) {
+            return;
+        }
+        let sigma = self.state.shadow_blur * 0.5;
+        if sigma > 0.0 {
+            alpha = blur_shadow_alpha(&alpha, width, height, sigma);
+        }
+        let offset_x = self.state.shadow_offset_x.round() as i64;
+        let offset_y = self.state.shadow_offset_y.round() as i64;
+        let Some(mut shadow) = Pixmap::new(self.width, self.height) else {
+            return;
+        };
+        let shadow_alpha = f32::from(self.state.shadow_color[3]) / 255.0;
+        for y in 0..height {
+            for x in 0..width {
+                let source_x = x as i64 - offset_x;
+                let source_y = y as i64 - offset_y;
+                if source_x < 0 || source_y < 0 {
+                    continue;
+                }
+                let Ok(source_x) = usize::try_from(source_x) else {
+                    continue;
+                };
+                let Ok(source_y) = usize::try_from(source_y) else {
+                    continue;
+                };
+                if source_x >= width || source_y >= height {
+                    continue;
+                }
+                let coverage = (alpha[source_y * width + source_x] * shadow_alpha * 255.0)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+                if coverage == 0 {
+                    continue;
+                }
+                let scale = |channel: u8| {
+                    u8::try_from((u16::from(channel) * u16::from(coverage) + 127) / 255)
+                        .unwrap_or_default()
+                };
+                if let Some(pixel) = PremultipliedColorU8::from_rgba(
+                    scale(self.state.shadow_color[0]).min(coverage),
+                    scale(self.state.shadow_color[1]).min(coverage),
+                    scale(self.state.shadow_color[2]).min(coverage),
+                    coverage,
+                ) {
+                    shadow.pixels_mut()[y * width + x] = pixel;
+                }
+            }
+        }
+        let paint = PixmapPaint {
+            opacity: 1.0,
+            blend_mode: self.state.blend,
+            quality: FilterQuality::Nearest,
+        };
+        let clip = self.state.clip.clone();
+        self.pixmap.draw_pixmap(
+            0,
+            0,
+            shadow.as_ref(),
+            &paint,
+            Transform::identity(),
+            clip.as_ref(),
+        );
+        self.pixmap.draw_pixmap(
+            0,
+            0,
+            source.as_ref(),
+            &paint,
+            Transform::identity(),
+            clip.as_ref(),
+        );
+        self.touch();
     }
 
     fn prepare_pattern_paints(&mut self) {
@@ -3316,24 +3581,26 @@ impl CanvasSurface {
 
     pub(crate) fn fill_rect(&self, x: f32, y: f32, width: f32, height: f32) {
         self.with_inner(|inner| {
-            let (x, y, width, height) = normalize_rect(x, y, width, height);
-            let Some(rect) = Rect::from_xywh(x, y, width, height) else {
-                return;
-            };
-            inner.prepare_pattern_paints();
-            let paint = CanvasInner::paint_for(
-                &inner.state,
-                &inner.gradients,
-                &inner.patterns,
-                inner.image_smoothing,
-                inner.state.fill,
-            );
-            let transform = inner.state.transform;
-            let clip = inner.state.clip.clone();
-            inner
-                .pixmap
-                .fill_rect(rect, &paint, transform, clip.as_ref());
-            inner.touch();
+            inner.with_canvas_shadow(|inner| {
+                let (x, y, width, height) = normalize_rect(x, y, width, height);
+                let Some(rect) = Rect::from_xywh(x, y, width, height) else {
+                    return;
+                };
+                inner.prepare_pattern_paints();
+                let paint = CanvasInner::paint_for(
+                    &inner.state,
+                    &inner.gradients,
+                    &inner.patterns,
+                    inner.image_smoothing,
+                    inner.state.fill,
+                );
+                let transform = inner.state.transform;
+                let clip = inner.state.clip.clone();
+                inner
+                    .pixmap
+                    .fill_rect(rect, &paint, transform, clip.as_ref());
+                inner.touch();
+            });
         });
     }
 
@@ -3358,30 +3625,32 @@ impl CanvasSurface {
 
     pub(crate) fn stroke_rect(&self, x: f32, y: f32, width: f32, height: f32) {
         self.with_inner(|inner| {
-            let (x, y, width, height) = normalize_rect(x, y, width, height);
-            let Some(rect) = Rect::from_xywh(x, y, width, height) else {
-                return;
-            };
-            let mut builder = PathBuilder::new();
-            builder.push_rect(rect);
-            let Some(path) = builder.finish() else {
-                return;
-            };
-            inner.prepare_pattern_paints();
-            let paint = CanvasInner::paint_for(
-                &inner.state,
-                &inner.gradients,
-                &inner.patterns,
-                inner.image_smoothing,
-                inner.state.stroke,
-            );
-            let stroke = inner.stroke_style();
-            let transform = inner.state.transform;
-            let clip = inner.state.clip.clone();
-            inner
-                .pixmap
-                .stroke_path(&path, &paint, &stroke, transform, clip.as_ref());
-            inner.touch();
+            inner.with_canvas_shadow(|inner| {
+                let (x, y, width, height) = normalize_rect(x, y, width, height);
+                let Some(rect) = Rect::from_xywh(x, y, width, height) else {
+                    return;
+                };
+                let mut builder = PathBuilder::new();
+                builder.push_rect(rect);
+                let Some(path) = builder.finish() else {
+                    return;
+                };
+                inner.prepare_pattern_paints();
+                let paint = CanvasInner::paint_for(
+                    &inner.state,
+                    &inner.gradients,
+                    &inner.patterns,
+                    inner.image_smoothing,
+                    inner.state.stroke,
+                );
+                let stroke = inner.stroke_style();
+                let transform = inner.state.transform;
+                let clip = inner.state.clip.clone();
+                inner
+                    .pixmap
+                    .stroke_path(&path, &paint, &stroke, transform, clip.as_ref());
+                inner.touch();
+            });
         });
     }
 
@@ -3487,51 +3756,55 @@ impl CanvasSurface {
 
     pub(crate) fn fill(&self, even_odd: bool) {
         self.with_inner(|inner| {
-            let Some(path) = inner.build_path() else {
-                return;
-            };
-            let fill_rule = if even_odd {
-                FillRule::EvenOdd
-            } else {
-                FillRule::Winding
-            };
-            inner.prepare_pattern_paints();
-            let paint = CanvasInner::paint_for(
-                &inner.state,
-                &inner.gradients,
-                &inner.patterns,
-                inner.image_smoothing,
-                inner.state.fill,
-            );
-            let transform = inner.state.transform;
-            let clip = inner.state.clip.clone();
-            inner
-                .pixmap
-                .fill_path(&path, &paint, fill_rule, transform, clip.as_ref());
-            inner.touch();
+            inner.with_canvas_shadow(|inner| {
+                let Some(path) = inner.build_path() else {
+                    return;
+                };
+                let fill_rule = if even_odd {
+                    FillRule::EvenOdd
+                } else {
+                    FillRule::Winding
+                };
+                inner.prepare_pattern_paints();
+                let paint = CanvasInner::paint_for(
+                    &inner.state,
+                    &inner.gradients,
+                    &inner.patterns,
+                    inner.image_smoothing,
+                    inner.state.fill,
+                );
+                let transform = inner.state.transform;
+                let clip = inner.state.clip.clone();
+                inner
+                    .pixmap
+                    .fill_path(&path, &paint, fill_rule, transform, clip.as_ref());
+                inner.touch();
+            });
         });
     }
 
     pub(crate) fn stroke(&self) {
         self.with_inner(|inner| {
-            let Some(path) = inner.build_path() else {
-                return;
-            };
-            inner.prepare_pattern_paints();
-            let paint = CanvasInner::paint_for(
-                &inner.state,
-                &inner.gradients,
-                &inner.patterns,
-                inner.image_smoothing,
-                inner.state.stroke,
-            );
-            let stroke = inner.stroke_style();
-            let transform = inner.state.transform;
-            let clip = inner.state.clip.clone();
-            inner
-                .pixmap
-                .stroke_path(&path, &paint, &stroke, transform, clip.as_ref());
-            inner.touch();
+            inner.with_canvas_shadow(|inner| {
+                let Some(path) = inner.build_path() else {
+                    return;
+                };
+                inner.prepare_pattern_paints();
+                let paint = CanvasInner::paint_for(
+                    &inner.state,
+                    &inner.gradients,
+                    &inner.patterns,
+                    inner.image_smoothing,
+                    inner.state.stroke,
+                );
+                let stroke = inner.stroke_style();
+                let transform = inner.state.transform;
+                let clip = inner.state.clip.clone();
+                inner
+                    .pixmap
+                    .stroke_path(&path, &paint, &stroke, transform, clip.as_ref());
+                inner.touch();
+            });
         });
     }
 
@@ -3565,7 +3838,7 @@ impl CanvasSurface {
         };
         let mut inner = self.lock();
         inner.prepare_pattern_paints();
-        {
+        inner.with_canvas_shadow(|inner| {
             let CanvasInner {
                 pixmap,
                 state,
@@ -3587,7 +3860,7 @@ impl CanvasSurface {
                 state.transform,
                 state.clip.as_ref(),
             );
-        }
+        });
         inner.touch();
         true
     }
@@ -3601,7 +3874,7 @@ impl CanvasSurface {
         };
         let mut inner = self.lock();
         inner.prepare_pattern_paints();
-        {
+        inner.with_canvas_shadow(|inner| {
             let CanvasInner {
                 pixmap,
                 state,
@@ -3624,7 +3897,7 @@ impl CanvasSurface {
                 },
             };
             pixmap.stroke_path(&path, &paint, &stroke, state.transform, state.clip.as_ref());
-        }
+        });
         inner.touch();
         true
     }
@@ -3803,7 +4076,7 @@ impl CanvasSurface {
                 return 0;
             };
             inner.prepare_pattern_paints();
-            {
+            inner.with_canvas_shadow(|inner| {
                 let CanvasInner {
                     pixmap,
                     state,
@@ -3826,7 +4099,7 @@ impl CanvasSurface {
                     state.transform,
                     state.clip.as_ref(),
                 );
-            }
+            });
             inner.touch();
             return 0;
         }
@@ -3892,9 +4165,11 @@ impl CanvasSurface {
         };
         let transform = inner.state.transform;
         let clip = inner.state.clip.clone();
-        inner
-            .pixmap
-            .draw_pixmap(0, 0, overlay.as_ref(), &paint, transform, clip.as_ref());
+        inner.with_canvas_shadow(|inner| {
+            inner
+                .pixmap
+                .draw_pixmap(0, 0, overlay.as_ref(), &paint, transform, clip.as_ref());
+        });
         inner.touch();
         0
     }
@@ -3957,7 +4232,7 @@ impl CanvasSurface {
             return 0;
         };
         inner.prepare_pattern_paints();
-        {
+        inner.with_canvas_shadow(|inner| {
             let CanvasInner {
                 pixmap,
                 state,
@@ -3980,7 +4255,7 @@ impl CanvasSurface {
                 },
             };
             pixmap.stroke_path(&path, &paint, &stroke, state.transform, state.clip.as_ref());
-        }
+        });
         inner.touch();
         0
     }
@@ -4092,14 +4367,16 @@ impl CanvasSurface {
             },
         };
         let clip = inner.state.clip.clone();
-        inner.pixmap.draw_pixmap(
-            0,
-            0,
-            source_pixmap.as_ref(),
-            &paint,
-            transform,
-            clip.as_ref(),
-        );
+        inner.with_canvas_shadow(|inner| {
+            inner.pixmap.draw_pixmap(
+                0,
+                0,
+                source_pixmap.as_ref(),
+                &paint,
+                transform,
+                clip.as_ref(),
+            );
+        });
         inner.touch();
         0
     }

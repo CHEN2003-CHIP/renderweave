@@ -3141,3 +3141,106 @@ fn canvas_reset_and_point_hit_testing_share_the_active_path_and_transform() {
     let reset = document.render_at_time(1.0).unwrap();
     assert_eq!(reset.pixel(40, 30), Some([0, 0, 0, 255]));
 }
+
+#[test]
+fn canvas_shadow_state_draws_offset_and_blurred_pixels() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 64px; height: 64px; }
+    </style></head><body><canvas id="stage" width="64" height="64"></canvas><script>
+        const ctx = document.querySelector('#stage').getContext('2d');
+        const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+        const expect = (actual, expected, label) => {
+            if (actual.join(',') !== expected.join(',')) throw new Error(label + ': ' + actual.join(','));
+        };
+        ctx.clearRect(0, 0, 64, 64);
+        ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 5; ctx.shadowOffsetY = 5;
+        ctx.fillStyle = '#0000ff'; ctx.fillRect(8, 8, 16, 16);
+        expect(pixel(18, 18), [0,0,255,255], 'source covered by shadow');
+        expect(pixel(25, 25), [255,0,0,255], 'offset shadow');
+        expect(pixel(0, 0), [0,0,0,0], 'untouched transparent pixel');
+
+        ctx.save();
+        ctx.shadowColor = '#00ff00'; ctx.shadowBlur = 12;
+        ctx.shadowOffsetX = -7; ctx.shadowOffsetY = 9;
+        ctx.restore();
+        if (ctx.shadowBlur !== 0 || ctx.shadowOffsetX !== 5 || ctx.shadowOffsetY !== 5) {
+            throw new Error('shadow state was not restored: ' + ctx.shadowBlur + ',' + ctx.shadowOffsetX + ',' + ctx.shadowOffsetY);
+        }
+        if (ctx.shadowColor !== 'rgba(255, 0, 0, 1)') throw new Error('restored shadow color: ' + ctx.shadowColor);
+        ctx.shadowBlur = 4; ctx.shadowBlur = -1; ctx.shadowBlur = NaN;
+        if (ctx.shadowBlur !== 4) throw new Error('invalid blur changed shadow state');
+
+        ctx.clearRect(0, 0, 64, 64);
+        ctx.shadowColor = 'rgba(255, 0, 0, 1)'; ctx.shadowBlur = 8;
+        ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+        ctx.fillStyle = '#0000ff'; ctx.fillRect(24, 24, 16, 16);
+        const halo = pixel(20, 32);
+        if (!(halo[0] > 20 && halo[3] > 20 && halo[3] < 220)) throw new Error('blur halo: ' + halo.join(','));
+        expect(pixel(32, 32), [0,0,255,255], 'blurred source center');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document.render_at_time(0.0).unwrap();
+}
+
+#[test]
+fn canvas_shadow_composes_paths_strokes_text_and_images() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 96px; height: 64px; }
+    </style></head><body><canvas id="stage" width="96" height="64"></canvas><script>
+        const canvas = document.querySelector('#stage');
+        const ctx = canvas.getContext('2d');
+        const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+        const expectRed = (x, y, label) => {
+            const value = pixel(x, y);
+            if (!(value[0] > 180 && value[1] < 40 && value[2] < 40 && value[3] > 180)) {
+                throw new Error(label + ': ' + value.join(','));
+            }
+        };
+        ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 4;
+        ctx.fillStyle = '#0000ff';
+        ctx.beginPath(); ctx.rect(4, 4, 10, 10); ctx.fill();
+        expectRed(16, 16, 'filled path shadow');
+
+        ctx.clearRect(0, 0, 96, 64);
+        ctx.strokeStyle = '#0000ff'; ctx.lineWidth = 2; ctx.strokeRect(10, 10, 10, 10);
+        expectRed(24, 15, 'stroked path shadow');
+
+        ctx.clearRect(0, 0, 96, 64);
+        ctx.fillStyle = '#0000ff'; ctx.font = '32px sans-serif';
+        ctx.fillText('Weave', 4, 38);
+        const text = ctx.getImageData(0, 0, 96, 64).data;
+        let redTextShadow = 0;
+        for (let index = 0; index < text.length; index += 4) {
+            if (text[index] > 120 && text[index + 1] < 80 && text[index + 2] < 80 && text[index + 3] > 80) redTextShadow++;
+        }
+        if (redTextShadow === 0) throw new Error('text shadow produced no red pixels');
+
+        ctx.clearRect(0, 0, 96, 64);
+        const source = new OffscreenCanvas(8, 8), sourceCtx = source.getContext('2d');
+        sourceCtx.fillStyle = '#00ff00'; sourceCtx.fillRect(0, 0, 8, 8);
+        ctx.drawImage(source, 4, 4);
+        expectRed(15, 8, 'image shadow');
+        const imageSource = pixel(7, 7);
+        if (!(imageSource[1] > 200 && imageSource[0] < 30)) throw new Error('image source: ' + imageSource.join(','));
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 96,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document.render_at_time(0.0).unwrap();
+}
