@@ -606,9 +606,21 @@ One Chrome SwiftShader run at 640x360 took 514.32 ms init and 96.61 ms for ten f
 (610.93 ms total, about 603 MB sampled working set). Chrome remains faster than Rust GPU
 on this fixture. As with the normal-material oracle, Chrome only waits for a one-pixel
 `readPixels`, whereas Rust returns every complete RGBA frame; this is not an equal output
-boundary. Point/spot/multiple-light structs, shadows, Phong/Standard materials and
-quality-normalized browser comparisons remain open. Raw samples are in
-`docs/results/three-lambert-benchmark.json`.
+boundary. Shadows, spot/Standard/Physical materials and quality-normalized browser
+comparisons remain open.
+Raw samples are in `docs/results/three-lambert-benchmark.json`.
+
+The composite path also generalizes beyond that first light. Real Three.js
+`MeshPhongMaterial` (specular white, shininess 80, ambient + directional) renders on CPU
+and GPU+reconcile. Across three 160x90 debug frames, 54 / 54 / 57 pixels differed by at
+most one 8-bit level and none differed by more. A Lambert scene with two point lights
+uploads `pointLights[2]` as two stride-48 struct records; three GPU draws succeeded and
+349 / 347 / 344 pixels differed by one level with no larger differences. One release
+pair at 640x360 took 17,008.50 ms CPU versus 838.79 ms GPU+reconcile (20.28x total,
+21.51x render, warm frames 1,688.31 versus 10.35 ms). This is one pair, and its final
+hash differs because of the measured one-level rounding; raw samples are in
+`docs/results/three-light-materials.json`. Standard/Physical, spot lights, shadows and
+shadow samplers remain open.
 
 ## Rejected GPU changes and the admission boundary
 

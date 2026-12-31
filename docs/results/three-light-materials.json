@@ -1,0 +1,64 @@
+{
+  "benchmark": "three-lighting-material-corpus-v1",
+  "environment": {
+    "platform": "Windows x86-64",
+    "three": "0.160.0",
+    "adapter": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "backend": "Vulkan",
+    "fixtures": [
+      "fixtures/web/three-phong.js",
+      "fixtures/web/three-multi-point.js"
+    ]
+  },
+  "compatibility": {
+    "phong": {
+      "material": "MeshPhongMaterial color 0x44aa88, specular 0xffffff, shininess 80",
+      "lights": "ambient plus one directional",
+      "resolution": "160x90",
+      "frames": 3,
+      "cpu_gpu_different_pixels": [54, 54, 57],
+      "maximum_channel_difference": 1,
+      "channels_differing_by_more_than_one": 0,
+      "gpu_render_success": true
+    },
+    "multiple_point_lights": {
+      "material": "MeshLambertMaterial color 0x44aa88",
+      "lights": "ambient plus two point lights (one key, one fill)",
+      "gpu_global": "pointLights[2] array of stride-48 structs",
+      "resolution": "160x90",
+      "frames": 3,
+      "cpu_gpu_different_pixels": [349, 347, 344],
+      "maximum_channel_difference": 1,
+      "channels_differing_by_more_than_one": 0,
+      "gpu_render_success": true
+    }
+  },
+  "release_multi_point_observation": {
+    "width": 640,
+    "height": 360,
+    "frames": 10,
+    "fps": 10,
+    "cpu": {
+      "init_ms": 51.146,
+      "render_ms": 16957.358,
+      "total_ms": 17008.504,
+      "warm_frame_ms": [1685.667, 1707.303, 1716.355, 1688.313, 1693.217, 1682.993, 1683.793, 1693.068, 1681.170],
+      "warm_frame_ms_median": 1688.313,
+      "final_pixel_hash_fnv64": "f214bdd8a7ea0b41"
+    },
+    "gpu_reconcile": {
+      "init_ms": 50.474,
+      "render_ms": 788.317,
+      "total_ms": 838.791,
+      "warm_frame_ms": [9.696, 10.014, 10.384, 9.684, 10.162, 10.354, 10.412, 10.657, 10.550],
+      "warm_frame_ms_median": 10.354,
+      "final_pixel_hash_fnv64": "1929d7847daf2ded"
+    },
+    "gpu_vs_cpu": {
+      "total_speedup": 20.2774,
+      "render_speedup": 21.5108,
+      "warm_frame_speedup": 163.0590
+    },
+    "note": "One paired release observation, not a median. CPU/GPU final hashes differ because per-channel GPU rounding differs by at most one level in the debug pixel comparison."
+  }
+}

@@ -204,9 +204,13 @@ gate now passes CPU and GPU+reconcile. Four 640x360/ten-frame release pairs meas
 11,040.77 ms CPU versus 822.49 ms GPU total (13.42x), with warm frames 1,104.38 versus
 10.13 ms (109.06x) and the same final hash. Chrome SwiftShader totaled 610.93 ms with
 its one-pixel completion boundary and remains faster on this fixture.
+Real `MeshPhongMaterial` with specular/shininess and two PointLight structs now also
+pass CPU/GPU gates. The multi-light GPU scene uses two stride-48 records; debug agreement
+was within one 8-bit level and a single 640x360 release pair measured 20.28x total and
+21.51x render speedup over Rust CPU. Spot/Standard/Physical lights and shadows remain.
 End-to-end batching, resource persistence that beats reallocation, native GPU stencil and
-partial-depth pipelines, WebGL2, point/spot/multiple-light and shadow structures,
-Phong/Standard material families and a public compatibility corpus remain open.
+partial-depth pipelines, WebGL2, spot-light and shadow structures,
+Standard/Physical material families and a public compatibility corpus remain open.
 An `Rgba8Unorm` fast-target experiment was also reverted: despite half the readback bytes,
 three 1280x720 runs regressed to 1,939.68–2,044.88 ms and 39–52 ms warm frames, so the
 RGBA16Float path remains faster on the measured adapter.

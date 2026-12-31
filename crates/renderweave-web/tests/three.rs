@@ -282,3 +282,146 @@ globalThis.__rw_three_lambert_ready = true;
         "Three.js Lambert light did not reach the mesh: {lit} lit pixels"
     );
 }
+
+/// Specular gate: `MeshPhongMaterial` adds specular/shininess uniforms and a different
+/// lighting expression over the same composite light records.
+#[test]
+#[ignore = "set RW_THREE_PATH to the SHA-256-verified Three.js 0.160.0 build/three.module.js"]
+fn three_renderer_draws_phong_material_with_specular_lighting() {
+    let path = env::var("RW_THREE_PATH").expect("RW_THREE_PATH must point to Three.js 0.160.0");
+    let module = path.replace('\\', "/");
+    let html = format!(
+        r#"<!doctype html><html><head><style>
+        html, body {{ margin: 0; width: 100%; height: 100%; background: #000; }}
+        canvas {{ display: block; width: 64px; height: 64px; }}
+        </style></head><body><canvas id="stage" width="64" height="64"></canvas>
+        <script type="module">
+import * as THREE from "{module}";
+const renderer = new THREE.WebGLRenderer({{ canvas: document.querySelector('#stage'), antialias: false }});
+renderer.setClearColor(0x000000, 1);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+camera.position.z = 2;
+const geometry = new THREE.BufferGeometry();
+geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+  -0.9, -0.9, 0, 0.9, -0.9, 0, 0, 0.9, 0
+]), 3));
+geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([
+  0, 0, 1, 0, 0, 1, 0, 0, 1
+]), 3));
+scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+const light = new THREE.DirectionalLight(0xffffff, 2);
+light.position.set(1, 1, 1);
+scene.add(light);
+scene.add(new THREE.Mesh(geometry, new THREE.MeshPhongMaterial({{
+  color: 0x44aa88, specular: 0xffffff, shininess: 80
+}})));
+renderer.render(scene, camera);
+globalThis.__rw_three_phong_ready = true;
+</script></body></html>"#
+    );
+    let mut document = ScriptedWebDocument::new(
+        &html,
+        WebRenderOptions {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            if (globalThis.__rw_three_phong_ready !== true) throw new Error('Three.js Phong module did not finish');
+            const expectedWarnings = [
+                'THREE.WebGLRenderer: WebGL 1 support was deprecated in r153 and will be removed in r163.',
+                'THREE.WebGLRenderer: EXT_blend_minmax extension not supported.',
+                'THREE.WebGLRenderer: OES_vertex_array_object extension not supported.',
+            ];
+            const unexpected = __rw_console_messages.filter(message => !expectedWarnings.includes(message));
+            if (unexpected.length) throw new Error(unexpected.join(' | '));
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    let lit = frame
+        .pixels()
+        .chunks_exact(4)
+        .filter(|pixel| pixel[0] > 20 && pixel[1] > 80 && pixel[2] > 50)
+        .count();
+    assert!(
+        lit > 500,
+        "Three.js Phong light did not reach the mesh: {lit} lit pixels"
+    );
+}
+
+/// Multi-light gate: two point lights require two stride-48 composite records and verify
+/// that array indices and member offsets do not collapse to the first record.
+#[test]
+#[ignore = "set RW_THREE_PATH to the SHA-256-verified Three.js 0.160.0 build/three.module.js"]
+fn three_renderer_draws_multiple_point_light_structs() {
+    let path = env::var("RW_THREE_PATH").expect("RW_THREE_PATH must point to Three.js 0.160.0");
+    let module = path.replace('\\', "/");
+    let html = format!(
+        r#"<!doctype html><html><head><style>
+        html, body {{ margin: 0; width: 100%; height: 100%; background: #000; }}
+        canvas {{ display: block; width: 64px; height: 64px; }}
+        </style></head><body><canvas id="stage" width="64" height="64"></canvas>
+        <script type="module">
+import * as THREE from "{module}";
+const renderer = new THREE.WebGLRenderer({{ canvas: document.querySelector('#stage'), antialias: false }});
+renderer.setClearColor(0x000000, 1);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+camera.position.z = 2;
+const geometry = new THREE.BufferGeometry();
+geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+  -0.9, -0.9, 0, 0.9, -0.9, 0, 0, 0.9, 0
+]), 3));
+geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([
+  0, 0, 1, 0, 0, 1, 0, 0, 1
+]), 3));
+scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+const key = new THREE.PointLight(0xffffff, 8, 0, 2);
+key.position.set(0.8, 0.7, 1.5);
+scene.add(key);
+const fill = new THREE.PointLight(0xff8040, 4, 0, 2);
+fill.position.set(-1, 0.2, 1.2);
+scene.add(fill);
+scene.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({{ color: 0x44aa88 }})));
+renderer.render(scene, camera);
+globalThis.__rw_three_points_ready = true;
+</script></body></html>"#
+    );
+    let mut document = ScriptedWebDocument::new(
+        &html,
+        WebRenderOptions {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            if (globalThis.__rw_three_points_ready !== true) throw new Error('Three.js point-light module did not finish');
+            const expectedWarnings = [
+                'THREE.WebGLRenderer: WebGL 1 support was deprecated in r153 and will be removed in r163.',
+                'THREE.WebGLRenderer: EXT_blend_minmax extension not supported.',
+                'THREE.WebGLRenderer: OES_vertex_array_object extension not supported.',
+            ];
+            const unexpected = __rw_console_messages.filter(message => !expectedWarnings.includes(message));
+            if (unexpected.length) throw new Error(unexpected.join(' | '));
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    let lit = frame
+        .pixels()
+        .chunks_exact(4)
+        .filter(|pixel| pixel[0] > 20 && pixel[1] > 70 && pixel[2] > 15)
+        .count();
+    assert!(
+        lit > 500,
+        "two point lights did not reach the mesh: {lit} lit pixels"
+    );
+}
