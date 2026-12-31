@@ -13,6 +13,7 @@ blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["
 blitz-html = "=0.3.0-beta.6"
 blitz-paint = { version = "=0.3.0-beta.6", default-features = false, features = ["custom-widget"] }
 blitz-traits = "=0.3.0-beta.6"
+style = { package = "stylo", version = "=0.24.0" }
 thiserror.workspace = true
 renderweave-script = { path = "../renderweave-script" }
 renderweave-encode = { path = "../renderweave-encode" }

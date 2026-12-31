@@ -216,8 +216,11 @@ Static local `<video src>` markup now supplies deterministic offline video layer
 poster, delay, source offset, visible duration, playback rate and loop controls. Release
 output decoded a 0.3s red plus 0.3s blue H.264 source at the requested delayed frames,
 retained the final frame after visible end, wrapped correctly on loop, and mixed a 660Hz
-track embedded inside an unmuted H.264/AAC source into a new AAC output. Dynamic media,
-CSS object-fit and shared/hardware decoding remain open. Constant-rate layers use a
+track embedded inside an unmuted H.264/AAC source into a new AAC output. Dynamic media
+and shared/hardware decoding remain open. Custom image/video widgets honor all five CSS
+`object-fit` modes and directional `object-position` with content clipping; a seven-cell
+Chrome comparison measured 38.954 dB PSNR and 1.158 mean absolute channel error. See
+[object-fit](results/media-object-fit.md). Constant-rate layers use a
 persistent sequential decoder; five alternating release pairs on a fixed 30-frame source
 measured 1,818 versus 160 ms median encode receipts (**11.36x**) and byte-identical
 output. See [video layers](results/web-video-layer.md).
@@ -232,7 +235,7 @@ output. See [video layers](results/web-video-layer.md).
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
    corpus and repeated quality scores at larger resolutions.
 4. HyperFrames-scale multi-file, media-heavy compositions with dynamic/network media,
-   CSS object-fit, live Web Audio or richer automation, shared/hardware video decode and
+   live Web Audio or richer automation, shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback
    diagnostics and VRAM accounting.

@@ -10,13 +10,13 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use anyrender::{PaintScene, RenderContext, Scene};
 use base64::Engine as _;
 use blitz_dom::node::ComputedStyles;
-use blitz_dom::{IntrinsicSizes, Widget};
+use blitz_dom::{CopyStyleGetters as _, IntrinsicSizes, Widget};
 use image::{
     ExtendedColorType, ImageEncoder,
     codecs::{jpeg::JpegEncoder, png::PngEncoder},
 };
-use kurbo::Affine;
-use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
+use kurbo::{Affine, Rect as KurboRect};
+use peniko::{Blob, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 use renderweave_glsl::{
     FragmentExecutor, Program as GlslProgram, Shader as GlslShader, ShaderError as GlslShaderError,
     ShaderStage, Texture2D, UniformValue,
@@ -25,6 +25,10 @@ use renderweave_glsl::{
         GpuCompositeSession, GpuCompositor, GpuDepthState, GpuFrontFace, GpuStencilFaceState,
         GpuStencilOperation, GpuStencilState, gpu_stencil_supported,
     },
+};
+use style::{
+    properties::generated::longhands::object_fit::computed_value::T as ObjectFit,
+    values::computed::CSSPixelLength,
 };
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, GradientStop, IntSize, LineCap, LineJoin,
@@ -4130,10 +4134,10 @@ impl Widget for DecodedImageWidget {
     fn paint(
         &mut self,
         _render_ctx: &mut dyn RenderContext,
-        _styles: &ComputedStyles,
+        styles: &ComputedStyles,
         width: u32,
         height: u32,
-        _scale: f64,
+        scale: f64,
     ) -> Scene {
         let mut scene = Scene::new();
         if self.width == 0 || self.height == 0 || width == 0 || height == 0 {
@@ -4149,13 +4153,69 @@ impl Widget for DecodedImageWidget {
             height: self.height,
         };
         let brush = ImageBrush::new(image);
-        let transform = Affine::scale_non_uniform(
-            f64::from(width) / f64::from(self.width),
-            f64::from(height) / f64::from(self.height),
-        );
+        let transform =
+            media_object_transform(styles, width, height, self.width, self.height, scale);
+        let clip = KurboRect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
         scene.draw_image(brush.as_ref(), transform);
+        scene.pop_layer();
         scene
     }
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
+fn media_object_transform(
+    styles: &ComputedStyles,
+    container_width: u32,
+    container_height: u32,
+    object_width: u32,
+    object_height: u32,
+    scale: f64,
+) -> Affine {
+    let container = [container_width as f32, container_height as f32];
+    let object = [object_width as f32, object_height as f32];
+    let fit = match styles.clone_object_fit() {
+        ObjectFit::Fill => container,
+        ObjectFit::None => object,
+        ObjectFit::Cover => {
+            let factor = (container[0] / object[0]).max(container[1] / object[1]);
+            [object[0] * factor, object[1] * factor]
+        }
+        ObjectFit::Contain => {
+            let factor = (container[0] / object[0]).min(container[1] / object[1]);
+            [object[0] * factor, object[1] * factor]
+        }
+        ObjectFit::ScaleDown => {
+            if object[0] <= container[0] && object[1] <= container[1] {
+                object
+            } else {
+                let factor = (container[0] / object[0]).min(container[1] / object[1]);
+                [object[0] * factor, object[1] * factor]
+            }
+        }
+    };
+    let position = styles.get_object_position();
+    let available_x = (container[0] - fit[0]) / scale as f32;
+    let available_y = (container[1] - fit[1]) / scale as f32;
+    let offset_x = (position
+        .horizontal
+        .resolve(CSSPixelLength::new(available_x))
+        * scale as f32)
+        .px();
+    let offset_y =
+        (position.vertical.resolve(CSSPixelLength::new(available_y)) * scale as f32).px();
+    Affine::new([
+        f64::from(fit[0] / object[0]),
+        0.0,
+        0.0,
+        f64::from(fit[1] / object[1]),
+        f64::from(offset_x),
+        f64::from(offset_y),
+    ])
 }
 
 impl Widget for CanvasWidget {

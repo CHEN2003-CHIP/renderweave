@@ -370,7 +370,7 @@ def main() -> None:
             "clip.mp4": "64x36,10fps,0.3s red then 0.3s blue,H.264",
             "clip-av.mp4": "64x36,0.6s green,H.264 plus 660Hz AAC",
         },
-        "boundary": "Offline local MP4 layers on one synthetic page; not arbitrary codecs, DRM, network media, CSS object-fit or model-token evidence",
+        "boundary": "Offline local MP4 layers on one synthetic page; not arbitrary codecs, DRM, network media or model-token evidence",
     }
     result_path = (root / arguments.result).resolve()
     result_path.parent.mkdir(parents=True, exist_ok=True)

@@ -339,8 +339,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   enters the same mix path. A release probe decoded a red/blue H.264 source at seven
   requested timestamps, looped it through ten frames and extracted 660Hz embedded AAC at
   amplitude 0.124886. Video and poster bytes participate in checkpoint keys. Evidence is
-  in `docs/results/web-video-layer.md`; dynamic/network media, object-fit and shared or
-  hardware decoding remain open.
+  in `docs/results/web-video-layer.md`; dynamic/network media and shared or hardware
+  decoding remain open.
 - Constant-frame-rate video layers now keep a persistent sequential FFmpeg decoder per
   document/layer, restarting on loop wrap or backward seek; variable-rate media fall back
   to timestamp-accurate one-shot decode. A fixed 30-frame release comparison over five
@@ -348,6 +348,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   persistent (**11.36x**, 91.20% lower latency), with byte-identical SHA-256 across all
   ten outputs. Evidence is in `docs/results/web-video-layer.json`; this remains one small
   process-spawn-dominated fixture rather than a universal codec claim.
+- Image and video custom widgets now apply CSS `object-fit` fill/contain/cover/none/
+  scale-down and directional `object-position`, then clip scaled content to the element
+  box. A release 420x60 probe verified painted bounds and quadrant crops for six video
+  cells plus an `<img>` cell against Chrome: **38.954 dB PSNR**, 1.157897 mean absolute
+  channel error, with 0.536 for the uncompressed contain image. Evidence is in
+  `docs/results/media-object-fit.md`; no performance or token claim is added.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

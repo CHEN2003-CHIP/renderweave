@@ -198,14 +198,14 @@ URLs. `ScriptedWebDocument` preloads markup `<img src>` resources before classic
 run, registers their premultiplied RGBA pixels in Rust and attaches a Blitz custom
 widget. The widget reports natural intrinsic dimensions, so ordinary markup without
 explicit dimensions participates in CSS replaced-element layout; CSS width/height then
-scale the bitmap through Vello. Changing an element's `src` replaces the widget,
+scale the bitmap through Vello under the computed `object-fit` and `object-position`
+transform, clipped to the content box. Changing an element's `src` replaces the widget,
 triggers layout damage and delivers `load`/`error` through a microtask.
 
 `dom-image.html` tests an unmodified markup image, natural dimensions, CSS layout,
 final-page RGB pixels, a subsequent data-URL replacement and changed CSS geometry.
 Network/blob image fetching, `srcset`/`picture`, background images, SVG rasterization,
-cross-origin policies, lazy loading and HTML `object-fit/position` semantics beyond the
-widget box remain open.
+cross-origin policies and lazy loading remain open.
 
 ## WebGL 1 context foundation
 

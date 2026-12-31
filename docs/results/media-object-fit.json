@@ -1,0 +1,138 @@
+{
+  "generated_at": "2026-12-31T22:44:24Z",
+  "width": 420,
+  "height": 60,
+  "source_size": [
+    64,
+    36
+  ],
+  "container_size": [
+    60,
+    60
+  ],
+  "cells": {
+    "fill": {
+      "corner_classes": [
+        "red",
+        "green",
+        "blue",
+        "yellow"
+      ],
+      "painted_bbox": [
+        0,
+        0,
+        59,
+        59
+      ],
+      "mean_abs_error_vs_chrome": 1.2819444444444446
+    },
+    "contain": {
+      "corner_classes": [
+        "black",
+        "black",
+        "blue",
+        "yellow"
+      ],
+      "painted_bbox": [
+        0,
+        13,
+        59,
+        46
+      ],
+      "mean_abs_error_vs_chrome": 1.2541666666666667
+    },
+    "cover-left": {
+      "corner_classes": [
+        "red",
+        "green",
+        "blue",
+        "yellow"
+      ],
+      "painted_bbox": [
+        0,
+        0,
+        59,
+        59
+      ],
+      "mean_abs_error_vs_chrome": 1.5373148148148148
+    },
+    "cover-right": {
+      "corner_classes": [
+        "red",
+        "green",
+        "blue",
+        "yellow"
+      ],
+      "painted_bbox": [
+        0,
+        0,
+        59,
+        59
+      ],
+      "mean_abs_error_vs_chrome": 1.4704629629629629
+    },
+    "none": {
+      "corner_classes": [
+        "red",
+        "green",
+        "black",
+        "black"
+      ],
+      "painted_bbox": [
+        0,
+        0,
+        59,
+        35
+      ],
+      "mean_abs_error_vs_chrome": 0.7711111111111111
+    },
+    "scale-down": {
+      "corner_classes": [
+        "black",
+        "black",
+        "blue",
+        "yellow"
+      ],
+      "painted_bbox": [
+        0,
+        13,
+        59,
+        46
+      ],
+      "mean_abs_error_vs_chrome": 1.2541666666666667
+    },
+    "image-contain": {
+      "corner_classes": [
+        "black",
+        "black",
+        "blue",
+        "yellow"
+      ],
+      "painted_bbox": [
+        0,
+        13,
+        59,
+        46
+      ],
+      "mean_abs_error_vs_chrome": 0.5361111111111111
+    }
+  },
+  "rust_vs_chrome": {
+    "channels": 75600,
+    "psnr_db": 38.95447751609772,
+    "mean_absolute_channel_difference": 1.1578968253968254,
+    "maximum_channel_difference": 32
+  },
+  "receipt": {
+    "bytes": 1537,
+    "elapsed_ms": 618,
+    "height": 60,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\object-fit\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\object-fit\\rust.png",
+    "pixel_hash_fnv64": "d94cb61b98900c29",
+    "time": 0.2,
+    "width": 420
+  },
+  "external_wall_ms": 715.5693000000001,
+  "boundary": "One quadrant image plus H.264 encoding of it, compared with installed Chrome headless; includes decoder color-conversion and resampling differences"
+}

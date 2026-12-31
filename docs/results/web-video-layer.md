@@ -37,8 +37,8 @@ automatically; explicit offline sampling is driven by `__rw_set_time(seconds)`.
 
 This is an offline media layer, not a browser media engine. Dynamic video insertion,
 network/Blob media, DRM/adaptive streaming, `<source>` selection, video tracks outside
-HTML markup, CSS `object-fit`/`object-position`, shared decoding across workers,
-zero-copy hardware decode and real-time `currentTime` synchronization remain open.
+HTML markup, shared decoding across workers, zero-copy hardware decode and real-time
+`currentTime` synchronization remain open.
 
 ## Release evidence
 

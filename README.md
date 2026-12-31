@@ -734,6 +734,10 @@ decoder per document and restart only on wrap/backward seek; variable-rate media
 timestamp-accurate one-shot decode. On a fixed 30-frame release comparison, persistent
 decode reduced median encode-receipt time from 1,818 to 160 ms (**11.36x**) with
 byte-identical output. See [local video layers](docs/results/web-video-layer.md).
+Custom image and video widgets honor CSS `object-fit: fill/contain/cover/none/scale-down`
+and `object-position`, with content-box clipping for overflowing sources. A seven-cell
+420x60 release probe against Chrome measured **38.954 dB PSNR** and **1.158** mean
+absolute channel error; see [media object-fit](docs/results/media-object-fit.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the
