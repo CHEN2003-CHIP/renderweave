@@ -750,6 +750,11 @@ reprobed, decoder/frame state is reset, intrinsic dimensions update immediately 
 valid new clip plays from `currentTime` zero. Invalid replacements keep the existing
 widget and emit `error`. Literal media paths in page scripts enter checkpoint hashes.
 See [dynamic video sources](docs/results/video-source-swap.md).
+Documents with no initial `<video>` markup can also create a node with
+`document.createElement('video')`, assign a local `src` and append it. WebDocument retains
+the FFmpeg/base-directory tools, constructs the layer on demand, attaches the widget and
+emits media lifecycle events; the new video then supports the same clock, seek, decode
+and object-fit behavior. See [runtime video elements](docs/results/video-runtime-create.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

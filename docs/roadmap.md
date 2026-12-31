@@ -339,8 +339,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   enters the same mix path. A release probe decoded a red/blue H.264 source at seven
   requested timestamps, looped it through ten frames and extracted 660Hz embedded AAC at
   amplitude 0.124886. Video and poster bytes participate in checkpoint keys. Evidence is
-  in `docs/results/web-video-layer.md`; runtime-created/network media and shared or
-  hardware decoding remain open.
+  in `docs/results/web-video-layer.md`; network media and shared or hardware decoding
+  remain open.
 - Constant-frame-rate video layers now keep a persistent sequential FFmpeg decoder per
   document/layer, restarting on loop wrap or backward seek; variable-rate media fall back
   to timestamp-accurate one-shot decode. A fixed 30-frame release comparison over five
@@ -370,6 +370,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   script media literals join checkpoint hashes. Evidence is in
   `docs/results/video-source-swap.md`; audio remixing for dynamically assigned sources
   remains open.
+- Initially video-free pages can now create, source and append video nodes from script.
+  WebDocument retains media tools and creates a VideoLayer on first local `src`; a release
+  probe verified rendering, one each of `loadedmetadata/canplay/load`, width 64x36,
+  direct seek clock 40px and continuation to 60px. Evidence is in
+  `docs/results/video-runtime-create.md`; audio for runtime-created media remains static-mix
+  gap.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

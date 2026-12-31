@@ -126,6 +126,39 @@ impl Drop for PersistentDecoder {
 }
 
 impl VideoLayer {
+    pub(crate) fn dynamic(
+        handle: i64,
+        source: &str,
+        base_dir: Option<&Path>,
+        ffmpeg: &Path,
+    ) -> Result<Self, String> {
+        let source = resolve_local_media(source.trim(), base_dir, "video")?;
+        let probe = probe_video(ffmpeg, &source)?;
+        Ok(Self {
+            handle,
+            ffmpeg: ffmpeg.to_owned(),
+            source,
+            width: probe.width,
+            height: probe.height,
+            source_duration_ms: probe.duration_ms,
+            source_fps: probe.fps,
+            total_frames: probe.total_frames,
+            poster: None,
+            start_ms: 0.0,
+            offset_ms: 0.0,
+            duration_ms: None,
+            playback_rate: 1.0,
+            looped: false,
+            attached_key: None,
+            last_frame: None,
+            decoder: None,
+            use_persistent: !std::env::var("RW_VIDEO_DECODER")
+                .is_ok_and(|value| value.eq_ignore_ascii_case("oneshot")),
+            timeline_seconds: 0.0,
+            seek_override: None,
+        })
+    }
+
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub(crate) fn next_frame(&mut self, seconds: f64) -> Result<Option<VideoFrame>, String> {
         self.timeline_seconds = seconds;

@@ -1,0 +1,54 @@
+{
+  "generated_at": "2026-12-31T23:23:07Z",
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 2061,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 222,
+    "fps": 10,
+    "frames": 5,
+    "height": 70,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-runtime\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-runtime\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 80,
+    "workers": 1
+  },
+  "external_wall_ms": 306.5516,
+  "frames": [
+    {
+      "time_s": 0.0,
+      "video_red": true,
+      "clock_px": 0,
+      "reported_width_px": 64
+    },
+    {
+      "time_s": 0.1,
+      "video_red": true,
+      "clock_px": 10,
+      "reported_width_px": 64
+    },
+    {
+      "time_s": 0.2,
+      "video_red": true,
+      "clock_px": 40,
+      "reported_width_px": 64
+    },
+    {
+      "time_s": 0.3,
+      "video_red": true,
+      "clock_px": 50,
+      "reported_width_px": 64
+    },
+    {
+      "time_s": 0.4,
+      "video_red": true,
+      "clock_px": 60,
+      "reported_width_px": 64
+    }
+  ],
+  "metadata_canplay_load_events_each_fired_once": true,
+  "boundary": "One script-created video appended to an initially video-free document; audio remixing for runtime-created sources remains open"
+}

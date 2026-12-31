@@ -241,6 +241,13 @@ the old image intact while raising `error`. Script media literals enter dependen
 hashes. See [video source swap](results/video-source-swap.md). Dynamic audio remix for a
 source assigned after parsing remains open.
 
+Video nodes may also be created after parsing in an initially video-free document.
+Assigning local `src` constructs the Rust layer on demand and appending the node uses the
+normal compositor; a release probe verified layout, one each of
+`loadedmetadata/canplay/load`, dimensions 64x36, direct seek and subsequent playback.
+Runtime-created source audio is not remixed. See
+[runtime video elements](results/video-runtime-create.md).
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
@@ -250,8 +257,8 @@ source assigned after parsing remains open.
    ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
    corpus and repeated quality scores at larger resolutions.
-4. HyperFrames-scale multi-file, media-heavy compositions with runtime-created/network media,
-   live Web Audio or richer automation, shared/hardware video decode and
+4. HyperFrames-scale multi-file, media-heavy compositions with network media, dynamic
+   audio remixing, live Web Audio or richer automation, shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback
    diagnostics and VRAM accounting.

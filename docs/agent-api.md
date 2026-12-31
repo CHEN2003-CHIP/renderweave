@@ -119,6 +119,9 @@ non-negative `currentTime` to seek and continue playback from that source positi
 Assigning `video.src` to another local media file reprobes and replaces the visual layer
 immediately, resets the clock and emits media lifecycle events. See
 [`results/video-source-swap.md`](results/video-source-swap.md).
+Scripts may also create and append new local video nodes in an initially video-free
+document; visual decoding, lifecycle events, clock, seek and CSS sizing are available.
+See [`results/video-runtime-create.md`](results/video-runtime-create.md).
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and

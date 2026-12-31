@@ -163,6 +163,7 @@ pub struct WebDocument {
     element_images: HashMap<u64, u32>,
     videos: Vec<video_layers::VideoLayer>,
     video_base_dir: Option<PathBuf>,
+    video_ffmpeg: Option<PathBuf>,
 }
 
 struct DecodedImage {
@@ -198,6 +199,7 @@ impl WebDocument {
             element_images: HashMap::new(),
             videos: Vec::new(),
             video_base_dir: None,
+            video_ffmpeg: None,
         })
     }
 
@@ -404,6 +406,8 @@ impl WebDocument {
         base_dir: Option<&Path>,
         ffmpeg: &Path,
     ) -> Result<(), WebRenderError> {
+        self.video_base_dir = base_dir.map(Path::to_owned);
+        self.video_ffmpeg = Some(ffmpeg.to_owned());
         let handles = self.video_elements();
         if handles.is_empty() {
             return Ok(());
@@ -427,7 +431,6 @@ impl WebDocument {
             }
         }
         self.videos = layers;
-        self.video_base_dir = base_dir.map(Path::to_owned);
         Ok(())
     }
 
@@ -488,10 +491,27 @@ impl WebDocument {
         source: &str,
     ) -> Option<(u32, u32, u32)> {
         let base_dir = self.video_base_dir.clone();
-        let index = self
-            .videos
-            .iter()
-            .position(|layer| layer.handle == handle)?;
+        let mut index = self.videos.iter().position(|layer| layer.handle == handle);
+        if index.is_none() {
+            let is_video = u64::try_from(handle)
+                .ok()
+                .and_then(|handle| self.document.get_node(NodeId::from_u64(handle)))
+                .and_then(blitz_dom::Node::element_data)
+                .is_some_and(|element| &*element.name.local == "video");
+            if !is_video {
+                return None;
+            }
+            let layer = video_layers::VideoLayer::dynamic(
+                handle,
+                source,
+                base_dir.as_deref(),
+                self.video_ffmpeg.as_deref()?,
+            )
+            .ok()?;
+            self.videos.push(layer);
+            index = Some(self.videos.len() - 1);
+        }
+        let index = index?;
         self.videos[index]
             .replace_source(source, base_dir.as_deref())
             .ok()?;
