@@ -645,6 +645,13 @@ After the fix, Physical CPU/GPU differences are 202 / 200 / 196 pixels with maxi
 channel level, and the real Three.js Physical gate passes on both paths. Shadows and
 shadow samplers remain open.
 
+The final combined material gate feeds a 2x2 nearest RGBA `DataTexture` through a
+`MeshStandardMaterial` with roughness/metalness and directional lighting. This exercises
+`vMapUv`, the non-comparison sampler binding, texture upload and the PBR light structs in
+one draw. CPU and GPU+reconcile produced zero differing pixels across three 160x90
+frames. The passing real-Three.js corpus is now 10 scenarios; shadow maps and comparison
+samplers are the next material boundary.
+
 ## Rejected GPU changes and the admission boundary
 
 Three follow-up experiments were measured and deliberately not kept.

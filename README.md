@@ -199,6 +199,8 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   SpotLight 补齐 CPU `smoothstep` 后与 Standard BRDF 均通过 CPU/GPU 门禁，最大差
   1 个灰阶。PhysicalMaterial 进一步暴露 CPU 复用 Runtime 时私有全局跨片元累积；现于
   每次 invocation 恢复初始化快照后，clearcoat CPU/GPU 最大差降至 1 灰阶并加入通过语料。
+  带 DataTexture 的 StandardPBR 联合验证 `vMapUv`、sampler、纹理上传与光照 struct，
+  CPU/GPU 三帧逐像素差异为 0；真实 Three.js 通过语料达到 10 个场景。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -336,6 +338,9 @@ profiles or unrelated Chromium services:
   rounding. `MeshPhysicalMaterial` exposed mutable private globals leaking across reused
   fragment invocations; restoring the initialized global snapshot per invocation brings
   clearcoat CPU/GPU differences down to one level and adds Physical to the passing corpus.
+  A textured Standard PBR gate combines `vMapUv`, DataTexture sampling and light structs
+  with zero differing CPU/GPU pixels across three frames, bringing the passing corpus to
+  ten real Three.js scenarios.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the

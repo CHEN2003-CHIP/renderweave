@@ -637,3 +637,85 @@ globalThis.__rw_three_physical_ready = true;
         "Physical clearcoat did not reach the mesh: {lit} lit pixels"
     );
 }
+
+/// Texture-material gate: Standard PBR with a `DataTexture` exercises UV varyings and
+/// non-shadow sampler bindings together with lighting structs and BRDF helpers.
+#[test]
+#[ignore = "set RW_THREE_PATH to the SHA-256-verified Three.js 0.160.0 build/three.module.js"]
+fn three_renderer_draws_textured_standard_material() {
+    let path = env::var("RW_THREE_PATH").expect("RW_THREE_PATH must point to Three.js 0.160.0");
+    let module = path.replace('\\', "/");
+    let html = format!(
+        r#"<!doctype html><html><head><style>
+        html, body {{ margin: 0; width: 100%; height: 100%; background: #000; }}
+        canvas {{ display: block; width: 64px; height: 64px; }}
+        </style></head><body><canvas id="stage" width="64" height="64"></canvas>
+        <script type="module">
+import * as THREE from "{module}";
+const renderer = new THREE.WebGLRenderer({{ canvas: document.querySelector('#stage'), antialias: false }});
+renderer.setClearColor(0x000000, 1);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+camera.position.z = 2;
+const geometry = new THREE.BufferGeometry();
+geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+  -0.9, -0.9, 0, 0.9, -0.9, 0, 0, 0.9, 0
+]), 3));
+geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([
+  0, 0, 1, 0, 0, 1, 0, 0, 1
+]), 3));
+geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([
+  0, 0, 1, 0, 0, 1
+]), 2));
+const texture = new THREE.DataTexture(new Uint8Array([
+  255, 0, 0, 255, 0, 0, 255, 255,
+  0, 0, 255, 255, 255, 0, 0, 255
+]), 2, 2, THREE.RGBAFormat);
+texture.minFilter = THREE.NearestFilter;
+texture.magFilter = THREE.NearestFilter;
+texture.generateMipmaps = false;
+texture.needsUpdate = true;
+scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+const light = new THREE.DirectionalLight(0xffffff, 2);
+light.position.set(1, 1, 1);
+scene.add(light);
+scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({{
+  map: texture, roughness: 0.55, metalness: 0.2
+}})));
+renderer.render(scene, camera);
+globalThis.__rw_three_standard_map_ready = true;
+</script></body></html>"#
+    );
+    let mut document = ScriptedWebDocument::new(
+        &html,
+        WebRenderOptions {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            if (globalThis.__rw_three_standard_map_ready !== true) throw new Error('Three.js textured Standard module did not finish');
+            const expectedWarnings = [
+                'THREE.WebGLRenderer: WebGL 1 support was deprecated in r153 and will be removed in r163.',
+                'THREE.WebGLRenderer: EXT_blend_minmax extension not supported.',
+                'THREE.WebGLRenderer: OES_vertex_array_object extension not supported.',
+            ];
+            const unexpected = __rw_console_messages.filter(message => !expectedWarnings.includes(message));
+            if (unexpected.length) throw new Error(unexpected.join(' | '));
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    let lit = frame
+        .pixels()
+        .chunks_exact(4)
+        .filter(|pixel| pixel[0] > 20 || pixel[2] > 20)
+        .count();
+    assert!(
+        lit > 500,
+        "textured Standard material was not sampled: {lit}"
+    );
+}

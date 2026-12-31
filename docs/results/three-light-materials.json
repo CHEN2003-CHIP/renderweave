@@ -10,6 +10,7 @@
       "fixtures/web/three-multi-point.js",
       "fixtures/web/three-spot.js",
       "fixtures/web/three-standard.js",
+      "fixtures/web/three-standard-map.js",
       "fixtures/web/three-physical.js"
     ]
   },
@@ -82,6 +83,16 @@
       },
       "gpu_render_success": true,
       "status": "passes CPU and GPU+reconcile gates"
+    },
+    "textured_standard": {
+      "material": "MeshStandardMaterial with 2x2 nearest RGBA DataTexture map, roughness 0.55, metalness 0.2",
+      "lights": "ambient plus one directional",
+      "gpu_inputs": "vMapUv, non-comparison sampler, lit PBR uniforms",
+      "resolution": "160x90",
+      "frames": 3,
+      "cpu_gpu_different_pixels": [0, 0, 0],
+      "maximum_channel_difference": 0,
+      "gpu_render_success": true
     }
   },
   "release_multi_point_observation": {
