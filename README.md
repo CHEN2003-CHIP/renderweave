@@ -135,6 +135,9 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   精确一致率 **99.8456%**。该路径目前只准入单三角形、全 viewport、无混合/模板/裁剪/
   颜色掩码且深度缓冲已清空的状态，其他状态回退 CPU；边缘覆盖尚非逐像素一致，独立
   显存未计入，572.75 MiB 是宿主工作集，私有提交为 747.51 MiB。
+  另设 `RW_GPU_RECONCILE=1` 精度模式：只对 GPU/CPU 边缘覆盖不一致的像素执行 CPU
+  片元或清除，已使原 16×12 精确像素夹具通过；代价约为热帧 +3–5 ms、默认总耗时约
+  +15%，因此默认性能路径保持原生 GPU 覆盖。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -233,6 +236,9 @@ profiles or unrelated Chromium services:
   with full viewport, no blend/stencil/scissor/color-mask effects and a clear depth buffer;
   other states fall back to CPU. Edge coverage is not pixel-identical, dedicated VRAM was
   not measured; 572.75 MiB is host working set and 747.51 MiB is private commit.
+  A separate `RW_GPU_RECONCILE=1` accuracy mode replays only mismatched CPU edge pixels
+  and makes the exact 16x12 pixel fixture pass; it costs roughly 3–5 ms per warm frame
+  and about 15% end-to-end, so native GPU coverage remains the fast default.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the

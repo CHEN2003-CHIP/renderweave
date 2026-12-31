@@ -73,6 +73,18 @@ impl GpuFrame {
     pub fn depths(&self) -> &[f32] {
         &self.depths
     }
+
+    /// Mutable RGBA storage used by the Web rasterizer's coverage coordinator.
+    #[doc(hidden)]
+    pub fn pixels_mut(&mut self) -> &mut [f32] {
+        &mut self.pixels
+    }
+
+    /// Mutable depth storage used by the Web rasterizer's coverage coordinator.
+    #[doc(hidden)]
+    pub fn depths_mut(&mut self) -> &mut [f32] {
+        &mut self.depths
+    }
 }
 
 struct GpuRuntime {

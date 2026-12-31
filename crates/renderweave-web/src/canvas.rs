@@ -3141,7 +3141,10 @@ fn collect_glsl_fragments(
         if std::env::var_os("RW_GPU_TRACE").is_some() {
             eprintln!("gpu render_gpu_success={}", frame.is_some());
         }
-        if let Some(frame) = frame {
+        if let Some(mut frame) = frame {
+            if std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0") {
+                reconcile_gpu_coverage(program, textures, vertices, &mut frame)?;
+            }
             return Ok(GlslRenderOutput::Gpu(frame));
         }
     }
@@ -3304,6 +3307,113 @@ fn gpu_vertices(vertices: &[GlslVertex]) -> Vec<renderweave_glsl::VertexOutput> 
                 .collect(),
         })
         .collect()
+}
+
+#[allow(
+    clippy::too_many_lines,
+    clippy::cast_precision_loss,
+    clippy::many_single_char_names
+)]
+fn reconcile_gpu_coverage(
+    program: &GlslProgram,
+    textures: &HashMap<u32, Texture2D<'_>>,
+    vertices: &[GlslVertex],
+    frame: &mut renderweave_glsl::gpu::GpuFrame,
+) -> Result<(), GlslShaderError> {
+    if vertices.len() != 3 {
+        return Ok(());
+    }
+    let width = frame.width() as usize;
+    let height = frame.height() as usize;
+    let (a, b, c) = (&vertices[0], &vertices[1], &vertices[2]);
+    let (ax, ay) = a.screen;
+    let (bx, by) = b.screen;
+    let (cx, cy) = c.screen;
+    let denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if denominator.abs() < 1.0e-8 {
+        return Ok(());
+    }
+    let mut covered = vec![false; width * height];
+    for y in 0..height {
+        for x in 0..width {
+            let px = x as f32 + 0.5;
+            let py = y as f32 + 0.5;
+            let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denominator;
+            let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denominator;
+            let l2 = 1.0 - l0 - l1;
+            if l0 >= -1.0e-6 && l1 >= -1.0e-6 && l2 >= -1.0e-6 {
+                covered[y * width + x] = true;
+            }
+        }
+    }
+    let mut missing = Vec::new();
+    for (index, expected) in covered.iter().copied().enumerate() {
+        let start = index * 4;
+        let gpu_covered = !frame.pixels()[start..start + 4]
+            .iter()
+            .all(|channel| channel.is_nan());
+        if expected && !gpu_covered {
+            missing.push(index);
+        } else if !expected && gpu_covered {
+            frame.pixels_mut()[start..start + 4].fill(f32::NAN);
+            frame.depths_mut()[index] = 1.0;
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let mut executor = program.fragment_executor(textures)?;
+    let mut inputs: HashMap<String, Vec<f32>> = a
+        .varyings
+        .iter()
+        .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
+        .collect();
+    for index in missing {
+        let x = index % width;
+        let y = index / width;
+        let px = x as f32 + 0.5;
+        let py = y as f32 + 0.5;
+        let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denominator;
+        let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denominator;
+        let l2 = 1.0 - l0 - l1;
+        let p0 = l0 / a.clip_w;
+        let p1 = l1 / b.clip_w;
+        let p2 = l2 / c.clip_w;
+        let perspective = p0 + p1 + p2;
+        if perspective.abs() < f32::EPSILON {
+            continue;
+        }
+        let weights = [p0 / perspective, p1 / perspective, p2 / perspective];
+        for (name, first) in &a.varyings {
+            let second = b.varyings.get(name);
+            let third = c.varyings.get(name);
+            let values = inputs.get_mut(name).expect("initialized varying");
+            for (component, first) in first.iter().enumerate() {
+                values[component] = first * weights[0]
+                    + second
+                        .and_then(|values| values.get(component))
+                        .copied()
+                        .unwrap_or(0.0)
+                        * weights[1]
+                    + third
+                        .and_then(|values| values.get(component))
+                        .copied()
+                        .unwrap_or(0.0)
+                        * weights[2];
+            }
+        }
+        let start = index * 4;
+        if let Some(color) = executor.execute(&inputs, [px, py, 0.0, 1.0])? {
+            for (target, value) in frame.pixels_mut()[start..start + 4].iter_mut().zip(color) {
+                *target = value.clamp(0.0, 1.0);
+            }
+            frame.depths_mut()[index] = l0 * a.depth + l1 * b.depth + l2 * c.depth;
+        } else {
+            frame.pixels_mut()[start..start + 4].fill(f32::NAN);
+            frame.depths_mut()[index] = 1.0;
+        }
+    }
+    Ok(())
 }
 
 #[allow(clippy::cast_precision_loss)]

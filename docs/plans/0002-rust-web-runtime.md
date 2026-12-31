@@ -151,7 +151,10 @@ multiple draws and dedicated VRAM accounting remain open. A resource-reuse exper
 regressed the 30-frame runtime to 1,799–1,870 ms and was reverted. Blend/mask/scissor
 admission was also reverted after an exact-pixel fixture exposed the CPU inclusive-edge
 versus GPU coverage-policy difference. The next GPU stage must pair a defined edge rule
-and tolerance corpus with any state expansion or new persistence strategy.
+and tolerance corpus with any state expansion or new persistence strategy. An explicit
+`RW_GPU_RECONCILE=1` CPU coverage coordinator now reproduces the exact-pixel fixture by
+shading only mismatched edge pixels, at roughly 3–5 ms per warm 1280x720 frame; the fast
+default remains GPU-native coverage until broader conformance expansion is ready.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

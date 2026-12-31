@@ -405,6 +405,23 @@ binding readback. Edge coverage and alpha/compositing conformance remain open, h
 explicit opt-in and CPU fallback. No claim is made yet for blended, multisampled,
 stencil-tested, multi-draw or arbitrary WebGL content.
 
+## Optional CPU coverage reconciliation
+
+`RW_GPU_RECONCILE=1` enables a strict CPU-edge mode on top of the hardware frame. CPU
+geometry rules scan the triangle's pixel coverage without shading covered interior pixels.
+Pixels required by the CPU inclusive-edge rule but missed by GPU top-left rasterization
+are shaded individually on CPU; GPU-only edge pixels are cleared. This keeps GPU work for
+the interior while making coverage follow the deterministic CPU policy.
+
+With reconciliation enabled, the previously mismatching 16x12 WebGL matrix/scissor/mask
+fixture passes its original exact-pixel assertions under `RW_GPU_FRAGMENTS=1`. The mode is
+explicit because its coverage pass costs about 3–5 ms per warm 1280x720 frame and
+90–140 ms on the first frame (including any first CPU fragment setup). Three reconciled
+release runs had render times 1,900.60 / 2,054.62 / 1,875.70 ms and a 1,900.60 ms median,
+about 15% above the default GPU path. The optimized default remains the unreconciled
+direct frame; reconciliation is the correctness-first option and the basis for expanding
+state coverage after broader tolerance tests.
+
 ## Rejected GPU changes and the admission boundary
 
 Two follow-up experiments were measured and deliberately not kept.
@@ -419,9 +436,10 @@ Two follow-up experiments were measured and deliberately not kept.
    code paths, but a 16x12 transformed-triangle test exposed the existing coverage-rule
    difference. GPU coverage was 12 pixels in bounds x=2..5, y=4..8; the deterministic CPU
    rasterizer intentionally includes a boundary column required by the exact-pixel test.
-   This is a top-left/inclusive-edge policy difference, not a Y-axis flip. The broader
-   admission change was reverted until a tolerance-based conformance corpus and a defined
-   edge rule are available.
+   This is a top-left/inclusive-edge policy difference, not a Y-axis flip. The optional
+   CPU coverage coordinator now reproduces the exact-pixel CPU policy for that fixture;
+   broader admission remains reverted until reconciled/tolerance paths are tested across
+   a full conformance corpus.
 
 These negative results tighten the next GPU work: persistent pipelines/resources need a
 different submission strategy, and additional render states require an explicit
