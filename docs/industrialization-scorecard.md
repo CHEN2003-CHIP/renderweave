@@ -60,19 +60,26 @@ first frame compiled pipelines. Performance is always reported at the measured b
 
 ## Canvas2D and visual quality
 
-The deterministic CPU WebRuntime headless suite passes **46/46**. Coverage added around
+The deterministic CPU WebRuntime headless suite passes **49/49**. Coverage added around
 the existing Blitz/TinySkia renderer includes:
 
 - source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,
-  CanvasPattern transforms and DOMMatrix/DOMMatrixReadOnly interoperability;
+  CanvasPattern transforms and DOMMatrix/DOMMatrixReadOnly interoperability, including
+  CSS `matrix()` and affine `matrix3d()` parsing plus DOMPoint geometry transforms;
 - concentric radial gradients, arcTo, roundRect, active-path reset and fill/stroke hit
   testing;
 - solid, gradient and stroked system-font text through cached TrueType/CFF outlines,
   letterSpacing/wordSpacing, save/restore and reset;
-- reusable Path2D with SVG M/L/H/V/C/S/Q/T/A/Z parsing, affine addPath and fill/stroke/
-  clip hit paths;
+- reusable Path2D with SVG M/L/H/V/C/S/Q/T/A/Z parsing, tangent arcTo, affine addPath
+  and fill/stroke/clip hit paths;
 - deterministic PNG, JPEG and lossless WebP data-URL/Blob export with alpha/signature
-  checks.
+  checks, plus UTF-8 Blob text/bytes interoperability;
+- detached OffscreenCanvas 2D/WebGL surfaces with dimensions, PNG/JPEG/WebP conversion,
+  ImageBitmap transfer, drawImage, CanvasPattern and WebGL texture interoperation.
+
+The OffscreenCanvas surface and ImageBitmap wrapper share their backing store in this
+stage; worker structured clone, ownership transfer and immutable ImageBitmap snapshots
+remain open browser-compatibility work.
 
 An independent 96x96 radial-gradient/roundRect fixture compared with installed Chrome
 159 headless (`--disable-gpu`) measured **55.162 dB PSNR**, mean absolute channel
@@ -114,7 +121,8 @@ corruption, eviction and atomic repair.
 
 1. Native GPU stencil test/update and depth-stencil offscreen formats.
 2. Broader browser APIs: shadows, filters, conic/off-center gradients, lossy WebP,
-   complete Blob MIME/text behavior, complete DOMMatrix/Path2D corners.
+   multipart/streaming Blob behavior, complete DOMMatrix/Path2D corners and worker-owned
+   ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
    corpus and repeated quality scores at larger resolutions.
 4. HyperFrames-scale multi-file, media-heavy, audio/video compositions and larger
