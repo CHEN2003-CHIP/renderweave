@@ -217,7 +217,10 @@ does not include video encoding for Rust, excludes HyperFrames/Node overhead on 
 Chrome side, and is not evidence of whole-tool superiority or complete compatibility.
 
 Token accounting is also deliberately separated. The existing native Scene agent path
-has a verified 84.0% payload reduction for one semantic edit. The new arbitrary-HTML
-path has no measured token advantage over HyperFrames yet: both consume HTML/CSS/JS, and
-measuring the benefit requires an end-to-end agent edit-task trial rather than counting
-macro names or claiming a token saving from the Rust renderer itself.
+has a verified 84.0% payload reduction for one semantic edit. Its first five-trial,
+single-model follow-up measured 14,564 total and 85 output tokens for a semantic patch,
+versus 15,203 total and 424 output for rewriting the equivalent HyperFrames HTML source.
+Fixed Codex context dominates total input, so the measured total reduction is 4.2% while
+output falls 80.0%. These values cover one tiny no-tool edit. The arbitrary-HTML Rust
+runtime itself still has no token advantage evidence; multi-file tool workflows, retries,
+multiple models and rendering success remain required before a general token claim.

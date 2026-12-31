@@ -1,0 +1,349 @@
+{
+  "benchmark": "codex-real-model-token-trial-v1",
+  "environment": {
+    "runner": "codex exec --ephemeral --json",
+    "model": "deepseek-v4-pro",
+    "node": "v24.10.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "repetitions": 5,
+    "user_configuration_loaded": true
+  },
+  "accounting": {
+    "total_tokens": "input_tokens + output_tokens exactly as reported in turn.completed",
+    "cached_input_tokens": "reported detail and subset of input_tokens, never added again",
+    "reasoning_output_tokens": "reported detail and subset of output_tokens, never added again",
+    "medians": "successful trials; billed usage for every run remains in runs"
+  },
+  "scope": "One tiny fill edit per trial. Codex CLI system prompt, skills and fixed tool overhead are included. This is one model, one machine and one authoring task, not a general HyperFrames rendering or agent-productivity claim.",
+  "arms": {
+    "native_patch": {
+      "arm": "native_patch",
+      "trials": 5,
+      "successes": 5,
+      "median": {
+        "input_tokens": 14479,
+        "cached_input_tokens": 14208,
+        "uncached_input_tokens": 271,
+        "output_tokens": 85,
+        "reasoning_output_tokens": 68,
+        "total_tokens": 14564,
+        "wall_ms": 5257
+      },
+      "runs": [
+        {
+          "arm": "native_patch",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 5266,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14479,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 97,
+            "reasoning_output_tokens": 80
+          },
+          "total_tokens": 14576,
+          "uncached_input_tokens": 271
+        },
+        {
+          "arm": "native_patch",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 4629,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14479,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 55,
+            "reasoning_output_tokens": 38
+          },
+          "total_tokens": 14534,
+          "uncached_input_tokens": 271
+        },
+        {
+          "arm": "native_patch",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 5725,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14479,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 99,
+            "reasoning_output_tokens": 82
+          },
+          "total_tokens": 14578,
+          "uncached_input_tokens": 271
+        },
+        {
+          "arm": "native_patch",
+          "repetition": 4,
+          "exit_code": 0,
+          "wall_ms": 5039,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14479,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 85,
+            "reasoning_output_tokens": 68
+          },
+          "total_tokens": 14564,
+          "uncached_input_tokens": 271
+        },
+        {
+          "arm": "native_patch",
+          "repetition": 5,
+          "exit_code": 0,
+          "wall_ms": 5257,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14479,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 67,
+            "reasoning_output_tokens": 50
+          },
+          "total_tokens": 14546,
+          "uncached_input_tokens": 271
+        }
+      ]
+    },
+    "full_rewrite": {
+      "arm": "full_rewrite",
+      "trials": 5,
+      "successes": 5,
+      "median": {
+        "input_tokens": 14870,
+        "cached_input_tokens": 14208,
+        "uncached_input_tokens": 662,
+        "output_tokens": 495,
+        "reasoning_output_tokens": 71,
+        "total_tokens": 15365,
+        "wall_ms": 9985
+      },
+      "runs": [
+        {
+          "arm": "full_rewrite",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 8944,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14870,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 543,
+            "reasoning_output_tokens": 119
+          },
+          "total_tokens": 15413,
+          "uncached_input_tokens": 662
+        },
+        {
+          "arm": "full_rewrite",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 9985,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14870,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 485,
+            "reasoning_output_tokens": 61
+          },
+          "total_tokens": 15355,
+          "uncached_input_tokens": 662
+        },
+        {
+          "arm": "full_rewrite",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 13072,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14870,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 495,
+            "reasoning_output_tokens": 71
+          },
+          "total_tokens": 15365,
+          "uncached_input_tokens": 662
+        },
+        {
+          "arm": "full_rewrite",
+          "repetition": 4,
+          "exit_code": 0,
+          "wall_ms": 13130,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14870,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 480,
+            "reasoning_output_tokens": 56
+          },
+          "total_tokens": 15350,
+          "uncached_input_tokens": 662
+        },
+        {
+          "arm": "full_rewrite",
+          "repetition": 5,
+          "exit_code": 0,
+          "wall_ms": 8955,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14870,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 526,
+            "reasoning_output_tokens": 102
+          },
+          "total_tokens": 15396,
+          "uncached_input_tokens": 662
+        }
+      ]
+    },
+    "hyperframes": {
+      "arm": "hyperframes",
+      "trials": 5,
+      "successes": 5,
+      "median": {
+        "input_tokens": 14779,
+        "cached_input_tokens": 14208,
+        "uncached_input_tokens": 571,
+        "output_tokens": 424,
+        "reasoning_output_tokens": 89,
+        "total_tokens": 15203,
+        "wall_ms": 10651
+      },
+      "runs": [
+        {
+          "arm": "hyperframes",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 7969,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14779,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 401,
+            "reasoning_output_tokens": 66
+          },
+          "total_tokens": 15180,
+          "uncached_input_tokens": 571
+        },
+        {
+          "arm": "hyperframes",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 11267,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14779,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 376,
+            "reasoning_output_tokens": 41
+          },
+          "total_tokens": 15155,
+          "uncached_input_tokens": 571
+        },
+        {
+          "arm": "hyperframes",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 11414,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14779,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 468,
+            "reasoning_output_tokens": 133
+          },
+          "total_tokens": 15247,
+          "uncached_input_tokens": 571
+        },
+        {
+          "arm": "hyperframes",
+          "repetition": 4,
+          "exit_code": 0,
+          "wall_ms": 8409,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14779,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 447,
+            "reasoning_output_tokens": 112
+          },
+          "total_tokens": 15226,
+          "uncached_input_tokens": 571
+        },
+        {
+          "arm": "hyperframes",
+          "repetition": 5,
+          "exit_code": 0,
+          "wall_ms": 10651,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [],
+          "usage": {
+            "input_tokens": 14779,
+            "cached_input_tokens": 14208,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 424,
+            "reasoning_output_tokens": 89
+          },
+          "total_tokens": 15203,
+          "uncached_input_tokens": 571
+        }
+      ]
+    }
+  },
+  "comparisons": {
+    "patch_vs_full_rewrite": {
+      "total_token_reduction_percent": 5.213146762121705,
+      "output_token_reduction_percent": 82.82828282828282
+    },
+    "patch_vs_hyperframes_source": {
+      "total_token_reduction_percent": 4.203117805696245,
+      "output_token_reduction_percent": 79.95283018867924
+    }
+  }
+}

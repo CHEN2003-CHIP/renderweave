@@ -26,6 +26,17 @@ system prompts, hidden reasoning, tool-call wrappers and retries, and is not a g
 claim across all edits or models. Full model evaluation still requires repeated trials
 through the same models while counting input, output and reasoning tokens.
 
+The first such trial is recorded in
+[`results/token-trials.md`](results/token-trials.md). Across five successful
+`deepseek-v4-pro` trials through the authenticated Codex CLI, one semantic fill patch
+used a median 14,564 total tokens and 85 output tokens. Rewriting the equivalent
+HyperFrames HTML/CSS/GSAP source used 15,203 total and 424 output tokens; rewriting the
+complete RenderWeave scene used 15,365 total and 495 output tokens. The measured
+reduction versus the HyperFrames source edit is 4.2% total and 80.0% output tokens.
+Fixed Codex runtime context accounts for roughly 14.2k cached input tokens per trial.
+This single small edit excludes tool calls and retries and does not establish general
+token savings across projects or models.
+
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
 `opacity_track` and `text`; multiple fields on one node apply atomically. Text content,
 font size, colour, alignment and line height are validated by the native IR. Animation track

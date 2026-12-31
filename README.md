@@ -66,6 +66,11 @@ cargo run --release -q -p renderweave-cli -- render-html \
   HyperFrames 为 **6,196 ms**；该比例受启动成本影响明显，不代表通用网页性能。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
   该数据仅统计序列化载荷，不包含模型隐藏推理、工具包装和重试。
+- `deepseek-v4-pro` 经 Codex CLI 的五次真实单属性编辑试验全部成功：语义 patch 中位
+  **14,564 总 token / 85 输出 token**，改写等价 HyperFrames HTML/CSS/GSAP 源码为
+  **15,203 / 424**，即总 token 降 **4.2%**、输出 token 降 **80.0%**，墙钟约快
+  **2.03×**。固定 Codex 上下文约 14.2k cached input；这是单一小编辑结果，尚不代表
+  多文件、工具调用、重试或多模型普遍收益。
 
 **适用边界**
 
@@ -349,6 +354,16 @@ For one fill edit on the checked-in fixture, measured with `tiktoken-rs` and
 
 That is an **84.0% reduction in serialized payload tokens**. System prompts, hidden
 reasoning, tool wrappers and retries are excluded. See [Agent payload notes](docs/agent-api.md).
+
+Five successful real-model `deepseek-v4-pro` trials through the authenticated Codex CLI
+then measured one fill edit with the system and runtime overhead included. The semantic
+patch used a median **14,564 total / 85 output tokens**, versus **15,203 / 424** for
+rewriting the equivalent HyperFrames HTML/CSS/GSAP source and **15,365 / 495** for a full
+RenderWeave scene rewrite. Versus the HyperFrames source edit, total tokens fell **4.2%**,
+output tokens fell **80.0%**, and median wall time was about **2.03x faster**. About 14.2k
+cached input tokens per run are fixed Codex context. This single tiny no-tool edit does
+not establish multi-file, retry, rendering-success or cross-model savings; raw usage is
+in [the token trial report](docs/results/token-trials.md).
 
 ### Workspace
 

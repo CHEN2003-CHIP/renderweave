@@ -17,6 +17,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   animation tracks.
 - Local stdio MCP inspection, patch and render tools.
 - Protocol payload token comparison using `cl100k_base`.
+- Five successful real-model trials for one fill edit, reporting system/runtime overhead,
+  cached and uncached input, output, reasoning tokens and wall time.
 - Ubuntu, Windows and macOS CI plus a dedicated real-FFmpeg job.
 
 ## Next engineering gates
@@ -31,7 +33,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 6. Chromium compatibility backend with pinned fonts/renderer and conformance corpus.
 7. Repeat the initial same-size HyperFrames comparison across larger fixtures and matched
    visual/codec quality, then add the pinned Chromium backend itself.
-8. Repeated model trials measuring task success, wall time, tool calls and total tokens.
+8. Expand model trials beyond one tiny fill edit to multi-file projects, tool calls,
+   retries, several models and rendering success as well as token usage.
 
 ## Quality contract
 
