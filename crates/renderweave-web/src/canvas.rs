@@ -3241,6 +3241,18 @@ impl CanvasSurface {
         self.with_inner(|inner| inner.path.push(PathCommand::Rect(x, y, width, height)));
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn round_rect(&self, x: f32, y: f32, width: f32, height: f32, radii: [f32; 4]) {
+        if ![x, y, width, height].into_iter().all(f32::is_finite)
+            || radii
+                .iter()
+                .any(|radius| !radius.is_finite() || *radius < 0.0)
+        {
+            return;
+        }
+        self.with_inner(|inner| append_round_rect(&mut inner.path, x, y, width, height, radii));
+    }
+
     pub(crate) fn close_path(&self) {
         self.with_inner(|inner| inner.path.push(PathCommand::Close));
     }
@@ -6796,6 +6808,127 @@ fn line_join(value: &str) -> Option<LineJoin> {
         "bevel" => LineJoin::Bevel,
         _ => return None,
     })
+}
+
+#[allow(
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    clippy::too_many_lines
+)]
+fn append_round_rect(
+    path: &mut Vec<PathCommand>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    radii: [f32; 4],
+) {
+    let mut x = x;
+    let mut y = y;
+    let mut width = width;
+    let mut height = height;
+    let [
+        mut top_left,
+        mut top_right,
+        mut bottom_right,
+        mut bottom_left,
+    ] = radii;
+    if width < 0.0 {
+        x += width;
+        width = -width;
+        std::mem::swap(&mut top_left, &mut top_right);
+        std::mem::swap(&mut bottom_left, &mut bottom_right);
+    }
+    if height < 0.0 {
+        y += height;
+        height = -height;
+        std::mem::swap(&mut top_left, &mut bottom_left);
+        std::mem::swap(&mut top_right, &mut bottom_right);
+    }
+    if width == 0.0 || height == 0.0 {
+        return;
+    }
+    let scale = [
+        width / (top_left + top_right).max(f32::EPSILON),
+        width / (bottom_left + bottom_right).max(f32::EPSILON),
+        height / (top_left + bottom_left).max(f32::EPSILON),
+        height / (top_right + bottom_right).max(f32::EPSILON),
+    ]
+    .into_iter()
+    .fold(1.0_f32, f32::min);
+    top_left *= scale;
+    top_right *= scale;
+    bottom_right *= scale;
+    bottom_left *= scale;
+    if [top_left, top_right, bottom_right, bottom_left]
+        .into_iter()
+        .all(|radius| radius == 0.0)
+    {
+        path.push(PathCommand::Rect(x, y, width, height));
+        return;
+    }
+    path.push(PathCommand::MoveTo(x + top_left, y));
+    if top_right > 0.0 {
+        append_ellipse(
+            path,
+            x + width - top_right,
+            y + top_right,
+            top_right,
+            top_right,
+            0.0,
+            -PI / 2.0,
+            0.0,
+            false,
+        );
+    } else {
+        path.push(PathCommand::LineTo(x + width, y));
+    }
+    if bottom_right > 0.0 {
+        append_ellipse(
+            path,
+            x + width - bottom_right,
+            y + height - bottom_right,
+            bottom_right,
+            bottom_right,
+            0.0,
+            0.0,
+            PI / 2.0,
+            false,
+        );
+    } else {
+        path.push(PathCommand::LineTo(x + width, y + height));
+    }
+    if bottom_left > 0.0 {
+        append_ellipse(
+            path,
+            x + bottom_left,
+            y + height - bottom_left,
+            bottom_left,
+            bottom_left,
+            0.0,
+            PI / 2.0,
+            PI,
+            false,
+        );
+    } else {
+        path.push(PathCommand::LineTo(x, y + height));
+    }
+    if top_left > 0.0 {
+        append_ellipse(
+            path,
+            x + top_left,
+            y + top_left,
+            top_left,
+            top_left,
+            0.0,
+            PI,
+            3.0 * PI / 2.0,
+            false,
+        );
+    } else {
+        path.push(PathCommand::LineTo(x, y));
+    }
+    path.push(PathCommand::Close);
 }
 
 fn current_path_point(path: &[PathCommand]) -> Option<(f32, f32)> {

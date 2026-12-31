@@ -679,6 +679,16 @@ class __RWCanvasRenderingContext2D {
     quadraticCurveTo(cpx, cpy, x, y) { __rw_canvas_quad_to(this.__handle, Number(cpx), Number(cpy), Number(x), Number(y)); }
     bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y) { __rw_canvas_bezier_curve_to(this.__handle, Number(cp1x), Number(cp1y), Number(cp2x), Number(cp2y), Number(x), Number(y)); }
     rect(x, y, width, height) { __rw_canvas_rect(this.__handle, Number(x), Number(y), Number(width), Number(height)); }
+    roundRect(x, y, width, height, radii = 0) {
+        let entries = typeof radii === 'number' ? [radii] : Array.from(radii, Number);
+        if (entries.length === 0) throw new RangeError('roundRect radii must not be empty');
+        entries = entries.slice(0, 4).map(Number);
+        if (entries.some(value => !Number.isFinite(value) || value < 0)) throw new RangeError('roundRect radii must be finite and non-negative');
+        const corners = entries.length === 1 ? [entries[0], entries[0], entries[0], entries[0]] :
+            entries.length === 2 ? [entries[0], entries[1], entries[0], entries[1]] :
+            entries.length === 3 ? [entries[0], entries[1], entries[2], entries[1]] : entries;
+        __rw_canvas_round_rect(this.__handle, Number(x), Number(y), Number(width), Number(height), corners);
+    }
     arc(x, y, radius, startAngle, endAngle, anticlockwise = false) { __rw_canvas_arc(this.__handle, Number(x), Number(y), Number(radius), Number(startAngle), Number(endAngle), anticlockwise ? 1 : 0); }
     ellipse(x, y, radiusX, radiusY, rotation, startAngle, endAngle, anticlockwise = false) { __rw_canvas_ellipse(this.__handle, [Number(x), Number(y), Number(radiusX), Number(radiusY), Number(rotation), Number(startAngle), Number(endAngle), anticlockwise ? 1 : 0]); }
     fill(fillRule = 'nonzero') { if (String(fillRule) === 'evenodd') __rw_canvas_fill_evenodd(this.__handle); else __rw_canvas_fill_default(this.__handle); }

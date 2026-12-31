@@ -907,6 +907,26 @@ impl ScriptedWebDocument {
                 .bezier_curve_to(x1, y1, x2, y2, x, y));
             canvas_f32!("__rw_canvas_rect", |s, x, y, width, height| s
                 .rect(x, y, width, height));
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_round_rect",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, x: f32, y: f32, width: f32, height: f32, radii: Vec<f32>| {
+                        if radii.len() == 4
+                            && let Some(surface) = state.borrow().canvas_surface(handle)
+                        {
+                            surface.round_rect(
+                                x,
+                                y,
+                                width,
+                                height,
+                                [radii[0], radii[1], radii[2], radii[3]],
+                            );
+                        }
+                    },
+                )?,
+            )?;
             canvas_f32!(
                 "__rw_canvas_arc",
                 |s, x, y, radius, start, end, anticlockwise| s.arc(

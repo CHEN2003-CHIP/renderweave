@@ -214,6 +214,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   CanvasPattern.setTransform interoperate with TinySkia transforms. The deterministic
   WebRuntime headless suite passes 40/40. Evidence is in
   `docs/results/dommatrix-canvas-transforms.md`; no new performance or token claim.
+- Canvas2D roundRect builds closed rounded subpaths from scalar/1-4 corner radii,
+  shorthand expansion and automatic overlap scaling, reusing cubic-Bézier ellipse
+  segments and all ordinary fill/stroke paint state. Rounded and sharp corner pixels are
+  asserted in rendered frames; the deterministic headless suite passes 41/41. Evidence is
+  in `docs/results/canvas-round-rect.md`; no new performance or token claim.
 - Canvas `toDataURL` and asynchronous `toBlob` now export deterministic PNG, JPEG and
   lossless WebP payloads. PNG/WebP unpremultiply RGBA8 before encoding; JPEG maps quality
   and composites transparency onto black. Semi-transparent data roundtrips through the

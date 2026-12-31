@@ -751,6 +751,14 @@ also asserted. The deterministic headless suite passes 40/40. Full projective/3D
 string setMatrixValue and non-Z rotations remain explicit gaps. Evidence is in
 `docs/results/dommatrix-canvas-transforms.md`; no performance or token claim is added.
 
+Canvas roundRect now normalizes scalar/1-4 radii, swaps corners for negative dimensions,
+scales overlapping radii to fit and appends four optional tangent cubic-Bézier arcs into
+the ordinary PathCommand stream. The first headless checks reject negative/empty radii;
+rendered frames assert cyan rounded interior/exterior pixels and mixed [0,12] corner
+behavior. The deterministic suite passes 41/41. The animated gradient/stroke card fixture
+emits two distinct frames with 569 colors. Evidence is in
+`docs/results/canvas-round-rect.md`; no performance or token claim is added.
+
 Canvas PNG export is now available through `toDataURL` and asynchronous `toBlob`.
 `CanvasSurface::encode_png` takes the ordinary snapshot (therefore flushing pending GPU
 native blends), converts premultiplied storage to straight RGBA8 and uses the existing

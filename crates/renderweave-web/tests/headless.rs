@@ -2573,3 +2573,42 @@ fn dommatrix_interoperates_with_canvas_transforms_and_patterns() {
     assert_eq!(frame.pixel(12, 22), Some([255, 0, 0, 255]));
     assert_eq!(frame.pixel(9, 22), Some([0, 0, 0, 255]));
 }
+
+#[test]
+fn canvas_2d_round_rect_applies_scalar_and_corner_radius_rules() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 80px; height: 60px; }
+    </style></head><body><canvas width="80" height="60"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 80,
+            height: 60,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            let negative = false;
+            try { ctx.roundRect(0, 0, 10, 10, -1); } catch (error) { negative = error instanceof RangeError; }
+            if (!negative) throw new Error('negative roundRect radius was accepted');
+            let empty = false;
+            try { ctx.roundRect(0, 0, 10, 10, []); } catch (error) { empty = error instanceof RangeError; }
+            if (!empty) throw new Error('empty roundRect radii were accepted');
+            ctx.fillStyle = '#06b6d4'; ctx.beginPath(); ctx.roundRect(10, 10, 40, 30, 10); ctx.fill();
+            ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.roundRect(50, 10, 20, 30, [0, 12]); ctx.fill();
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(30, 25), Some([6, 182, 212, 255]));
+    assert_eq!(frame.pixel(14, 14), Some([6, 182, 212, 255]));
+    assert_eq!(frame.pixel(11, 11), Some([0, 0, 0, 255]));
+    assert_eq!(frame.pixel(50, 10), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(69, 11), Some([0, 0, 0, 255]));
+    assert_eq!(frame.pixel(51, 39), Some([0, 0, 0, 255]));
+    assert_eq!(frame.pixel(69, 39), Some([249, 115, 22, 255]));
+}

@@ -587,11 +587,15 @@ profiles or unrelated Chromium services:
   transform and pattern.setTransform interoperate with the Rust TinySkia transform. The
   CPU suite passes **40/40**; evidence is in
   [dommatrix-canvas-transforms.md](docs/results/dommatrix-canvas-transforms.md).
+  Canvas2D `roundRect` now accepts scalar or 1-4 corner radii, expands shorthand radii,
+  scales overlaps to fit and emits tangent cubic-Bézier corners through the shared
+  TinySkia path. The CPU suite passes **41/41** with direct rounded/sharp corner pixels;
+  evidence is in [canvas-round-rect.md](docs/results/canvas-round-rect.md).
   Canvas backing stores can now be exported through `toDataURL` and asynchronous
   `toBlob` as PNG, JPEG or lossless WebP. PNG/WebP preserve straight-alpha roundtrips;
   JPEG composites transparency onto black and maps quality to 1-100. Data URLs and Blob
   payloads decode through the runtime Image loader with valid PNG/JPEG/RIFF-WEBP
-  signatures. The CPU WebRuntime headless suite passes **40/40**. Lossy WebP remains an
+  signatures. The CPU WebRuntime headless suite passes **41/41**. Lossy WebP remains an
   explicit gap; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
