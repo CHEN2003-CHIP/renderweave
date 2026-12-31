@@ -31,6 +31,7 @@ fontdb = "=0.24.0"
 ttf-parser = "=0.25.1"
 rustybuzz = "=0.20.1"
 image = { version = "=0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+webp = { version = "=0.3.1", default-features = false }
 base64 = "=0.22.1"
 
 [lints]

@@ -1,0 +1,12 @@
+{
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "generated_at": "2026-12-31T21:55:39Z",
+  "width": 160,
+  "height": 90,
+  "data_url_chars_by_quality": {
+    "0.1": 1443,
+    "0.5": 2047,
+    "0.9": 3143
+  },
+  "boundary": "Installed Chrome headless toDataURL payload lengths for one fixed procedural canvas; not a bitstream or speed comparison"
+}

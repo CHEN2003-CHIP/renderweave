@@ -1,5 +1,9 @@
 # Canvas image export: PNG, JPEG and WebP
 
+> Historical stage: lossless-only WebP was later replaced by quality-controlled lossy
+> VP8 with lossless alpha. See [canvas-lossy-webp.md](canvas-lossy-webp.md) for the
+> current contract, benchmark and tolerance.
+
 The Web Canvas element exports its current backing store as PNG, JPEG or WebP through
 `HTMLCanvasElement.toDataURL` and `HTMLCanvasElement.toBlob`.
 

@@ -1,0 +1,68 @@
+{
+  "height": 360,
+  "profile": "release",
+  "raw_rgba_bytes": 921600,
+  "runs": 7,
+  "variants": [
+    {
+      "bytes": 2970,
+      "format": "webp-lossy",
+      "median_ms": 9.8509,
+      "name": "webp-q20",
+      "psnr_db": 37.44417560450056,
+      "quality": 20
+    },
+    {
+      "bytes": 3758,
+      "format": "webp-lossy",
+      "median_ms": 10.238999999999999,
+      "name": "webp-q50",
+      "psnr_db": 38.4436789986528,
+      "quality": 50
+    },
+    {
+      "bytes": 5600,
+      "format": "webp-lossy",
+      "median_ms": 11.4027,
+      "name": "webp-q80",
+      "psnr_db": 38.96040908702723,
+      "quality": 80
+    },
+    {
+      "bytes": 9624,
+      "format": "webp-lossy",
+      "median_ms": 13.3079,
+      "name": "webp-q92",
+      "psnr_db": 44.65150961265775,
+      "quality": 92
+    },
+    {
+      "bytes": 19762,
+      "format": "webp-lossy",
+      "median_ms": 15.890499999999998,
+      "name": "webp-q100",
+      "psnr_db": 46.18951211136413,
+      "quality": 100
+    },
+    {
+      "bytes": 86286,
+      "format": "webp-lossless",
+      "median_ms": 106.4393,
+      "name": "webp-lossless",
+      "psnr_db": null,
+      "quality": null
+    },
+    {
+      "bytes": 247668,
+      "format": "png",
+      "name": "png"
+    },
+    {
+      "bytes": 28706,
+      "format": "jpeg-lossy",
+      "name": "jpeg-q92",
+      "quality": 92
+    }
+  ],
+  "width": 640
+}

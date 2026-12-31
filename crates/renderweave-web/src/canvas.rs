@@ -13,7 +13,7 @@ use blitz_dom::node::ComputedStyles;
 use blitz_dom::{IntrinsicSizes, Widget};
 use image::{
     ExtendedColorType, ImageEncoder,
-    codecs::{jpeg::JpegEncoder, png::PngEncoder, webp::WebPEncoder},
+    codecs::{jpeg::JpegEncoder, png::PngEncoder},
 };
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
@@ -2990,20 +2990,16 @@ impl CanvasSurface {
         Some(encoded)
     }
 
-    pub(crate) fn encode_webp(&self) -> Option<Vec<u8>> {
+    pub(crate) fn encode_webp(&self, quality: f32) -> Option<Vec<u8>> {
         let (width, height, straight) = self.snapshot_straight_rgba();
-        let mut encoded = Vec::new();
-        WebPEncoder::new_lossless(&mut encoded)
-            .write_image(&straight, width, height, ExtendedColorType::Rgba8)
-            .ok()?;
-        Some(encoded)
+        crate::encode_webp_rgba(width, height, &straight, quality)
     }
 
     pub(crate) fn encode_export(&self, mime: &str, quality: f32) -> Option<Vec<u8>> {
         match mime {
             "image/png" => self.encode_png(),
             "image/jpeg" => self.encode_jpeg(quality),
-            "image/webp" => self.encode_webp(),
+            "image/webp" => self.encode_webp(quality),
             _ => None,
         }
     }

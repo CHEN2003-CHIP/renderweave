@@ -1448,8 +1448,10 @@ fn canvas_jpeg_and_webp_exports_respect_alpha_and_container_signatures() {
             ctx.fillStyle = 'rgba(255, 64, 0, 0.5)'; ctx.fillRect(0, 0, 8, 8);
             const jpeg = canvas.toDataURL('image/jpeg', 0.9);
             const webp = canvas.toDataURL('image/webp', 0.1);
+            const webpHigh = canvas.toDataURL('image/webp', 0.9);
             if (!jpeg.startsWith('data:image/jpeg;base64,') || !webp.startsWith('data:image/webp;base64,')) throw new Error('export MIME prefix');
-            if (jpeg !== canvas.toDataURL('image/jpeg', 0.9) || webp !== canvas.toDataURL('image/webp', 0.9)) throw new Error('non-deterministic export');
+            if (jpeg !== canvas.toDataURL('image/jpeg', 0.9) || webp !== canvas.toDataURL('image/webp', 0.1) || webpHigh !== canvas.toDataURL('image/webp', 0.9)) throw new Error('non-deterministic export');
+            if (webp === webpHigh) throw new Error('WebP quality setting did not affect encoded output');
             const jpegImage = new Image(); jpegImage.src = jpeg;
             const webpImage = new Image(); webpImage.src = webp;
             if (!jpegImage.complete || !webpImage.complete || jpegImage.naturalWidth !== 8 || webpImage.naturalHeight !== 8) throw new Error('exported image did not decode');
@@ -1462,8 +1464,8 @@ fn canvas_jpeg_and_webp_exports_respect_alpha_and_container_signatures() {
             const decodedWebp = document.createElement('canvas'); decodedWebp.width = 8; decodedWebp.height = 8;
             const webpContext = decodedWebp.getContext('2d'); webpContext.drawImage(webpImage, 0, 0);
             const webpPixel = webpContext.getImageData(4, 4, 1, 1).data;
-            if (Math.abs(webpPixel[0] - 255) > 2 || Math.abs(webpPixel[1] - 64) > 2 || webpPixel[2] > 2 || Math.abs(webpPixel[3] - 128) > 2) {
-                throw new Error('lossless WebP changed straight-alpha pixel: ' + webpPixel.join(','));
+            if (Math.abs(webpPixel[0] - 255) > 6 || Math.abs(webpPixel[1] - 64) > 6 || webpPixel[2] > 6 || Math.abs(webpPixel[3] - 128) > 2) {
+                throw new Error('lossy WebP changed straight-alpha pixel: ' + webpPixel.join(','));
             }
             globalThis.__jpegBlob = null; globalThis.__webpBlob = null;
             canvas.toBlob(blob => { __jpegBlob = blob; }, 'image/jpeg', 0.8);
@@ -1479,6 +1481,61 @@ fn canvas_jpeg_and_webp_exports_respect_alpha_and_container_signatures() {
             if (!(__jpegBlob.__bytes[0] === 255 && __jpegBlob.__bytes[1] === 216 && __jpegBlob.__bytes[2] === 255)) throw new Error('JPEG signature');
             const ascii = (start, end) => String.fromCharCode(...__webpBlob.__bytes.slice(start, end));
             if (ascii(0, 4) !== 'RIFF' || ascii(8, 12) !== 'WEBP') throw new Error('WebP signature');
+            ",
+        )
+        .unwrap();
+    document.render_at_time(0.0).unwrap();
+}
+
+#[test]
+fn canvas_lossy_webp_quality_tradeoff_is_monotonic_and_reduces_error() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 160px; height: 90px; }
+    </style></head><body><canvas id="source" width="160" height="90"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 160,
+            height: 90,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const canvas = document.getElementById('source');
+            const ctx = canvas.getContext('2d');
+            const source = ctx.createImageData(160, 90);
+            for (let y = 0; y < 90; y++) for (let x = 0; x < 160; x++) {
+                const offset = (y * 160 + x) * 4;
+                source.data[offset] = Math.round(24 + x * 1.2 + Math.sin(y * 0.31) * 24);
+                source.data[offset + 1] = Math.round(28 + y * 1.8 + Math.cos(x * 0.23) * 20);
+                source.data[offset + 2] = Math.round(72 + Math.sin((x + y) * 0.17) * 58);
+                source.data[offset + 3] = 255;
+            }
+            ctx.putImageData(source, 0, 0);
+            const low = canvas.toDataURL('image/webp', 0.1);
+            const medium = canvas.toDataURL('image/webp', 0.5);
+            const high = canvas.toDataURL('image/webp', 0.9);
+            if (!(low.length < medium.length && medium.length < high.length)) {
+                throw new Error('WebP quality sizes are not monotonic: ' + [low.length, medium.length, high.length].join(','));
+            }
+            const meanError = url => {
+                const decoded = new Image(); decoded.src = url;
+                const probe = document.createElement('canvas'); probe.width = 160; probe.height = 90;
+                const probeContext = probe.getContext('2d'); probeContext.drawImage(decoded, 0, 0);
+                const actual = probeContext.getImageData(0, 0, 160, 90).data;
+                let error = 0;
+                for (let index = 0; index < actual.length; index += 4) {
+                    error += Math.abs(actual[index] - source.data[index]);
+                    error += Math.abs(actual[index + 1] - source.data[index + 1]);
+                    error += Math.abs(actual[index + 2] - source.data[index + 2]);
+                }
+                return error / (160 * 90 * 3);
+            };
+            const lowError = meanError(low), highError = meanError(high);
+            if (!(highError < lowError)) throw new Error('higher WebP quality did not reduce error: ' + lowError + ' vs ' + highError);
             ",
         )
         .unwrap();

@@ -15,9 +15,11 @@ use thiserror::Error;
 
 mod canvas;
 mod dom;
+mod image_export;
 mod video;
 
 pub use dom::ScriptedWebDocument;
+pub use image_export::encode_webp_rgba;
 pub use video::{WebVideoRequest, encode_scripted_web};
 
 /// Requested offscreen surface dimensions.

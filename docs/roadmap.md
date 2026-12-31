@@ -246,6 +246,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   signatures. Unsupported MIME types return explicit null/`data:,` fallbacks. The
   deterministic WebRuntime headless suite passes 40/40. Evidence is in
   `docs/results/canvas-png-export.md`; no new performance or token claim.
+- Canvas WebP now uses libwebp's lossy VP8 encoder with the requested Canvas quality,
+  lossless alpha and the Canvas default quality 0.92; the earlier lossless-only behavior
+  is superseded. On a fixed 640x360 release benchmark, quality 92 was 9,624 bytes and
+  44.652 dB PSNR at 13.308 ms median, versus 86,286 bytes and 106.439 ms for lossless:
+  88.85% smaller and 8.00x faster. Evidence is in
+  `docs/results/canvas-lossy-webp.md`; token accounting is unchanged.
 - Canvas letterSpacing and wordSpacing are stateful Rust text controls used by
   measureText, solid/gradient fill and stroke outlines, with save/restore, reset,
   px/em/rem/percent/normal parsing and invalid-value retention. Metric deltas and rendered width growth are
@@ -270,7 +276,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   crop/resize, and closed bitmaps reject later Canvas or WebGL use. Snapshots pass through
   drawImage, CanvasPattern and WebGL texture
   upload. Rendered pixels, PNG conversion and lifecycle errors are asserted; the
-  deterministic headless suite passes 58/58. Evidence is in
+  deterministic headless suite passes 59/59. Evidence is in
   `docs/results/offscreen-canvas.md`; no performance or token claim.
 - Persistent native WebGL stencil now covers all eight update operations, separate
   front/back comparisons and write masks, winding, depth-fail updates, seeding and
@@ -279,7 +285,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   without requiring WebGL blending. Framebuffer objects now accept independent or
   combined stencil renderbuffers with masked clear, completeness and CPU/GPU writeback.
   Synchronous per-draw compositor calls now seed and return depth/stencil while reusing
-  the target allocation. The deterministic headless suite passes 58/58 and release GPU
+  the target allocation. The deterministic headless suite passes 59/59 and release GPU
   tests pass 21/21. A
   depth-and-stencil Standard-PBR fixture measured 30,584.076 ms CPU versus 982.784 ms
   GPU (31.12x total) and 103.31x on warm frames with maximum channel difference two.

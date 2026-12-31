@@ -548,7 +548,7 @@ profiles or unrelated Chromium services:
   renderbuffers with completeness, masked clear, CPU fallback and deferred GPU writeback.
   Synchronous `GpuCompositor::render_with_state` now seeds and returns depth/stencil on
   every native draw without requiring deferred batching. The current release GPU suite
-  passes **21/21** and the deterministic headless suite passes **58/58**. Admission is
+  passes **21/21** and the deterministic headless suite passes **59/59**. Admission is
   opt-in for deferred or per-draw blended draws, full-mask unblended default-canvas
   stencil, and blended framebuffer stencil; unblended framebuffer stencil stays on CPU. See
   [three-native-stencil-benchmark.md](docs/results/three-native-stencil-benchmark.md).
@@ -641,23 +641,25 @@ profiles or unrelated Chromium services:
   path commands, affine `addPath`, and fill/stroke/clip/hit testing without changing the
   active context path, including tangent Path2D.arcTo. The CPU suite passes **48/48**; evidence is in
   [canvas-path2d.md](docs/results/canvas-path2d.md).
-  Canvas backing stores can now be exported through `toDataURL` and asynchronous
-  `toBlob` as PNG, JPEG or lossless WebP. PNG/WebP preserve straight-alpha roundtrips;
-  JPEG composites transparency onto black and maps quality to 1-100. Data URLs and Blob
-  payloads decode through the runtime Image loader with valid PNG/JPEG/RIFF-WEBP
-  signatures. The CPU WebRuntime headless suite passes **48/48**. Lossy WebP remains an
-  explicit gap; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
+  Canvas backing stores export through `toDataURL` and asynchronous `toBlob` as PNG,
+  lossy WebP or JPEG. WebP maps quality to libwebp's `0..100` scale, keeps alpha
+  lossless and uses the Canvas default `0.92`; JPEG composites transparency onto black
+  and maps quality to 1-100. Data URLs and Blob payloads decode through the runtime Image
+  loader with valid PNG/JPEG/RIFF-WEBP signatures. On a fixed release 640x360 benchmark,
+  WebP quality 92 was 88.85% smaller and 8.00x faster to encode than the previous
+  lossless WebP, at 44.652 dB PSNR. Evidence is in
+  [canvas-lossy-webp.md](docs/results/canvas-lossy-webp.md).
   OffscreenCanvas exposes detached 2D/WebGL surfaces, convertToBlob and
   transferToImageBitmap. Transfers now clear the source and produce immutable snapshots;
   createImageBitmap supports Canvas, ImageData and decoded Image sources, crop, resize and closed-source rejection. OffscreenCanvas
   and ImageBitmap remain accepted by drawImage, createPattern and WebGL texImage2D. The
-  current CPU suite passes **58/58**; evidence is in
+  current CPU suite passes **59/59**; evidence is in
   [offscreen-canvas.md](docs/results/offscreen-canvas.md).
   Canvas shadows now render through an isolated source coverage mask with offset and
   blur, native save/restore and validated state for rectangles, paths, strokes, text and
   drawImage, including bilinear subpixel offsets. A 96x96 shadow fixture against installed
   Chrome 159 measured **49.282 dB PSNR**, mean absolute channel difference **0.174588**
-  and maximum 28. The current CPU suite passes **58/58**. Large-blur approximation remains explicit
+  and maximum 28. The current CPU suite passes **59/59**. Large-blur approximation remains explicit
   limits; evidence is in [canvas-shadows.md](docs/results/canvas-shadows.md).
   Canvas CSS filters now execute ordered blur, brightness, contrast, grayscale, sepia,
   saturate, hue-rotate, invert, opacity and subpixel drop-shadow chains before shadows

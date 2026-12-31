@@ -44,7 +44,7 @@ The release GPU integration suite passes **21/21**. Six new tests directly cover
 6. synchronous per-draw compositor calls that seed, reject, and accept retained depth and
    stencil across separate returned frames.
 
-The deterministic headless suite passes **58/58**, including
+The deterministic headless suite passes **59/59**, including
 `webgl_native_stencil_persists_with_and_without_blending`. That test passes in the default
 CPU arm and with:
 

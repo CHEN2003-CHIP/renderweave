@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 64%** as of
+The management estimate toward the full stated objective is **about 65%** as of
 2026-12-31. This is a planning estimate, not a conformance percentage. It weights core
-Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (62%), measured
+Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (70%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (30%), and production operations (50%). The large remaining
+general browser breadth (30%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -82,7 +82,7 @@ first frame compiled pipelines. Performance is always reported at the measured b
 
 ## Canvas2D and visual quality
 
-The deterministic CPU WebRuntime headless suite passes **58/58**. Coverage added around
+The deterministic CPU WebRuntime headless suite passes **59/59**. Coverage added around
 the existing Blitz/TinySkia renderer includes:
 
 - source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,
@@ -102,14 +102,21 @@ the existing Blitz/TinySkia renderer includes:
   Canvas shadow attributes and final clip;
 - reusable Path2D with SVG M/L/H/V/C/S/Q/T/A/Z parsing, tangent arcTo, affine addPath
   and fill/stroke/clip hit paths;
-- deterministic PNG, JPEG and lossless WebP data-URL/Blob export with alpha/signature
-  checks, plus UTF-8 Blob text/bytes interoperability;
+- deterministic PNG, JPEG and quality-controlled lossy WebP data-URL/Blob export with
+  alpha/signature checks, plus UTF-8 Blob text/bytes interoperability;
 - detached OffscreenCanvas 2D/WebGL surfaces with dimensions, PNG/JPEG/WebP conversion,
   immutable transfer snapshots, createImageBitmap crop/resize, drawImage, CanvasPattern
   and WebGL texture interoperation.
 
 ImageBitmap owns an immutable pixel snapshot and closed bitmaps reject later Canvas use;
 worker structured clone and cross-realm ownership transfer remain open browser work.
+
+Canvas WebP export now honors quality through libwebp lossy VP8 while retaining
+lossless alpha. A release 640x360 procedural-image benchmark measured quality 92 at
+9,624 bytes, 44.652 dB RGB PSNR and 13.308 ms median encode time. That is 88.85% fewer
+bytes and 8.00x lower encode time than the previous 86,286-byte, 106.439 ms lossless
+path. The result is one fixed-image encoder measurement, not a universal compression
+or model-token claim. See [Canvas lossy WebP](results/canvas-lossy-webp.md).
 
 An independent 96x96 radial-gradient/roundRect fixture compared with installed Chrome
 159 headless (`--disable-gpu`) measured **55.960 dB PSNR**, mean absolute channel
@@ -200,8 +207,7 @@ corruption, eviction and atomic repair.
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
    for the stateful per-draw hardware path.
-2. Broader browser APIs: Canvas URL/SVG filters, lossy WebP,
-   multipart/streaming Blob behavior, complete
+2. Broader browser APIs: Canvas URL/SVG filters, multipart/streaming Blob behavior, complete
    DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance

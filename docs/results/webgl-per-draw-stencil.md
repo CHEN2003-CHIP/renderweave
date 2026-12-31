@@ -53,7 +53,7 @@ With `RW_GPU_TRACE=1`, every stateful draw reports
 `native_blend=true ... stencil=true` followed by
 `gpu render_gpu_composited_success=true`; no deferred admission is used. The FBO
 stencil/depth-stencil test also passes with the same flags. The deterministic headless
-suite remains **58/58**.
+suite remains **59/59**.
 
 This is correctness and compatibility evidence. No new paired throughput or token claim
 is made; the earlier timing tables retain their recorded workloads and boundaries.
