@@ -664,6 +664,12 @@ class __RWPath2D {
         const corners = entries.length === 1 ? Array(4).fill(entries[0]) : entries.length === 2 ? [entries[0], entries[1], entries[0], entries[1]] : entries.length === 3 ? [entries[0], entries[1], entries[2], entries[1]] : entries;
         this.__add(7, x, y, width, height, ...corners);
     }
+    arcTo(x1, y1, x2, y2, radius) {
+        const values = [x1, y1, x2, y2, radius].map(Number);
+        if (values.some(value => !Number.isFinite(value))) throw new TypeError('arcTo coordinates must be finite');
+        if (values[4] < 0) throw new RangeError('arcTo radius must be non-negative');
+        this.__add(9, ...values);
+    }
     addPath(path, transform = undefined) {
         if (!(path instanceof __RWPath2D)) throw new TypeError('addPath expects Path2D');
         if (transform !== undefined) {

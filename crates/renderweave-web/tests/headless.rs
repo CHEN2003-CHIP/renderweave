@@ -954,6 +954,38 @@ fn canvas_path2d_parses_svg_commands_and_arcs() {
 }
 
 #[test]
+fn canvas_path2d_arc_to_reuses_tangent_geometry() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 80px; height: 50px; }
+    </style></head><body><canvas width="80" height="50"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 80,
+            height: 50,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            const path = new Path2D(); path.moveTo(20, 10); path.arcTo(60, 10, 60, 40, 10);
+            path.arcTo(60, 40, 20, 40, 10); path.arcTo(20, 40, 20, 10, 10); path.arcTo(20, 10, 60, 10, 10); path.closePath();
+            ctx.fillStyle = '#a855f7'; ctx.fill(path);
+            let negative = false;
+            try { path.arcTo(0, 0, 10, 0, -1); } catch (error) { negative = error instanceof RangeError; }
+            if (!negative) throw new Error('negative Path2D arcTo radius accepted');
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(40, 25), Some([168, 85, 247, 255]));
+    assert_eq!(frame.pixel(21, 11), Some([0, 0, 0, 255]));
+}
+
+#[test]
 fn blob_encodes_decodes_utf8_and_exposes_promise_views() {
     let html = r"<!doctype html><html><body></body></html>";
     let document = ScriptedWebDocument::new(

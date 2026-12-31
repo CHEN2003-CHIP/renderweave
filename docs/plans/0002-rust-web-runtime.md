@@ -829,7 +829,8 @@ reused rounded fill/stroke, unaffected active rectangle, scaled/translated copy 
 clipped blue pixels and stroke coverage. SVG path-string construction is parsed in JS for
 absolute/relative line/curve/arc/close commands; endpoint arcs convert to center
 parameterization and cubic Béziers. Malformed input raises SyntaxError and rendered
-rectangle/arc pixels are asserted. The deterministic suite passes 47/47. Evidence is in
+rectangle/arc pixels are asserted. Path2D.arcTo tag decoding reuses active-context
+tangent geometry. The deterministic suite passes 48/48. Evidence is in
 `docs/results/canvas-path2d.md`; no performance or token claim is added.
 
 Native WebGL compositing now accepts partial color masks in deferred and per-draw paths. Each queued draw

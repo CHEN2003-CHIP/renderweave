@@ -7362,6 +7362,10 @@ fn decode_path_commands(encoded: &[f32]) -> Option<Vec<PathCommand>> {
                     [v[0], v[1], v[2], v[3], v[4], v[5]],
                 ));
             }
+            9 => {
+                let v = take(&mut index, 5)?;
+                append_arc_to(&mut commands, v[0], v[1], v[2], v[3], v[4]);
+            }
             _ => return None,
         }
     }

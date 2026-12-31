@@ -9,6 +9,9 @@ hit-testing operations without altering the context's active path.
   records compact numeric tags/arguments for move, line, quadratic, cubic, close, rect,
   ellipse, arc and roundRect. Rust decodes them into the existing PathCommand stream and
   uses the same cubic arc/roundRect helpers.
+- Path2D.arcTo records the two control points and radius as tag 9; Rust invokes the same
+  tangent-distance/center/sweep helper as active-context arcTo. Negative radii throw
+  RangeError and non-finite coordinates throw TypeError.
 - `fill(path[, rule])`, `stroke(path)`, `clip(path[, rule])` and
   `isPointInPath(path,x,y[,rule])` temporarily build a TinySkia path and leave the
   context's current path untouched. Paint, gradients, patterns, line state, transforms,
@@ -42,6 +45,11 @@ hit. A 4px green Path2D stroke hits its centerline at `(60,15)` and rejects `(60
 `canvas_path2d_parses_svg_commands_and_arcs` fills `M10 10 h30 v20 h-30 z` as an orange
 rectangle and a relative elliptical-arc shape ending in `L70 40 L50 40 Z` as cyan. The
 arc interior hits at `(60,25)` and an unrelated point misses; malformed `M 10 nope`
-raises `SyntaxError`. The deterministic WebRuntime headless suite passes **46/46**.
+raises `SyntaxError`.
+
+`canvas_path2d_arc_to_reuses_tangent_geometry` builds a rounded rectangle entirely from
+four Path2D.arcTo calls, fills it purple, asserts the interior is filled and the extreme
+corner remains transparent, then verifies negative radius rejection. The deterministic
+suite now passes **48/48**.
 
 This is reusable geometry/API coverage without a release-performance or token claim.

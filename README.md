@@ -603,7 +603,7 @@ profiles or unrelated Chromium services:
   libraries. DOMPoint/DOMPointReadOnly add typed points with matrixTransform/fromPoint.
   `ctx.getTransform()`, `currentTransform`, matrix-object setTransform/
   transform and pattern.setTransform interoperate with the Rust TinySkia transform. The
-  CPU suite currently passes **47/47**; evidence is in
+  CPU suite currently passes **48/48**; evidence is in
   [dommatrix-canvas-transforms.md](docs/results/dommatrix-canvas-transforms.md).
   Canvas2D `roundRect` now accepts scalar or 1-4 corner radii, expands shorthand radii,
   scales overlaps to fit and emits tangent cubic-Bézier corners through the shared
@@ -620,13 +620,13 @@ profiles or unrelated Chromium services:
   evidence is in [canvas-reset-hit-testing.md](docs/results/canvas-reset-hit-testing.md).
   Reusable `Path2D` objects now support SVG path-string parsing, clone construction,
   path commands, affine `addPath`, and fill/stroke/clip/hit testing without changing the
-  active context path. The CPU suite passes **47/47**; evidence is in
+  active context path, including tangent Path2D.arcTo. The CPU suite passes **48/48**; evidence is in
   [canvas-path2d.md](docs/results/canvas-path2d.md).
   Canvas backing stores can now be exported through `toDataURL` and asynchronous
   `toBlob` as PNG, JPEG or lossless WebP. PNG/WebP preserve straight-alpha roundtrips;
   JPEG composites transparency onto black and maps quality to 1-100. Data URLs and Blob
   payloads decode through the runtime Image loader with valid PNG/JPEG/RIFF-WEBP
-  signatures. The CPU WebRuntime headless suite passes **47/47**. Lossy WebP remains an
+  signatures. The CPU WebRuntime headless suite passes **48/48**. Lossy WebP remains an
   explicit gap; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
