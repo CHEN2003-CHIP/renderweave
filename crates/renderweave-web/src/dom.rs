@@ -883,6 +883,16 @@ impl ScriptedWebDocument {
                 .set_transform([a, b, c, d, e, f]));
             canvas_f32!("__rw_canvas_transform", |s, a, b, c, d, e, f| s
                 .transform([a, b, c, d, e, f]));
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_transform_values",
+                Function::new(context.clone(), move |handle: i64| -> Vec<f32> {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or_else(Vec::new, |surface| surface.transform_values().to_vec())
+                })?,
+            )?;
             canvas_f32!("__rw_canvas_fill_rect", |s, x, y, width, height| s
                 .fill_rect(x, y, width, height));
             canvas_f32!("__rw_canvas_clear_rect", |s, x, y, width, height| s

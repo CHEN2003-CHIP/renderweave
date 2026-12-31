@@ -3104,6 +3104,18 @@ impl CanvasSurface {
         });
     }
 
+    pub(crate) fn transform_values(&self) -> [f32; 6] {
+        let transform = self.lock().state.transform;
+        [
+            transform.sx,
+            transform.kx,
+            transform.ky,
+            transform.sy,
+            transform.tx,
+            transform.ty,
+        ]
+    }
+
     pub(crate) fn transform(&self, values: [f32; 6]) {
         self.with_inner(|inner| {
             let matrix = Transform::from_row(

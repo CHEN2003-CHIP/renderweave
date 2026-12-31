@@ -2527,3 +2527,49 @@ fn canvas_2d_arc_to_builds_tangent_rounded_rectangles() {
     assert_eq!(frame.pixel(31, 11), Some([0, 0, 0, 255]));
     assert_eq!(frame.pixel(89, 69), Some([0, 0, 0, 255]));
 }
+
+#[test]
+fn dommatrix_interoperates_with_canvas_transforms_and_patterns() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 40px; height: 40px; }
+    </style></head><body><canvas id="target" width="40" height="40"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 40,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const identity = new DOMMatrix();
+            if (!identity.isIdentity || !identity.is2D || identity.m11 !== 1 || identity.m22 !== 1) throw new Error('identity matrix');
+            const matrix = new DOMMatrix().translate(10, 20).scale(2, 3);
+            const point = matrix.transformPoint({ x: 1, y: 1 });
+            if (point.x !== 12 || point.y !== 23) throw new Error('matrix composition: ' + JSON.stringify(point));
+            const restored = matrix.inverse().transformPoint(point);
+            if (Math.abs(restored.x - 1) > 1e-9 || Math.abs(restored.y - 1) > 1e-9) throw new Error('inverse matrix');
+            const quarter = new DOMMatrix().rotate(90).transformPoint({ x: 1, y: 0 });
+            if (Math.abs(quarter.x) > 1e-9 || Math.abs(quarter.y - 1) > 1e-9) throw new Error('rotation matrix');
+            const translated = identity.translate(5, 6);
+            if (!identity.isIdentity || translated.e !== 5 || translated.f !== 6) throw new Error('immutable translate');
+            if (new DOMMatrix([1, 2, 3, 4, 5, 6]).multiply(new DOMMatrix([2, 0, 0, 2, 1, 1])).a !== 2) throw new Error('matrix multiply');
+            const ctx = document.getElementById('target').getContext('2d');
+            ctx.setTransform(matrix);
+            const current = ctx.getTransform();
+            if (current.a !== 2 || current.b !== 0 || current.c !== 0 || current.d !== 3 || current.e !== 10 || current.f !== 20) throw new Error('getTransform mismatch');
+            ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, 4, 4);
+            const pattern = ctx.createPattern(document.createElement('canvas'), 'repeat');
+            if (pattern) pattern.setTransform(matrix);
+            ctx.currentTransform = new DOMMatrix();
+            if (!ctx.getTransform().isIdentity) throw new Error('currentTransform setter');
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(12, 22), Some([255, 0, 0, 255]));
+    assert_eq!(frame.pixel(9, 22), Some([0, 0, 0, 255]));
+}

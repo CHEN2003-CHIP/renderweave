@@ -581,11 +581,17 @@ profiles or unrelated Chromium services:
   shader. `repeat-x`, `repeat-y` and `no-repeat` use cached synthetic transparent periods
   sized from inverse-transformed visible bounds; evidence is in
   [canvas-repeating-pattern.md](docs/results/canvas-repeating-pattern.md).
+  `DOMMatrix` and `DOMMatrixReadOnly` now provide the 2D affine constructor, translate,
+  scale, rotate, multiply, inverse, point-transform and float serializers used by Canvas
+  libraries. `ctx.getTransform()`, `currentTransform`, matrix-object setTransform/
+  transform and pattern.setTransform interoperate with the Rust TinySkia transform. The
+  CPU suite passes **40/40**; evidence is in
+  [dommatrix-canvas-transforms.md](docs/results/dommatrix-canvas-transforms.md).
   Canvas backing stores can now be exported through `toDataURL` and asynchronous
   `toBlob` as PNG, JPEG or lossless WebP. PNG/WebP preserve straight-alpha roundtrips;
   JPEG composites transparency onto black and maps quality to 1-100. Data URLs and Blob
   payloads decode through the runtime Image loader with valid PNG/JPEG/RIFF-WEBP
-  signatures. The CPU WebRuntime headless suite passes **39/39**. Lossy WebP remains an
+  signatures. The CPU WebRuntime headless suite passes **40/40**. Lossy WebP remains an
   explicit gap; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through

@@ -740,6 +740,17 @@ suite passes 38/38. Safety caps are 65,536 per dimension and 64 Mi-pixels; large
 periods paint transparent. Evidence is in
 `docs/results/canvas-repeating-pattern.md`; no performance/token claim is added.
 
+The Canvas bootstrap now provides DOMMatrix and DOMMatrixReadOnly for 2D affine matrices:
+constructors from objects/6-or-16 arrays, short/long accessors, immutable and Self
+translate/scale/rotate/multiply/inverse methods, transformPoint and float serializers.
+Rust exposes the active TinySkia transform back to JS, so getTransform,
+currentTransform, matrix-object setTransform/transform and CanvasPattern.setTransform use
+the same six coefficients. A rendered-frame test maps a translated/scaled rectangle into
+device space and verifies pixels; composition, inverse, rotation and immutability are
+also asserted. The deterministic headless suite passes 40/40. Full projective/3D methods,
+string setMatrixValue and non-Z rotations remain explicit gaps. Evidence is in
+`docs/results/dommatrix-canvas-transforms.md`; no performance or token claim is added.
+
 Canvas PNG export is now available through `toDataURL` and asynchronous `toBlob`.
 `CanvasSurface::encode_png` takes the ordinary snapshot (therefore flushing pending GPU
 native blends), converts premultiplied storage to straight RGBA8 and uses the existing

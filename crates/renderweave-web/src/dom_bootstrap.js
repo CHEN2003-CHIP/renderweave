@@ -487,6 +487,95 @@ class __RWImage {
     dispatchEvent(event) { return __rw_dispatch_local_target(this, this.__listeners, event); }
 }
 
+class __RWDOMMatrixReadOnly {
+    constructor(init = undefined) {
+        let values = [1, 0, 0, 1, 0, 0];
+        if (Array.isArray(init) || ArrayBuffer.isView(init)) {
+            if (init.length !== 6 && init.length !== 16) throw new TypeError('DOMMatrix sequence must have 6 or 16 entries');
+            values = init.length === 6 ? Array.from(init, Number) : [init[0], init[1], init[4], init[5], init[12], init[13]].map(Number);
+        } else if (init && typeof init === 'object') {
+            const read = (objectName, shortName) => init[objectName] !== undefined ? Number(init[objectName]) : init[shortName];
+            values = [
+                read('m11', 'a') ?? 1, read('m12', 'b') ?? 0, read('m21', 'c') ?? 0,
+                read('m22', 'd') ?? 1, read('m41', 'e') ?? 0, read('m42', 'f') ?? 0,
+            ].map(Number);
+        } else if (init !== undefined) {
+            throw new TypeError('unsupported DOMMatrix initializer');
+        }
+        this.__values = values;
+        this.is2D = true;
+    }
+    __set(a, b, c, d, e, f) { this.__values = [a, b, c, d, e, f].map(Number); }
+    get a() { return this.__values[0]; } set a(v) { this.__values[0] = Number(v); }
+    get b() { return this.__values[1]; } set b(v) { this.__values[1] = Number(v); }
+    get c() { return this.__values[2]; } set c(v) { this.__values[2] = Number(v); }
+    get d() { return this.__values[3]; } set d(v) { this.__values[3] = Number(v); }
+    get e() { return this.__values[4]; } set e(v) { this.__values[4] = Number(v); }
+    get f() { return this.__values[5]; } set f(v) { this.__values[5] = Number(v); }
+    get m11() { return this.a; } set m11(v) { this.a = v; }
+    get m12() { return this.b; } set m12(v) { this.b = v; }
+    get m21() { return this.c; } set m21(v) { this.c = v; }
+    get m22() { return this.d; } set m22(v) { this.d = v; }
+    get m41() { return this.e; } set m41(v) { this.e = v; }
+    get m42() { return this.f; } set m42(v) { this.f = v; }
+    get m13() { return 0; } get m14() { return 0; } get m23() { return 0; } get m24() { return 0; }
+    get m31() { return 0; } get m32() { return 0; } get m33() { return 1; } get m34() { return 0; }
+    get m43() { return 0; } get m44() { return 1; }
+    get isIdentity() { const [a, b, c, d, e, f] = this.__values; return a === 1 && b === 0 && c === 0 && d === 1 && e === 0 && f === 0; }
+    __multiply(other) {
+        const [a1, b1, c1, d1, e1, f1] = this.__values;
+        const [a2, b2, c2, d2, e2, f2] = other.__values;
+        return [a1 * a2 + c1 * b2, b1 * a2 + d1 * b2, a1 * c2 + c1 * d2, b1 * c2 + d1 * d2, a1 * e2 + c1 * f2 + e1, b1 * e2 + d1 * f2 + f1];
+    }
+    translate(x, y, z = 0) { const result = new __RWDOMMatrix(this); result.translateSelf(x, y, z); return result; }
+    scale(scaleX = 1, scaleY = scaleX, scaleZ = 1, originX = 0, originY = 0, originZ = 0) { const result = new __RWDOMMatrix(this); result.scaleSelf(scaleX, scaleY, scaleZ, originX, originY, originZ); return result; }
+    rotate(rotX = 0, rotY = undefined, rotZ = undefined) { const result = new __RWDOMMatrix(this); result.rotateSelf(rotX, rotY, rotZ); return result; }
+    multiply(other) { const result = new __RWDOMMatrix(this.__multiply(other)); return result; }
+    inverse() { const result = new __RWDOMMatrix(this); result.invertSelf(); return result; }
+    transformPoint(point) {
+        const [a, b, c, d, e, f] = this.__values;
+        const x = Number(point.x ?? 0), y = Number(point.y ?? 0);
+        return { x: a * x + c * y + e, y: b * x + d * y + f, z: Number(point.z ?? 0), w: 1 };
+    }
+    toFloat32Array() { return new Float32Array([this.a, this.b, 0, 0, this.c, this.d, 0, 0, 0, 0, 1, 0, this.e, this.f, 0, 1]); }
+    toFloat64Array() { return new Float64Array([this.a, this.b, 0, 0, this.c, this.d, 0, 0, 0, 0, 1, 0, this.e, this.f, 0, 1]); }
+    toJSON() { return { a: this.a, b: this.b, c: this.c, d: this.d, e: this.e, f: this.f, m11: this.m11, m12: this.m12, m21: this.m21, m22: this.m22, m41: this.m41, m42: this.m42, is2D: true, isIdentity: this.isIdentity }; }
+    static fromMatrix(matrix = {}) { return new this(matrix); }
+    static fromFloat32Array(array) { return new this(array); }
+    static fromFloat64Array(array) { return new this(array); }
+}
+
+class __RWDOMMatrix extends __RWDOMMatrixReadOnly {
+    __assign(values) { this.__values = values.map(Number); return this; }
+    translateSelf(x, y, z = 0) { return this.__assign(this.__multiply({ __values: [1, 0, 0, 1, Number(x), Number(y)] })); }
+    scaleSelf(scaleX = 1, scaleY = scaleX, scaleZ = 1, originX = 0, originY = 0, originZ = 0) {
+        if (originX || originY) this.translateSelf(originX, originY, originZ);
+        this.__assign(this.__multiply({ __values: [Number(scaleX), 0, 0, Number(scaleY), 0, 0] }));
+        if (originX || originY) this.translateSelf(-originX, -originY, -originZ);
+        return this;
+    }
+    rotateSelf(rotX = 0, rotY = undefined, rotZ = undefined) {
+        if (rotY !== undefined || rotZ !== undefined) { if (Number(rotX) !== 0 || Number(rotY) !== 0) { const error = new Error('3D DOMMatrix rotation is not supported'); error.name = 'NotSupportedError'; throw error; } rotZ = Number(rotZ ?? 0); }
+        else rotZ = Number(rotX);
+        const radians = rotZ * Math.PI / 180, cosine = Math.cos(radians), sine = Math.sin(radians);
+        return this.__assign(this.__multiply({ __values: [cosine, sine, -sine, cosine, 0, 0] }));
+    }
+    multiplySelf(other) { return this.__assign(this.__multiply(other)); }
+    invertSelf() {
+        const [a, b, c, d, e, f] = this.__values, determinant = a * d - b * c;
+        if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) return this.__assign([NaN, NaN, NaN, NaN, NaN, NaN]);
+        return this.__assign([d / determinant, -b / determinant, -c / determinant, a / determinant, (c * f - d * e) / determinant, (b * e - a * f) / determinant]);
+    }
+}
+
+function __readMatrix2D(value) {
+    if (!value || typeof value !== 'object') throw new TypeError('expected a matrix or matrix dictionary');
+    const read = (longName, shortName, fallback) => value[longName] !== undefined ? Number(value[longName]) : value[shortName] !== undefined ? Number(value[shortName]) : fallback;
+    const values = [read('a', 'm11', 1), read('b', 'm12', 0), read('c', 'm21', 0), read('d', 'm22', 1), read('e', 'm41', 0), read('f', 'm42', 0)];
+    if (values.some(entry => !Number.isFinite(entry))) throw new TypeError('matrix entries must be finite');
+    return values;
+}
+
 class __RWCanvasRenderingContext2D {
     constructor(canvas, handle) {
         Object.defineProperty(this, '__handle', { value: handle, enumerable: false });
@@ -572,8 +661,11 @@ class __RWCanvasRenderingContext2D {
     save() { __rw_canvas_save(this.__handle); }
     restore() { __rw_canvas_restore(this.__handle); }
     resetTransform() { __rw_canvas_reset_transform(this.__handle); }
-    setTransform(a, b, c, d, e, f) { __rw_canvas_set_transform(this.__handle, Number(a), Number(b), Number(c), Number(d), Number(e), Number(f)); }
-    transform(a, b, c, d, e, f) { __rw_canvas_transform(this.__handle, Number(a), Number(b), Number(c), Number(d), Number(e), Number(f)); }
+    getTransform() { const values = __rw_canvas_transform_values(this.__handle); return values.length === 6 ? new __RWDOMMatrix(values) : new __RWDOMMatrix(); }
+    get currentTransform() { return this.getTransform(); }
+    set currentTransform(value) { const matrix = __readMatrix2D(value); __rw_canvas_set_transform(this.__handle, ...matrix); }
+    setTransform(a, b, c, d, e, f) { const matrix = b === undefined && a && typeof a === 'object' ? __readMatrix2D(a) : __readMatrix2D({ a, b, c, d, e, f }); __rw_canvas_set_transform(this.__handle, ...matrix); }
+    transform(a, b, c, d, e, f) { const matrix = b === undefined && a && typeof a === 'object' ? __readMatrix2D(a) : __readMatrix2D({ a, b, c, d, e, f }); __rw_canvas_transform(this.__handle, ...matrix); }
     translate(x, y) { __rw_canvas_translate(this.__handle, Number(x), Number(y)); }
     scale(x, y) { __rw_canvas_scale(this.__handle, Number(x), Number(y)); }
     rotate(angle) { __rw_canvas_rotate(this.__handle, Number(angle)); }
@@ -1964,6 +2056,8 @@ globalThis.ImageData = __RWImageData;
 globalThis.CanvasGradient = __RWCanvasGradient;
 globalThis.CanvasPattern = __RWCanvasPattern;
 globalThis.Blob = __RWBlob;
+globalThis.DOMMatrixReadOnly = __RWDOMMatrixReadOnly;
+globalThis.DOMMatrix = __RWDOMMatrix;
 globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
