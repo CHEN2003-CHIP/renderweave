@@ -342,8 +342,11 @@ repository's Naga 31 typed IR. `renderweave-web` enables the feature, while stan
 `renderweave-glsl` keeps it off by default. The backend keeps deterministic Rust vertex
 execution, uploads clip-space triangles and interpolated varyings, compiles a cloned Naga
 fragment module into a Vulkan render pipeline, renders to an `RGBA16Float` target and
-reads back `f32` values. `RGBA16Float` avoids quantizing before the existing CPU
-compositor applies its rounding/blending rules.
+`Depth32Float`, then reads back `f32` color/depth values in one mapped buffer.
+`RGBA16Float` avoids quantizing before the CPU compositor applies its rounding rules.
+Admitted GPU frames are applied directly to the premultiplied canvas pixmap; they are no
+longer expanded into nearly one million temporary `GlslFragment` records. Returned depth
+values update the existing depth buffer so later CPU draws see the correct depth.
 
 The linked stage previously assigned both fragment inputs location 0 because the vertex
 and fragment modules were compiled independently. The GPU-only clone remaps fragment
@@ -362,27 +365,29 @@ bindings, missing adapters or pipeline validation failures return `None` and use
 unchanged CPU path. This is a throughput prototype, not yet a general WebGL backend.
 
 The selected adapter was **NVIDIA GeForce RTX 4060 Laptop GPU**, Vulkan, discrete type.
-Four release observations at 1280x720 over 30 frames were:
+Seven release observations after direct GPU-frame composition were:
 
 | Implementation | Trials | Init median | 30-frame render median / range | Init + frames median |
 |---|---:|---:|---:|---:|
 | Rust compiled CPU | 3 | 53.39 ms | 20,010.75 ms | 20,064.13 ms |
-| Rust wgpu fragment path | 4 | 53.03 ms | **1,728.69 ms** (1,697.73–1,811.19) | **1,782.89 ms** |
+| Rust wgpu fragment path | 7 | 52.02 ms | **1,651.68 ms** (1,619.81–1,685.22) | **1,704.56 ms** |
 | Chrome 159 SwiftShader | 1 | 1,691.29 ms | 722.53 ms | 2,413.82 ms |
 
-The GPU path's first timed frame contains one pipeline build (about 680–776 ms); warm
-frames were **30.2–41.4 ms**, median **35.26 ms**. CPU warm frames were 653.5–683.9 ms,
-median 666.55 ms. Thus warm 1280x720 GPU fragments are **18.9x faster** than the Rust CPU
-path. Including pipeline build and all 30 frames, end-to-end Rust time is **11.25x lower**
-than the CPU path and **1.35x lower** than the recorded Chrome SwiftShader total. Against
-Chrome's 722.53 ms pure frame loop, Rust is still about 2.39x slower because pipeline
-construction and CPU readback/compositing remain in the 30-frame boundary.
+The GPU path's first timed frame contains one pipeline build (about 684–710 ms in these
+runs). One saved run had warm frames **28.4–35.8 ms**, median **31.85 ms**; across all
+observations warm frames stayed below about 40.4 ms. CPU warm frames were 653.5–683.9 ms,
+median 666.55 ms. Warm 1280x720 GPU fragments are now **20.9x faster** than the Rust CPU
+path. Including pipeline build and all 30 frames, end-to-end Rust time is **11.77x lower**
+than the CPU path and **1.42x lower** than the recorded Chrome SwiftShader total. Against
+Chrome's 722.53 ms pure frame loop, Rust is still slower because pipeline construction
+and GPU-to-CPU readback remain inside the 30-frame boundary.
 
 At 160x90, the same pipeline build is not amortized over 30 frames: GPU render took
 726.61 ms total (first frame 683.75 ms, remaining frames 1.1–2.0 ms), compared with
 403.17 ms for the CPU path. The steady-state speedup is real, but total 160x90 time is
-slower. A 1280x720 held GPU run used 577.95 MiB peak working set and 747.33 MiB private
-commit versus 246.61 MiB working set for CPU. Dedicated GPU memory was not measured.
+slower. A 1280x720 held GPU run used 572.75 MiB peak working set and 747.51 MiB private
+commit versus 246.61 MiB working set for CPU. Direct composition removed about 5.2 MiB
+of host working set. Dedicated GPU memory was not measured.
 
 ## GPU visual agreement
 
@@ -414,7 +419,7 @@ next engineering work is explicit:
 1. extend the compiled form to typed numeric registers so
    unsupported GPU states still have a faster deterministic CPU fallback;
 2. broaden the reusable GPU backend to blending, depth/stencil, scissor/masks, multiple
-   draws and cached pipeline/resource reuse while retaining CPU as the fallback;
+   draws and pipeline/resource reuse across frames while retaining CPU as the fallback;
 3. broaden the now-recorded 160x90 and 1280x720 single-material gates to 1920x1080,
    multiple materials and a public visual-conformance corpus before general claims.
 

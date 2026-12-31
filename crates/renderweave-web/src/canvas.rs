@@ -210,6 +210,11 @@ struct GlslFragment {
     front: bool,
 }
 
+enum GlslRenderOutput {
+    Fragments(Vec<GlslFragment>),
+    Gpu(renderweave_glsl::gpu::GpuFrame),
+}
+
 impl Default for WebGlAttribute {
     fn default() -> Self {
         Self {
@@ -1148,7 +1153,7 @@ impl CanvasSurface {
         if vertex_indices.is_empty() {
             return true;
         }
-        let fragment_writes = {
+        let fragment_output = {
             let state = &inner.webgl;
             let Some(program) = state.programs.get(&program_id) else {
                 return false;
@@ -1200,7 +1205,12 @@ impl CanvasSurface {
             };
             writes
         };
-        apply_glsl_fragment_writes(&mut inner, &fragment_writes);
+        match fragment_output {
+            GlslRenderOutput::Fragments(fragment_writes) => {
+                apply_glsl_fragment_writes(&mut inner, &fragment_writes);
+            }
+            GlslRenderOutput::Gpu(frame) => apply_gpu_frame(&mut inner, &frame),
+        }
         true
     }
 
@@ -3085,7 +3095,7 @@ fn collect_glsl_fragments(
     vertices: &[GlslVertex],
     canvas_width: u32,
     canvas_height: u32,
-) -> Result<Vec<GlslFragment>, GlslShaderError> {
+) -> Result<GlslRenderOutput, GlslShaderError> {
     let width = canvas_width as usize;
     let height = canvas_height as usize;
     let (left, right, top_row, bottom_row) = if state.scissor_enabled {
@@ -3132,7 +3142,7 @@ fn collect_glsl_fragments(
             eprintln!("gpu render_gpu_success={}", frame.is_some());
         }
         if let Some(frame) = frame {
-            return Ok(gpu_frame_writes(&frame));
+            return Ok(GlslRenderOutput::Gpu(frame));
         }
     }
     let mut writes = Vec::new();
@@ -3238,7 +3248,7 @@ fn collect_glsl_fragments(
             }
         }
     }
-    Ok(writes)
+    Ok(GlslRenderOutput::Fragments(writes))
 }
 
 fn gpu_fragment_admission(
@@ -3296,8 +3306,15 @@ fn gpu_vertices(vertices: &[GlslVertex]) -> Vec<renderweave_glsl::VertexOutput> 
         .collect()
 }
 
-fn gpu_frame_writes(frame: &renderweave_glsl::gpu::GpuFrame) -> Vec<GlslFragment> {
-    let mut writes = Vec::new();
+#[allow(clippy::cast_precision_loss)]
+fn apply_gpu_frame(inner: &mut CanvasInner, frame: &renderweave_glsl::gpu::GpuFrame) {
+    if frame.width() != inner.width || frame.height() != inner.height {
+        return;
+    }
+    let depth_enabled = inner.webgl.depth_enabled;
+    let depth_writes = inner.webgl.depth_mask;
+    let depth_func = inner.webgl.depth_func;
+    let mut touched = false;
     for y in 0..frame.height() {
         for x in 0..frame.width() {
             let index = (y as usize * frame.width() as usize + x as usize) * 4;
@@ -3305,21 +3322,37 @@ fn gpu_frame_writes(frame: &renderweave_glsl::gpu::GpuFrame) -> Vec<GlslFragment
             if pixel.iter().all(|channel| channel.is_nan()) {
                 continue;
             }
-            writes.push(GlslFragment {
-                x,
-                y,
-                color: [
-                    pixel[0].clamp(0.0, 1.0),
-                    pixel[1].clamp(0.0, 1.0),
-                    pixel[2].clamp(0.0, 1.0),
-                    pixel[3].clamp(0.0, 1.0),
-                ],
-                depth: 0.0,
-                front: true,
-            });
+            let pixel_index = y as usize * inner.width as usize + x as usize;
+            let depth = frame.depths()[pixel_index];
+            if depth_enabled
+                && !depth_passes(depth_func, depth, inner.webgl.depth_buffer[pixel_index])
+            {
+                continue;
+            }
+            if depth_enabled && depth_writes {
+                inner.webgl.depth_buffer[pixel_index] = depth;
+            }
+            let straight = [
+                channel_from_unit(pixel[0].clamp(0.0, 1.0)),
+                channel_from_unit(pixel[1].clamp(0.0, 1.0)),
+                channel_from_unit(pixel[2].clamp(0.0, 1.0)),
+            ];
+            let alpha = channel_from_unit(pixel[3].clamp(0.0, 1.0));
+            let premultiply = |channel: u8| -> u8 {
+                u8::try_from((u16::from(channel) * u16::from(alpha) + 127) / 255).unwrap_or(0)
+            };
+            let red = premultiply(straight[0]).min(alpha);
+            let green = premultiply(straight[1]).min(alpha);
+            let blue = premultiply(straight[2]).min(alpha);
+            if let Some(color) = PremultipliedColorU8::from_rgba(red, green, blue, alpha) {
+                inner.pixmap.pixels_mut()[pixel_index] = color;
+                touched = true;
+            }
         }
     }
-    writes
+    if touched {
+        inner.touch();
+    }
 }
 
 #[allow(clippy::cast_precision_loss)]

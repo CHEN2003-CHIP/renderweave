@@ -142,9 +142,10 @@ An optional `gpu` feature adds `wgpu 31` over the cloned, validated Naga fragmen
 Hardware execution is explicit through `RW_GPU_FRAGMENTS=1` and currently admits only one
 triangle with full viewport, no blend/stencil/scissor/color-mask writes and a depth buffer
 known to pass. Other states retain CPU execution. On the RTX 4060 Vulkan discrete adapter,
-1280x720 GPU median total time across four release runs was 1,782.89 ms versus
+1280x720 GPU median total time across seven release runs after direct color/depth frame
+composition was 1,704.56 ms versus
 20,064.13 ms for the CPU path and 2,413.82 ms in the recorded Chrome SwiftShader run;
-warm GPU frames were 18.9x faster than CPU. GPU/CPU SSIM was 0.9999706 with 99.8456%
+warm GPU frames were 20.9x faster than CPU. GPU/CPU SSIM was 0.9999706 with 99.8456%
 exact RGB samples, so edge coverage is not yet pixel-identical. Blending, stencil,
 multiple draws, pipeline/resource reuse and dedicated VRAM accounting remain open.
 

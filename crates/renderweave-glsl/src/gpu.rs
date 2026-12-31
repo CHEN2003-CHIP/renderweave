@@ -49,6 +49,7 @@ pub struct GpuFrame {
     width: u32,
     height: u32,
     pixels: Vec<f32>,
+    depths: Vec<f32>,
 }
 
 impl GpuFrame {
@@ -66,6 +67,11 @@ impl GpuFrame {
     /// fragments that legitimately output NaN are an unresolved edge case of this prototype.
     pub fn pixels(&self) -> &[f32] {
         &self.pixels
+    }
+
+    /// Tight row-major depth values matching [`Self::pixels`].
+    pub fn depths(&self) -> &[f32] {
+        &self.depths
     }
 }
 
@@ -350,7 +356,13 @@ impl GpuPipeline {
                     })],
                 },
                 primitive: PrimitiveState::default(),
-                depth_stencil: None,
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::Always),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
                 multisample: MultisampleState::default(),
                 fragment: Some(FragmentState {
                     module: &fragment_module,
@@ -454,6 +466,22 @@ impl Program {
             texture_binding_view_dimension: None,
         });
         let target_view = target.create_view(&TextureViewDescriptor::default());
+        let depth = runtime.device.create_texture(&TextureDescriptor {
+            label: Some("RenderWeave GPU depth target"),
+            size: Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Depth32Float,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let depth_view = depth.create_view(&TextureViewDescriptor::default());
         let mut encoder = runtime
             .device
             .create_command_encoder(&CommandEncoderDescriptor {
@@ -476,7 +504,14 @@ impl Program {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                depth_stencil_attachment: None,
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
@@ -491,9 +526,13 @@ impl Program {
         let alignment = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let padded = align_up(unpadded, alignment);
         let readback_size = padded.checked_mul(height)?;
+        let depth_unpadded = width.checked_mul(4)?;
+        let depth_padded = align_up(depth_unpadded, alignment);
+        let depth_readback_size = depth_padded.checked_mul(height)?;
+        let total_readback = readback_size.checked_add(depth_readback_size)?;
         let readback = runtime.device.create_buffer(&BufferDescriptor {
             label: Some("RenderWeave GPU readback"),
-            size: u64::from(readback_size),
+            size: u64::from(total_readback),
             usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -509,6 +548,27 @@ impl Program {
                 layout: TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(padded),
+                    rows_per_image: Some(height),
+                },
+            },
+            Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        encoder.copy_texture_to_buffer(
+            TexelCopyTextureInfo {
+                texture: &depth,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::DepthOnly,
+            },
+            TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: TexelCopyBufferLayout {
+                    offset: u64::from(readback_size),
+                    bytes_per_row: Some(depth_padded),
                     rows_per_image: Some(height),
                 },
             },
@@ -539,12 +599,21 @@ impl Program {
                 );
             }
         }
+        let mut depths = Vec::with_capacity(usize::try_from(width.checked_mul(height)?).ok()?);
+        for row in 0..height as usize {
+            let start = readback_size as usize + row.checked_mul(depth_padded as usize)?;
+            let end = start.checked_add(depth_unpadded as usize)?;
+            for value in mapped.get(start..end)?.chunks_exact(4) {
+                depths.push(f32::from_ne_bytes([value[0], value[1], value[2], value[3]]));
+            }
+        }
         drop(mapped);
         readback.unmap();
         Some(GpuFrame {
             width,
             height,
             pixels,
+            depths,
         })
     }
 }

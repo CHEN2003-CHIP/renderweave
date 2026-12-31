@@ -111,13 +111,14 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   但纯帧慢 **27.81×**、总耗时慢 **8.35×**；Rust 峰值工作集 **246.61 MiB**，Chrome
   进程树采样 **661.14 MiB**。该规模结果明确要求数值寄存器化或 GPU 片元后端。
 - 可选 `wgpu 31` 硬件片元原型已在 **NVIDIA GeForce RTX 4060 Laptop GPU / Vulkan**
-  上验证。显式设置 `RW_GPU_FRAGMENTS=1` 后，1280×720、30 帧四组 release 观测中位总耗时
-  **1,782.89 ms**，较 Rust CPU 路径 **20,064.13 ms 快 11.25×**，也较记录的 Chrome
-  SwiftShader **2,413.82 ms 快约 1.35×**；热帧中位 **35.26 ms**，CPU 为 **666.55 ms**。
-  首帧仍含约 680–776 ms 管线构建，GPU/CPU **SSIM 0.9999706、PSNR 58.69 dB**、RGB 样本
+  上验证。显式设置 `RW_GPU_FRAGMENTS=1` 后，直接合成 GPU 颜色/深度帧时，1280×720、
+  30 帧七组 release 观测中位总耗时 **1,704.56 ms**，较 Rust CPU 路径
+  **20,064.13 ms 快 11.77×**，也较记录的 Chrome SwiftShader **2,413.82 ms 快约 1.42×**；
+  代表运行热帧中位 **31.85 ms**，CPU 为 **666.55 ms**。首帧仍含约 684–710 ms 管线构建，
+  GPU/CPU **SSIM 0.9999706、PSNR 58.69 dB**、RGB 样本
   精确一致率 **99.8456%**。该路径目前只准入单三角形、全 viewport、无混合/模板/裁剪/
   颜色掩码且深度缓冲已清空的状态，其他状态回退 CPU；边缘覆盖尚非逐像素一致，独立
-  显存未计入，577.95 MiB 是宿主工作集。
+  显存未计入，572.75 MiB 是宿主工作集，私有提交为 747.51 MiB。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -206,15 +207,16 @@ profiles or unrelated Chromium services:
   **246.61 MiB** peak working set versus Chrome's **661.14 MiB** sampled process tree.
   This larger gate directly requires typed numeric registers or a GPU fragment backend.
 - An opt-in `wgpu 31` hardware fragment prototype on an **NVIDIA GeForce RTX 4060 Laptop
-  GPU / Vulkan** produced a four-run median **1,782.89 ms** end-to-end for 1280x720, 30
-  frames: **11.25x faster** than the Rust CPU path's 20,064.13 ms and about **1.35x
-  faster** than the recorded 2,413.82 ms Chrome SwiftShader total. Warm GPU frames were
-  35.26 ms versus 666.55 ms CPU; the first frame includes a 680–776 ms pipeline build.
+  GPU / Vulkan** produced a seven-run median **1,704.56 ms** end-to-end for 1280x720, 30
+  frames after direct color/depth-frame composition: **11.77x faster** than the Rust CPU
+  path's 20,064.13 ms and about **1.42x faster** than the recorded 2,413.82 ms Chrome
+  SwiftShader total. A saved run's warm GPU median was 31.85 ms versus 666.55 ms CPU; the
+  first frame includes a 684–710 ms pipeline build.
   GPU/CPU agreement was **0.9999706 SSIM / 58.69 dB PSNR** with **99.8456% exact RGB
   samples**. Admission is explicit (`RW_GPU_FRAGMENTS=1`) and restricted to one triangle
   with full viewport, no blend/stencil/scissor/color-mask effects and a clear depth buffer;
   other states fall back to CPU. Edge coverage is not pixel-identical, dedicated VRAM was
-  not measured, and 577.95 MiB is host working set.
+  not measured; 572.75 MiB is host working set and 747.51 MiB is private commit.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
