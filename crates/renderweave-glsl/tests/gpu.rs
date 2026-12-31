@@ -39,6 +39,11 @@ fn hardware_backend_renders_uniform_fragment_color() {
         .render_gpu(&vertices, &HashMap::new(), 4, 4)
         .expect("hardware fragment output");
     assert_eq!(frame.pixels(), &[0.25, 0.5, 0.75, 1.0].repeat(16));
+    assert!(
+        (frame.depths()[5] - 0.5).abs() < 1.0e-5,
+        "{}",
+        frame.depths()[5]
+    );
 }
 
 #[test]

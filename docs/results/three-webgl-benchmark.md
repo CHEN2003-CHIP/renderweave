@@ -422,6 +422,17 @@ about 15% above the default GPU path. The optimized default remains the unreconc
 direct frame; reconciliation is the correctness-first option and the basis for expanding
 state coverage after broader tolerance tests.
 
+Reconciliation is also the gate for broader compositor states. Its admission additionally
+accepts scissor, ordinary/additive blend and color masks; GPU still emits the raw
+single-triangle fragment, while CPU applies the same premultiplied composition rules as
+the general path. The custom transfer vertex stage now converts GL clip-space depth with
+`(z + w) / 2` into WebGPU NDC depth, so a GPU draw updates the CPU depth buffer with the
+correct window depth for following draws. Under `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`,
+all 26 WebRuntime headless tests pass, including the original exact-pixel depth write /
+mask, culling, stencil fallback, blend, additive blend, color-mask and scissor assertions.
+The final reconciled release observation was 1,929.63 ms versus 1,764.53 ms for the fast
+default, both with hash `077d331341bbc782`.
+
 ## Rejected GPU changes and the admission boundary
 
 Two follow-up experiments were measured and deliberately not kept.
@@ -436,10 +447,11 @@ Two follow-up experiments were measured and deliberately not kept.
    code paths, but a 16x12 transformed-triangle test exposed the existing coverage-rule
    difference. GPU coverage was 12 pixels in bounds x=2..5, y=4..8; the deterministic CPU
    rasterizer intentionally includes a boundary column required by the exact-pixel test.
-   This is a top-left/inclusive-edge policy difference, not a Y-axis flip. The optional
-   CPU coverage coordinator now reproduces the exact-pixel CPU policy for that fixture;
-   broader admission remains reverted until reconciled/tolerance paths are tested across
-   a full conformance corpus.
+   This is a top-left/inclusive-edge policy difference, not a Y-axis flip. The CPU
+   coverage coordinator now reproduces the exact-pixel CPU policy, and reconciled mode
+   admits blend/color-mask/scissor states that pass the full 26-test headless suite. The
+   unreconciled fast default retains the narrower admission; broader multi-draw corpora
+   remain required before widening it.
 
 These negative results tighten the next GPU work: persistent pipelines/resources need a
 different submission strategy, and additional render states require an explicit

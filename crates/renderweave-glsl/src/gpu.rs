@@ -215,7 +215,9 @@ impl GpuPipeline {
         let mut vertex_wgsl =
             String::from("struct RwVertexOutput {\n    @builtin(position) position: vec4<f32>,\n");
         let mut vertex_inputs = String::from("@location(0) rw_position: vec4<f32>");
-        let mut vertex_assignments = String::from("    output.position = rw_position;\n");
+        let mut vertex_assignments = String::from(
+            "    output.position = vec4<f32>(rw_position.x, rw_position.y, (rw_position.z + rw_position.w) * 0.5, rw_position.w);\n",
+        );
         for (index, argument) in entry.function.arguments.iter().enumerate() {
             let name = argument.name.clone()?;
             let Some(Binding::Location { location, .. }) = argument.binding else {

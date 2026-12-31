@@ -3279,6 +3279,7 @@ fn gpu_fragment_admission(
     } else {
         !state.cull_enabled
     };
+    let reconcile = std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0");
     std::env::var_os("RW_GPU_FRAGMENTS").is_some_and(|value| value != "0")
         && state.viewport
             == [
@@ -3287,12 +3288,11 @@ fn gpu_fragment_admission(
                 i32::try_from(width).unwrap_or(i32::MAX),
                 i32::try_from(height).unwrap_or(i32::MAX),
             ]
-        && !state.scissor_enabled
-        && !state.blend_enabled
         && depth_is_clear
         && cull_passes
         && !state.stencil_enabled
-        && state.color_mask == [true; 4]
+        && (reconcile
+            || (!state.scissor_enabled && !state.blend_enabled && state.color_mask == [true; 4]))
 }
 
 fn gpu_vertices(vertices: &[GlslVertex]) -> Vec<renderweave_glsl::VertexOutput> {
@@ -3416,17 +3416,37 @@ fn reconcile_gpu_coverage(
     Ok(())
 }
 
-#[allow(clippy::cast_precision_loss)]
+#[allow(clippy::cast_precision_loss, clippy::too_many_lines)]
 fn apply_gpu_frame(inner: &mut CanvasInner, frame: &renderweave_glsl::gpu::GpuFrame) {
     if frame.width() != inner.width || frame.height() != inner.height {
         return;
     }
+    let (left, right, top_row, bottom_row) = if inner.webgl.scissor_enabled {
+        let width = i32::try_from(inner.width).unwrap_or(i32::MAX);
+        let height = i32::try_from(inner.height).unwrap_or(i32::MAX);
+        let [x, y, scissor_width, scissor_height] = inner.webgl.scissor;
+        let left = x.max(0).min(width);
+        let right = x.saturating_add(scissor_width).max(0).min(width);
+        let bottom = y.max(0).min(height);
+        let top = y.saturating_add(scissor_height).max(0).min(height);
+        (
+            left.cast_unsigned(),
+            right.cast_unsigned(),
+            (height - top).cast_unsigned(),
+            (height - bottom).cast_unsigned(),
+        )
+    } else {
+        (0, inner.width, 0, inner.height)
+    };
     let depth_enabled = inner.webgl.depth_enabled;
     let depth_writes = inner.webgl.depth_mask;
     let depth_func = inner.webgl.depth_func;
+    let mask = inner.webgl.color_mask;
+    let blend_enabled = inner.webgl.blend_enabled;
+    let additive = inner.webgl.blend_additive;
     let mut touched = false;
-    for y in 0..frame.height() {
-        for x in 0..frame.width() {
+    for y in top_row..bottom_row {
+        for x in left..right {
             let index = (y as usize * frame.width() as usize + x as usize) * 4;
             let pixel = &frame.pixels()[index..index + 4];
             if pixel.iter().all(|channel| channel.is_nan()) {
@@ -3442,18 +3462,91 @@ fn apply_gpu_frame(inner: &mut CanvasInner, frame: &renderweave_glsl::gpu::GpuFr
             if depth_enabled && depth_writes {
                 inner.webgl.depth_buffer[pixel_index] = depth;
             }
-            let straight = [
+            let straight_result = [
                 channel_from_unit(pixel[0].clamp(0.0, 1.0)),
                 channel_from_unit(pixel[1].clamp(0.0, 1.0)),
                 channel_from_unit(pixel[2].clamp(0.0, 1.0)),
             ];
-            let alpha = channel_from_unit(pixel[3].clamp(0.0, 1.0));
-            let premultiply = |channel: u8| -> u8 {
+            let source_alpha = channel_from_unit(pixel[3].clamp(0.0, 1.0));
+            let existing = inner.pixmap.pixels()[pixel_index];
+            let premultiply = |channel: u8, alpha: u8| -> u8 {
                 u8::try_from((u16::from(channel) * u16::from(alpha) + 127) / 255).unwrap_or(0)
             };
-            let red = premultiply(straight[0]).min(alpha);
-            let green = premultiply(straight[1]).min(alpha);
-            let blue = premultiply(straight[2]).min(alpha);
+            let (red, green, blue, alpha) = if blend_enabled {
+                let source = [
+                    premultiply(straight_result[0], source_alpha),
+                    premultiply(straight_result[1], source_alpha),
+                    premultiply(straight_result[2], source_alpha),
+                    source_alpha,
+                ];
+                let destination = [
+                    existing.red(),
+                    existing.green(),
+                    existing.blue(),
+                    existing.alpha(),
+                ];
+                let blended: [u8; 4] = std::array::from_fn(|channel| {
+                    if additive {
+                        source[channel].saturating_add(destination[channel])
+                    } else {
+                        let inverse = 255 - source_alpha;
+                        source[channel].saturating_add(premultiply(destination[channel], inverse))
+                    }
+                });
+                let mut result: [u8; 4] = std::array::from_fn(|channel| {
+                    if mask[channel] {
+                        blended[channel]
+                    } else {
+                        destination[channel]
+                    }
+                });
+                for channel in 0..3 {
+                    if mask[channel] {
+                        result[channel] = result[channel].min(result[3]);
+                    }
+                }
+                (result[0], result[1], result[2], result[3])
+            } else {
+                let existing_alpha = existing.alpha();
+                let unpremultiply = |channel: u8| -> u8 {
+                    if existing_alpha == 0 {
+                        0
+                    } else {
+                        u8::try_from(
+                            ((u16::from(channel) * 255 + u16::from(existing_alpha) / 2)
+                                / u16::from(existing_alpha))
+                            .min(255),
+                        )
+                        .unwrap_or(255)
+                    }
+                };
+                let alpha = if mask[3] {
+                    source_alpha
+                } else {
+                    existing_alpha
+                };
+                let red = if mask[0] {
+                    straight_result[0]
+                } else {
+                    unpremultiply(existing.red())
+                };
+                let green = if mask[1] {
+                    straight_result[1]
+                } else {
+                    unpremultiply(existing.green())
+                };
+                let blue = if mask[2] {
+                    straight_result[2]
+                } else {
+                    unpremultiply(existing.blue())
+                };
+                (
+                    premultiply(red, alpha).min(alpha),
+                    premultiply(green, alpha).min(alpha),
+                    premultiply(blue, alpha).min(alpha),
+                    alpha,
+                )
+            };
             if let Some(color) = PremultipliedColorU8::from_rgba(red, green, blue, alpha) {
                 inner.pixmap.pixels_mut()[pixel_index] = color;
                 touched = true;

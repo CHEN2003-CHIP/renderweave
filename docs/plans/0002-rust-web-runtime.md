@@ -155,6 +155,10 @@ and tolerance corpus with any state expansion or new persistence strategy. An ex
 `RW_GPU_RECONCILE=1` CPU coverage coordinator now reproduces the exact-pixel fixture by
 shading only mismatched edge pixels, at roughly 3–5 ms per warm 1280x720 frame; the fast
 default remains GPU-native coverage until broader conformance expansion is ready.
+Reconciled mode now also admits blend, additive blend, color masks and scissor through
+the CPU compositor, and corrected GL-to-WebGPU depth conversion (`(z+w)/2`) lets later
+CPU draws compare against GPU-written depth. All 26 WebRuntime headless tests pass with
+`RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`; the narrow fast default remains unchanged.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers
