@@ -770,6 +770,14 @@ behavior. The deterministic suite passes 41/41. The animated gradient/stroke car
 emits two distinct frames with 569 colors. Evidence is in
 `docs/results/canvas-round-rect.md`; no performance or token claim is added.
 
+An external Canvas oracle compared the 96x96 radial-gradient/rounded fixture at explicit
+0.1 seconds against real installed Chrome 159 running headless with GPU disabled. Rust
+and Chrome RGB frames produced PSNR 55.162 dB, MSE 0.198098, mean absolute channel
+difference 0.048358, maximum 34, 19 channels over four levels and four over sixteen.
+This supports visual proximity on a small independent rasterizer fixture; it does not
+establish arbitrary-site compatibility or byte identity. Evidence is in
+`docs/results/chrome-canvas-oracle.md`; no performance or token claim is added.
+
 Canvas reset() now clears pixels/path/save state and restores default styles, font,
 transform and smoothing. isPointInPath builds temporary TinySkia Mask coverage under the
 active transform for Winding/EvenOdd rules; isPointInStroke rasterizes a temporary Pixmap

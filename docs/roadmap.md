@@ -226,6 +226,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   segments and all ordinary fill/stroke paint state. Rounded and sharp corner pixels are
   asserted in rendered frames; the deterministic headless suite passes 41/41. Evidence is
   in `docs/results/canvas-round-rect.md`; no new performance or token claim.
+- An external 96x96 Chrome 159 software-render oracle on the radial/arc Canvas fixture
+  measured 55.162 dB PSNR, mean absolute channel difference 0.048358, maximum 34 and only
+  19 of 27,648 channels above four levels. Evidence is in
+  `docs/results/chrome-canvas-oracle.md`; it is one visual fixture and adds no timing or
+  token claim.
 - Canvas2D reset and active-path point hit testing are available. Fill hit tests use
   temporary TinySkia Mask coverage with Winding/EvenOdd and active transforms; stroke
   hit tests use real line width/join/dash/transform coverage. reset restores state and

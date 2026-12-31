@@ -607,6 +607,10 @@ profiles or unrelated Chromium services:
   scales overlaps to fit and emits tangent cubic-Bézier corners through the shared
   TinySkia path. The CPU suite passes **41/41** with direct rounded/sharp corner pixels;
   evidence is in [canvas-round-rect.md](docs/results/canvas-round-rect.md).
+  An external 96x96 oracle against installed Chrome 159 (`--disable-gpu`) on the radial/
+  arc fixture measured **55.162 dB PSNR**, mean absolute channel difference 0.048358 and
+  maximum 34; only 19 of 27,648 channels exceeded four levels. Raw values are in
+  [chrome-canvas-oracle.json](docs/results/chrome-canvas-oracle.json).
   Canvas2D now implements `reset()`, `isContextLost()`, `isPointInPath()` and
   `isPointInStroke()` for the active path. Hit tests rasterize temporary TinySkia
   fill/stroke coverage with current transform and fill rule without mutating the Canvas;

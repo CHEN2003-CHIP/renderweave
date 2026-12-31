@@ -1,0 +1,16 @@
+{
+  "fixture": "fixtures/web/canvas-ring-rounded.js",
+  "width": 96,
+  "height": 96,
+  "seconds": 0.1,
+  "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "chrome_flags": ["--headless=new", "--no-sandbox", "--disable-gpu", "--force-device-scale-factor=1", "--window-size=96,96"],
+  "channels": 27648,
+  "mse": 0.198097512,
+  "psnr_db": 55.162013,
+  "mean_absolute_channel_difference": 0.048357928,
+  "maximum_channel_difference": 34,
+  "channels_over_four_levels": 19,
+  "channels_over_sixteen_levels": 4,
+  "boundary": "Rust PPM final frame versus real Chrome Page screenshot; independent system font rasterizers and antialias coverage engines"
+}
