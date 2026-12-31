@@ -183,9 +183,17 @@ submission and device wait across independent draws while preserving separate re
 three 1280x720 uniform-shader pairs measured 8,123.62 ms individually versus 7,769.83 ms
 batched (4.36%) with identical checksums. It is not connected to WebRuntime scheduling
 because deferred coverage/state snapshots are not justified by that modest return.
+The real Three.js 0.160 `MeshNormalMaterial` gate found two frontend gaps: Naga rejected
+legal precision qualifiers on depth-packing helper parameters, and `gl_FrontFacing` was
+incorrectly treated as a vertex-transfer varying. Use-site precision qualifiers are now
+stripped while precision statements remain; fragment builtins are supplied by wgpu.
+Four 1280x720/ten-frame release runs measured 3,231.76 ms Rust CPU versus 1,056.78 ms
+GPU+reconcile (3.06x total, 3.17x render, 9.54x warm) with the same final hash. One
+Chrome SwiftShader run totaled 646.79 ms but used only one-pixel `readPixels` completion,
+so it is not an equal full-frame boundary and remains faster on this fixture.
 End-to-end batching, resource persistence that beats reallocation, native GPU stencil and
-partial-depth pipelines, WebGL2, broader materials and a public compatibility corpus
-remain open.
+partial-depth pipelines, WebGL2, lighting/material families beyond Basic/Normal and a
+public compatibility corpus remain open.
 An `Rgba8Unorm` fast-target experiment was also reverted: despite half the readback bytes,
 three 1280x720 runs regressed to 1,939.68–2,044.88 ms and 39–52 ms warm frames, so the
 RGBA16Float path remains faster on the measured adapter.

@@ -520,6 +520,47 @@ target/release/examples/gpu-batch-bench.exe single
 target/release/examples/gpu-batch-bench.exe batch
 ```
 
+## MeshNormalMaterial, precision parameters and fragment builtins
+
+The real Three.js 0.160 `MeshNormalMaterial` exposed two gaps that the smaller material
+gate did not cover. Its generated depth-packing helpers contain legal GLSL ES parameters
+such as `in highp float` and `const in highp vec2`; Naga's desktop GLSL frontend rejected
+the precision token. The translator now removes precision qualifiers at use sites while
+preserving `precision highp float;` declarations, matching the runtime's f32 CPU and GPU
+execution model.
+
+The generated fragment shader also reads `gl_FrontFacing`. Naga correctly represents it
+as a fragment builtin, so the CPU vertex-transfer stage must leave it for wgpu rather
+than expecting a vertex varying. The transfer now regenerates contiguous location
+slots only for non-builtin fragment inputs. A hardware test checks red front-facing and
+blue back-facing output; the real Three.js conformance test renders an encoded normal at
+the triangle center under both CPU and GPU+reconcile.
+
+`fixtures/web/three-normal.js` is the checked-in same-workload release benchmark. Four
+runs of 1280x720, ten animated frames on the RTX 4060 produced:
+
+| Implementation | Total median | Render median | Warm-frame median | Final hash |
+|---|---:|---:|---:|---|
+| Rust CPU | 3,231.76 ms | 3,178.16 ms | 316.17 ms | `262045f0848b4d65` |
+| Rust GPU + reconcile | **1,056.78 ms** | **1,003.52 ms** | **33.13 ms** | `262045f0848b4d65` |
+
+GPU reduced total time **3.06x**, render time **3.17x**, and warm-frame time **9.54x**
+against the Rust CPU path with the same final pixel hash. The first GPU frame contains
+about 0.70 seconds of pipeline construction. At 160x90 the pipeline is not amortized:
+ten frames took 699.7 ms on GPU (warm 1.2-1.6 ms) versus 63.1 ms on CPU (warm about 5.1
+ms), with the same final hash.
+
+One Chrome SwiftShader oracle run at the same resolution took 531.27 ms init and 115.51
+ms for ten frames (646.79 ms total, 697 MB sampled working set). This is not an equal
+output boundary: Rust returns every complete RGBA frame, while the Chrome script only
+forces completion with `readPixels` of one pixel. Chrome remains faster here; the proven
+benefit is against the deterministic Rust CPU fallback. Dedicated VRAM, larger lighting
+materials and general Three.js scenes remain unmeasured.
+
+Setting `RW_GLSL_TRACE=1` now reports vertex/fragment execution failures and rasterized
+fragment or GPU-frame counts instead of leaving a failed draw opaque to callers. Process
+samples and exact boundaries are in `docs/results/three-normal-benchmark.json`.
+
 ## Rejected GPU changes and the admission boundary
 
 Three follow-up experiments were measured and deliberately not kept.

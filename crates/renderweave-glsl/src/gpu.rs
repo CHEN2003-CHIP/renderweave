@@ -200,9 +200,20 @@ impl GpuPipeline {
         let mut module = program.fragment.module.clone();
         replace_non_host_shareable_uniforms(&mut module);
         let entry = module.entry_points.first_mut()?;
-        for (index, argument) in entry.function.arguments.iter_mut().enumerate() {
+        if std::env::var_os("RW_GPU_TRACE").is_some() {
+            for argument in &entry.function.arguments {
+                let inner = &module.types[argument.ty].inner;
+                eprintln!(
+                    "gpu fragment argument name={:?} binding={:?} type={inner:?}",
+                    argument.name, argument.binding
+                );
+            }
+        }
+        let mut next_location = 0_u32;
+        for argument in &mut entry.function.arguments {
             if let Some(Binding::Location { location, .. }) = &mut argument.binding {
-                *location = u32::try_from(index).ok()?;
+                *location = next_location;
+                next_location = next_location.checked_add(1)?;
             }
         }
         let entry_name = entry.name.clone();
@@ -218,21 +229,30 @@ impl GpuPipeline {
         let mut vertex_assignments = String::from(
             "    output.position = vec4<f32>(rw_position.x, rw_position.y, (rw_position.z + rw_position.w) * 0.5, rw_position.w);\n",
         );
-        for (index, argument) in entry.function.arguments.iter().enumerate() {
+        for argument in &entry.function.arguments {
             let name = argument.name.clone()?;
             let Some(Binding::Location { location, .. }) = argument.binding else {
-                return None;
+                // Fragment builtins such as gl_FrontFacing and gl_FragCoord are supplied by
+                // the hardware fragment stage and are not vertex-transfer varyings.
+                continue;
             };
+            let transfer_index = u32::try_from(arguments.len()).ok()?;
             let components = float_components(&module.types[argument.ty].inner)?;
             let ty = wgsl_float_type(components);
-            let _ = writeln!(vertex_wgsl, "    @location({location}) rw_v{index}: {ty},");
-            let input_location = u32::try_from(index).ok()?.checked_add(1)?;
+            let _ = writeln!(
+                vertex_wgsl,
+                "    @location({location}) rw_v{transfer_index}: {ty},"
+            );
+            let input_location = transfer_index.checked_add(1)?;
             let _ = write!(
                 vertex_inputs,
-                ",\n    @location({input_location}) rw_in{index}: {ty}"
+                ",\n    @location({input_location}) rw_in{transfer_index}: {ty}"
             );
-            let _ = writeln!(vertex_assignments, "    output.rw_v{index} = rw_in{index};");
-            let offset = 16_u64.checked_mul(u64::try_from(index).ok()?.checked_add(1)?)?;
+            let _ = writeln!(
+                vertex_assignments,
+                "    output.rw_v{transfer_index} = rw_in{transfer_index};"
+            );
+            let offset = 16_u64.checked_mul(u64::from(input_location))?;
             attributes.push(VertexAttribute {
                 format: vertex_format(components)?,
                 offset,

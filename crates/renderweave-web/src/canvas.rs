@@ -1171,8 +1171,14 @@ impl CanvasSurface {
                     };
                     attributes.insert(attribute.name.clone(), values);
                 }
-                let Ok(output) = program.execute_vertex_output(&attributes) else {
-                    return false;
+                let output = match program.execute_vertex_output(&attributes) {
+                    Ok(output) => output,
+                    Err(error) => {
+                        if std::env::var_os("RW_GLSL_TRACE").is_some() {
+                            eprintln!("GLSL vertex execution failed: {error}");
+                        }
+                        return false;
+                    }
                 };
                 let clip = output.clip_position;
                 if !clip.iter().all(|value| value.is_finite()) || clip[3].abs() < f32::EPSILON {
@@ -1193,18 +1199,33 @@ impl CanvasSurface {
                 });
             }
             let textures = build_glsl_textures(state, program);
-            let Ok(writes) = collect_glsl_fragments(
+            match collect_glsl_fragments(
                 state,
                 program,
                 &textures,
                 &vertices,
                 inner.width,
                 inner.height,
-            ) else {
-                return false;
-            };
-            writes
+            ) {
+                Ok(writes) => writes,
+                Err(error) => {
+                    if std::env::var_os("RW_GLSL_TRACE").is_some() {
+                        eprintln!("GLSL fragment execution failed: {error}");
+                    }
+                    return false;
+                }
+            }
         };
+        if std::env::var_os("RW_GLSL_TRACE").is_some() {
+            match &fragment_output {
+                GlslRenderOutput::Fragments(writes) => {
+                    eprintln!("GLSL fragment writes={}", writes.len());
+                }
+                GlslRenderOutput::Gpu(frame, _) => {
+                    eprintln!("GLSL GPU frame={}x{}", frame.width(), frame.height());
+                }
+            }
+        }
         match fragment_output {
             GlslRenderOutput::Fragments(fragment_writes) => {
                 apply_glsl_fragment_writes(&mut inner, &fragment_writes);

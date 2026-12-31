@@ -24,6 +24,10 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 - Low-level `GpuBatch` shares submission/device-wait across independent fragment draws;
   a 240-draw 1280x720 uniform-shader microbenchmark reduced median latency 4.36% with
   identical checksums. It remains disconnected from WebRuntime scheduling.
+- Real Three.js 0.160 `MeshNormalMaterial` passes CPU and GPU+reconcile after translating
+  parameter precision qualifiers and hardware fragment builtins. Four 1280x720 release
+  runs measured 3.06x lower total time and 9.54x lower warm-frame time than Rust CPU,
+  with the same final hash; Chrome SwiftShader remains faster on this fixture.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

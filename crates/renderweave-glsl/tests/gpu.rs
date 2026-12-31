@@ -158,3 +158,43 @@ fn hardware_batch_preserves_independent_uniforms_dimensions_and_depth() {
             .all(|depth| (*depth - 0.5).abs() < 1.0e-5)
     );
 }
+
+#[test]
+fn hardware_backend_supplies_fragment_front_facing_builtin() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; void main() { gl_FragColor = gl_FrontFacing ? vec4(1.0, 0.0, 0.0, 1.0) : vec4(0.0, 0.0, 1.0, 1.0); }",
+    )
+    .unwrap();
+    let program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let frame = program
+        .render_gpu(&vertices, &HashMap::new(), 4, 4)
+        .expect("hardware front-facing output");
+    assert_eq!(frame.pixels(), &[1.0, 0.0, 0.0, 1.0].repeat(16));
+    let back_facing = [
+        vertices[0].clone(),
+        vertices[2].clone(),
+        vertices[1].clone(),
+    ];
+    let frame = program
+        .render_gpu(&back_facing, &HashMap::new(), 4, 4)
+        .expect("hardware back-facing output");
+    assert_eq!(frame.pixels(), &[0.0, 0.0, 1.0, 1.0].repeat(16));
+}

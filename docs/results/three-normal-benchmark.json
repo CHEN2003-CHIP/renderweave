@@ -1,0 +1,67 @@
+{
+  "benchmark": "three-mesh-normal-material-v1",
+  "environment": {
+    "platform": "Windows x86-64",
+    "three": "0.160.0",
+    "fixture": "fixtures/web/three-normal.js",
+    "adapter": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "backend": "Vulkan",
+    "binary": "target/release/rw-web-three-bench.exe",
+    "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "chrome_backend": "SwiftShader",
+    "ffmpeg": null
+  },
+  "workload": {
+    "width": 1280,
+    "height": 720,
+    "frames": 10,
+    "fps": 10,
+    "material": "THREE.MeshNormalMaterial",
+    "geometry": "one animated planar triangle with an explicit normal attribute",
+    "rust_boundary": "complete RGBA8 frame returned for every timestamp",
+    "chrome_boundary": "synchronous gl.readPixels of one pixel after each timestamp"
+  },
+  "rust_cpu": {
+    "env": "no RW_GPU_FRAGMENTS or RW_GPU_RECONCILE",
+    "init_ms": [52.805, 53.411, 51.775, 53.789],
+    "render_ms": [3152.936, 3190.728, 3246.389, 3165.593],
+    "total_ms": [3205.741, 3244.139, 3298.164, 3219.382],
+    "per_run_warm_frame_ms_median": [315.150, 317.193, 321.096, 315.125],
+    "median": {
+      "init_ms": 53.108,
+      "render_ms": 3178.161,
+      "total_ms": 3231.761,
+      "warm_frame_ms": 316.1715
+    },
+    "final_pixel_hash_fnv64": "262045f0848b4d65"
+  },
+  "rust_gpu_reconcile": {
+    "env": "RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1",
+    "init_ms": [54.756, 52.275, 51.775, 53.775],
+    "render_ms": [997.639, 995.003, 1009.399, 1009.601],
+    "total_ms": [1052.395, 1047.278, 1061.174, 1063.376],
+    "per_run_warm_frame_ms_median": [33.368, 32.977, 33.275, 32.658],
+    "median": {
+      "init_ms": 53.025,
+      "render_ms": 1003.519,
+      "total_ms": 1056.7845,
+      "warm_frame_ms": 33.126
+    },
+    "final_pixel_hash_fnv64": "262045f0848b4d65"
+  },
+  "rust_gpu_vs_cpu": {
+    "total_speedup": 3.0581,
+    "render_speedup": 3.1670,
+    "warm_frame_speedup": 9.5445,
+    "final_hash_equal": true
+  },
+  "chrome_swiftshader_one_observation": {
+    "init_ms": 531.2728,
+    "render_ms": 115.5147,
+    "total_ms": 646.7875,
+    "frame_ms": [61.5056, 2.8854, 9.5236, 2.2098, 12.7628, 2.0886, 8.9099, 2.3058, 10.9249, 2.3983],
+    "peak_working_set_mb": 697,
+    "boundary": "gl.readPixels(1 pixel) synchronous completion; no PNG capture"
+  },
+  "interpretation": "The new MeshNormalMaterial path is bit-stable at the final frame and materially faster than the Rust CPU fallback. It does not beat the Chrome SwiftShader oracle here: Rust GPU reads back complete RGBA frames, while the Chrome benchmark only waits for one-pixel readPixels. These are different output boundaries."
+}

@@ -12,6 +12,7 @@ pub(crate) fn legacy_glsl_to_vulkan(stage: ShaderStage, source: &str) -> String 
         // parameters emitted by Three.js; `const` alone has identical value semantics.
         .replace("const in ", "const ")
         .replace("gl_FragDepthEXT", "gl_FragDepth");
+    translated = strip_precision_qualifiers(&translated);
     translated = match stage {
         ShaderStage::Vertex => translated.replace("varying ", "out "),
         ShaderStage::Fragment => translated
@@ -30,6 +31,50 @@ pub(crate) fn legacy_glsl_to_vulkan(stage: ShaderStage, source: &str) -> String 
     // Vulkan-style GLSL requires explicit bindings on every global uniform. Binding numbers
     // are local to this module; Program::link joins stages by uniform name and type.
     add_uniform_bindings(&translated)
+}
+
+// Naga's desktop GLSL frontend rejects precision qualifiers on function parameters such
+// as Three.js's `in highp float`. This runtime evaluates both CPU and GPU arithmetic as
+// f32, so qualifiers on declarations do not change execution. Keep the standalone
+// `precision highp float;` statements required by GLSL ES; remove only use-site tokens.
+fn strip_precision_qualifiers(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut output = String::with_capacity(source.len());
+    let mut cursor = 0_usize;
+    let mut preserve_next_qualifier = false;
+    while cursor < bytes.len() {
+        let byte = bytes[cursor];
+        if byte.is_ascii_alphabetic() || byte == b'_' {
+            let start = cursor;
+            cursor += 1;
+            while cursor < bytes.len()
+                && (bytes[cursor].is_ascii_alphanumeric() || bytes[cursor] == b'_')
+            {
+                cursor += 1;
+            }
+            let word = &source[start..cursor];
+            let qualifier = matches!(word, "highp" | "mediump" | "lowp");
+            if !qualifier || preserve_next_qualifier {
+                output.push_str(word);
+            } else {
+                while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t') {
+                    cursor += 1;
+                }
+            }
+            preserve_next_qualifier = word == "precision";
+            continue;
+        }
+        let character = source[cursor..]
+            .chars()
+            .next()
+            .expect("cursor is within UTF-8 source");
+        output.push(character);
+        cursor += character.len_utf8();
+        if !character.is_whitespace() {
+            preserve_next_qualifier = false;
+        }
+    }
+    output
 }
 
 fn rewrite_samplers(source: &str) -> String {
@@ -155,5 +200,18 @@ mod tests {
         let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
         assert!(result.contains("layout(binding = 0) uniform texture2D map; layout(binding = 1) uniform sampler map__rw_sampler;"));
         assert!(result.contains("texture(sampler2D(map, map__rw_sampler), vUv )"));
+    }
+
+    #[test]
+    fn strips_parameter_precision_but_preserves_precision_statements() {
+        let source = "precision highp float; vec2 pack(in highp float v){ return vec2(v); } float f(const in mediump vec2 v){ lowp float x = v.x; return x; }";
+        let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
+        assert!(result.contains("precision highp float;"));
+        assert!(result.contains("vec2 pack(in float v)"));
+        assert!(result.contains("float f(const vec2 v)"));
+        assert!(result.contains("float x = v.x;"));
+        assert!(!result.contains("in highp"));
+        assert!(!result.contains("mediump vec2 v"));
+        assert!(!result.contains("lowp float"));
     }
 }

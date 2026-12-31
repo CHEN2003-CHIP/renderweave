@@ -179,6 +179,12 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   为 **2.89× / 7.90×**。该结果仍逐 draw 提交/读回，不是跨 draw 批处理。硬件插值
   并非逐位相同：640×360 十帧中 0.390% 像素有差异，绝大多数只差 1 个灰阶；完整
   边界、SSIM/PSNR 与原始样本见结果报告。
+  真实 Three.js 0.160 `MeshNormalMaterial` 现已通过 CPU 与 GPU+reconcile 回归：修复
+  depth-packing helper 参数精度限定解析，并把 `gl_FrontFacing` 留给硬件片元 builtin。
+  1280×720、10 帧四组 release 中位为 CPU **3,231.76 ms**、GPU+reconcile
+  **1,056.78 ms（3.06×）**，热帧 **316.17 → 33.13 ms（9.54×）**，末帧哈希一致。
+  该夹具的 Chrome SwiftShader 单次总耗时 646.79 ms，仍快于 Rust GPU；Chrome 只做
+  1 像素 `readPixels` 完成边界，Rust 交付完整 RGBA，故不外推为浏览器胜出。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -293,6 +299,13 @@ profiles or unrelated Chromium services:
   five pairs. These are separate submissions/readbacks rather than cross-draw batching.
   GPU interpolation is not bit-identical: 0.390% of 640x360 pixels differed, almost all
   by one 8-bit level, with rare adjacent-texel outliers on nearest-neighbor boundaries.
+  Real Three.js 0.160 `MeshNormalMaterial` now passes CPU and GPU+reconcile gates after
+  normalizing parameter precision qualifiers and passing `gl_FrontFacing` to the hardware
+  fragment builtin. Across four 1280x720 ten-frame release runs, the median was
+  **3,231.76 ms CPU versus 1,056.78 ms GPU+reconcile (3.06x)**, with warm frames
+  **316.17 versus 33.13 ms (9.54x)** and the same final hash. One Chrome SwiftShader run
+  took 646.79 ms total but uses a one-pixel `readPixels` completion boundary, so Chrome
+  remains faster on this fixture and no browser-level speed claim is made.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
