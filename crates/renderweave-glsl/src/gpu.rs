@@ -23,10 +23,11 @@ use wgpu::{
     BindingResource, BindingType, BlendComponent, BlendFactor, BlendOperation, BlendState, Buffer,
     BufferAsyncError, BufferBindingType, BufferDescriptor, BufferUsages, ColorTargetState,
     ColorWrites, CommandEncoderDescriptor, CompareFunction, Device, DeviceDescriptor, Extent3d,
-    FilterMode, FragmentState, Instance, MapMode, MultisampleState, PipelineLayoutDescriptor,
-    PollType, PowerPreference, PrimitiveState, RenderPipeline, RenderPipelineDescriptor,
-    RequestAdapterOptions, Sampler, SamplerBindingType, SamplerDescriptor, ShaderModule,
-    ShaderModuleDescriptor, ShaderSource, ShaderStages, TexelCopyBufferInfo, TexelCopyBufferLayout,
+    Face, FilterMode, FragmentState, FrontFace, Instance, MapMode, MultisampleState,
+    PipelineLayoutDescriptor, PollType, PowerPreference, PrimitiveState, RenderPipeline,
+    RenderPipelineDescriptor, RequestAdapterOptions, Sampler, SamplerBindingType,
+    SamplerDescriptor, ShaderModule, ShaderModuleDescriptor, ShaderSource, ShaderStages,
+    StencilFaceState, StencilOperation, StencilState, TexelCopyBufferInfo, TexelCopyBufferLayout,
     TexelCopyTextureInfo, Texture, TextureDescriptor, TextureDimension, TextureFormat,
     TextureSampleType, TextureUsages, TextureViewDescriptor, TextureViewDimension, VertexAttribute,
     VertexBufferLayout, VertexFormat, VertexState, VertexStepMode,
@@ -56,6 +57,7 @@ pub struct GpuFrame {
     height: u32,
     pixels: Vec<f32>,
     depths: Vec<f32>,
+    stencil: Vec<u8>,
 }
 
 /// Fixed-function WebGL blend equation.
@@ -311,6 +313,179 @@ impl Default for GpuDepthState {
     }
 }
 
+/// Winding used to classify front-facing primitives for stencil state.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum GpuFrontFace {
+    /// Counter-clockwise clip-space triangles are front-facing (WebGL `CCW`).
+    CounterClockwise,
+    /// Clockwise clip-space triangles are front-facing (WebGL `CW`).
+    Clockwise,
+}
+
+impl GpuFrontFace {
+    const fn wgpu(self) -> FrontFace {
+        match self {
+            Self::CounterClockwise => FrontFace::Ccw,
+            Self::Clockwise => FrontFace::Cw,
+        }
+    }
+
+    /// Whether a signed clip-space triangle area classifies as front-facing.
+    pub fn is_front(self, signed_area: f32) -> bool {
+        match self {
+            Self::CounterClockwise => signed_area > 0.0,
+            Self::Clockwise => signed_area < 0.0,
+        }
+    }
+}
+
+/// Fixed-function stencil update performed by a native draw.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum GpuStencilOperation {
+    /// Preserve the stored value.
+    Keep,
+    /// Replace the value with zero.
+    Zero,
+    /// Replace the value with the masked reference.
+    Replace,
+    /// Increment, saturating at 255.
+    IncrementClamp,
+    /// Decrement, saturating at zero.
+    DecrementClamp,
+    /// Bitwise invert the stored value.
+    Invert,
+    /// Increment modulo 256.
+    IncrementWrap,
+    /// Decrement modulo 256.
+    DecrementWrap,
+}
+
+impl GpuStencilOperation {
+    /// Converts a WebGL stencil operation enum to the native operation.
+    pub const fn from_webgl(value: u32) -> Option<Self> {
+        Some(match value {
+            0x1E00 => Self::Keep,
+            0x0000 => Self::Zero,
+            0x1E01 => Self::Replace,
+            0x1E02 => Self::IncrementClamp,
+            0x1E03 => Self::DecrementClamp,
+            0x150A => Self::Invert,
+            0x8507 => Self::IncrementWrap,
+            0x8508 => Self::DecrementWrap,
+            _ => return None,
+        })
+    }
+
+    const fn wgpu(self) -> StencilOperation {
+        match self {
+            Self::Keep => StencilOperation::Keep,
+            Self::Zero => StencilOperation::Zero,
+            Self::Replace => StencilOperation::Replace,
+            Self::IncrementClamp => StencilOperation::IncrementClamp,
+            Self::DecrementClamp => StencilOperation::DecrementClamp,
+            Self::Invert => StencilOperation::Invert,
+            Self::IncrementWrap => StencilOperation::IncrementWrap,
+            Self::DecrementWrap => StencilOperation::DecrementWrap,
+        }
+    }
+}
+
+/// Stencil comparison and update state for one primitive face.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct GpuStencilFaceState {
+    /// Comparison applied to the masked reference and stored value.
+    pub compare: GpuCompareFunction,
+    /// Update when the stencil comparison fails.
+    pub fail_operation: GpuStencilOperation,
+    /// Update when stencil passes but depth fails.
+    pub depth_fail_operation: GpuStencilOperation,
+    /// Update when both stencil and depth pass.
+    pub pass_operation: GpuStencilOperation,
+}
+
+impl Default for GpuStencilFaceState {
+    fn default() -> Self {
+        Self {
+            compare: GpuCompareFunction::Always,
+            fail_operation: GpuStencilOperation::Keep,
+            depth_fail_operation: GpuStencilOperation::Keep,
+            pass_operation: GpuStencilOperation::Keep,
+        }
+    }
+}
+
+/// Persistent stencil state for one draw in a [`GpuCompositeSession`].
+///
+/// The reference is dynamic render-pass state and is excluded from compiled pipeline identity.
+/// Separate front and back write masks are supported by an ordered multi-pipeline draw.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct GpuStencilState {
+    /// Whether stencil comparison and update are active.
+    pub enabled: bool,
+    /// Winding used to classify front-facing primitives.
+    pub front_face: GpuFrontFace,
+    /// Front-face comparison and operations.
+    pub front: GpuStencilFaceState,
+    /// Back-face comparison and operations.
+    pub back: GpuStencilFaceState,
+    /// Shared stencil comparison and reference mask.
+    pub read_mask: u8,
+    /// Front-face stencil update mask.
+    pub front_write_mask: u8,
+    /// Back-face stencil update mask.
+    pub back_write_mask: u8,
+    /// Unsigned comparison and replacement reference.
+    pub reference: u8,
+}
+
+impl Default for GpuStencilState {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            front_face: GpuFrontFace::CounterClockwise,
+            front: GpuStencilFaceState::default(),
+            back: GpuStencilFaceState::default(),
+            read_mask: u8::MAX,
+            front_write_mask: u8::MAX,
+            back_write_mask: u8::MAX,
+            reference: 0,
+        }
+    }
+}
+
+impl GpuStencilState {
+    /// Pipeline identity with dynamic reference state removed.
+    #[must_use]
+    pub const fn pipeline_identity(self) -> Self {
+        if !self.enabled {
+            return Self {
+                enabled: false,
+                front_face: GpuFrontFace::CounterClockwise,
+                front: GpuStencilFaceState {
+                    compare: GpuCompareFunction::Always,
+                    fail_operation: GpuStencilOperation::Keep,
+                    depth_fail_operation: GpuStencilOperation::Keep,
+                    pass_operation: GpuStencilOperation::Keep,
+                },
+                back: GpuStencilFaceState {
+                    compare: GpuCompareFunction::Always,
+                    fail_operation: GpuStencilOperation::Keep,
+                    depth_fail_operation: GpuStencilOperation::Keep,
+                    pass_operation: GpuStencilOperation::Keep,
+                },
+                read_mask: u8::MAX,
+                front_write_mask: u8::MAX,
+                back_write_mask: u8::MAX,
+                reference: 0,
+            };
+        }
+        Self {
+            reference: 0,
+            ..self
+        }
+    }
+}
+
 /// Inputs for one native composite draw over an existing normalized RGBA8 destination.
 #[derive(Clone, Copy)]
 pub struct GpuComposition<'a> {
@@ -346,6 +521,13 @@ impl GpuFrame {
         &self.depths
     }
 
+    /// Tight row-major stencil values matching [`Self::pixels`].
+    ///
+    /// Empty when the selected adapter does not support a combined depth-stencil target.
+    pub fn stencil(&self) -> &[u8] {
+        &self.stencil
+    }
+
     /// Mutable RGBA storage used by the Web rasterizer's coverage coordinator.
     #[doc(hidden)]
     pub fn pixels_mut(&mut self) -> &mut [f32] {
@@ -357,12 +539,19 @@ impl GpuFrame {
     pub fn depths_mut(&mut self) -> &mut [f32] {
         &mut self.depths
     }
+
+    /// Mutable stencil storage used by the Web rasterizer's coverage coordinator.
+    #[doc(hidden)]
+    pub fn stencil_mut(&mut self) -> &mut [u8] {
+        &mut self.stencil
+    }
 }
 
 struct GpuRuntime {
     device: Device,
     queue: wgpu::Queue,
     info: GpuAdapterInfo,
+    depth_format: TextureFormat,
 }
 
 static RUNTIME: OnceLock<Option<GpuRuntime>> = OnceLock::new();
@@ -386,14 +575,26 @@ impl GpuRuntime {
                 let info = adapter.get_info();
                 if std::env::var_os("RW_GPU_TRACE").is_some() {
                     eprintln!(
-                        "gpu adapter name={:?} backend={:?} device_type={:?}",
-                        info.name, info.backend, info.device_type
+                        "gpu adapter name={:?} backend={:?} device_type={:?} depth32float_stencil8={}",
+                        info.name,
+                        info.backend,
+                        info.device_type,
+                        adapter
+                            .features()
+                            .contains(wgpu::Features::DEPTH32FLOAT_STENCIL8)
                     );
                 }
+                let supports_stencil = adapter
+                    .features()
+                    .contains(wgpu::Features::DEPTH32FLOAT_STENCIL8);
                 let (device, queue) =
                     pollster::block_on(adapter.request_device(&DeviceDescriptor {
                         label: Some("RenderWeave GPU fragment runtime"),
-                        required_features: wgpu::Features::empty(),
+                        required_features: if supports_stencil {
+                            wgpu::Features::DEPTH32FLOAT_STENCIL8
+                        } else {
+                            wgpu::Features::empty()
+                        },
                         required_limits: adapter.limits(),
                         ..Default::default()
                     }))
@@ -406,6 +607,11 @@ impl GpuRuntime {
                         backend: format!("{:?}", info.backend),
                         device_type: format!("{:?}", info.device_type),
                     },
+                    depth_format: if supports_stencil {
+                        TextureFormat::Depth32FloatStencil8
+                    } else {
+                        TextureFormat::Depth32Float
+                    },
                 })
             })
             .as_ref()
@@ -415,6 +621,12 @@ impl GpuRuntime {
 /// Returns the selected GPU adapter when the optional backend can initialize.
 pub fn gpu_adapter() -> Option<GpuAdapterInfo> {
     GpuRuntime::get().map(|runtime| runtime.info.clone())
+}
+
+/// Whether the selected native adapter can retain eight-bit stencil state.
+pub fn gpu_stencil_supported() -> bool {
+    GpuRuntime::get()
+        .is_some_and(|runtime| runtime.depth_format == TextureFormat::Depth32FloatStencil8)
 }
 
 const PIPELINE_CACHE_CAPACITY: usize = 64;
@@ -486,6 +698,15 @@ struct BlendPipelineKey {
     compare: GpuCompareFunction,
     depth_write: bool,
     color_mask: u8,
+    stencil: GpuStencilState,
+    stencil_face: StencilPipelineFace,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum StencilPipelineFace {
+    Unified,
+    FrontOnly,
+    BackOnly,
 }
 
 struct GpuArgument {
@@ -787,7 +1008,7 @@ impl GpuPipeline {
                 },
                 primitive: PrimitiveState::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: runtime.depth_format,
                     depth_write_enabled: Some(true),
                     depth_compare: Some(wgpu::CompareFunction::Always),
                     stencil: wgpu::StencilState::default(),
@@ -821,7 +1042,7 @@ impl GpuPipeline {
                     },
                     primitive: PrimitiveState::default(),
                     depth_stencil: Some(wgpu::DepthStencilState {
-                        format: wgpu::TextureFormat::Depth32Float,
+                        format: runtime.depth_format,
                         depth_write_enabled: Some(true),
                         depth_compare: Some(wgpu::CompareFunction::LessEqual),
                         stencil: wgpu::StencilState::default(),
@@ -866,13 +1087,24 @@ impl GpuPipeline {
         runtime: &GpuRuntime,
         blend: GpuBlendMode,
         depth: GpuDepthState,
+        stencil: GpuStencilState,
         color_mask: u8,
+        stencil_face: StencilPipelineFace,
     ) -> Option<Arc<RenderPipeline>> {
+        if stencil.enabled
+            && (runtime.depth_format != TextureFormat::Depth32FloatStencil8
+                || (stencil_face == StencilPipelineFace::Unified
+                    && stencil.front_write_mask != stencil.back_write_mask))
+        {
+            return None;
+        }
         let key = BlendPipelineKey {
             blend: blend.pipeline_identity(),
             compare: depth.compare,
             depth_write: depth.write,
             color_mask,
+            stencil: stencil.pipeline_identity(),
+            stencil_face,
         };
         let pipelines = self
             .blend_pipelines
@@ -881,10 +1113,26 @@ impl GpuPipeline {
         if let Some(pipeline) = pipelines.get(&key) {
             return pipeline.clone();
         }
-        let label = match (depth.write, depth.compare) {
-            (true, _) => "RenderWeave blended depth write pipeline",
-            (false, GpuCompareFunction::Always) => "RenderWeave blended fragment pipeline",
-            (false, _) => "RenderWeave blended depth test pipeline",
+        let label = match (depth.write, depth.compare, stencil.enabled) {
+            (_, _, true) => "RenderWeave blended stencil pipeline",
+            (true, _, false) => "RenderWeave blended depth write pipeline",
+            (false, GpuCompareFunction::Always, false) => "RenderWeave blended fragment pipeline",
+            (false, _, false) => "RenderWeave blended depth test pipeline",
+        };
+        let primitive = PrimitiveState {
+            front_face: stencil.front_face.wgpu(),
+            cull_mode: match stencil_face {
+                StencilPipelineFace::Unified => None,
+                StencilPipelineFace::FrontOnly => Some(Face::Back),
+                StencilPipelineFace::BackOnly => Some(Face::Front),
+            },
+            ..PrimitiveState::default()
+        };
+        let stencil_write_mask = match stencil_face {
+            StencilPipelineFace::BackOnly => stencil.back_write_mask,
+            StencilPipelineFace::FrontOnly | StencilPipelineFace::Unified => {
+                stencil.front_write_mask
+            }
         };
         let error_scope = runtime
             .device
@@ -905,12 +1153,12 @@ impl GpuPipeline {
                             attributes: &self.attributes,
                         })],
                     },
-                    primitive: PrimitiveState::default(),
+                    primitive,
                     depth_stencil: Some(wgpu::DepthStencilState {
-                        format: wgpu::TextureFormat::Depth32Float,
+                        format: runtime.depth_format,
                         depth_write_enabled: Some(depth.write),
                         depth_compare: Some(depth.compare.wgpu()),
-                        stencil: wgpu::StencilState::default(),
+                        stencil: wgpu_stencil_state(stencil, stencil_write_mask),
                         bias: wgpu::DepthBiasState::default(),
                     }),
                     multisample: MultisampleState::default(),
@@ -939,6 +1187,42 @@ impl GpuPipeline {
         // transparency retain their original startup cost.
         pipelines.insert(key, Some(Arc::clone(&pipeline)));
         Some(pipeline)
+    }
+}
+
+fn wgpu_stencil_state(stencil: GpuStencilState, write_mask: u8) -> StencilState {
+    if !stencil.enabled {
+        return StencilState::default();
+    }
+    let zero_masks = stencil.read_mask == 0 && write_mask == 0;
+    let face = |state: GpuStencilFaceState| StencilFaceState {
+        compare: if zero_masks {
+            match state.compare {
+                GpuCompareFunction::Equal
+                | GpuCompareFunction::LessEqual
+                | GpuCompareFunction::GreaterEqual
+                | GpuCompareFunction::Always => CompareFunction::Always,
+                GpuCompareFunction::Never
+                | GpuCompareFunction::Less
+                | GpuCompareFunction::Greater
+                | GpuCompareFunction::NotEqual => CompareFunction::Never,
+            }
+        } else {
+            state.compare.wgpu()
+        },
+        fail_op: state.fail_operation.wgpu(),
+        depth_fail_op: state.depth_fail_operation.wgpu(),
+        pass_op: state.pass_operation.wgpu(),
+    };
+    StencilState {
+        front: face(stencil.front),
+        back: face(stencil.back),
+        read_mask: if zero_masks {
+            u32::from(u8::MAX)
+        } else {
+            u32::from(stencil.read_mask)
+        },
+        write_mask: u32::from(write_mask),
     }
 }
 
@@ -995,8 +1279,10 @@ struct PendingGpuFrame {
     height: u32,
     color_format: TextureFormat,
     padded: u32,
+    depth_offset: u32,
     depth_padded: u32,
-    readback_size: u32,
+    stencil_offset: u32,
+    stencil_padded: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -1023,6 +1309,7 @@ struct GpuSessionDraw<'a> {
     blend: GpuBlendMode,
     scissor: Option<[u32; 4]>,
     depth: GpuDepthState,
+    stencil: GpuStencilState,
     color_mask: u8,
 }
 
@@ -1030,6 +1317,7 @@ struct GpuBatchTarget {
     width: u32,
     height: u32,
     color_format: TextureFormat,
+    depth_format: TextureFormat,
     color: Texture,
     color_view: wgpu::TextureView,
     depth: Texture,
@@ -1062,11 +1350,23 @@ impl PendingGpuFrame {
         let mut depths =
             Vec::with_capacity(usize::try_from(self.width.checked_mul(self.height)?).ok()?);
         for row in 0..self.height as usize {
-            let start =
-                self.readback_size as usize + row.checked_mul(self.depth_padded as usize)?;
+            let start = self.depth_offset as usize + row.checked_mul(self.depth_padded as usize)?;
             let end = start.checked_add(self.width as usize * 4)?;
             for value in mapped.get(start..end)?.chunks_exact(4) {
                 depths.push(f32::from_ne_bytes([value[0], value[1], value[2], value[3]]));
+            }
+        }
+        let mut stencil = if self.stencil_padded == 0 {
+            Vec::new()
+        } else {
+            Vec::with_capacity(usize::try_from(self.width.checked_mul(self.height)?).ok()?)
+        };
+        if self.stencil_padded != 0 {
+            for row in 0..self.height as usize {
+                let start =
+                    self.stencil_offset as usize + row.checked_mul(self.stencil_padded as usize)?;
+                let end = start.checked_add(self.width as usize)?;
+                stencil.extend_from_slice(mapped.get(start..end)?);
             }
         }
         drop(mapped);
@@ -1076,6 +1376,7 @@ impl PendingGpuFrame {
             height: self.height,
             pixels,
             depths,
+            stencil,
         })
     }
 }
@@ -1211,7 +1512,7 @@ impl GpuBatch {
             mip_level_count: 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
-            format: TextureFormat::Depth32Float,
+            format: runtime.depth_format,
             usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
             view_formats: &[],
             texture_binding_view_dimension: None,
@@ -1221,6 +1522,7 @@ impl GpuBatch {
             width,
             height,
             color_format,
+            depth_format: runtime.depth_format,
             color,
             color_view,
             depth,
@@ -1355,7 +1657,7 @@ fn depth_seed_pipeline(runtime: &GpuRuntime) -> Option<&'static RenderPipeline> 
                     },
                     primitive: PrimitiveState::default(),
                     depth_stencil: Some(wgpu::DepthStencilState {
-                        format: wgpu::TextureFormat::Depth32Float,
+                        format: runtime.depth_format,
                         depth_write_enabled: Some(true),
                         depth_compare: Some(CompareFunction::Always),
                         stencil: wgpu::StencilState::default(),
@@ -1424,7 +1726,12 @@ fn seed_depth_target(
                 load: wgpu::LoadOp::Clear(1.0),
                 store: wgpu::StoreOp::Store,
             }),
-            stencil_ops: None,
+            stencil_ops: (target.depth_format == TextureFormat::Depth32FloatStencil8).then_some(
+                wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0),
+                    store: wgpu::StoreOp::Store,
+                },
+            ),
         }),
         timestamp_writes: None,
         occlusion_query_set: None,
@@ -1446,12 +1753,178 @@ fn clear_depth_target(encoder: &mut wgpu::CommandEncoder, target: &GpuBatchTarge
                 load: wgpu::LoadOp::Clear(1.0),
                 store: wgpu::StoreOp::Store,
             }),
-            stencil_ops: None,
+            stencil_ops: (target.depth_format == TextureFormat::Depth32FloatStencil8).then_some(
+                wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0),
+                    store: wgpu::StoreOp::Store,
+                },
+            ),
         }),
         timestamp_writes: None,
         occlusion_query_set: None,
         multiview_mask: None,
     });
+}
+
+static STENCIL_SEED_PIPELINE: OnceLock<Option<RenderPipeline>> = OnceLock::new();
+
+fn stencil_seed_pipeline(runtime: &GpuRuntime) -> Option<&'static RenderPipeline> {
+    STENCIL_SEED_PIPELINE
+        .get_or_init(|| {
+            if runtime.depth_format != TextureFormat::Depth32FloatStencil8 {
+                return None;
+            }
+            let error_scope = runtime
+                .device
+                .push_error_scope(wgpu::ErrorFilter::Validation);
+            let module = runtime.device.create_shader_module(ShaderModuleDescriptor {
+                label: Some("RenderWeave stencil seed shader"),
+                source: ShaderSource::Wgsl(Cow::Borrowed(DEPTH_SEED_WGSL)),
+            });
+            let layout = runtime
+                .device
+                .create_pipeline_layout(&PipelineLayoutDescriptor {
+                    label: Some("RenderWeave stencil seed pipeline layout"),
+                    bind_group_layouts: &[],
+                    immediate_size: 0,
+                });
+            let replace = StencilFaceState {
+                compare: CompareFunction::Always,
+                fail_op: StencilOperation::Keep,
+                depth_fail_op: StencilOperation::Keep,
+                pass_op: StencilOperation::Replace,
+            };
+            let pipeline = runtime
+                .device
+                .create_render_pipeline(&RenderPipelineDescriptor {
+                    label: Some("RenderWeave stencil seed pipeline"),
+                    layout: Some(&layout),
+                    vertex: VertexState {
+                        module: &module,
+                        entry_point: Some("rw_depth_seed"),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        buffers: &[Some(VertexBufferLayout {
+                            array_stride: 20,
+                            step_mode: VertexStepMode::Instance,
+                            attributes: &[
+                                VertexAttribute {
+                                    format: VertexFormat::Float32x4,
+                                    offset: 0,
+                                    shader_location: 0,
+                                },
+                                VertexAttribute {
+                                    format: VertexFormat::Float32,
+                                    offset: 16,
+                                    shader_location: 1,
+                                },
+                            ],
+                        })],
+                    },
+                    primitive: PrimitiveState::default(),
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: runtime.depth_format,
+                        depth_write_enabled: Some(false),
+                        depth_compare: Some(CompareFunction::Always),
+                        stencil: StencilState {
+                            front: replace,
+                            back: replace,
+                            read_mask: u32::from(u8::MAX),
+                            write_mask: u32::from(u8::MAX),
+                        },
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: MultisampleState::default(),
+                    fragment: None,
+                    multiview_mask: None,
+                    cache: None,
+                });
+            if let Some(error) = pollster::block_on(error_scope.pop()) {
+                if std::env::var_os("RW_GPU_TRACE").is_some() {
+                    eprintln!("gpu stencil seed pipeline validation failed: {error}");
+                }
+                return None;
+            }
+            Some(pipeline)
+        })
+        .as_ref()
+}
+
+fn seed_stencil_target(
+    runtime: &GpuRuntime,
+    encoder: &mut wgpu::CommandEncoder,
+    target: &GpuBatchTarget,
+    width: u32,
+    height: u32,
+    values: &[u8],
+) -> Option<()> {
+    let pixels = usize::try_from(width.checked_mul(height)?).ok()?;
+    if values.len() != pixels {
+        return None;
+    }
+    if target.depth_format != TextureFormat::Depth32FloatStencil8 {
+        return values.iter().all(|value| *value == 0).then_some(());
+    }
+    let pipeline = stencil_seed_pipeline(runtime)?;
+    let mut grouped = values
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, value)| *value != 0)
+        .collect::<Vec<_>>();
+    grouped.sort_unstable_by_key(|(_, value)| *value);
+    let mut upload = Vec::with_capacity(grouped.len().checked_mul(20)?);
+    for &(index, _) in &grouped {
+        let x = u32::try_from(index).ok()? % width;
+        let y = u32::try_from(index).ok()? / width;
+        let left = x as f32 * 2.0 / width as f32 - 1.0;
+        let right = (x + 1) as f32 * 2.0 / width as f32 - 1.0;
+        let bottom = 1.0 - (y + 1) as f32 * 2.0 / height as f32;
+        let top = 1.0 - y as f32 * 2.0 / height as f32;
+        for value in [left, bottom, right, top, 0.5] {
+            upload.extend_from_slice(&value.to_ne_bytes());
+        }
+    }
+    let buffer = (!upload.is_empty()).then(|| {
+        let buffer = runtime.device.create_buffer(&BufferDescriptor {
+            label: Some("RenderWeave stencil seed instances"),
+            size: u64::try_from(upload.len()).expect("validated stencil upload size"),
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        runtime.queue.write_buffer(&buffer, 0, &upload);
+        buffer
+    });
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("RenderWeave stencil seed pass"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: &target.depth_view,
+            depth_ops: None,
+            stencil_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(0),
+                store: wgpu::StoreOp::Store,
+            }),
+        }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    if let Some(buffer) = buffer {
+        pass.set_pipeline(pipeline);
+        pass.set_vertex_buffer(0, buffer.slice(..));
+        let mut start = 0_u32;
+        while start < grouped.len() as u32 {
+            let value = grouped[start as usize].1;
+            let mut end = start + 1;
+            while end < grouped.len() as u32 && grouped[end as usize].1 == value {
+                end += 1;
+            }
+            pass.set_stencil_reference(u32::from(value));
+            pass.draw(0..6, start..end);
+            start = end;
+        }
+    }
+    Some(())
 }
 
 impl GpuCompositor {
@@ -1522,6 +1995,7 @@ pub struct GpuCompositeSession {
     target: GpuBatchTarget,
     encoder: wgpu::CommandEncoder,
     draws: usize,
+    read_stencil: bool,
 }
 
 impl GpuCompositeSession {
@@ -1541,6 +2015,21 @@ impl GpuCompositeSession {
         destination: &[u8],
         depth: Option<&[f32]>,
     ) -> Option<Self> {
+        Self::new_with_depth_stencil(width, height, destination, depth, None)
+    }
+
+    /// Creates a session with optional top-row-first depth and stencil seed values.
+    ///
+    /// Stencil seeding is available only when the adapter exposes
+    /// `Depth32FloatStencil8`. The returned frame then includes all eight-bit stencil values.
+    /// Omitting stencil clears the retained stencil aspect to zero on combined targets.
+    pub fn new_with_depth_stencil(
+        width: u32,
+        height: u32,
+        destination: &[u8],
+        depth: Option<&[f32]>,
+        stencil: Option<&[u8]>,
+    ) -> Option<Self> {
         if width == 0 || height == 0 {
             return None;
         }
@@ -1554,6 +2043,12 @@ impl GpuCompositeSession {
             return None;
         }
         let runtime = GpuRuntime::get()?;
+        if stencil.is_some() && runtime.depth_format != TextureFormat::Depth32FloatStencil8 {
+            return None;
+        }
+        if stencil.is_some_and(|values| values.len() != pixels) {
+            return None;
+        }
         let target = GpuBatch::create_target(runtime, width, height, COMPOSITE_TARGET_FORMAT);
         let row_bytes = width.checked_mul(4)?;
         let padded = align_up(row_bytes, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -1597,11 +2092,15 @@ impl GpuCompositeSession {
         } else {
             clear_depth_target(&mut encoder, &target);
         }
+        if let Some(values) = stencil {
+            seed_stencil_target(runtime, &mut encoder, &target, width, height, values)?;
+        }
         Some(Self {
             runtime,
             target,
             encoder,
             draws: 0,
+            read_stencil: stencil.is_some(),
         })
     }
 
@@ -1664,6 +2163,31 @@ impl GpuCompositeSession {
         depth: GpuDepthState,
         color_mask: u8,
     ) -> bool {
+        self.push_with_render_state(
+            program,
+            vertices,
+            textures,
+            blend,
+            scissor,
+            depth,
+            GpuStencilState::default(),
+            color_mask,
+        )
+    }
+
+    /// Encodes one ordered draw with persistent depth, stencil and RGBA write masks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_with_render_state(
+        &mut self,
+        program: &Program,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        blend: GpuBlendMode,
+        scissor: Option<[u32; 4]>,
+        depth: GpuDepthState,
+        stencil: GpuStencilState,
+        color_mask: u8,
+    ) -> bool {
         if program
             .encode_composite_session_draw(
                 self.runtime,
@@ -1675,6 +2199,7 @@ impl GpuCompositeSession {
                     blend,
                     scissor,
                     depth,
+                    stencil,
                     color_mask: color_mask & 0x0F,
                 },
             )
@@ -1697,7 +2222,16 @@ impl GpuCompositeSession {
         let depth_unpadded = width.checked_mul(4)?;
         let depth_padded = align_up(depth_unpadded, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let depth_readback_size = depth_padded.checked_mul(height)?;
-        let total_readback = readback_size.checked_add(depth_readback_size)?;
+        let stencil_offset = readback_size.checked_add(depth_readback_size)?;
+        let combined =
+            self.read_stencil && self.target.depth_format == TextureFormat::Depth32FloatStencil8;
+        let stencil_padded = if combined {
+            align_up(width, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        } else {
+            0
+        };
+        let stencil_readback_size = stencil_padded.checked_mul(height)?;
+        let total_readback = stencil_offset.checked_add(stencil_readback_size)?;
         let readback = self.runtime.device.create_buffer(&BufferDescriptor {
             label: Some("RenderWeave GPU composite session readback"),
             size: u64::from(total_readback),
@@ -1725,6 +2259,29 @@ impl GpuCompositeSession {
                 depth_or_array_layers: 1,
             },
         );
+        if combined {
+            encoder.copy_texture_to_buffer(
+                TexelCopyTextureInfo {
+                    texture: &self.target.depth,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::StencilOnly,
+                },
+                TexelCopyBufferInfo {
+                    buffer: &readback,
+                    layout: TexelCopyBufferLayout {
+                        offset: u64::from(stencil_offset),
+                        bytes_per_row: Some(stencil_padded),
+                        rows_per_image: Some(height),
+                    },
+                },
+                Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
         encoder.copy_texture_to_buffer(
             TexelCopyTextureInfo {
                 texture: &self.target.depth,
@@ -1762,8 +2319,10 @@ impl GpuCompositeSession {
             height,
             color_format: COMPOSITE_TARGET_FORMAT,
             padded,
+            depth_offset: readback_size,
             depth_padded,
-            readback_size,
+            stencil_offset,
+            stencil_padded,
         }
         .decode()
     }
@@ -1875,6 +2434,7 @@ impl Program {
             blend,
             scissor,
             depth,
+            stencil,
             color_mask,
         } = draw;
         if target.width == 0
@@ -1924,7 +2484,41 @@ impl Program {
         {
             return None;
         }
-        let selected_pipeline = pipeline.composite_pipeline(runtime, blend, depth, color_mask)?;
+        let split_stencil = stencil.enabled && stencil.front_write_mask != stencil.back_write_mask;
+        let selected_pipeline = if split_stencil {
+            None
+        } else {
+            Some(pipeline.composite_pipeline(
+                runtime,
+                blend,
+                depth,
+                stencil,
+                color_mask,
+                StencilPipelineFace::Unified,
+            )?)
+        };
+        let split_pipelines = if split_stencil {
+            Some((
+                pipeline.composite_pipeline(
+                    runtime,
+                    blend,
+                    depth,
+                    stencil,
+                    color_mask,
+                    StencilPipelineFace::FrontOnly,
+                )?,
+                pipeline.composite_pipeline(
+                    runtime,
+                    blend,
+                    depth,
+                    stencil,
+                    color_mask,
+                    StencilPipelineFace::BackOnly,
+                )?,
+            ))
+        } else {
+            None
+        };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("RenderWeave GPU session draw"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1942,20 +2536,59 @@ impl Program {
                     load: wgpu::LoadOp::Load,
                     store: wgpu::StoreOp::Store,
                 }),
-                stencil_ops: None,
+                stencil_ops: (target.depth_format == TextureFormat::Depth32FloatStencil8)
+                    .then_some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }),
             }),
             timestamp_writes: None,
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_pipeline(selected_pipeline.as_ref());
         pass.set_blend_constant(wgpu_blend_color(blend));
         if let Some([x, y, width, height]) = scissor {
             pass.set_scissor_rect(x, y, width, height);
         }
         pass.set_bind_group(0, &resources.bind_group, &[]);
         pass.set_vertex_buffer(0, vertex_buffer.slice(..));
-        pass.draw(0..u32::try_from(vertices.len()).ok()?, 0..1);
+        if stencil.enabled {
+            pass.set_stencil_reference(u32::from(stencil.reference));
+        }
+        if let Some(selected_pipeline) = selected_pipeline {
+            pass.set_pipeline(selected_pipeline.as_ref());
+            pass.draw(0..u32::try_from(vertices.len()).ok()?, 0..1);
+        } else {
+            let (front_pipeline, back_pipeline) = split_pipelines?;
+            let mut start = 0_usize;
+            let mut draw_front = None;
+            for (triangle, vertices) in vertices.chunks_exact(3).enumerate() {
+                let [a, b, c] = [&vertices[0], &vertices[1], &vertices[2]];
+                let area = (b.clip_position[0] - a.clip_position[0])
+                    * (c.clip_position[1] - a.clip_position[1])
+                    - (b.clip_position[1] - a.clip_position[1])
+                        * (c.clip_position[0] - a.clip_position[0]);
+                let front = stencil.front_face.is_front(area);
+                if draw_front.is_some_and(|draw_front| draw_front != front) {
+                    let range = u32::try_from(start * 3).ok()?..u32::try_from(triangle * 3).ok()?;
+                    pass.set_pipeline(if draw_front.unwrap_or(front) {
+                        front_pipeline.as_ref()
+                    } else {
+                        back_pipeline.as_ref()
+                    });
+                    pass.draw(range, 0..1);
+                    start = triangle;
+                }
+                draw_front = Some(front);
+            }
+            let range = u32::try_from(start * 3).ok()?..u32::try_from(vertices.len()).ok()?;
+            pass.set_pipeline(if draw_front.unwrap_or(false) {
+                front_pipeline.as_ref()
+            } else {
+                back_pipeline.as_ref()
+            });
+            pass.draw(range, 0..1);
+        }
         Some(())
     }
 
@@ -2061,7 +2694,9 @@ impl Program {
                     runtime,
                     blend,
                     GpuDepthState::default(),
+                    GpuStencilState::default(),
                     color_mask,
+                    StencilPipelineFace::Unified,
                 )?;
                 (composite_pipeline.as_ref(), true, scissor)
             }
@@ -2098,7 +2733,11 @@ impl Program {
                         load: wgpu::LoadOp::Clear(1.0),
                         store: wgpu::StoreOp::Store,
                     }),
-                    stencil_ops: None,
+                    stencil_ops: (target.depth_format == TextureFormat::Depth32FloatStencil8)
+                        .then_some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(0),
+                            store: wgpu::StoreOp::Store,
+                        }),
                 }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
@@ -2125,7 +2764,8 @@ impl Program {
         let depth_unpadded = width.checked_mul(4)?;
         let depth_padded = align_up(depth_unpadded, alignment);
         let depth_readback_size = depth_padded.checked_mul(height)?;
-        let total_readback = readback_size.checked_add(depth_readback_size)?;
+        let stencil_offset = readback_size.checked_add(depth_readback_size)?;
+        let total_readback = stencil_offset;
         let readback = runtime.device.create_buffer(&BufferDescriptor {
             label: Some("RenderWeave GPU readback"),
             size: u64::from(total_readback),
@@ -2180,8 +2820,10 @@ impl Program {
             height,
             color_format: target.color_format,
             padded,
+            depth_offset: readback_size,
             depth_padded,
-            readback_size,
+            stencil_offset,
+            stencil_padded: 0,
         })
     }
 }

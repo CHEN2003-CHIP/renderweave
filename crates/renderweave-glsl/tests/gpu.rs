@@ -5,8 +5,9 @@ use std::collections::HashMap;
 
 use renderweave_glsl::gpu::{
     GpuBatch, GpuBlendFactor, GpuBlendMode, GpuBlendOperation, GpuBlendState, GpuCompareFunction,
-    GpuCompositeSession, GpuComposition, GpuCompositor, GpuDepthState, gpu_adapter,
-    gpu_pipeline_identity,
+    GpuCompositeSession, GpuComposition, GpuCompositor, GpuDepthState, GpuFrontFace,
+    GpuStencilFaceState, GpuStencilOperation, GpuStencilState, gpu_adapter, gpu_pipeline_identity,
+    gpu_stencil_supported,
 };
 use renderweave_glsl::{Program, Shader, ShaderStage, Texture2D, UniformValue, VertexOutput};
 
@@ -965,4 +966,337 @@ fn hardware_backend_lowers_boolean_uniform_loads_for_control_flow() {
         .render_gpu(&vertices, &HashMap::new(), 4, 4)
         .expect("hardware boolean uniform output");
     assert_eq!(frame.pixels(), &[1.0, 0.0, 0.0, 1.0].repeat(16));
+}
+
+fn stencil_test_program() -> Program {
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform vec4 tint; void main() { gl_FragColor = tint; }",
+    )
+    .unwrap();
+    Program::link(&vertex, &fragment, &[]).unwrap()
+}
+
+fn set_stencil_test_tint(program: &mut Program, tint: [f32; 4]) {
+    let uniform = program.uniform_index("tint").unwrap();
+    program
+        .set_uniform(uniform, UniformValue::FloatVector(tint.to_vec()))
+        .unwrap();
+}
+
+fn full_screen_triangle(clip_z: f32) -> Vec<VertexOutput> {
+    [
+        [-1.0, -1.0, clip_z, 1.0],
+        [3.0, -1.0, clip_z, 1.0],
+        [-1.0, 3.0, clip_z, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    })
+    .to_vec()
+}
+
+fn replaced_stencil(reference: u8) -> GpuStencilState {
+    let face = GpuStencilFaceState {
+        compare: GpuCompareFunction::Always,
+        pass_operation: GpuStencilOperation::Replace,
+        ..GpuStencilFaceState::default()
+    };
+    GpuStencilState {
+        enabled: true,
+        front: face,
+        back: face,
+        reference,
+        ..GpuStencilState::default()
+    }
+}
+
+#[test]
+fn hardware_stencil_session_persists_replace_equal_and_write_masks() {
+    if !gpu_stencil_supported() {
+        return;
+    }
+    let mut program = stencil_test_program();
+    let vertices = full_screen_triangle(0.0);
+    let destination = [0_u8, 0, 0, 255].repeat(16);
+    let depth = [1.0_f32].repeat(16);
+    let stencil = [0_u8].repeat(16);
+    let mut session = GpuCompositeSession::new_with_depth_stencil(
+        4,
+        4,
+        &destination,
+        Some(&depth),
+        Some(&stencil),
+    )
+    .expect("combined depth-stencil session");
+
+    set_stencil_test_tint(&mut program, [0.0, 1.0, 0.0, 1.0]);
+    assert!(session.push_with_render_state(
+        &program,
+        &vertices,
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState::default(),
+        replaced_stencil(1),
+        0x0F,
+    ));
+
+    let equal_one = GpuStencilState {
+        front: GpuStencilFaceState {
+            compare: GpuCompareFunction::Equal,
+            ..GpuStencilFaceState::default()
+        },
+        ..replaced_stencil(1)
+    };
+    set_stencil_test_tint(&mut program, [1.0, 0.0, 0.0, 1.0]);
+    assert!(session.push_with_render_state(
+        &program,
+        &vertices,
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState::default(),
+        equal_one,
+        0x0F,
+    ));
+
+    let masked = GpuStencilState {
+        front_write_mask: 0,
+        back_write_mask: 0,
+        ..replaced_stencil(3)
+    };
+    set_stencil_test_tint(&mut program, [0.0, 0.0, 1.0, 1.0]);
+    assert!(session.push_with_render_state(
+        &program,
+        &vertices,
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState::default(),
+        masked,
+        0x0F,
+    ));
+
+    set_stencil_test_tint(&mut program, [1.0, 1.0, 1.0, 1.0]);
+    assert!(session.push_with_render_state(
+        &program,
+        &vertices,
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState::default(),
+        equal_one,
+        0x0F,
+    ));
+
+    let frame = session.finish().expect("finished stencil session");
+    assert!(
+        frame.pixels()[40..44]
+            .iter()
+            .all(|channel| (*channel - 1.0).abs() < 0.01)
+    );
+    assert_eq!(frame.stencil(), &[1_u8].repeat(16));
+}
+
+#[test]
+fn hardware_depth_failure_updates_stencil_without_writing_color_or_depth() {
+    if !gpu_stencil_supported() {
+        return;
+    }
+    let mut program = stencil_test_program();
+    let destination = [0_u8, 0, 0, 255].repeat(16);
+    let depth = [1.0_f32].repeat(16);
+    let stencil = [0_u8].repeat(16);
+    let mut session = GpuCompositeSession::new_with_depth_stencil(
+        4,
+        4,
+        &destination,
+        Some(&depth),
+        Some(&stencil),
+    )
+    .expect("combined depth-stencil session");
+    let depth_write = GpuDepthState {
+        compare: GpuCompareFunction::Less,
+        write: true,
+    };
+
+    set_stencil_test_tint(&mut program, [0.0, 1.0, 0.0, 1.0]);
+    assert!(session.push_with_render_state(
+        &program,
+        &full_screen_triangle(0.0),
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        depth_write,
+        GpuStencilState::default(),
+        0x0F,
+    ));
+
+    let depth_fail = GpuStencilState {
+        enabled: true,
+        front: GpuStencilFaceState {
+            depth_fail_operation: GpuStencilOperation::Replace,
+            ..GpuStencilFaceState::default()
+        },
+        back: GpuStencilFaceState {
+            depth_fail_operation: GpuStencilOperation::Replace,
+            ..GpuStencilFaceState::default()
+        },
+        reference: 9,
+        ..GpuStencilState::default()
+    };
+    set_stencil_test_tint(&mut program, [1.0, 0.0, 0.0, 1.0]);
+    assert!(session.push_with_render_state(
+        &program,
+        &full_screen_triangle(0.5),
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        depth_write,
+        depth_fail,
+        0x0F,
+    ));
+
+    let frame = session.finish().expect("finished depth-fail session");
+    let pixel = &frame.pixels()[40..44];
+    assert!(pixel[1] > 0.99 && pixel[0] < 0.01);
+    assert!((frame.depths()[5] - 0.5).abs() < 0.001);
+    assert_eq!(frame.stencil(), &[9_u8].repeat(16));
+}
+
+#[test]
+fn hardware_stencil_supports_all_eight_update_operations() {
+    if !gpu_stencil_supported() {
+        return;
+    }
+    let mut program = stencil_test_program();
+    set_stencil_test_tint(&mut program, [1.0, 1.0, 1.0, 1.0]);
+    let destination = [0_u8, 0, 0, 255].repeat(16);
+    let depth = [1.0_f32].repeat(16);
+    let cases = [
+        (GpuStencilOperation::Keep, 0x77, 0x77),
+        (GpuStencilOperation::Zero, 0x05, 0x00),
+        (GpuStencilOperation::Replace, 0x00, 0x55),
+        (GpuStencilOperation::IncrementClamp, 0xFE, 0xFF),
+        (GpuStencilOperation::DecrementClamp, 0x01, 0x00),
+        (GpuStencilOperation::Invert, 0x0F, 0xF0),
+        (GpuStencilOperation::IncrementWrap, 0xFF, 0x00),
+        (GpuStencilOperation::DecrementWrap, 0x00, 0xFF),
+    ];
+    for (operation, initial, expected) in cases {
+        let stencil = [initial].repeat(16);
+        let mut session = GpuCompositeSession::new_with_depth_stencil(
+            4,
+            4,
+            &destination,
+            Some(&depth),
+            Some(&stencil),
+        )
+        .expect("combined depth-stencil session");
+        let face = GpuStencilFaceState {
+            pass_operation: operation,
+            ..GpuStencilFaceState::default()
+        };
+        let state = GpuStencilState {
+            enabled: true,
+            front: face,
+            back: face,
+            reference: 0x55,
+            ..GpuStencilState::default()
+        };
+        assert!(session.push_with_render_state(
+            &program,
+            &full_screen_triangle(0.0),
+            &HashMap::new(),
+            GpuBlendMode::SourceOver,
+            None,
+            GpuDepthState::default(),
+            state,
+            0x0F,
+        ));
+        let frame = session.finish().expect("finished operation session");
+        assert_eq!(
+            frame.stencil(),
+            &[expected].repeat(16),
+            "operation {operation:?}"
+        );
+    }
+}
+
+#[test]
+fn hardware_stencil_separate_write_masks_preserve_triangle_order() {
+    if !gpu_stencil_supported() {
+        return;
+    }
+    let mut program = stencil_test_program();
+    let destination = [0_u8, 0, 0, 255].repeat(16);
+    let depth = [1.0_f32].repeat(16);
+    let stencil = [0_u8].repeat(16);
+    let mut session = GpuCompositeSession::new_with_depth_stencil(
+        4,
+        4,
+        &destination,
+        Some(&depth),
+        Some(&stencil),
+    )
+    .expect("combined depth-stencil session");
+    let face = GpuStencilFaceState {
+        pass_operation: GpuStencilOperation::Replace,
+        ..GpuStencilFaceState::default()
+    };
+    let state = GpuStencilState {
+        enabled: true,
+        front_face: GpuFrontFace::Clockwise,
+        front: face,
+        back: face,
+        front_write_mask: 0xFF,
+        back_write_mask: 0x0F,
+        reference: 0xAB,
+        ..GpuStencilState::default()
+    };
+    let clockwise = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    })
+    .to_vec();
+
+    set_stencil_test_tint(&mut program, [0.0, 1.0, 0.0, 1.0]);
+    assert!(session.push_with_render_state(
+        &program,
+        &full_screen_triangle(0.0),
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState::default(),
+        state,
+        0x0F,
+    ));
+    set_stencil_test_tint(&mut program, [1.0, 0.0, 0.0, 1.0]);
+    assert!(session.push_with_render_state(
+        &program,
+        &clockwise,
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState::default(),
+        state,
+        0x0F,
+    ));
+
+    let frame = session.finish().expect("finished split stencil session");
+    let pixel = &frame.pixels()[40..44];
+    assert!(pixel[0] > 0.99 && pixel[1] < 0.01, "{pixel:?}");
+    assert_eq!(frame.stencil(), &[0xAB_u8].repeat(16));
 }

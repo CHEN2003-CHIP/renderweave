@@ -23,7 +23,8 @@ use renderweave_glsl::{
     ShaderStage, Texture2D, UniformValue,
     gpu::{
         GpuBlendFactor, GpuBlendMode, GpuBlendOperation, GpuBlendState, GpuCompareFunction,
-        GpuCompositeSession, GpuCompositor, GpuDepthState,
+        GpuCompositeSession, GpuCompositor, GpuDepthState, GpuFrontFace, GpuStencilFaceState,
+        GpuStencilOperation, GpuStencilState, gpu_stencil_supported,
     },
 };
 use tiny_skia::{
@@ -427,6 +428,7 @@ struct QueuedNativeBlend {
     textures: HashMap<u32, OwnedNativeTexture>,
     blend: GpuBlendMode,
     depth: GpuDepthState,
+    stencil: GpuStencilState,
     color_mask: [bool; 4],
 }
 
@@ -434,6 +436,7 @@ struct NativeBlendBatch {
     session: GpuCompositeSession,
     destination: Vec<u8>,
     depth_buffer: Vec<f32>,
+    stencil_buffer: Option<Vec<u8>>,
     draws: Vec<QueuedNativeBlend>,
 }
 
@@ -4590,6 +4593,40 @@ fn interpolate_varying_derivatives(
     Ok(())
 }
 
+fn gpu_stencil_compare(compare: GpuCompareFunction, reference: u8, stored: u8, mask: u8) -> bool {
+    let reference = reference & mask;
+    let stored = stored & mask;
+    match compare {
+        GpuCompareFunction::Never => false,
+        GpuCompareFunction::Less => reference < stored,
+        GpuCompareFunction::Equal => reference == stored,
+        GpuCompareFunction::LessEqual => reference <= stored,
+        GpuCompareFunction::Greater => reference > stored,
+        GpuCompareFunction::NotEqual => reference != stored,
+        GpuCompareFunction::GreaterEqual => reference >= stored,
+        GpuCompareFunction::Always => true,
+    }
+}
+
+fn apply_gpu_stencil_operation(
+    operation: GpuStencilOperation,
+    stored: u8,
+    reference: u8,
+    mask: u8,
+) -> u8 {
+    let updated = match operation {
+        GpuStencilOperation::Keep => stored,
+        GpuStencilOperation::Zero => 0,
+        GpuStencilOperation::Replace => reference,
+        GpuStencilOperation::IncrementClamp => stored.saturating_add(1),
+        GpuStencilOperation::DecrementClamp => stored.saturating_sub(1),
+        GpuStencilOperation::Invert => !stored,
+        GpuStencilOperation::IncrementWrap => stored.wrapping_add(1),
+        GpuStencilOperation::DecrementWrap => stored.wrapping_sub(1),
+    };
+    (stored & !mask) | (updated & mask)
+}
+
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -4634,7 +4671,8 @@ fn collect_glsl_fragments(
         batch_active || std::env::var_os("RW_GPU_DEFER_BLEND").is_some_and(|value| value != "0");
     let native_blend = (native_destination.is_some() || batch_active)
         && gpu_native_composite_admission(state, canvas_width, canvas_height, vertices)
-        && (!state.depth_enabled || defer_requested);
+        && (!state.depth_enabled || defer_requested)
+        && (!state.stencil_enabled || defer_requested);
     let gpu_admitted =
         native_blend || gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
     if std::env::var_os("RW_GPU_TRACE").is_some() {
@@ -4661,6 +4699,10 @@ fn collect_glsl_fragments(
                 .ok_or_else(|| GlslShaderError::Runtime("invalid native depth state".to_owned()))?;
             let native_depth_seed = gpu_native_depth_seed(state, canvas_width, canvas_height)
                 .ok_or_else(|| GlslShaderError::Runtime("invalid native depth seed".to_owned()))?;
+            let native_stencil = gpu_native_stencil_state(state).ok_or_else(|| {
+                GlslShaderError::Runtime("invalid native stencil state".to_owned())
+            })?;
+            let native_stencil_seed = gpu_native_stencil_seed(state, canvas_width, canvas_height);
             let blend = state.blend;
             let scissor = gpu_composite_scissor(state, canvas_width, canvas_height)
                 .ok_or_else(|| GlslShaderError::Runtime("invalid native scissor".to_owned()))?;
@@ -4679,28 +4721,31 @@ fn collect_glsl_fragments(
             if defer {
                 if gpu_blend.batch.is_none()
                     && let Some(destination) = native_destination
-                    && let Some(session) = GpuCompositeSession::new_with_depth(
+                    && let Some(session) = GpuCompositeSession::new_with_depth_stencil(
                         canvas_width,
                         canvas_height,
                         destination,
                         Some(&native_depth_seed),
+                        native_stencil_seed.as_deref(),
                     )
                 {
                     gpu_blend.batch = Some(NativeBlendBatch {
                         session,
                         destination: destination.to_vec(),
                         depth_buffer: native_depth_seed,
+                        stencil_buffer: native_stencil_seed,
                         draws: Vec::new(),
                     });
                 }
                 let pushed = gpu_blend.batch.as_mut().is_some_and(|batch| {
-                    batch.session.push_with_state(
+                    batch.session.push_with_render_state(
                         program,
                         &hardware_vertices,
                         textures,
                         blend,
                         scissor,
                         native_depth,
+                        native_stencil,
                         color_mask_bits,
                     )
                 });
@@ -4715,6 +4760,7 @@ fn collect_glsl_fragments(
                             .collect(),
                         blend,
                         depth: native_depth,
+                        stencil: native_stencil,
                         color_mask: state.color_mask,
                     });
                     return Ok(GlslRenderOutput::DeferredGpu);
@@ -5010,7 +5056,7 @@ fn gpu_native_composite_state_admission(state: &WebGlState, width: u32, height: 
         && (!state.depth_enabled
             || (GpuCompareFunction::from_webgl(state.depth_func).is_some()
                 && gpu_native_depth_target_supported(state, width, height)))
-        && !state.stencil_enabled
+        && gpu_native_stencil_state(state).is_some()
         && state.viewport
             == [
                 0,
@@ -5181,6 +5227,58 @@ fn gpu_native_depth_state(state: &WebGlState) -> Option<GpuDepthState> {
     Some(GpuDepthState {
         compare: GpuCompareFunction::from_webgl(state.depth_func)?,
         write: state.depth_mask,
+    })
+}
+
+fn gpu_native_stencil_seed(state: &WebGlState, width: u32, height: u32) -> Option<Vec<u8>> {
+    if state.bound_framebuffer != 0 || !gpu_stencil_supported() {
+        return None;
+    }
+    let pixels = width
+        .checked_mul(height)
+        .and_then(|count| usize::try_from(count).ok())?;
+    (state.stencil_buffer.len() == pixels).then(|| state.stencil_buffer.clone())
+}
+
+fn gpu_native_stencil_state(state: &WebGlState) -> Option<GpuStencilState> {
+    if !state.stencil_enabled {
+        return Some(GpuStencilState::default());
+    }
+    if state.bound_framebuffer != 0 || !gpu_stencil_supported() {
+        return None;
+    }
+    let face = |compare, fail, depth_fail, pass| {
+        Some(GpuStencilFaceState {
+            compare: GpuCompareFunction::from_webgl(compare)?,
+            fail_operation: GpuStencilOperation::from_webgl(fail)?,
+            depth_fail_operation: GpuStencilOperation::from_webgl(depth_fail)?,
+            pass_operation: GpuStencilOperation::from_webgl(pass)?,
+        })
+    };
+    let low_byte = |value: u32| u8::try_from(value & 0xFF).ok();
+    Some(GpuStencilState {
+        enabled: true,
+        front_face: if state.front_face == 0x0901 {
+            GpuFrontFace::CounterClockwise
+        } else {
+            GpuFrontFace::Clockwise
+        },
+        front: face(
+            state.stencil_front_func,
+            state.stencil_fail,
+            state.stencil_depth_fail,
+            state.stencil_pass,
+        )?,
+        back: face(
+            state.stencil_back_func,
+            state.stencil_back_fail,
+            state.stencil_back_depth_fail,
+            state.stencil_back_pass,
+        )?,
+        read_mask: low_byte(state.stencil_value_mask)?,
+        front_write_mask: low_byte(state.stencil_write_mask)?,
+        back_write_mask: low_byte(state.stencil_back_write_mask)?,
+        reference: low_byte(state.stencil_ref.cast_unsigned())?,
     })
 }
 
@@ -5787,6 +5885,7 @@ fn replay_native_blend_pixel(
     width: usize,
     index: usize,
     depth: &mut f32,
+    mut stencil: Option<&mut u8>,
     result: &mut [u8; 4],
 ) -> Result<(), GlslShaderError> {
     let x = index % width;
@@ -5810,7 +5909,42 @@ fn replay_native_blend_pixel(
             continue;
         }
         let incoming_depth = l0 * a.depth + l1 * b.depth + l2 * c.depth;
-        if !gpu_depth_passes(draw.depth.compare, incoming_depth, *depth) {
+        let depth_pass = gpu_depth_passes(draw.depth.compare, incoming_depth, *depth);
+        let stencil_update = if draw.stencil.enabled {
+            let stored = stencil.as_deref().copied().unwrap_or(0);
+            let area = (b.ndc[0] - a.ndc[0]) * (c.ndc[1] - a.ndc[1])
+                - (b.ndc[1] - a.ndc[1]) * (c.ndc[0] - a.ndc[0]);
+            let face = if draw.stencil.front_face.is_front(area) {
+                draw.stencil.front
+            } else {
+                draw.stencil.back
+            };
+            let passes = gpu_stencil_compare(
+                face.compare,
+                draw.stencil.reference,
+                stored,
+                draw.stencil.read_mask,
+            );
+            let operation = if !passes {
+                face.fail_operation
+            } else if !depth_pass {
+                face.depth_fail_operation
+            } else {
+                face.pass_operation
+            };
+            let write_mask = if draw.stencil.front_face.is_front(area) {
+                draw.stencil.front_write_mask
+            } else {
+                draw.stencil.back_write_mask
+            };
+            Some((
+                passes,
+                apply_gpu_stencil_operation(operation, stored, draw.stencil.reference, write_mask),
+            ))
+        } else {
+            None
+        };
+        if !depth_pass || stencil_update.is_some_and(|(passes, _)| !passes) {
             continue;
         }
         let p0 = l0 / a.clip_w;
@@ -5865,6 +5999,9 @@ fn replay_native_blend_pixel(
         let Some(color) = rendered else {
             continue;
         };
+        if let (Some(stored), Some((_, updated))) = (stencil.as_deref_mut(), stencil_update) {
+            *stored = updated;
+        }
         if draw.depth.write {
             *depth = incoming_depth;
         }
@@ -5898,6 +6035,7 @@ fn replay_native_blend_pixel(
 fn reconcile_deferred_native_blends(
     destination: &[u8],
     initial_depth: &[f32],
+    initial_stencil: Option<&[u8]>,
     draws: &[QueuedNativeBlend],
     frame: &mut renderweave_glsl::gpu::GpuFrame,
 ) -> Result<(), GlslShaderError> {
@@ -5912,6 +6050,13 @@ fn reconcile_deferred_native_blends(
     if initial_depth.len() != pixels {
         return Err(GlslShaderError::Runtime(
             "deferred blend depth dimensions are inconsistent".to_owned(),
+        ));
+    }
+    if initial_stencil
+        .is_some_and(|values| values.len() != pixels || frame.stencil().len() != pixels)
+    {
+        return Err(GlslShaderError::Runtime(
+            "deferred blend stencil dimensions are inconsistent".to_owned(),
         ));
     }
     let texture_maps = draws
@@ -5964,6 +6109,7 @@ fn reconcile_deferred_native_blends(
             let mut result = [0_u8; 4];
             result.copy_from_slice(&shadow[index * 4..index * 4 + 4]);
             let mut depth = initial_depth[index];
+            let mut stencil = initial_stencil.map(|values| values[index]);
             for replay in 0..draws.len() {
                 replay_native_blend_pixel(
                     &draws[replay],
@@ -5974,10 +6120,14 @@ fn reconcile_deferred_native_blends(
                     width,
                     index,
                     &mut depth,
+                    stencil.as_mut(),
                     &mut result,
                 )?;
             }
             shadow[index * 4..index * 4 + 4].copy_from_slice(&result);
+            if let Some(stencil) = stencil {
+                frame.stencil_mut()[index] = stencil;
+            }
         }
     }
     if std::env::var_os("RW_GPU_TRACE").is_some() {
@@ -6409,18 +6559,30 @@ fn flush_native_blend_batch(inner: &mut CanvasInner) -> bool {
         session,
         destination,
         depth_buffer,
+        stencil_buffer,
         draws,
     } = batch;
     let Some(mut frame) = session.finish() else {
         return false;
     };
-    if reconcile_deferred_native_blends(&destination, &depth_buffer, &draws, &mut frame).is_err() {
+    if reconcile_deferred_native_blends(
+        &destination,
+        &depth_buffer,
+        stencil_buffer.as_deref(),
+        &draws,
+        &mut frame,
+    )
+    .is_err()
+    {
         return false;
     }
     if !apply_composited_gpu_frame(inner, &frame) {
         return false;
     }
-    apply_composited_gpu_depth(inner, &frame)
+    if !apply_composited_gpu_depth(inner, &frame) {
+        return false;
+    }
+    stencil_buffer.is_none() || apply_composited_gpu_stencil(inner, &frame)
 }
 
 fn apply_composited_gpu_depth(
@@ -6469,6 +6631,21 @@ fn apply_composited_gpu_depth(
         renderbuffer.depth[target..target + width]
             .copy_from_slice(&frame.depths()[source..source + width]);
     }
+    true
+}
+
+fn apply_composited_gpu_stencil(
+    inner: &mut CanvasInner,
+    frame: &renderweave_glsl::gpu::GpuFrame,
+) -> bool {
+    if inner.webgl.bound_framebuffer != 0 {
+        return false;
+    }
+    let pixels = frame.width() as usize * frame.height() as usize;
+    if frame.stencil().len() != pixels || inner.webgl.stencil_buffer.len() != pixels {
+        return false;
+    }
+    inner.webgl.stencil_buffer.copy_from_slice(frame.stencil());
     true
 }
 

@@ -1,5 +1,9 @@
 # Depth-aware resident GPU blending
 
+> Historical boundary: this capture predates the native stencil stage and measured the
+> depth-only admission listed below. Current stencil state and the paired result are in
+> [three-native-stencil-benchmark.md](three-native-stencil-benchmark.md).
+
 This result extends the opt-in resident WebGL transparency path from depth-free
 compositing to persistent depth tests and writes. It targets the common browser case in
 which transparent materials keep depth testing enabled while disabling depth writes. The

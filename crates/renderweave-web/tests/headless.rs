@@ -998,24 +998,24 @@ fn blob_encodes_decodes_utf8_and_exposes_promise_views() {
     .unwrap();
     document
         .execute(
-            r#"
+            r"
             const blob = new Blob(['你好🙂', new Uint8Array([33])], { type: 'Text/Plain' });
             if (blob.size !== 11 || blob.type !== 'text/plain') throw new Error('UTF-8 Blob size/type');
             globalThis.__blobText = 'pending'; globalThis.__blobBytes = null; globalThis.__blobSliceText = 'pending';
             blob.text().then(value => { __blobText = value; });
             blob.bytes().then(value => { __blobBytes = value; });
             blob.slice(6, 10).text().then(value => { __blobSliceText = value; });
-            "#,
+            ",
         )
         .unwrap();
     document
         .execute(
-            r#"
+            r"
             if (__blobText !== '你好🙂!') throw new Error('UTF-8 text: ' + __blobText);
             if (__blobSliceText !== '🙂') throw new Error('UTF-8 slice: ' + __blobSliceText);
             if (!(__blobBytes instanceof Uint8Array) || __blobBytes.length !== 11 || __blobBytes[0] !== 0xe4 || __blobBytes[10] !== 33) throw new Error('Blob bytes view');
             new Blob([new Uint8Array([0xff])]).text().then(value => { globalThis.__invalidUtf8 = value; });
-            "#,
+            ",
         )
         .unwrap();
     document
@@ -2346,6 +2346,96 @@ fn webgl_stencil_separate_faces_apply_ref_masks_and_operations() {
 
 #[test]
 #[allow(clippy::too_many_lines)]
+fn webgl_blended_stencil_persists_across_deferred_draws() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 16px; height: 16px; }
+    </style></head><body><canvas id="stage" width="16" height="16"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const vertex = gl.createShader(gl.VERTEX_SHADER);
+        gl.shaderSource(vertex, `precision highp float;
+            attribute vec2 position; uniform float z;
+            void main() { gl_Position = vec4(position, z, 1.0); }`);
+        gl.compileShader(vertex);
+        if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(vertex));
+        const fragment = gl.createShader(gl.FRAGMENT_SHADER);
+        gl.shaderSource(fragment, 'precision highp float; uniform vec4 tint; void main(){ gl_FragColor = tint; }');
+        gl.compileShader(fragment);
+        if (!gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(fragment));
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+        gl.bindAttribLocation(program, 0, 'position');
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        const tint = gl.getUniformLocation(program, 'tint');
+        const depth = gl.getUniformLocation(program, 'z');
+        const positions = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.9,-0.9, 0.9,-0.9, 0,0.9]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        const draw = (r, g, b, z = 0) => {
+            gl.uniform4f(tint, r, g, b, 1); gl.uniform1f(depth, z); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        };
+        const expect = (expected, label) => {
+            const pixel = new Uint8Array(4);
+            gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            if (pixel.join(',') !== expected.join(',')) throw new Error(label + ': ' + pixel.join(','));
+        };
+
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ZERO);
+        gl.clearColor(0, 0, 0, 1); gl.clearDepth(1); gl.clearStencil(0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff);
+        gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        draw(0, 1, 0); expect([0,255,0,255], 'initial stencil REPLACE did not draw');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilMask(0);
+        gl.stencilFunc(gl.ALWAYS, 3, 0xff); draw(0, 0, 1);
+        expect([0,0,255,255], 'write-masked stencil draw did not color');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilMask(0xff);
+        gl.stencilFunc(gl.EQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(1, 0, 0); expect([255,0,0,255], 'write mask changed persistent stencil');
+
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.frontFace(gl.CW); gl.stencilMaskSeparate(gl.FRONT, 0xff); gl.stencilMaskSeparate(gl.BACK, 0x0f);
+        gl.stencilFuncSeparate(gl.FRONT, gl.ALWAYS, 0xab, 0xff);
+        gl.stencilFuncSeparate(gl.BACK, gl.ALWAYS, 0xab, 0xff);
+        gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.REPLACE);
+        gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.REPLACE);
+        draw(0, 1, 0); expect([0,255,0,255], 'back-face stencil REPLACE rejected color');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilMaskSeparate(gl.BACK, 0xff);
+        gl.stencilFuncSeparate(gl.BACK, gl.EQUAL, 0x0b, 0xff);
+        gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(1, 0, 0); expect([255,0,0,255], 'back-face write mask was not retained');
+
+        gl.frontFace(gl.CCW); gl.stencilMask(0xff);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+        gl.stencilFunc(gl.ALWAYS, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(0, 1, 0, -0.5); expect([0,255,0,255], 'near draw did not establish depth');
+        gl.stencilFunc(gl.ALWAYS, 9, 0xff); gl.stencilOp(gl.KEEP, gl.REPLACE, gl.KEEP);
+        draw(1, 0, 0, 0.5); expect([0,255,0,255], 'depth-failing draw changed color');
+        gl.disable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.stencilFunc(gl.EQUAL, 9, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(0, 0, 1); expect([0,0,255,255], 'depth-fail operation did not update stencil');
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('native stencil path set a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        document.render_at_time(0.0).unwrap().pixel(8, 8),
+        Some([0, 0, 255, 255])
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
 fn webgl_depth_failure_updates_stencil_without_writing_color_or_depth() {
     let html = r#"<!doctype html><html><head><style>
         html, body { margin: 0; width: 100%; height: 100%; background: #000; }
@@ -2786,7 +2876,7 @@ fn offscreen_canvas_draws_exports_and_transfers_bitmaps() {
     .unwrap();
     document
         .execute(
-            r#"
+            r"
             const visible = document.querySelector('canvas'), ctx = visible.getContext('2d');
             const offscreen = new OffscreenCanvas(20, 20), offctx = offscreen.getContext('2d');
             offctx.fillStyle = '#f97316'; offctx.fillRect(0, 0, 20, 20);
@@ -2798,7 +2888,7 @@ fn offscreen_canvas_draws_exports_and_transfers_bitmaps() {
             const gl = document.createElement('canvas').getContext('webgl'); const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, offscreen);
             if (gl.getError() !== gl.NO_ERROR) throw new Error('offscreen WebGL upload');
             globalThis.__offscreenBlob = null; offscreen.convertToBlob({ type: 'image/png' }).then(blob => { globalThis.__offscreenBlob = blob; });
-            "#,
+            ",
         )
         .unwrap();
     document

@@ -1,5 +1,9 @@
 # Resident GPU target for batched WebGL transparency
 
+> Historical boundary: this report records the depth/stencil-free state measured when the
+> deferred path was introduced. Later depth, mask, blend and stencil extensions are
+> tracked in the [industrialization scorecard](../industrialization-scorecard.md).
+
 This report covers the opt-in `RW_GPU_DEFER_BLEND=1` path. It keeps one normalized RGBA8
 GPU target resident across consecutive native-transparent WebGL draws, uploads the
 existing canvas once, encodes every draw immediately in order, then submits and reads back

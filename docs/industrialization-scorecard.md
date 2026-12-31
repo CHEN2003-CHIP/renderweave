@@ -37,6 +37,7 @@ Rust deferred/native GPU paths on the same fixture. They are not Chrome timing c
 | Subtract RGB / Add Alpha equations | 30,825.643 ms | 980.229 ms | 31.45x | 109.19x | max 1 |
 | Constant color blend + `blendColor` | 30,794.661 ms | 974.676 ms | 31.59x | 109.89x | max 4 |
 | Non-opaque RGBA8 FBO, clear alpha 0.25 | 32,847.461 ms | 1,039.838 ms | 31.59x | 111.51x | max 9, none >16 |
+| Depth + stencil blended Three.js cards | 30,584.076 ms | 982.784 ms | 31.12x | 103.31x | max 2, none >4 |
 
 Corresponding raw reports:
 
@@ -47,12 +48,17 @@ Corresponding raw reports:
 - [general equations](results/three-subtract-blend-benchmark.md)
 - [constant blend color](results/three-constant-blend-benchmark.md)
 - [non-opaque FBO](results/three-transparent-fbo-benchmark.md)
+- [native stencil](results/three-native-stencil-benchmark.md)
 
 Native coverage now includes persistent depth test/write/readback, depth-enabled RGBA8
 FBOs, bottom/top writeback, arbitrary constant-free RGB/Alpha factors, separate Add /
 Subtract / ReverseSubtract / Min / Max equations, dynamic blendColor, color write masks
-(deferred and per-draw), lazy pipeline caching, multi-draw contour reconciliation and raw
-non-opaque FBO alpha. Release GPU integration tests pass **15/15**.
+(deferred and per-draw), lazy pipeline caching, multi-draw contour reconciliation, raw
+non-opaque FBO alpha, and resident eight-bit stencil comparison/update through
+`Depth32FloatStencil8` when the adapter exposes it. Native stencil coverage includes all
+eight WebGL update operations, separate front/back state and masks, winding, depth-fail
+updates, seed/readback, and CPU contour replay. Release GPU integration tests pass
+**19/19**.
 
 Cold basic-material jobs can still lose to pipeline construction. The 160x90 basic smoke
 showed 7.487 ms warm GPU versus 22.455 ms CPU but a slower 15-frame total because the
@@ -60,7 +66,7 @@ first frame compiled pipelines. Performance is always reported at the measured b
 
 ## Canvas2D and visual quality
 
-The deterministic CPU WebRuntime headless suite passes **49/49**. Coverage added around
+The deterministic CPU WebRuntime headless suite passes **50/50**. Coverage added around
 the existing Blitz/TinySkia renderer includes:
 
 - source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,
@@ -119,7 +125,9 @@ corruption, eviction and atomic repair.
 
 ## Open gates before calling the whole goal complete
 
-1. Native GPU stencil test/update and depth-stencil offscreen formats.
+1. Extend native stencil beyond the blended, deferred default-canvas path to
+   stencil-only replacement, framebuffer-object stencil attachments and retained
+   per-draw compositor state.
 2. Broader browser APIs: shadows, filters, conic/off-center gradients, lossy WebP,
    multipart/streaming Blob behavior, complete DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.
