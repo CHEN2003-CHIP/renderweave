@@ -118,6 +118,16 @@ framebuffer attachments, general blend
 equations/topology edge handling, broader GLSL built-ins, WebGL2/WebGPU, GPU acceleration
 and a larger Three.js corpus.
 
+The fragment executor now compiles straight-line Naga functions to a flat instruction plan
+with pooled value registers and statically resolved places. A dependency pass caches pure
+uniform/constant operations and helper calls once per draw while recomputing varying inputs,
+texture samples and other dynamic results. Control flow, dynamic pointers and unsupported
+expressions fall back to the complete tree interpreter. On the 160x90 Three.js texture gate
+the new path reduces the 30-frame median from 944.68 ms to 375.31 ms with the same final
+pixel hash; the full Rust path is 426.42 ms versus 487.57 ms for the recorded Chrome
+SwiftShader boundary, while steady-state frames remain slower. General branches, loops and
+typed dynamic registers, plus the GPU backend and 1280x720 gate, remain open.
+
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers
 new layout damage. Canvas `drawImage` consumes both Canvas backing stores and standalone

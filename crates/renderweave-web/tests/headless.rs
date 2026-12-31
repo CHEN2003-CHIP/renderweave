@@ -1034,6 +1034,7 @@ fn webgl_context_clears_real_canvas_pixels_with_scissor_and_color_mask() {
     document
         .execute(
             r"
+            gl.disable(gl.DEPTH_TEST);
             const pixels = new Uint8Array(16 * 12 * 4);
             gl.readPixels(0, 0, 16, 12, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
             const inside = (5 * 16 + 5) * 4;

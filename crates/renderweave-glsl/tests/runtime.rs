@@ -31,6 +31,7 @@ fn executes_offset_and_color_uniforms_through_typed_ir() {
         void main() { gl_FragColor = tint; }
         "#,
     );
+    assert!(program.uses_compiled_fragment_path());
     assert_eq!(program.attribute_location("a_position"), Some(0));
     set(
         &mut program,
@@ -129,6 +130,7 @@ fn discard_returns_no_fragment_color() {
         "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
         "precision highp float; uniform float opacity; void main() { if (opacity < 0.0) discard; gl_FragColor = vec4(opacity); }",
     );
+    assert!(!program.uses_compiled_fragment_path());
     set(&mut program, "opacity", UniformValue::Float(-1.0));
     assert_eq!(program.execute_fragment([0.0; 4]).unwrap(), None);
 }
@@ -165,10 +167,72 @@ fn passes_varying_inputs_and_samples_bound_rgba_texture() {
             wrap_t: 0x812F,
         },
     )]);
+    assert!(program.uses_compiled_fragment_path());
+    let mut executor = program.fragment_executor(&textures).unwrap();
     assert_eq!(
-        program
-            .execute_fragment_with_inputs(&inputs, &textures, [0.0; 4])
-            .unwrap(),
+        executor.execute(&inputs, [0.0; 4]).unwrap(),
         Some([0.0, 0.0, 1.0, 1.0])
     );
+    let other = HashMap::from([("vUv".to_owned(), vec![0.25, 0.5])]);
+    assert_eq!(
+        executor.execute(&other, [0.0; 4]).unwrap(),
+        Some([1.0, 0.0, 0.0, 1.0])
+    );
+}
+
+#[test]
+fn compiled_fragment_cache_preserves_varying_results_through_helper_calls() {
+    let mut program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        uniform vec4 tint;
+        varying float vMix;
+        float curve(float x) { return x * x * 0.5 + tint.r; }
+        void main() { gl_FragColor = vec4(curve(vMix), tint.g, 0.25, 1.0); }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    set(
+        &mut program,
+        "tint",
+        UniformValue::FloatVector(vec![0.1, 0.2, 0.3, 1.0]),
+    );
+    let textures = HashMap::new();
+    let mut executor = program.fragment_executor(&textures).unwrap();
+    let first = executor
+        .execute(&HashMap::from([("vMix".to_owned(), vec![0.0])]), [0.0; 4])
+        .unwrap()
+        .unwrap();
+    let second = executor
+        .execute(&HashMap::from([("vMix".to_owned(), vec![1.0])]), [0.0; 4])
+        .unwrap()
+        .unwrap();
+    assert!((first[0] - 0.1).abs() < 1e-6);
+    assert!((second[0] - 0.6).abs() < 1e-6);
+    assert_eq!(first[1], second[1]);
+}
+
+#[test]
+fn compiled_uniform_color_updates_between_draws() {
+    let mut program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        "precision mediump float; uniform vec4 u_color; void main() { gl_FragColor = u_color; }",
+    );
+    assert!(program.uses_compiled_fragment_path());
+    let textures = HashMap::new();
+    for color in [[0.0, 0.0, 1.0, 1.0], [1.0, 0.0, 0.0, 1.0]] {
+        set(
+            &mut program,
+            "u_color",
+            UniformValue::FloatVector(color.to_vec()),
+        );
+        let mut executor = program.fragment_executor(&textures).unwrap();
+        for _ in 0..40 {
+            assert_eq!(
+                executor.execute(&HashMap::new(), [0.0; 4]).unwrap(),
+                Some(color)
+            );
+        }
+    }
 }

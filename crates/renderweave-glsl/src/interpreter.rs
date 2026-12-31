@@ -18,10 +18,10 @@ use crate::value::{Pointer, ScalarValue, Storage, Texture2D, Value, vector_len};
 const MAX_LOOP_ITERATIONS: usize = 1_000_000;
 
 pub(crate) struct Runtime<'a> {
-    globals: Vec<Value>,
+    pub(crate) globals: Vec<Value>,
     locals: Vec<Vec<Value>>,
     discarded: bool,
-    textures: &'a HashMap<u32, Texture2D<'a>>,
+    pub(crate) textures: &'a HashMap<u32, Texture2D<'a>>,
     frame_pools: HashMap<FrameKey, Vec<Frame>>,
 }
 
@@ -584,7 +584,7 @@ fn expression_label(expression: &Expression) -> &'static str {
     }
 }
 
-fn compose_value(
+pub(crate) fn compose_value(
     module: &Module,
     ty: Handle<naga::Type>,
     components: Vec<Value>,
@@ -658,7 +658,11 @@ fn compose_value(
     }
 }
 
-fn access_value(module: &Module, base: Value, index: usize) -> Result<Value, ShaderError> {
+pub(crate) fn access_value(
+    module: &Module,
+    base: Value,
+    index: usize,
+) -> Result<Value, ShaderError> {
     match base {
         Value::Pointer(mut pointer) => {
             pointer.path.push(index);
@@ -774,7 +778,11 @@ fn write_pointer(
     assign_path(target, &pointer.path, new_value)
 }
 
-fn assign_path(target: &mut Value, path: &[usize], new_value: Value) -> Result<(), ShaderError> {
+pub(crate) fn assign_path(
+    target: &mut Value,
+    path: &[usize],
+    new_value: Value,
+) -> Result<(), ShaderError> {
     let Some((&index, rest)) = path.split_first() else {
         *target = new_value;
         return Ok(());
@@ -852,7 +860,7 @@ fn slot_kind(slot: ScalarValue) -> ScalarKind {
     }
 }
 
-fn convert_scalar(value: Value, target: Scalar) -> Value {
+pub(crate) fn convert_scalar(value: Value, target: Scalar) -> Value {
     match value {
         Value::Scalar(value) => Value::Scalar(value.convert(target)),
         Value::Vector(values) => Value::Vector(
@@ -865,7 +873,7 @@ fn convert_scalar(value: Value, target: Scalar) -> Value {
     }
 }
 
-fn unary(operator: UnaryOperator, value: Value) -> Result<Value, ShaderError> {
+pub(crate) fn unary(operator: UnaryOperator, value: Value) -> Result<Value, ShaderError> {
     match value {
         Value::Scalar(value) => Ok(Value::Scalar(unary_scalar(operator, value))),
         Value::Vector(values) => Ok(Value::Vector(
@@ -909,7 +917,11 @@ fn unary_scalar(operator: UnaryOperator, value: ScalarValue) -> ScalarValue {
     }
 }
 
-fn binary(operator: BinaryOperator, left: Value, right: Value) -> Result<Value, ShaderError> {
+pub(crate) fn binary(
+    operator: BinaryOperator,
+    left: Value,
+    right: Value,
+) -> Result<Value, ShaderError> {
     if matches!(operator, BinaryOperator::Multiply) {
         return multiply(left, right);
     }
@@ -1205,7 +1217,7 @@ fn multiply(left: Value, right: Value) -> Result<Value, ShaderError> {
     }
 }
 
-fn select(condition: Value, accept: Value, reject: Value) -> Result<Value, ShaderError> {
+pub(crate) fn select(condition: Value, accept: Value, reject: Value) -> Result<Value, ShaderError> {
     match condition {
         Value::Scalar(value) => Ok(if value.as_bool() { accept } else { reject }),
         Value::Vector(conditions) => match (accept, reject) {
@@ -1236,7 +1248,10 @@ fn select(condition: Value, accept: Value, reject: Value) -> Result<Value, Shade
 }
 
 #[allow(clippy::cast_possible_truncation)]
-fn sample_texture(texture: &Texture2D<'_>, coordinate: &[f32]) -> Result<Value, ShaderError> {
+pub(crate) fn sample_texture(
+    texture: &Texture2D<'_>,
+    coordinate: &[f32],
+) -> Result<Value, ShaderError> {
     if texture.width == 0
         || texture.height == 0
         || texture.pixels.len() < texture.width as usize * texture.height as usize * 4
@@ -1339,7 +1354,7 @@ fn fetch_rgba(texture: &Texture2D<'_>, x: i32, y: i32, wrap_s: u32, wrap_t: u32)
     std::array::from_fn(|channel| f32::from(texture.pixels[index + channel]) / 255.0)
 }
 
-fn relational(function: RelationalFunction, value: Value) -> Result<Value, ShaderError> {
+pub(crate) fn relational(function: RelationalFunction, value: Value) -> Result<Value, ShaderError> {
     let bools = match &value {
         Value::Scalar(value) => vec![value.as_bool()],
         Value::Vector(values) => values.iter().map(|value| value.as_bool()).collect(),
@@ -1375,7 +1390,7 @@ fn relational(function: RelationalFunction, value: Value) -> Result<Value, Shade
     })
 }
 
-fn math(
+pub(crate) fn math(
     function: MathFunction,
     arg: Value,
     arg1: Option<Value>,
@@ -1666,7 +1681,10 @@ fn float_result(shape: &Value, values: &[f32]) -> Result<Value, ShaderError> {
     }
 }
 
-fn eval_global_expr(module: &Module, handle: Handle<Expression>) -> Result<Value, ShaderError> {
+pub(crate) fn eval_global_expr(
+    module: &Module,
+    handle: Handle<Expression>,
+) -> Result<Value, ShaderError> {
     match &module.global_expressions[handle] {
         Expression::Literal(literal) => Ok(Value::Scalar(
             ScalarValue::from_literal(*literal)

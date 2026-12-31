@@ -7,6 +7,7 @@ use thiserror::Error;
 use crate::interpreter::{Runtime, create_runtime, execute_entry, run_entry};
 use crate::translate::legacy_glsl_to_vulkan;
 use crate::value::{Texture2D, UniformValue, Value, vector_len};
+use crate::vm::{CompiledProgram, Executor as VmExecutor};
 
 /// Pipeline stage of a WebGL shader object.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -253,7 +254,12 @@ pub struct VertexOutput {
 /// for every fragment.
 pub struct FragmentExecutor<'a> {
     program: &'a Program,
-    runtime: Runtime<'a>,
+    backend: FragmentBackend<'a>,
+}
+
+enum FragmentBackend<'a> {
+    Interpreter(Runtime<'a>),
+    Compiled(VmExecutor<'a>),
 }
 
 impl FragmentExecutor<'_> {
@@ -265,9 +271,20 @@ impl FragmentExecutor<'_> {
         frag_coord: [f32; 4],
     ) -> Result<Option<[f32; 4]>, ShaderError> {
         let _ = frag_coord;
-        let entry = &self.program.fragment.module.entry_points[0];
         let args = fragment_arguments(&self.program.fragment, inputs)?;
-        let output = run_entry(&mut self.runtime, &self.program.fragment.module, args)?;
+        let output = match &mut self.backend {
+            FragmentBackend::Interpreter(runtime) => {
+                run_entry(runtime, &self.program.fragment.module, args)?
+            }
+            FragmentBackend::Compiled(executor) => {
+                let module = &self.program.fragment.module;
+                let plan = self.program.fragment_plan.as_ref().ok_or_else(|| {
+                    ShaderError::Runtime("fragment plan is unavailable".to_owned())
+                })?;
+                executor.run_entry(module, plan, module.functions.len(), args)?
+            }
+        };
+        let entry = &self.program.fragment.module.entry_points[0];
         fragment_color(&self.program.fragment, entry, output)
     }
 }
@@ -328,6 +345,7 @@ pub struct Program {
     attributes: Vec<AttributeInfo>,
     uniforms: Vec<UniformInfo>,
     uniform_values: Vec<Option<UniformValue>>,
+    fragment_plan: Option<CompiledProgram>,
 }
 
 impl Program {
@@ -406,12 +424,16 @@ impl Program {
             }
         }
         let uniform_values = vec![None; uniforms.len()];
+        let fragment = fragment.clone_for_link();
+        let fragment_plan =
+            crate::vm::compile(&fragment.module, &fragment.module.entry_points[0].function);
         Ok(Self {
             vertex: vertex.clone_for_link(),
-            fragment: fragment.clone_for_link(),
+            fragment,
             attributes,
             uniforms,
             uniform_values,
+            fragment_plan,
         })
     }
 
@@ -423,6 +445,14 @@ impl Program {
     /// Reflected program uniforms ordered by their stable location index.
     pub fn uniforms(&self) -> &[UniformInfo] {
         &self.uniforms
+    }
+
+    /// Whether fragment draws use the compiled straight-line execution plan.
+    ///
+    /// A `false` result means the linked fragment stage retains the complete tree-walking
+    /// interpreter, for example because it contains control flow or dynamic pointer access.
+    pub const fn uses_compiled_fragment_path(&self) -> bool {
+        self.fragment_plan.is_some()
     }
 
     /// Stable location index for `name`, or `None` when no such uniform was declared.
@@ -561,9 +591,17 @@ impl Program {
         textures: &'a HashMap<u32, Texture2D<'a>>,
     ) -> Result<FragmentExecutor<'a>, ShaderError> {
         let runtime = create_runtime(self, &self.fragment, textures)?;
+        let backend = if self.fragment_plan.is_some() {
+            FragmentBackend::Compiled(VmExecutor::new(
+                runtime,
+                self.fragment.module.functions.len() + 1,
+            ))
+        } else {
+            FragmentBackend::Interpreter(runtime)
+        };
         Ok(FragmentExecutor {
             program: self,
-            runtime,
+            backend,
         })
     }
 }

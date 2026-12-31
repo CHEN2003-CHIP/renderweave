@@ -1,9 +1,9 @@
-# Three.js textured page: Rust interpreter vs Chrome SwiftShader
+# Three.js textured page: Rust GLSL execution vs Chrome SwiftShader
 
 Measured on the shared Windows x86-64 workstation. This probe deliberately compares a
-small, same-workload Three.js page to expose the cost of the new general GLSL interpreter.
-It is a negative throughput result for the Rust interpreter, with clear startup and memory
-wins. It is not a HyperFrames CLI or GPU-backed Chrome comparison.
+small, same-workload Three.js page across successive Rust GLSL executors. It records a
+negative result for the original tree-walking interpreter and the measured effect of two
+hot-path changes. It is not a HyperFrames CLI or GPU-backed Chrome comparison.
 
 ## Shared workload
 
@@ -13,8 +13,9 @@ wins. It is not a HyperFrames CLI or GPU-backed Chrome comparison.
 - 160x90 output, 30 frames at 10 fps (3 seconds).
 - Pinned Three.js 0.160.0 module with SHA-256
   `76dea8151bc9352aef3528b4262e249b2604f62543828328db978d060d61a495`.
-- Rust: release `rw-web-three-bench`, Naga 31 typed IR, scalar Rust interpreter, per-pixel
-  fragment evaluation, RGBA8 sampler and Vello/Blit canvas composition.
+- Rust: release `rw-web-three-bench`, Naga 31 typed IR, Rust fragment evaluation, RGBA8
+  sampler and Vello/Blit canvas composition. The current executor compiles straight-line
+  functions to a flat plan and retains the complete interpreter as its fallback.
 - Chrome: installed Chrome 159, `--headless=new`, ANGLE SwiftShader software WebGL, fresh
   profile. Each frame executes the same JS function and forces WebGL completion with a
   synchronous `gl.readPixels` of one pixel. No PNG encoding or CDP screenshot is in the
@@ -82,20 +83,69 @@ frames. The remaining gap is scalar IR dispatch, not allocation of vector storag
 per-draw interpreter state; increasing resolution still increases the gap with covered
 pixels.
 
+## After straight-line fragment plans and invariant caching
+
+The fragment stage now has a second execution backend:
+
+- Naga expressions in straight-line functions compile to a flat `Op` list with pooled
+  value registers and direct local/global places. Static pointer access is resolved at
+  compile time. Functions with control flow, dynamic pointers or an unsupported expression
+  fail compilation as a unit and continue through the original interpreter.
+- A dependency pass distinguishes values that depend on stage inputs, private globals,
+  derivatives or texture samples from values that only depend on uniforms and constants.
+  Invariant value-producing operations and pure helper calls are evaluated once in the
+  pooled frame and reused for later fragments of the same draw. Results with side effects
+  and dynamic operands are never cached.
+- `Program::uses_compiled_fragment_path()` exposes the selected path for verification.
+  Regression tests force the same shader through multiple varying and texture inputs,
+  including a helper call, and also verify that a shader containing control flow reports
+  the interpreter fallback.
+
+Three sequential release trials of the final rebuilt binary produced:
+
+| Rust trial | Init | 30 frames | Init + frames | Final pixel hash |
+|---:|---:|---:|---:|---|
+| 1 | 54.27 ms | 376.28 ms | 430.55 ms | `15bc5f018ee50dee` |
+| 2 | 51.11 ms | 375.31 ms | 426.42 ms | `15bc5f018ee50dee` |
+| 3 | 60.01 ms | 362.95 ms | 422.97 ms | `15bc5f018ee50dee` |
+
+| Median comparison | Before (`eb24e12`) | Current | Result |
+|---|---:|---:|---|
+| Initialization | 58.08 ms | 54.27 ms | **1.07x faster** |
+| 30 textured frames | 944.68 ms | 375.31 ms | **2.52x faster** |
+| Init + 30 frames | 1002.76 ms | 426.42 ms | **2.35x faster** |
+
+The render loop fell by **60.3%** and total Rust time fell by **57.5%**, with the same
+final FNV-1a hash and 30 distinct frames in every trial. A held release trial measured
+26,193,920 bytes (26.19 MB) `PeakWorkingSet64`, about 7.6% above the pre-plan 24.35 MB
+sample, reflecting the compiled plans and dependency metadata.
+
+| Median comparison on this small fixture | Rust | Chrome SwiftShader | Result |
+|---|---:|---:|---|
+| Initialization | 54.27 ms | 401.35 ms | Rust **7.40x faster** |
+| 30 textured frames | 375.31 ms | 86.48 ms | Rust **4.34x slower** |
+| Init + 30 frames | 426.42 ms | 487.57 ms | Rust **1.14x faster** |
+| Peak working set | 26.19 MB | 626.60 MB | **23.93x lower** |
+
+Rust now wins end-to-end on this deliberately small fixture because its startup is short,
+while SwiftShader remains much faster in steady-state textured frames. The Chrome and
+Rust memory boundaries still differ. This changes no claim about larger pages,
+HyperFrames projects, GPU-backed Chrome or token savings.
+
 ## Interpretation
 
 The general Rust IR path is valuable for deterministic execution, low memory and
 compatibility bring-up. It is not yet a performance replacement for a compiled shader
-GPU path. The reusable session removed whole-runtime allocation and inline values removed
-small vector/matrix allocation, but every pixel still walks typed IR one expression at a
-time. The next performance work is therefore explicit:
+GPU path. The straight-line plan and invariant cache now cover the common
+uniform/texture shader path in this fixture; control-flow functions, dynamic pointers and
+dynamic expressions still use either the tree interpreter or typed `Value` operations.
+The next performance work is therefore explicit:
 
-1. lower generated shader programs to a compact bytecode/register form with tight numeric
-   registers, so dispatch does not match full `Value` trees on every expression;
-2. evaluate constant/helper subgraphs once per draw where their inputs are invariant;
-3. move coverage, interpolation and fragments to a reusable GPU backend over the same
+1. extend the compiled form to branches, loops, dynamic indexing and typed numeric
+   registers so dynamic fragments stop boxing scalar/vector `Value`s on every operation;
+2. move coverage, interpolation and fragments to a reusable GPU backend over the same
    validated shader IR, retaining the CPU path as the deterministic fallback;
-4. rerun this exact 160x90 gate and then a 1280x720 gate before publishing a general
+3. rerun this exact 160x90 gate and then a 1280x720 gate before publishing a general
    Three.js speed claim.
 
 The existing verified speed claims remain the native scene cache/edit path and the GSAP

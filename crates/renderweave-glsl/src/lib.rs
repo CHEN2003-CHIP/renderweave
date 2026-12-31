@@ -17,6 +17,7 @@ mod interpreter;
 mod program;
 mod translate;
 mod value;
+mod vm;
 
 pub use program::{
     AttributeInfo, FragmentExecutor, Program, Shader, ShaderError, ShaderStage, UniformInfo,
