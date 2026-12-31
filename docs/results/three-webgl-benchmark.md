@@ -648,9 +648,18 @@ shadow samplers remain open.
 The final combined material gate feeds a 2x2 nearest RGBA `DataTexture` through a
 `MeshStandardMaterial` with roughness/metalness and directional lighting. This exercises
 `vMapUv`, the non-comparison sampler binding, texture upload and the PBR light structs in
-one draw. CPU and GPU+reconcile produced zero differing pixels across three 160x90
-frames. The passing real-Three.js corpus is now 10 scenarios; shadow maps and comparison
-samplers are the next material boundary.
+one draw. With lights enabled, CPU and GPU+reconcile differ at 273 / 273 / 287 pixels by
+at most one level across three 160x90 frames. The earlier all-black probe was rejected
+because it lacked lights; only the corrected fixture is reported here. The passing
+real-Three.js corpus is now 10 scenarios.
+
+A lit normal-map probe is not admitted. With a steep 2x2 normal texture, CPU/GPU differ
+at 1,310 / 1,297 / 1,302 pixels by up to 39 levels. CPU single-point derivatives are
+currently zero, so it cannot build Three.js's screen-space tangent frame. A Chrome
+SwiftShader screenshot oracle on frame three differs from both sides substantially
+(CPU PSNR 18.24 dB, GPU 16.98 dB with 2,581 differing pixels each), so GPU normal-map
+semantics also require investigation rather than being declared correct. Shadow maps,
+normal-map derivatives and comparison samplers are the next material boundary.
 
 ## Rejected GPU changes and the admission boundary
 

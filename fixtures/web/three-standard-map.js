@@ -37,6 +37,10 @@ function setupThreeBench(THREE, canvas, width, height) {
 
   const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0.2 });
   const mesh = new THREE.Mesh(geometry, material);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+  const light = new THREE.DirectionalLight(0xffffff, 2.0);
+  light.position.set(1, 0, 1);
+  scene.add(light);
   scene.add(mesh);
 
   const renderAt = seconds => {

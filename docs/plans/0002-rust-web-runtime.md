@@ -214,10 +214,12 @@ of mutable private globals in the reused CPU runtime. Runtime creation now snaps
 post-uniform global defaults, evaluates global initializers and restores the snapshot at
 each interpreter/VM entry call. Physical clearcoat consequently matches GPU within one
 level (202/200/196 differing pixels) and passes the real Three.js gate. Shadows/shadow
-samplers, WebGL2 and broader public corpora remain open. A textured Standard PBR gate
-combines DataTexture sampling, `vMapUv`, non-comparison sampler bindings and light
-structs with zero differing CPU/GPU pixels across three frames; the passing corpus is
-now ten scenarios. End-to-end batching, persistent
+samplers, WebGL2 and broader public corpora remain open. A lit textured Standard PBR
+gate combines DataTexture sampling, `vMapUv`, non-comparison sampler bindings and light
+structs with at most one-level CPU/GPU differences; the passing corpus is now ten
+scenarios. Normal mapping is a measured failure: CPU derivatives are zero and both CPU
+and GPU diverge from a Chrome oracle on the steep normal fixture, so it is not admitted.
+End-to-end batching, persistent
 resources that beat reallocation and native GPU stencil/partial-depth pipelines also
 remain open.
 An `Rgba8Unorm` fast-target experiment was also reverted: despite half the readback bytes,

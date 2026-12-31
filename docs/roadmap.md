@@ -40,8 +40,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   within one-level rounding. PhysicalMaterial exposed private-global leakage between
   reused CPU fragment invocations; resetting initialized globals per invocation brings
   clearcoat within one-level CPU/GPU agreement and adds a passing Physical gate.
-  Textured Standard PBR with `vMapUv`, a non-comparison sampler and light structs is
-  pixel-exact across three CPU/GPU frames; the passing corpus now has ten scenarios.
+  Textured Standard PBR with `vMapUv`, a non-comparison sampler and light structs stays
+  within one-level CPU/GPU rounding; the passing corpus now has ten scenarios. Normal
+  maps remain excluded after CPU-zero-derivative and Chrome-oracle discrepancies.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer
