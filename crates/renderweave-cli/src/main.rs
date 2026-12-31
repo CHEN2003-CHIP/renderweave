@@ -120,6 +120,10 @@ enum Command {
         audio: Option<PathBuf>,
     },
     /// Apply a transactional semantic node patch and emit compact evidence JSON.
+    #[command(
+        long_about = "Apply one atomic semantic node patch and emit compact JSON evidence.",
+        after_help = "PATCH JSON: a JSON object with required string 'id' and one or more changed fields.\n\nExample:\n  {\"id\":\"accent\",\"fill\":[0,200,255,255]}\n\nFields: fill [r,g,b,a]; opacity number; x, y, width, height numbers;\ntranslate and opacity_track objects; text object; clear_text, clear_translate\nand clear_opacity_track booleans. Omitted fields stay unchanged."
+    )]
     Patch {
         #[arg(long)]
         scene: PathBuf,
@@ -129,6 +133,10 @@ enum Command {
         output: PathBuf,
     },
     /// Apply an atomic array of semantic node patches.
+    #[command(
+        long_about = "Apply a JSON array of NodePatch objects as one validated transaction.",
+        after_help = "Example:\n  [{\"id\":\"accent\",\"fill\":[0,200,255,255]}]\n\nEach object accepts the fields shown by 'rweave patch --help'."
+    )]
     PatchBatch {
         #[arg(long)]
         scene: PathBuf,

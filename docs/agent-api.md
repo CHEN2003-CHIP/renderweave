@@ -37,6 +37,16 @@ Fixed Codex runtime context accounts for roughly 14.2k cached input tokens per t
 This single small edit excludes tool calls and retries and does not establish general
 token savings across projects or models.
 
+A second three-trial comparison required real workspace tools and final artifacts. Native
+agents created a patch, invoked `rweave patch` and checked the result; the baseline edited
+the HyperFrames project with tools and saved `result.html`. All six runs succeeded. Native
+patch used a median 94,092 total and 816 output tokens with 7 tool calls and 20.6 s;
+HyperFrames editing used 74,002 total and 878 output with 5 calls and 23.4 s. Native output
+was 7.1% smaller and wall time 12.0% faster, but total tokens were 27.1% larger. The CLI
+now exposes NodePatch fields and examples in `rweave patch --help`, removing a diagnostic
+binary reverse-engineering loop, but total-token savings in real tool workflows remain
+unproven. See [`results/tool-trials.md`](results/tool-trials.md).
+
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
 `opacity_track` and `text`; multiple fields on one node apply atomically. Text content,
 font size, colour, alignment and line height are validated by the native IR. Animation track

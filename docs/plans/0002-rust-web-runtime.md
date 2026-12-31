@@ -245,4 +245,9 @@ versus 15,203 total and 424 output for rewriting the equivalent HyperFrames HTML
 Fixed Codex context dominates total input, so the measured total reduction is 4.2% while
 output falls 80.0%. These values cover one tiny no-tool edit. The arbitrary-HTML Rust
 runtime itself still has no token advantage evidence; multi-file tool workflows, retries,
-multiple models and rendering success remain required before a general token claim.
+multiple models and rendering success remain required before a general token claim. The
+first real workspace-tool follow-up succeeded 6/6 but used 94,092 total tokens for native
+patch versus 74,002 for direct HyperFrames editing: output was 7.1% smaller and wall time
+12% faster, while total tokens were 27.1% larger. Exposing the patch schema in CLI help
+removed a costly binary-discovery loop, but structured MCP input and fewer verification
+round trips are still required before claiming end-to-end token savings.

@@ -21,6 +21,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   cached and uncached input, output, reasoning tokens and wall time.
 - Opt-in wgpu/Vulkan fragment prototype over validated Naga IR: restricted opaque
   single-triangle state, explicit CPU fallback, 1280x720 throughput and SSIM/PSNR measured.
+- No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
+  negative result for total tokens and identified patch-schema discoverability as a cost.
 - Ubuntu, Windows and macOS CI plus a dedicated real-FFmpeg job.
 
 ## Next engineering gates
@@ -35,8 +37,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 6. Chromium compatibility backend with pinned fonts/renderer and conformance corpus.
 7. Repeat the initial same-size HyperFrames comparison across larger fixtures and matched
    visual/codec quality, then add the pinned Chromium backend itself.
-8. Expand model trials beyond one tiny fill edit to multi-file projects, tool calls,
-   retries, several models and rendering success as well as token usage.
+8. After the negative real-tool token result, expose compact structured patch tools and
+   receipts directly, remove verification round trips, then repeat across multi-file
+   projects, retries, several models and rendering success.
 9. Extend the GPU fragment prototype to blend/depth/stencil/masks, multiple draws,
    persistent pipelines/resources, broader conformance corpus and dedicated VRAM metrics.
 

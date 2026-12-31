@@ -71,6 +71,12 @@ cargo run --release -q -p renderweave-cli -- render-html \
   **15,203 / 424**，即总 token 降 **4.2%**、输出 token 降 **80.0%**，墙钟约快
   **2.03×**。固定 Codex 上下文约 14.2k cached input；这是单一小编辑结果，尚不代表
   多文件、工具调用、重试或多模型普遍收益。
+- 真实工具流程的三轮对照没有复现总 token 收益：原生代理需创建 patch、运行
+  `rweave patch` 并核对结果，中位 **94,092 总 token / 816 输出 / 7 次工具调用 /
+  20.6 秒**；直接编辑 HyperFrames 文件为 **74,002 / 878 / 5 次 / 23.4 秒**。原生方案
+  输出 token 少 **7.1%**、墙钟快 **12.0%**，但总 token 多 **27.1%**。补齐 CLI schema
+  帮助前的一次诊断曾耗费 328,155 token 逆向二进制；修复后工具轮次和用量显著下降，
+  但正式工具试验仍是负的总量结果。
 
 **适用边界**
 
@@ -402,6 +408,16 @@ cached input tokens per run are fixed Codex context. This single tiny no-tool ed
 not establish multi-file, retry, rendering-success or cross-model savings; raw usage is
 in [the token trial report](docs/results/token-trials.md).
 
+A real workspace-tool follow-up did **not** preserve that total-token advantage. Across
+three successful runs per arm, native agents creating a patch, invoking `rweave patch`
+and checking the result used a median **94,092 total / 816 output tokens, 7 tool calls and
+20.6 s**. Directly editing the HyperFrames project used **74,002 / 878, 5 calls and
+23.4 s**. Native output tokens were 7.1% lower and wall time 12.0% faster, but total
+tokens were **27.1% higher**. Adding the patch schema to `rweave patch --help` removed a
+diagnostic binary reverse-engineering loop that had consumed 328,155 tokens, but the
+formal tool result remains negative. Raw runs and scope are in the
+[tool-trial report](docs/results/tool-trials.md).
+
 ### Workspace
 
 The repository is split by invariant boundary:
@@ -417,6 +433,9 @@ The repository is split by invariant boundary:
 | `renderweave-mcp` | stdio MCP adapter with workspace-root confinement |
 | `renderweave-cli` | Human/agent command line, diagnostics and schema export |
 | `renderweave-bench` | Reproducible performance and tokenizer measurements |
+| `renderweave-glsl` | GLSL ES lifting, Naga typed IR, compiled/interpreter CPU and opt-in wgpu fragment backends |
+| `renderweave-script` | QuickJS execution with explicit virtual clock and timer/microtask queues |
+| `renderweave-web` | Headless Blitz/Vello HTML runtime, DOM bridge, Canvas 2D and WebGL adapters |
 
 ### Quality and reproducibility
 
