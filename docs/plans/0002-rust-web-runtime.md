@@ -758,8 +758,9 @@ Rust exposes the active TinySkia transform back to JS, so getTransform,
 currentTransform, matrix-object setTransform/transform and CanvasPattern.setTransform use
 the same six coefficients. A rendered-frame test maps a translated/scaled rectangle into
 device space and verifies pixels; composition, inverse, rotation and immutability are
-also asserted. The deterministic headless suite passes 40/40. Full projective/3D methods,
-string setMatrixValue and non-Z rotations remain explicit gaps. Evidence is in
+also asserted. setMatrixValue now parses CSS matrix()/affine matrix3d() strings and
+rejects non-affine 3D/projective values. Full projective/3D methods and non-Z rotations
+remain explicit gaps. Evidence is in
 `docs/results/dommatrix-canvas-transforms.md`; no performance or token claim is added.
 DOMPoint and DOMPointReadOnly now accompany the matrix types with 2D matrixTransform,
 fromPoint, JSON fields and DOMPoint instances returned by matrix point transforms.

@@ -19,6 +19,10 @@ numeric arguments.
 - Mutable `DOMMatrix` implements `translateSelf`, `scaleSelf`, `rotateSelf`,
   `multiplySelf` and `invertSelf`. Scale origins are honored. Singular inverse matrices
   become NaN entries rather than silently returning identity.
+- `DOMMatrix.setMatrixValue()` parses comma/whitespace-separated `matrix(a,b,c,d,e,f)` and
+  affine `matrix3d(...)` strings, returns `this`, and validates exact field counts and
+  finite values. Non-affine 3D/projective matrix3d values raise `NotSupportedError`;
+  malformed strings raise `SyntaxError`.
 - Composition follows DOMMatrix semantics: `translate(10,20).scale(2,3)` maps point
   `(1,1)` to `(12,23)`. Basic 2D Z-axis rotation is supported; nonzero X/Y 3D rotation is
   explicit `NotSupportedError` because the current Canvas surface is strictly 2D.
@@ -38,8 +42,8 @@ asserts rendered-frame pixels at `(12,22)` red and `(9,22)` background. It also 
 the matrix to a CanvasPattern and resets via `currentTransform = new DOMMatrix()`. Point
 checks require DOMPoint instances, `DOMPointReadOnly.fromPoint`, z/w defaults and
 `DOMPoint.matrixTransform` results. The complete deterministic WebRuntime headless suite
-currently passes **46/46**.
+currently passes **48/48**.
 
 This stage is browser API interoperability and visual transform coverage; it adds no
-release-performance or token claim. Full perspective/3D matrix methods, string
-`setMatrixValue`, and projective `transformPoint` remain outside the current 2D surface.
+release-performance or token claim. Full perspective/3D matrix methods and projective
+`transformPoint` remain outside the current 2D surface.

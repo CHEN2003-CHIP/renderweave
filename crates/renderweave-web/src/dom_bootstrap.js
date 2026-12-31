@@ -598,6 +598,18 @@ class __RWDOMMatrixReadOnly {
 
 class __RWDOMMatrix extends __RWDOMMatrixReadOnly {
     __assign(values) { this.__values = values.map(Number); return this; }
+    setMatrixValue(source) {
+        const match = /^\s*(matrix|matrix3d)\((.*)\)\s*$/i.exec(String(source));
+        if (!match) { const error = new Error('invalid DOMMatrix string'); error.name = 'SyntaxError'; throw error; }
+        const body = match[2].trim(), entries = body === '' ? [] : body.split(/[\s,]+/);
+        const count = match[1].toLowerCase() === 'matrix' ? 6 : 16;
+        if (entries.length !== count || entries.some(entry => entry === '' || !Number.isFinite(Number(entry)))) { const error = new Error('invalid DOMMatrix values'); error.name = 'SyntaxError'; throw error; }
+        const values = entries.map(Number);
+        if (count === 6) return this.__assign(values);
+        const affine = values[2] === 0 && values[3] === 0 && values[6] === 0 && values[7] === 0 && values[8] === 0 && values[9] === 0 && values[10] === 1 && values[11] === 0 && values[14] === 0 && values[15] === 1;
+        if (!affine) { const error = new Error('3D or projective DOMMatrix values are not supported'); error.name = 'NotSupportedError'; throw error; }
+        return this.__assign([values[0], values[1], values[4], values[5], values[12], values[13]]);
+    }
     translateSelf(x, y, z = 0) { return this.__assign(this.__multiply({ __values: [1, 0, 0, 1, Number(x), Number(y)] })); }
     scaleSelf(scaleX = 1, scaleY = scaleX, scaleZ = 1, originX = 0, originY = 0, originZ = 0) {
         if (originX || originY) this.translateSelf(originX, originY, originZ);

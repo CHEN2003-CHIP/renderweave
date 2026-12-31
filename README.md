@@ -601,6 +601,8 @@ profiles or unrelated Chromium services:
   `DOMMatrix` and `DOMMatrixReadOnly` now provide the 2D affine constructor, translate,
   scale, rotate, multiply, inverse, point-transform and float serializers used by Canvas
   libraries. DOMPoint/DOMPointReadOnly add typed points with matrixTransform/fromPoint.
+  DOMMatrix.setMatrixValue parses CSS matrix() and affine matrix3d() strings while
+  rejecting 3D/projective values explicitly.
   `ctx.getTransform()`, `currentTransform`, matrix-object setTransform/
   transform and pattern.setTransform interoperate with the Rust TinySkia transform. The
   CPU suite currently passes **48/48**; evidence is in

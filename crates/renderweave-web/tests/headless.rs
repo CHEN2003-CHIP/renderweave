@@ -2789,6 +2789,14 @@ fn dommatrix_interoperates_with_canvas_transforms_and_patterns() {
             r"
             const identity = new DOMMatrix();
             if (!identity.isIdentity || !identity.is2D || identity.m11 !== 1 || identity.m22 !== 1) throw new Error('identity matrix');
+            const parsedMatrix = new DOMMatrix().setMatrixValue('matrix(2, 0, 0, 3, 10, 20)');
+            if (parsedMatrix.a !== 2 || parsedMatrix.d !== 3 || parsedMatrix.e !== 10 || parsedMatrix.f !== 20) throw new Error('CSS matrix parsing');
+            parsedMatrix.setMatrixValue('matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1)');
+            if (!parsedMatrix.isIdentity) throw new Error('2D matrix3d parsing');
+            let badMatrix = false, projective = false;
+            try { new DOMMatrix().setMatrixValue('matrix(1,2,3)'); } catch (error) { badMatrix = error.name === 'SyntaxError'; }
+            try { new DOMMatrix().setMatrixValue('matrix3d(1,0,0,1, 0,1,0,0, 0,0,1,0, 0,0,0,1)'); } catch (error) { projective = error.name === 'NotSupportedError'; }
+            if (!badMatrix || !projective) throw new Error('matrix string error types');
             const matrix = new DOMMatrix().translate(10, 20).scale(2, 3);
             const point = matrix.transformPoint({ x: 1, y: 1 });
             if (!(point instanceof DOMPoint) || point.x !== 12 || point.y !== 23) throw new Error('matrix composition: ' + JSON.stringify(point));

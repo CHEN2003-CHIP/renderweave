@@ -222,7 +222,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   WebRuntime headless suite passes 40/40. Evidence is in
   `docs/results/dommatrix-canvas-transforms.md`; no new performance or token claim.
   DOMPoint/DOMPointReadOnly extend the geometry layer with fromPoint, matrixTransform,
-  serialization and standard DOMPoint return values from DOMMatrix.transformPoint.
+  serialization and standard DOMPoint return values from DOMMatrix.transformPoint;
+  setMatrixValue parses CSS matrix()/affine matrix3d() strings.
 - Canvas2D roundRect builds closed rounded subpaths from scalar/1-4 corner radii,
   shorthand expansion and automatic overlap scaling, reusing cubic-Bézier ellipse
   segments and all ordinary fill/stroke paint state. Rounded and sharp corner pixels are
