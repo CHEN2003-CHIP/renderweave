@@ -1,0 +1,45 @@
+{
+  "benchmark": "renderweave-gpu-batch-v1",
+  "environment": {
+    "platform": "Windows x86-64",
+    "adapter": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "backend": "Vulkan",
+    "executable": "target/release/examples/gpu-batch-bench.exe",
+    "cargo_feature": "gpu"
+  },
+  "workload": {
+    "width": 1280,
+    "height": 720,
+    "frames": 30,
+    "draws_per_frame": 8,
+    "total_draws": 240,
+    "shader": "opaque uniform-color fragment over a full-viewport triangle",
+    "warmup": "one untimed render or batch before each process timing",
+    "batch": "one command encoder, one queue submission, all readbacks mapped, one device wait; same-size color/depth attachments reused sequentially"
+  },
+  "paired_observations": [
+    {
+      "single_ms": 8123.623,
+      "batch_ms": 7746.948,
+      "checksum": "4f19ac0b3b8275d5"
+    },
+    {
+      "single_ms": 8296.424,
+      "batch_ms": 7769.833,
+      "checksum": "4f19ac0b3b8275d5"
+    },
+    {
+      "single_ms": 7991.735,
+      "batch_ms": 7805.727,
+      "checksum": "4f19ac0b3b8275d5"
+    }
+  ],
+  "summary": {
+    "single_ms_median": 8123.623,
+    "batch_ms_median": 7769.833,
+    "speedup": 1.0455,
+    "latency_reduction_percent": 4.3551,
+    "checksum_equal": true
+  },
+  "interpretation": "The low-level API reduces submission and synchronization overhead by about 4.4% on this uniform full-screen workload. It remains experimental and is not connected to WebRuntime draw scheduling, so this is not an end-to-end Three.js or WebGL speedup claim."
+}

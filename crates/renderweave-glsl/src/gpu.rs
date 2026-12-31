@@ -412,6 +412,207 @@ struct GpuResources {
     _samples: Vec<Sampler>,
 }
 
+struct PendingGpuFrame {
+    readback: Buffer,
+    width: u32,
+    height: u32,
+    padded: u32,
+    depth_padded: u32,
+    readback_size: u32,
+}
+
+struct GpuBatchTarget {
+    width: u32,
+    height: u32,
+    color: Texture,
+    color_view: wgpu::TextureView,
+    depth: Texture,
+    depth_view: wgpu::TextureView,
+}
+
+impl PendingGpuFrame {
+    fn decode(&self) -> Option<GpuFrame> {
+        let slice = self.readback.slice(..);
+        let mapped = slice.get_mapped_range().ok()?;
+        let mut pixels = Vec::with_capacity(
+            usize::try_from(self.width.checked_mul(self.height)?.checked_mul(4)?).ok()?,
+        );
+        for row in 0..self.height as usize {
+            let start = row.checked_mul(self.padded as usize)?;
+            let end = start.checked_add(self.width as usize * 8)?;
+            let row_bytes = mapped.get(start..end)?;
+            for components in row_bytes.chunks_exact(2) {
+                pixels.push(
+                    f16::from_bits(u16::from_ne_bytes([components[0], components[1]])).to_f32(),
+                );
+            }
+        }
+        let mut depths =
+            Vec::with_capacity(usize::try_from(self.width.checked_mul(self.height)?).ok()?);
+        for row in 0..self.height as usize {
+            let start =
+                self.readback_size as usize + row.checked_mul(self.depth_padded as usize)?;
+            let end = start.checked_add(self.width as usize * 4)?;
+            for value in mapped.get(start..end)?.chunks_exact(4) {
+                depths.push(f32::from_ne_bytes([value[0], value[1], value[2], value[3]]));
+            }
+        }
+        drop(mapped);
+        self.readback.unmap();
+        Some(GpuFrame {
+            width: self.width,
+            height: self.height,
+            pixels,
+            depths,
+        })
+    }
+}
+
+/// A sequence of independent hardware fragment renders submitted and read back together.
+///
+/// Each draw clears, copies and returns an independent [`GpuFrame`]; same-size color and
+/// depth attachments are reused sequentially in the command encoder. Batching coalesces
+/// command submission and device synchronization. A failed [`Self::push`] does not append
+/// a command, so callers can finish the earlier draws and retry that draw on the
+/// single-draw or CPU path.
+pub struct GpuBatch {
+    runtime: &'static GpuRuntime,
+    encoder: wgpu::CommandEncoder,
+    pending: Vec<PendingGpuFrame>,
+    targets: Vec<GpuBatchTarget>,
+}
+
+impl GpuBatch {
+    /// Creates an empty batch when the optional hardware adapter is available.
+    pub fn new() -> Option<Self> {
+        let runtime = GpuRuntime::get()?;
+        let encoder = runtime
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor {
+                label: Some("RenderWeave GPU fragment batch encoder"),
+            });
+        Some(Self {
+            runtime,
+            encoder,
+            pending: Vec::new(),
+            targets: Vec::new(),
+        })
+    }
+
+    /// Whether no draw has been accepted yet.
+    pub fn is_empty(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    /// Records one draw into the batch. Returns `false` without changing accepted draws
+    /// when the program interface or resources cannot be represented by the GPU backend.
+    pub fn push(
+        &mut self,
+        program: &Program,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        width: u32,
+        height: u32,
+    ) -> bool {
+        if width == 0 || height == 0 || vertices.is_empty() || !vertices.len().is_multiple_of(3) {
+            return false;
+        }
+        let runtime = self.runtime;
+        let target_index = if let Some(index) = self
+            .targets
+            .iter()
+            .position(|target| target.width == width && target.height == height)
+        {
+            index
+        } else {
+            self.targets
+                .push(Self::create_target(runtime, width, height));
+            self.targets.len() - 1
+        };
+        let target = &self.targets[target_index];
+        let Some(pending) =
+            program.encode_gpu_command(runtime, &mut self.encoder, target, vertices, textures)
+        else {
+            return false;
+        };
+        self.pending.push(pending);
+        true
+    }
+
+    fn create_target(runtime: &GpuRuntime, width: u32, height: u32) -> GpuBatchTarget {
+        let extent = Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let color = runtime.device.create_texture(&TextureDescriptor {
+            label: Some("RenderWeave GPU batch color target"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TARGET_FORMAT,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let color_view = color.create_view(&TextureViewDescriptor::default());
+        let depth = runtime.device.create_texture(&TextureDescriptor {
+            label: Some("RenderWeave GPU batch depth target"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Depth32Float,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let depth_view = depth.create_view(&TextureViewDescriptor::default());
+        GpuBatchTarget {
+            width,
+            height,
+            color,
+            color_view,
+            depth,
+            depth_view,
+        }
+    }
+
+    /// Submits every accepted draw, waits once for completion, and decodes frames in push
+    /// order. Returns an empty vector for an empty batch.
+    pub fn finish(self) -> Option<Vec<GpuFrame>> {
+        if self.pending.is_empty() {
+            return Some(Vec::new());
+        }
+        let Self {
+            runtime,
+            encoder,
+            pending,
+            targets: _,
+        } = self;
+        runtime.queue.submit(Some(encoder.finish()));
+        let mut receivers = Vec::with_capacity(pending.len());
+        for frame in &pending {
+            let (sender, receiver) = mpsc::channel::<Result<(), BufferAsyncError>>();
+            frame
+                .readback
+                .slice(..)
+                .map_async(MapMode::Read, move |result| {
+                    let _ = sender.send(result);
+                });
+            receivers.push(receiver);
+        }
+        runtime.device.poll(PollType::wait_indefinitely()).ok()?;
+        let mut frames = Vec::with_capacity(pending.len());
+        for (frame, receiver) in pending.iter().zip(receivers) {
+            receiver.recv().ok()?.ok()?;
+            frames.push(frame.decode()?);
+        }
+        Some(frames)
+    }
+}
+
 impl Program {
     /// Renders clip-space triangles with the hardware fragment backend.
     ///
@@ -426,10 +627,26 @@ impl Program {
         width: u32,
         height: u32,
     ) -> Option<GpuFrame> {
+        let mut batch = GpuBatch::new()?;
+        if !batch.push(self, vertices, textures, width, height) {
+            return None;
+        }
+        batch.finish()?.into_iter().next()
+    }
+
+    fn encode_gpu_command(
+        &self,
+        runtime: &GpuRuntime,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &GpuBatchTarget,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+    ) -> Option<PendingGpuFrame> {
+        let width = target.width;
+        let height = target.height;
         if width == 0 || height == 0 || vertices.is_empty() || !vertices.len().is_multiple_of(3) {
             return None;
         }
-        let runtime = GpuRuntime::get()?;
         let pipeline = GpuPipeline::get(self)?;
         let resources = pipeline.bind(runtime, self, textures)?;
         let mut vertex_data = Vec::<u8>::with_capacity(
@@ -464,48 +681,11 @@ impl Program {
         });
         runtime.queue.write_buffer(&vertex_buffer, 0, &vertex_data);
 
-        let target = runtime.device.create_texture(&TextureDescriptor {
-            label: Some("RenderWeave GPU RGBA8 target"),
-            size: Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: TARGET_FORMAT,
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
-        let target_view = target.create_view(&TextureViewDescriptor::default());
-        let depth = runtime.device.create_texture(&TextureDescriptor {
-            label: Some("RenderWeave GPU depth target"),
-            size: Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: TextureFormat::Depth32Float,
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
-        let depth_view = depth.create_view(&TextureViewDescriptor::default());
-        let mut encoder = runtime
-            .device
-            .create_command_encoder(&CommandEncoderDescriptor {
-                label: Some("RenderWeave GPU fragment encoder"),
-            });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("RenderWeave GPU fragment pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &target_view,
+                    view: &target.color_view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -519,7 +699,7 @@ impl Program {
                     },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &depth_view,
+                    view: &target.depth_view,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(1.0),
                         store: wgpu::StoreOp::Store,
@@ -552,7 +732,7 @@ impl Program {
         });
         encoder.copy_texture_to_buffer(
             TexelCopyTextureInfo {
-                texture: &target,
+                texture: &target.color,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
@@ -573,7 +753,7 @@ impl Program {
         );
         encoder.copy_texture_to_buffer(
             TexelCopyTextureInfo {
-                texture: &depth,
+                texture: &target.depth,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::DepthOnly,
@@ -592,42 +772,13 @@ impl Program {
                 depth_or_array_layers: 1,
             },
         );
-        runtime.queue.submit(Some(encoder.finish()));
-        let slice = readback.slice(..);
-        let (sender, receiver) = mpsc::channel::<Result<(), BufferAsyncError>>();
-        slice.map_async(MapMode::Read, move |result| {
-            let _ = sender.send(result);
-        });
-        runtime.device.poll(PollType::wait_indefinitely()).ok()?;
-        receiver.recv().ok()?.ok()?;
-        let mapped = slice.get_mapped_range().ok()?;
-        let mut pixels =
-            Vec::with_capacity(usize::try_from(width.checked_mul(height)?.checked_mul(4)?).ok()?);
-        for row in 0..height as usize {
-            let start = row.checked_mul(padded as usize)?;
-            let end = start.checked_add(unpadded as usize)?;
-            let row_bytes = mapped.get(start..end)?;
-            for components in row_bytes.chunks_exact(2) {
-                pixels.push(
-                    f16::from_bits(u16::from_ne_bytes([components[0], components[1]])).to_f32(),
-                );
-            }
-        }
-        let mut depths = Vec::with_capacity(usize::try_from(width.checked_mul(height)?).ok()?);
-        for row in 0..height as usize {
-            let start = readback_size as usize + row.checked_mul(depth_padded as usize)?;
-            let end = start.checked_add(depth_unpadded as usize)?;
-            for value in mapped.get(start..end)?.chunks_exact(4) {
-                depths.push(f32::from_ne_bytes([value[0], value[1], value[2], value[3]]));
-            }
-        }
-        drop(mapped);
-        readback.unmap();
-        Some(GpuFrame {
+        Some(PendingGpuFrame {
+            readback,
             width,
             height,
-            pixels,
-            depths,
+            padded,
+            depth_padded,
+            readback_size,
         })
     }
 }

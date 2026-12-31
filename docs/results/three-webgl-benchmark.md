@@ -488,6 +488,38 @@ coverage policy and CPU compositing rules, but it does not claim byte-identical 
 shader interpolation. Raw samples, ratios and the accuracy protocol are in
 `docs/results/three-depth-layers.json`.
 
+## Hardware batch submission API
+
+`renderweave_glsl::gpu::GpuBatch` is now available behind the optional `gpu` feature.
+Each `push` records one independent draw with its current uniforms, bindings, vertex data
+and dimensions. Same-size color/depth attachments are cleared and reused sequentially
+inside one command encoder, with a texture-to-buffer copy after every draw. `finish`
+performs one queue submission, maps every independent readback, waits once and returns
+frames in push order. The single-draw `Program::render_gpu` path uses the same command
+encoder implementation.
+
+The release microbenchmark runs 30 timed frames of eight opaque 1280x720 full-viewport
+draws (240 draws) after an untimed warm-up. Three paired observations used different
+uniform colors while keeping every other parameter fixed:
+
+| Submission | Median | Result |
+|---|---:|---|
+| One submit/wait per draw | 8,123.62 ms | reference |
+| One batch per eight draws | **7,769.83 ms** | **4.36% lower latency** |
+
+The final frame checksum was `4f19ac0b3b8275d5` in every run and both modes. This is a
+modest low-level synchronization result, not a Three.js end-to-end claim. The WebRuntime
+currently returns each GPU draw immediately; connecting this API would require deferred
+coverage reconciliation and render-state snapshots across GL calls. That integration is
+not justified by this measurement alone. The raw process samples are in
+`docs/results/gpu-batch-bench.json`; reproduce with:
+
+```powershell
+cargo build --release -j 1 -p renderweave-glsl --features gpu --example gpu-batch-bench
+target/release/examples/gpu-batch-bench.exe single
+target/release/examples/gpu-batch-bench.exe batch
+```
+
 ## Rejected GPU changes and the admission boundary
 
 Three follow-up experiments were measured and deliberately not kept.

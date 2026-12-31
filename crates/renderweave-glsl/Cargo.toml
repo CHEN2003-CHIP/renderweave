@@ -20,3 +20,8 @@ half = { workspace = true, optional = true }
 
 [lints]
 workspace = true
+
+[[example]]
+name = "gpu-batch-bench"
+path = "examples/gpu-batch-bench.rs"
+required-features = ["gpu"]

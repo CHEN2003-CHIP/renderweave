@@ -21,6 +21,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   cached and uncached input, output, reasoning tokens and wall time.
 - Opt-in wgpu/Vulkan fragment prototype over validated Naga IR: restricted opaque
   single-triangle state, explicit CPU fallback, 1280x720 throughput and SSIM/PSNR measured.
+- Low-level `GpuBatch` shares submission/device-wait across independent fragment draws;
+  a 240-draw 1280x720 uniform-shader microbenchmark reduced median latency 4.36% with
+  identical checksums. It remains disconnected from WebRuntime scheduling.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer
@@ -56,8 +59,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
    visual/codec quality, then add the pinned Chromium backend itself.
 8. Extend the matched MP4 TCO gate to larger and multi-file compositions and
    quality-normalized encoder settings; retain both completed 6/6 cross-model results.
-9. Extend the GPU fragment prototype to blend/depth/stencil/masks, multiple draws,
-   persistent pipelines/resources, broader conformance corpus and dedicated VRAM metrics.
+9. Connect GPU batch submission to WebRuntime state snapshots and deferred reconciliation,
+   then extend the fragment prototype with broader conformance, persistent resources that
+   beat reallocation, native GPU stencil and dedicated VRAM metrics.
 
 ## Quality contract
 

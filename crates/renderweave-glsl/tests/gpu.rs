@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use renderweave_glsl::gpu::gpu_adapter;
+use renderweave_glsl::gpu::{GpuBatch, gpu_adapter};
 use renderweave_glsl::{Program, Shader, ShaderStage, Texture2D, UniformValue, VertexOutput};
 
 #[test]
@@ -100,4 +100,61 @@ fn hardware_backend_samples_texture_through_naga_bindings() {
             assert!((actual - expected).abs() < 0.002, "{actual} vs {expected}");
         }
     }
+}
+
+#[test]
+fn hardware_batch_preserves_independent_uniforms_dimensions_and_depth() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform vec4 tint; void main() { gl_FragColor = tint; }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let tint = program.uniform_index("tint").unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let empty = HashMap::new();
+    let mut batch = GpuBatch::new().expect("GPU batch runtime");
+    for (tint_value, width, height) in [
+        ([0.25, 0.5, 0.75, 1.0], 4, 4),
+        ([0.75, 0.25, 0.5, 0.5], 3, 2),
+    ] {
+        program
+            .set_uniform(tint, UniformValue::FloatVector(tint_value.to_vec()))
+            .unwrap();
+        assert!(batch.push(&program, &vertices, &empty, width, height));
+    }
+    let frames = batch.finish().expect("completed GPU batch");
+    assert_eq!(frames.len(), 2);
+    assert_eq!((frames[0].width(), frames[0].height()), (4, 4));
+    assert_eq!(frames[0].pixels(), &[0.25, 0.5, 0.75, 1.0].repeat(16));
+    assert!(
+        frames[0]
+            .depths()
+            .iter()
+            .all(|depth| (*depth - 0.5).abs() < 1.0e-5)
+    );
+    assert_eq!((frames[1].width(), frames[1].height()), (3, 2));
+    assert_eq!(frames[1].pixels(), &[0.75, 0.25, 0.5, 0.5].repeat(6));
+    assert!(
+        frames[1]
+            .depths()
+            .iter()
+            .all(|depth| (*depth - 0.5).abs() < 1.0e-5)
+    );
 }

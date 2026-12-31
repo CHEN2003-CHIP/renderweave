@@ -170,16 +170,22 @@ rejects stencil. Reconciled admission now also accepts a single triangle against
 non-clear CPU depth buffer; the CPU compositor applies the depth comparison and writes.
 A dedicated pixel test establishes a near depth, makes a farther draw pass stencil while
 failing `LESS`, and verifies that depth-fail REPLACE updates stencil without changing color
-or depth. Each independent draw still submits and reads back separately.
+or depth. Within the WebRuntime, each independent draw still submits and reads back
+separately.
 
 On the eight-layer Three.js depth fixture, five 640x360 release pairs measured a reconciled
 total median of 1,184.75 ms versus 3,421.22 ms CPU (2.89x), with 7.90x lower warm-frame
 median. Three 1280x720 pairs measured 2,283.85 ms versus 13,184.70 ms (5.77x total,
 5.88x render-only, 8.54x warm-frame). Hardware interpolation is not byte-identical: at
 640x360, 0.390% of pixels differed, almost all by one 8-bit level; rare large outliers hit
-adjacent nearest-neighbor texture texels. Independent multi-draw batching, resource
-persistence that actually beats reallocation, native GPU stencil and partial-depth pipelines,
-WebGL2, broader materials and a public compatibility corpus remain open.
+adjacent nearest-neighbor texture texels. A low-level `GpuBatch` API now shares one
+submission and device wait across independent draws while preserving separate readbacks;
+three 1280x720 uniform-shader pairs measured 8,123.62 ms individually versus 7,769.83 ms
+batched (4.36%) with identical checksums. It is not connected to WebRuntime scheduling
+because deferred coverage/state snapshots are not justified by that modest return.
+End-to-end batching, resource persistence that beats reallocation, native GPU stencil and
+partial-depth pipelines, WebGL2, broader materials and a public compatibility corpus
+remain open.
 An `Rgba8Unorm` fast-target experiment was also reverted: despite half the readback bytes,
 three 1280x720 runs regressed to 1,939.68–2,044.88 ms and 39–52 ms warm frames, so the
 RGBA16Float path remains faster on the measured adapter.
