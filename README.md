@@ -745,6 +745,11 @@ now seeks the layer immediately and resumes from that source baseline; negative 
 throw `TypeError`. A nine-frame release probe sought from 0.4s to 0.5s at timeline 0.6s,
 observed the frame/currentTime jump, continued to source end and then reported `ended`.
 See [video clock](docs/results/video-clock.md).
+Assigning `video.src` now replaces the Rust video layer synchronously: local media is
+reprobed, decoder/frame state is reset, intrinsic dimensions update immediately and a
+valid new clip plays from `currentTime` zero. Invalid replacements keep the existing
+widget and emit `error`. Literal media paths in page scripts enter checkpoint hashes.
+See [dynamic video sources](docs/results/video-source-swap.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

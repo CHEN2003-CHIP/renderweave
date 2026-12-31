@@ -162,6 +162,7 @@ pub struct WebDocument {
     next_image_id: u32,
     element_images: HashMap<u64, u32>,
     videos: Vec<video_layers::VideoLayer>,
+    video_base_dir: Option<PathBuf>,
 }
 
 struct DecodedImage {
@@ -196,6 +197,7 @@ impl WebDocument {
             next_image_id: 1,
             element_images: HashMap::new(),
             videos: Vec::new(),
+            video_base_dir: None,
         })
     }
 
@@ -425,6 +427,7 @@ impl WebDocument {
             }
         }
         self.videos = layers;
+        self.video_base_dir = base_dir.map(Path::to_owned);
         Ok(())
     }
 
@@ -477,6 +480,34 @@ impl WebDocument {
             .iter_mut()
             .find(|layer| layer.handle == handle)
             .is_some_and(|layer| layer.set_current_time(seconds))
+    }
+
+    pub(crate) fn replace_video_source(
+        &mut self,
+        handle: i64,
+        source: &str,
+    ) -> Option<(u32, u32, u32)> {
+        let base_dir = self.video_base_dir.clone();
+        let index = self
+            .videos
+            .iter()
+            .position(|layer| layer.handle == handle)?;
+        self.videos[index]
+            .replace_source(source, base_dir.as_deref())
+            .ok()?;
+        let frame = self.videos[index].next_frame(self.animation_time).ok()??;
+        let previous = self.element_images.get(&handle.cast_unsigned()).copied();
+        let image_id = self.register_rgba_image(frame.width, frame.height, &frame.rgba)?;
+        if !self.attach_image_widget(handle, image_id) {
+            return None;
+        }
+        if let Some(previous) = previous
+            && previous != image_id
+        {
+            self.images.remove(&previous);
+        }
+        let (width, height) = self.videos[index].dimensions();
+        Some((image_id, width, height))
     }
 
     fn video_elements(&self) -> Vec<i64> {

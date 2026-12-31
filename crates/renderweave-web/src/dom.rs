@@ -210,6 +210,21 @@ impl ScriptedWebDocument {
                     state.borrow_mut().set_video_current_time(handle, seconds)
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_element_load_video",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, source: String| -> Vec<i64> {
+                        state
+                            .borrow_mut()
+                            .replace_video_source(handle, &source)
+                            .map_or_else(Vec::new, |(id, width, height)| {
+                                vec![0, i64::from(id), i64::from(width), i64::from(height)]
+                            })
+                    },
+                )?,
+            )?;
 
             let state = Rc::clone(&web);
             globals.set(

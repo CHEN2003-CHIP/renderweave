@@ -36,8 +36,8 @@ methods. Rust synchronizes `currentTime`, `duration` and `ended` state before ea
 `__rw_set_time(seconds)` callback. Direct `currentTime` assignment stores a seek baseline
 in Rust and resumes the layer from that source position. See [video clock](video-clock.md).
 
-This is an offline media layer, not a browser media engine. Dynamic video insertion,
-network/Blob media, DRM/adaptive streaming, `<source>` selection, video tracks outside
+This is an offline media layer, not a browser media engine. Runtime creation/insertion
+of new video elements, network/Blob media, DRM/adaptive streaming, `<source>` selection, video tracks outside
 HTML markup, indexed random-access seeking, shared decoding across workers and zero-copy
 hardware decode remain open.
 

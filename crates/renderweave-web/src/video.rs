@@ -364,6 +364,8 @@ impl FrameCheckpoints {
     }
 }
 
+static SCRIPT_MEDIA: OnceLock<Regex> = OnceLock::new();
+
 fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sha256) {
     let document = Html::parse_document(source);
     let mut visited = HashSet::new();
@@ -395,6 +397,15 @@ fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sh
         }
         if let Some(poster_path) = video.value().attr("poster") {
             hash_dependency(poster_path, base_dir, false, hasher, &mut visited);
+        }
+    }
+    let script_media = SCRIPT_MEDIA.get_or_init(|| {
+        Regex::new(r#"(?i)['\"]([^'\"]+\.(?:mp4|m4v|mov|webm|mkv))['\"]"#)
+            .expect("constant script media literal regex")
+    });
+    for capture in script_media.captures_iter(source) {
+        if let Some(specifier) = capture.get(1) {
+            hash_dependency(specifier.as_str(), base_dir, false, hasher, &mut visited);
         }
     }
 }
@@ -977,7 +988,8 @@ mod tests {
         fs::write(root.join("image.bin"), [1_u8, 2, 3]).unwrap();
         fs::write(root.join("clip.bin"), [4_u8, 5, 6]).unwrap();
         fs::write(root.join("poster.bin"), [7_u8, 8, 9]).unwrap();
-        let source = r#"<script type="module">import './dep.mjs';</script><img src="image.bin"><video src="clip.bin" poster="poster.bin"></video>"#;
+        fs::write(root.join("dynamic.mp4"), [10_u8, 11, 12]).unwrap();
+        let source = r#"<script type="module">import './dep.mjs';</script><img src="image.bin"><video src="clip.bin" poster="poster.bin"></video><script>const nextMedia='dynamic.mp4';</script>"#;
         let digest = || {
             let mut hasher = Sha256::new();
             hash_page_dependencies(source, Some(&root), &mut hasher);
@@ -995,6 +1007,9 @@ mod tests {
         assert_ne!(original, digest());
         fs::write(root.join("clip.bin"), [4_u8, 5, 6]).unwrap();
         fs::write(root.join("poster.bin"), [7_u8, 8, 10]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("poster.bin"), [7_u8, 8, 9]).unwrap();
+        fs::write(root.join("dynamic.mp4"), [10_u8, 11, 13]).unwrap();
         assert_ne!(original, digest());
         let _ = fs::remove_dir_all(root);
     }

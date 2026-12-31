@@ -60,6 +60,8 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
   `data-volume` and `loop` are mixed offline with the optional external audio input.
   Static local `<video src>` elements render as delayed/offset/looped video layers using
   the same `ffmpeg` executable and mix their audio unless `muted`.
+  Scripts may replace an existing local video source; visual decoding and dimensions
+  update immediately, while audio for dynamically assigned sources is not remixed.
   Pages may expose `__rw_set_time(seconds)` to update scene state before each explicit
   Rust timestamp sample. Before that hook, local video layers expose synchronized
   `currentTime`, `duration` and `ended` values; assigning `currentTime` seeks the layer.

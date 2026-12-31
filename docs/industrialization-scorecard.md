@@ -233,6 +233,14 @@ widths `0,0,0,10,20,30,50,60,60px`, kept duration-derived height at 30px and rep
 ended once the seeked position reached source end. See
 [video clock](results/video-clock.md).
 
+Local video source replacement is now live: assigning `video.src` synchronously probes
+the new file, swaps frame dimensions and decoder state, resets the clock and continues
+at later samples. A release probe changed a 64x36 red clip to a 48x30 green clip while
+the reported width changed 64 to 48, clock continued 30/40 and a bad-source attempt left
+the old image intact while raising `error`. Script media literals enter dependency
+hashes. See [video source swap](results/video-source-swap.md). Dynamic audio remix for a
+source assigned after parsing remains open.
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
@@ -242,7 +250,7 @@ ended once the seeked position reached source end. See
    ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
    corpus and repeated quality scores at larger resolutions.
-4. HyperFrames-scale multi-file, media-heavy compositions with dynamic/network media,
+4. HyperFrames-scale multi-file, media-heavy compositions with runtime-created/network media,
    live Web Audio or richer automation, shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback

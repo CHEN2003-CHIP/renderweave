@@ -1,0 +1,80 @@
+{
+  "generated_at": "2026-12-31T23:14:08Z",
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 2208,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 301,
+    "fps": 10,
+    "frames": 7,
+    "height": 70,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-swap\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\video-swap\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 80,
+    "workers": 1
+  },
+  "external_wall_ms": 392.73980000000006,
+  "frames": [
+    {
+      "frame": 0,
+      "time_s": 0.0,
+      "video_color": "black",
+      "video_width_px": 64,
+      "current_time_px": 0,
+      "error_event": false
+    },
+    {
+      "frame": 1,
+      "time_s": 0.1,
+      "video_color": "red",
+      "video_width_px": 64,
+      "current_time_px": 0,
+      "error_event": false
+    },
+    {
+      "frame": 2,
+      "time_s": 0.2,
+      "video_color": "red",
+      "video_width_px": 64,
+      "current_time_px": 10,
+      "error_event": false
+    },
+    {
+      "frame": 3,
+      "time_s": 0.3,
+      "video_color": "red",
+      "video_width_px": 64,
+      "current_time_px": 20,
+      "error_event": true
+    },
+    {
+      "frame": 4,
+      "time_s": 0.4,
+      "video_color": "green",
+      "video_width_px": 48,
+      "current_time_px": 30,
+      "error_event": true
+    },
+    {
+      "frame": 5,
+      "time_s": 0.5,
+      "video_color": "green",
+      "video_width_px": 48,
+      "current_time_px": 40,
+      "error_event": true
+    },
+    {
+      "frame": 6,
+      "time_s": 0.6,
+      "video_color": "green",
+      "video_width_px": 48,
+      "current_time_px": 40,
+      "error_event": true
+    }
+  ],
+  "invalid_source_preserved_existing_widget_until_valid_swap": true,
+  "boundary": "Two tiny local solid-color H.264 clips; dynamic video replacement updates visuals/dimensions/clock, while offline HTML audio still follows static markup"
+}

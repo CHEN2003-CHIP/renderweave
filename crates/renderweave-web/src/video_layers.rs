@@ -241,6 +241,30 @@ impl VideoLayer {
         true
     }
 
+    pub(crate) fn replace_source(
+        &mut self,
+        source: &str,
+        base_dir: Option<&Path>,
+    ) -> Result<(), String> {
+        let path = resolve_local_media(source.trim(), base_dir, "video")?;
+        let probe = probe_video(&self.ffmpeg, &path)?;
+        self.source = path;
+        self.width = probe.width;
+        self.height = probe.height;
+        self.source_duration_ms = probe.duration_ms;
+        self.source_fps = probe.fps;
+        self.total_frames = probe.total_frames;
+        self.decoder = None;
+        self.last_frame = None;
+        self.attached_key = None;
+        self.seek_override = None;
+        Ok(())
+    }
+
+    pub(crate) fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
     fn source_time_ms(&self, seconds: f64) -> Option<f64> {
         let timeline_ms = seconds * 1000.0;
         if timeline_ms + 0.000_001 < self.start_ms {

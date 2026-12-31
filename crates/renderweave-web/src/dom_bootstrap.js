@@ -2295,7 +2295,17 @@ class __RWVideoElement extends __RWImageElement {
         this.oncanplay = null;
     }
     get src() { return this.getAttribute('src') || ''; }
-    set src(value) { this.setAttribute('src', String(value)); }
+    set src(value) {
+        value = String(value); this.setAttribute('src', value); this.__currentTime = 0;
+        const result = __rw_element_load_video(this.__handle, value);
+        if (result && result[0] === 0) {
+            this.__imageId = result[1]; this.__naturalWidth = result[2]; this.__naturalHeight = result[3]; this.__complete = true;
+            queueMicrotask(() => { this.dispatchEvent(new __RWEvent('loadedmetadata')); this.dispatchEvent(new __RWEvent('canplay')); this.dispatchEvent(new __RWEvent('load')); });
+        } else {
+            this.__imageId = -1; this.__naturalWidth = 0; this.__naturalHeight = 0; this.__complete = true;
+            queueMicrotask(() => this.dispatchEvent(new __RWEvent('error')));
+        }
+    }
     get videoWidth() { return this.naturalWidth; }
     get videoHeight() { return this.naturalHeight; }
     get readyState() { const info = __rw_element_image_info(this.__handle); return info && info.length === 3 ? 4 : 0; }

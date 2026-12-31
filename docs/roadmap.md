@@ -339,8 +339,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   enters the same mix path. A release probe decoded a red/blue H.264 source at seven
   requested timestamps, looped it through ten frames and extracted 660Hz embedded AAC at
   amplitude 0.124886. Video and poster bytes participate in checkpoint keys. Evidence is
-  in `docs/results/web-video-layer.md`; dynamic/network media and shared or hardware
-  decoding remain open.
+  in `docs/results/web-video-layer.md`; runtime-created/network media and shared or
+  hardware decoding remain open.
 - Constant-frame-rate video layers now keep a persistent sequential FFmpeg decoder per
   document/layer, restarting on loop wrap or backward seek; variable-rate media fall back
   to timestamp-accurate one-shot decode. A fixed 30-frame release comparison over five
@@ -362,6 +362,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   cells plus an `<img>` cell against Chrome: **38.954 dB PSNR**, 1.157897 mean absolute
   channel error, with 0.536 for the uncompressed contain image. Evidence is in
   `docs/results/media-object-fit.md`; no performance or token claim is added.
+- Existing local video layers now support scripted `video.src` replacement. The setter
+  reprobes the file, swaps dimensions/widget/decode state, resets the clock and emits
+  lifecycle events; invalid sources emit `error` without replacing the existing visual.
+  A release 64x36 red to 48x30 green swap changed reported width 64 to 48, continued the
+  clock 30/40px and preserved the old image across a missing-source attempt. Static
+  script media literals join checkpoint hashes. Evidence is in
+  `docs/results/video-source-swap.md`; audio remixing for dynamically assigned sources
+  remains open.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer
