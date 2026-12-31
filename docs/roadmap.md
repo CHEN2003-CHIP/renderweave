@@ -296,7 +296,10 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   Invalid or unsupported filters retain prior state. A 96x96 Chrome 159 oracle measured
   54.339 dB PSNR, mean absolute channel difference 0.083695, maximum 18 and one of 27,648
   channels above sixteen. Evidence is in `docs/results/canvas-filters.md`; no performance
-  or token claim.
+  or token claim. A separate fractional-offset/blurred drop-shadow oracle measured
+  41.104 dB PSNR, mean absolute channel difference 0.276620, maximum 52 and 148 channels
+  above sixteen, exposing independent antialias/blur-tail differences without reusing the
+  color-only filter score.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

@@ -1,0 +1,22 @@
+{
+  "fixture": "fixtures/web/canvas-filter-drop-shadow.js",
+  "width": 96,
+  "height": 96,
+  "seconds": 0.1,
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "chrome_flags": [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--force-device-scale-factor=1",
+    "--window-size=96,96"
+  ],
+  "channels": 27648,
+  "mse": 5.042390046296297,
+  "psnr_db": 41.10443924049031,
+  "mean_absolute_channel_difference": 0.27662037037037035,
+  "maximum_channel_difference": 52,
+  "channels_over_four_levels": 429,
+  "channels_over_sixteen_levels": 148,
+  "boundary": "Rust PPM final frame versus real Chrome Page screenshot for fractional-offset, blurred and chained CSS drop-shadow filters with independent coverage and blur implementations"
+}

@@ -62,3 +62,9 @@ The oracle fixture does not include drop-shadow, so its numeric score applies on
 the listed color/opacity/blur functions. This supports visual maturity for that fixed
 fixture without claiming arbitrary-site
 filter compatibility or byte identity. No new performance or token claim is made.
+
+Drop-shadow has a separate 96x96 Chrome oracle in
+[chrome-canvas-drop-shadow-oracle.md](chrome-canvas-drop-shadow-oracle.md): it measured
+41.104 dB PSNR, mean absolute channel difference 0.276620, maximum 52 and 148 channels
+above sixteen. Its larger blur/antialias-tail boundary is recorded separately and does
+not reuse the color-only filter score.
