@@ -570,6 +570,18 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_canvas_create_conic_gradient",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, start_angle: f32, x: f32, y: f32| -> i64 {
+                        state.borrow().canvas_surface(handle).map_or(-1, |surface| {
+                            surface.create_conic_gradient(start_angle, x, y)
+                        })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_canvas_gradient_add_stop",
                 Function::new(
                     context.clone(),

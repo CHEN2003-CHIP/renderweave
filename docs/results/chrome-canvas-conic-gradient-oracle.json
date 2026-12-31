@@ -1,0 +1,14 @@
+{
+  "fixture": "fixtures/web/canvas-conic-gradient.js",
+  "width": 96,
+  "height": 96,
+  "seconds": 0.1,
+  "channels": 27648,
+  "mse": 0.5364583333333334,
+  "psnr_db": 50.83544364866288,
+  "mean_absolute_channel_difference": 0.09830729166666667,
+  "maximum_channel_difference": 27,
+  "channels_over_four_levels": 106,
+  "channels_over_sixteen_levels": 14,
+  "boundary": "Rust release benchmark PPM versus Chrome 159 headless screenshot for rotated and translated conic gradient fills"
+}

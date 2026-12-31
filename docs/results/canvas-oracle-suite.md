@@ -19,11 +19,12 @@ dimension errors. It never deletes previous output directories.
 | Fixture | PSNR | Mean absolute difference | Maximum | Channels >4 | Channels >16 |
 |---|---:|---:|---:|---:|---:|
 | radial/roundRect | 55.960 dB | 0.064959 | 13 | 73 | 0 |
+| conic gradients | 50.835 dB | 0.098307 | 27 | 106 | 14 |
 | Canvas shadows | 49.282 dB | 0.174588 | 28 | 145 | 10 |
 | color/opacity/blur filters | 54.339 dB | 0.083695 | 18 | 83 | 1 |
 | chained subpixel drop-shadow | 53.159 dB | 0.082682 | 14 | 104 | 0 |
-| **Aggregate** | **52.432 dB** | **0.101481** | **28** | — | — |
+| **Aggregate** | **52.062 dB** | **0.100846** | **28** | — | — |
 
-The aggregate is channel-weighted over 110,592 RGB samples. It is a regression metric
+The aggregate is channel-weighted over 138,240 RGB samples. It is a regression metric
 for these fixed fixtures, not a benchmark, arbitrary-site compatibility score or
 byte-identity claim. This evidence stage adds no performance or token claim.

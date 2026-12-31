@@ -35,7 +35,7 @@ an invalid assignment leaves the previous valid filter unchanged.
 
 ## Verification
 
-The deterministic headless suite passes **54/54**. Its filter test asserts grayscale,
+The deterministic headless suite passes **55/55**. Its filter test asserts grayscale,
 sepia interpolation, brightness, opacity, invalid-value retention, ordered chaining,
 Gaussian blur halo/center pixels, nested `rgba()` drop-shadow arguments, drop-shadow
 source preservation and halo, invalid drop-shadow retention, save/restore and return to

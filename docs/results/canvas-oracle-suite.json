@@ -1,6 +1,6 @@
 {
   "suite": "renderweave-canvas-chrome-oracle-v1",
-  "generated_at": "2026-12-31T19:02:15Z",
+  "generated_at": "2026-12-31T19:08:25Z",
   "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "chrome_flags": [
     "--headless=new",
@@ -29,6 +29,20 @@
       "maximum_channel_difference": 13,
       "channels_over_four_levels": 73,
       "channels_over_sixteen_levels": 0
+    },
+    {
+      "name": "conic-gradient",
+      "fixture": "fixtures/web/canvas-conic-gradient.js",
+      "rust_pixel_hash_fnv64": "6ad7bdc477358796",
+      "channels": 27648,
+      "squared_error_sum": 14832,
+      "absolute_error_sum": 2718,
+      "mse": 0.5364583333333334,
+      "psnr_db": 50.83544364866288,
+      "mean_absolute_channel_difference": 0.09830729166666667,
+      "maximum_channel_difference": 27,
+      "channels_over_four_levels": 106,
+      "channels_over_sixteen_levels": 14
     },
     {
       "name": "shadows",
@@ -74,11 +88,11 @@
     }
   ],
   "aggregate": {
-    "cases": 4,
-    "channels": 110592,
-    "mse": 0.37141022858796297,
-    "psnr_db": 52.432265008875724,
-    "mean_absolute_channel_difference": 0.10148111979166667,
+    "cases": 5,
+    "channels": 138240,
+    "mse": 0.404419849537037,
+    "psnr_db": 52.06247897596708,
+    "mean_absolute_channel_difference": 0.10084635416666667,
     "maximum_channel_difference": 28,
     "minimum_case_psnr_db": 49.28182937702516,
     "boundary": "Channel-weighted aggregate of fixed 96x96 fixtures; not a timing, arbitrary-site or byte-identity claim"

@@ -171,6 +171,10 @@ enum GradientKind {
         end: (f32, f32),
         end_radius: f32,
     },
+    Conic {
+        start_angle: f32,
+        center: (f32, f32),
+    },
 }
 
 impl CanvasGradient {
@@ -228,6 +232,7 @@ impl CanvasGradient {
                 SpreadMode::Pad,
                 Transform::identity(),
             ),
+            GradientKind::Conic { .. } => None,
         }
     }
 }
@@ -253,6 +258,13 @@ struct DrawState {
     shadow_offset_x: f32,
     shadow_offset_y: f32,
     filter: String,
+}
+
+#[derive(Clone, Copy)]
+enum CanvasEffectPaint {
+    Fill,
+    Stroke,
+    Image,
 }
 
 #[allow(clippy::struct_excessive_bools)]
@@ -2497,6 +2509,26 @@ impl CanvasSurface {
         i64::from(id)
     }
 
+    pub(crate) fn create_conic_gradient(&self, start_angle: f32, x: f32, y: f32) -> i64 {
+        if !start_angle.is_finite() || !x.is_finite() || !y.is_finite() {
+            return -1;
+        }
+        let mut inner = self.lock();
+        let id = inner.next_gradient_id;
+        inner.next_gradient_id = inner.next_gradient_id.wrapping_add(1).max(1);
+        inner.gradients.insert(
+            id,
+            CanvasGradient {
+                kind: GradientKind::Conic {
+                    start_angle,
+                    center: (x, y),
+                },
+                stops: Vec::new(),
+            },
+        );
+        i64::from(id)
+    }
+
     /// Returns 0 on success, 1 for an invalid stop offset, 2 for an invalid color.
     pub(crate) fn add_gradient_stop(&self, gradient: u32, offset: f32, color: &str) -> u8 {
         if !offset.is_finite() || !(0.0..=1.0).contains(&offset) {
@@ -3531,6 +3563,96 @@ fn apply_canvas_filter(pixmap: &mut Pixmap, specification: &str) {
     }
 }
 
+#[allow(clippy::cast_precision_loss, clippy::cast_sign_loss)]
+fn apply_conic_gradient(pixmap: &mut Pixmap, gradient: &CanvasGradient, transform: Transform) {
+    let GradientKind::Conic {
+        start_angle,
+        center,
+    } = gradient.kind
+    else {
+        return;
+    };
+    let Some(inverse) = transform.invert() else {
+        return;
+    };
+    let mut stops = gradient.stops.clone();
+    stops.sort_by(|left, right| left.0.total_cmp(&right.0));
+    let width = pixmap.width() as usize;
+    for y in 0..pixmap.height() as usize {
+        for x in 0..width {
+            let index = y * width + x;
+            let coverage = f32::from(pixmap.pixels()[index].alpha()) / 255.0;
+            if coverage == 0.0 {
+                continue;
+            }
+            let Some(color) = conic_stop_color(&stops, start_angle, center, x, y, &inverse) else {
+                pixmap.pixels_mut()[index] = PremultipliedColorU8::TRANSPARENT;
+                continue;
+            };
+            let alpha = channel_from_unit(coverage * f32::from(color[3]) / 255.0);
+            let premultiply = |channel: u8| {
+                u8::try_from((u16::from(channel) * u16::from(alpha) + 127) / 255)
+                    .unwrap_or_default()
+                    .min(alpha)
+            };
+            if let Some(pixel) = PremultipliedColorU8::from_rgba(
+                premultiply(color[0]),
+                premultiply(color[1]),
+                premultiply(color[2]),
+                alpha,
+            ) {
+                pixmap.pixels_mut()[index] = pixel;
+            }
+        }
+    }
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn conic_stop_color(
+    stops: &[(f32, [u8; 4])],
+    start_angle: f32,
+    center: (f32, f32),
+    x: usize,
+    y: usize,
+    inverse: &Transform,
+) -> Option<[u8; 4]> {
+    let first = stops.first()?.1;
+    let last = stops.last()?.1;
+    let mut point = Point::from_xy(x as f32 + 0.5, y as f32 + 0.5);
+    inverse.map_point(&mut point);
+    let angle = (point.y - center.1).atan2(point.x - center.0) - start_angle;
+    let fraction = angle.rem_euclid(TAU) / TAU;
+    let mut lower = stops[0];
+    let mut upper = stops[0];
+    for stop in stops {
+        if stop.0 <= fraction {
+            lower = *stop;
+        }
+        if stop.0 >= fraction {
+            upper = *stop;
+            break;
+        }
+    }
+    if fraction <= stops[0].0 {
+        return Some(first);
+    }
+    if fraction >= stops[stops.len() - 1].0 {
+        return Some(last);
+    }
+    let span = upper.0 - lower.0;
+    let weight = if span <= f32::EPSILON {
+        1.0
+    } else {
+        (fraction - lower.0) / span
+    };
+    Some(std::array::from_fn(|channel| {
+        channel_from_unit(
+            (f32::from(lower.1[channel]) * (1.0 - weight) + f32::from(upper.1[channel]) * weight)
+                / 255.0,
+        )
+    }))
+}
+
 impl CanvasInner {
     fn new(width: u32, height: u32) -> Option<Self> {
         Some(Self {
@@ -3563,10 +3685,27 @@ impl CanvasInner {
         self.snapshot = None;
     }
 
-    fn with_canvas_shadow<R>(&mut self, draw: impl FnOnce(&mut Self) -> R) -> R {
+    fn with_canvas_shadow<R>(
+        &mut self,
+        paint: CanvasEffectPaint,
+        draw: impl FnOnce(&mut Self) -> R,
+    ) -> R {
         let shadow = self.state.shadow_color[3] != 0;
         let filtered = self.state.filter != "none";
-        if !shadow && !filtered {
+        let conic_gradient = match paint {
+            CanvasEffectPaint::Fill => match self.state.fill {
+                PaintStyle::Gradient(id) => self.gradients.get(&id),
+                _ => None,
+            },
+            CanvasEffectPaint::Stroke => match self.state.stroke {
+                PaintStyle::Gradient(id) => self.gradients.get(&id),
+                _ => None,
+            },
+            CanvasEffectPaint::Image => None,
+        }
+        .filter(|gradient| matches!(gradient.kind, GradientKind::Conic { .. }))
+        .cloned();
+        if !shadow && !filtered && conic_gradient.is_none() {
             return draw(self);
         }
         let Some(source) = Pixmap::new(self.width, self.height) else {
@@ -3580,6 +3719,9 @@ impl CanvasInner {
         self.state.blend = blend;
         self.state.clip = clip;
         let mut source = std::mem::replace(&mut self.pixmap, destination);
+        if let Some(gradient) = &conic_gradient {
+            apply_conic_gradient(&mut source, gradient, self.state.transform);
+        }
         if filtered {
             apply_canvas_filter(&mut source, &self.state.filter);
         }
@@ -3723,18 +3865,19 @@ impl CanvasInner {
                 let alpha = channel_from_unit(f32::from(color[3]) * state.global_alpha / 255.0);
                 paint.set_color_rgba8(color[0], color[1], color[2], alpha);
             }
-            PaintStyle::Gradient(id) => {
-                if let Some(shader) = gradients
-                    .get(&id)
-                    .and_then(|gradient| gradient.shader(state.global_alpha))
-                {
-                    paint.shader = shader;
-                } else {
-                    // A gradient without stops is transparent black; a failed shader must
-                    // never fall back to unrelated opaque paint.
-                    paint.set_color_rgba8(0, 0, 0, 0);
+            PaintStyle::Gradient(id) => match gradients.get(&id) {
+                Some(gradient) if matches!(gradient.kind, GradientKind::Conic { .. }) => {
+                    paint.set_color_rgba8(255, 255, 255, channel_from_unit(state.global_alpha));
                 }
-            }
+                Some(gradient) => {
+                    if let Some(shader) = gradient.shader(state.global_alpha) {
+                        paint.shader = shader;
+                    } else {
+                        paint.set_color_rgba8(0, 0, 0, 0);
+                    }
+                }
+                None => paint.set_color_rgba8(0, 0, 0, 0),
+            },
             PaintStyle::Pattern(id) => {
                 if let Some(pattern) = patterns.get(&id)
                     && let Some(pixmap) = pattern.pixmap()
@@ -4111,7 +4254,7 @@ impl CanvasSurface {
 
     pub(crate) fn fill_rect(&self, x: f32, y: f32, width: f32, height: f32) {
         self.with_inner(|inner| {
-            inner.with_canvas_shadow(|inner| {
+            inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
                 let (x, y, width, height) = normalize_rect(x, y, width, height);
                 let Some(rect) = Rect::from_xywh(x, y, width, height) else {
                     return;
@@ -4155,7 +4298,7 @@ impl CanvasSurface {
 
     pub(crate) fn stroke_rect(&self, x: f32, y: f32, width: f32, height: f32) {
         self.with_inner(|inner| {
-            inner.with_canvas_shadow(|inner| {
+            inner.with_canvas_shadow(CanvasEffectPaint::Stroke, |inner| {
                 let (x, y, width, height) = normalize_rect(x, y, width, height);
                 let Some(rect) = Rect::from_xywh(x, y, width, height) else {
                     return;
@@ -4286,7 +4429,7 @@ impl CanvasSurface {
 
     pub(crate) fn fill(&self, even_odd: bool) {
         self.with_inner(|inner| {
-            inner.with_canvas_shadow(|inner| {
+            inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
                 let Some(path) = inner.build_path() else {
                     return;
                 };
@@ -4315,7 +4458,7 @@ impl CanvasSurface {
 
     pub(crate) fn stroke(&self) {
         self.with_inner(|inner| {
-            inner.with_canvas_shadow(|inner| {
+            inner.with_canvas_shadow(CanvasEffectPaint::Stroke, |inner| {
                 let Some(path) = inner.build_path() else {
                     return;
                 };
@@ -4368,7 +4511,7 @@ impl CanvasSurface {
         };
         let mut inner = self.lock();
         inner.prepare_pattern_paints();
-        inner.with_canvas_shadow(|inner| {
+        inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
             let CanvasInner {
                 pixmap,
                 state,
@@ -4404,7 +4547,7 @@ impl CanvasSurface {
         };
         let mut inner = self.lock();
         inner.prepare_pattern_paints();
-        inner.with_canvas_shadow(|inner| {
+        inner.with_canvas_shadow(CanvasEffectPaint::Stroke, |inner| {
             let CanvasInner {
                 pixmap,
                 state,
@@ -4606,7 +4749,7 @@ impl CanvasSurface {
                 return 0;
             };
             inner.prepare_pattern_paints();
-            inner.with_canvas_shadow(|inner| {
+            inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
                 let CanvasInner {
                     pixmap,
                     state,
@@ -4695,7 +4838,7 @@ impl CanvasSurface {
         };
         let transform = inner.state.transform;
         let clip = inner.state.clip.clone();
-        inner.with_canvas_shadow(|inner| {
+        inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
             inner
                 .pixmap
                 .draw_pixmap(0, 0, overlay.as_ref(), &paint, transform, clip.as_ref());
@@ -4762,7 +4905,7 @@ impl CanvasSurface {
             return 0;
         };
         inner.prepare_pattern_paints();
-        inner.with_canvas_shadow(|inner| {
+        inner.with_canvas_shadow(CanvasEffectPaint::Stroke, |inner| {
             let CanvasInner {
                 pixmap,
                 state,
@@ -4897,7 +5040,7 @@ impl CanvasSurface {
             },
         };
         let clip = inner.state.clip.clone();
-        inner.with_canvas_shadow(|inner| {
+        inner.with_canvas_shadow(CanvasEffectPaint::Image, |inner| {
             inner.pixmap.draw_pixmap(
                 0,
                 0,

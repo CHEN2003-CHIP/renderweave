@@ -72,13 +72,13 @@ first frame compiled pipelines. Performance is always reported at the measured b
 
 ## Canvas2D and visual quality
 
-The deterministic CPU WebRuntime headless suite passes **54/54**. Coverage added around
+The deterministic CPU WebRuntime headless suite passes **55/55**. Coverage added around
 the existing Blitz/TinySkia renderer includes:
 
 - source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,
   CanvasPattern transforms and DOMMatrix/DOMMatrixReadOnly interoperability, including
   CSS `matrix()` and affine `matrix3d()` parsing plus DOMPoint geometry transforms;
-- concentric radial gradients, arcTo, roundRect, active-path reset and fill/stroke hit
+- linear, concentric radial and conic gradients, arcTo, roundRect, active-path reset and fill/stroke hit
   testing;
 - solid, gradient and stroked system-font text through cached TrueType/CFF outlines,
   letterSpacing/wordSpacing, save/restore and reset;
@@ -126,10 +126,15 @@ remains separate from the color-only score. See
 URL and SVG-reference filters remain explicit syntax errors that
 retain prior state.
 
-The four 96x96 fixtures now run through
+A 96x96 conic-gradient fixture with five-stop wheels and a translated/rotated rectangle
+measured **50.835 dB PSNR**, mean absolute channel difference **0.098307**, maximum 27,
+with 106 channels above four levels and 14 above sixteen. See
+[Canvas conic gradients](results/canvas-conic-gradient.md).
+
+The five 96x96 fixtures now run through
 [canvas_oracle_suite.py](../scripts/canvas_oracle_suite.py), which waits for stable
-screenshots and aggregates 110,592 RGB channels. Aggregate agreement is **52.432 dB
-PSNR**, mean absolute channel difference **0.101481**, with worst-case channel difference
+screenshots and aggregates 138,240 RGB channels. Aggregate agreement is **52.062 dB
+PSNR**, mean absolute channel difference **0.100846**, with worst-case channel difference
 28. This is the reproducible regression gate for fixed fixtures, not a general site
 score. See [Canvas oracle suite](results/canvas-oracle-suite.md) and
 [raw suite JSON](results/canvas-oracle-suite.json).
@@ -168,7 +173,7 @@ corruption, eviction and atomic repair.
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
    for the stateful per-draw hardware path.
-2. Broader browser APIs: Canvas URL/SVG filters, conic/off-center gradients, lossy WebP,
+2. Broader browser APIs: Canvas URL/SVG filters, off-center two-circle radial gradients, lossy WebP,
    multipart/streaming Blob behavior, complete
    DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.

@@ -998,6 +998,15 @@ class __RWCanvasRenderingContext2D {
         this.__gradients.set(id, gradient);
         return gradient;
     }
+    createConicGradient(startAngle, x, y) {
+        const values = [startAngle, x, y].map(Number);
+        if (values.some(value => !Number.isFinite(value))) throw new TypeError('conic gradient coordinates must be finite');
+        const id = __rw_canvas_create_conic_gradient(this.__handle, ...values);
+        if (id < 0) throw new Error('canvas is not initialized');
+        const gradient = new __RWCanvasGradient(this, id);
+        this.__gradients.set(id, gradient);
+        return gradient;
+    }
     createPattern(source, repetition = 'repeat') {
         repetition = String(repetition).toLowerCase();
         if (!['repeat', 'repeat-x', 'repeat-y', 'no-repeat'].includes(repetition)) {

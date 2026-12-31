@@ -3325,3 +3325,38 @@ fn canvas_filter_applies_ordered_color_alpha_and_blur_operations() {
     .unwrap();
     document.render_at_time(0.0).unwrap();
 }
+
+#[test]
+fn canvas_conic_gradient_rotates_colors_around_its_center() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 64px; height: 64px; }
+    </style></head><body><canvas id="stage" width="64" height="64"></canvas><script>
+        const ctx = document.querySelector('#stage').getContext('2d');
+        const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+        const wheel = ctx.createConicGradient(0, 32, 32);
+        if (!(wheel instanceof CanvasGradient)) throw new Error('conic gradient type');
+        wheel.addColorStop(0, '#f97316'); wheel.addColorStop(0.25, '#22c55e');
+        wheel.addColorStop(0.5, '#3b82f6'); wheel.addColorStop(0.75, '#eab308');
+        wheel.addColorStop(1, '#f97316');
+        ctx.fillStyle = wheel;
+        ctx.beginPath(); ctx.arc(32, 32, 26, 0, Math.PI * 2); ctx.fill();
+        const right = pixel(52, 32), bottom = pixel(32, 52), left = pixel(12, 32), top = pixel(32, 12);
+        if (!(right[0] > 200 && right[1] > 60 && right[1] < 160 && right[2] < 80)) throw new Error('conic right: ' + right.join(','));
+        if (!(bottom[1] > 140 && bottom[0] < 100 && bottom[2] < 140)) throw new Error('conic bottom: ' + bottom.join(','));
+        if (!(left[2] > 180 && left[0] < 100 && left[1] < 180)) throw new Error('conic left: ' + left.join(','));
+        if (!(top[0] > 180 && top[1] > 130 && top[2] < 100)) throw new Error('conic top: ' + top.join(','));
+        let rejected = false;
+        try { ctx.createConicGradient(NaN, 0, 0); } catch (error) { rejected = error.name === 'TypeError'; }
+        if (!rejected) throw new Error('non-finite conic parameters accepted');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document.render_at_time(0.0).unwrap();
+}
