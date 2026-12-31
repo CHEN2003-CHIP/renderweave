@@ -954,6 +954,44 @@ fn canvas_path2d_parses_svg_commands_and_arcs() {
 }
 
 #[test]
+fn blob_encodes_decodes_utf8_and_exposes_promise_views() {
+    let html = r"<!doctype html><html><body></body></html>";
+    let document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 8,
+            height: 8,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r#"
+            const blob = new Blob(['你好🙂', new Uint8Array([33])], { type: 'Text/Plain' });
+            if (blob.size !== 11 || blob.type !== 'text/plain') throw new Error('UTF-8 Blob size/type');
+            globalThis.__blobText = 'pending'; globalThis.__blobBytes = null; globalThis.__blobSliceText = 'pending';
+            blob.text().then(value => { __blobText = value; });
+            blob.bytes().then(value => { __blobBytes = value; });
+            blob.slice(6, 10).text().then(value => { __blobSliceText = value; });
+            "#,
+        )
+        .unwrap();
+    document
+        .execute(
+            r#"
+            if (__blobText !== '你好🙂!') throw new Error('UTF-8 text: ' + __blobText);
+            if (__blobSliceText !== '🙂') throw new Error('UTF-8 slice: ' + __blobSliceText);
+            if (!(__blobBytes instanceof Uint8Array) || __blobBytes.length !== 11 || __blobBytes[0] !== 0xe4 || __blobBytes[10] !== 33) throw new Error('Blob bytes view');
+            new Blob([new Uint8Array([0xff])]).text().then(value => { globalThis.__invalidUtf8 = value; });
+            "#,
+        )
+        .unwrap();
+    document
+        .execute("if (__invalidUtf8.length !== 1 || __invalidUtf8.charCodeAt(0) !== 0xfffd) throw new Error('invalid UTF-8 replacement')")
+        .unwrap();
+}
+
+#[test]
 fn canvas_2d_stroke_text_uses_vector_outlines_width_join_and_paint() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }

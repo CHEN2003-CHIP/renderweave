@@ -796,7 +796,8 @@ queued as microtasks and receive a compact binary Blob with PNG MIME type; unsup
 formats return `data:,` or null. Tests roundtrip a half-transparent RGBA fill through
 data URL -> Image -> second Canvas -> getImageData, check the PNG signature and callback
 error behavior. That PNG slice brought the deterministic headless suite to 38/38;
-JPEG/WebP were then added below. A complete multipart/text Blob implementation remains
+JPEG/WebP were then added below. Blob strings/text() now implement UTF-8 with replacement
+decoding; a complete multipart/stream implementation remains
 open. Evidence is in
 `docs/results/canvas-png-export.md`; this is product capability rather than a new
 performance or token result.
@@ -828,7 +829,7 @@ reused rounded fill/stroke, unaffected active rectangle, scaled/translated copy 
 clipped blue pixels and stroke coverage. SVG path-string construction is parsed in JS for
 absolute/relative line/curve/arc/close commands; endpoint arcs convert to center
 parameterization and cubic Béziers. Malformed input raises SyntaxError and rendered
-rectangle/arc pixels are asserted. The deterministic suite passes 46/46. Evidence is in
+rectangle/arc pixels are asserted. The deterministic suite passes 47/47. Evidence is in
 `docs/results/canvas-path2d.md`; no performance or token claim is added.
 
 Native WebGL compositing now accepts partial color masks in deferred and per-draw paths. Each queued draw

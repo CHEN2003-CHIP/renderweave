@@ -414,6 +414,43 @@ class __RWCanvasPattern {
     }
 }
 
+function __encodeUtf8(value) {
+    const output = [];
+    for (let index = 0; index < value.length; index++) {
+        let point = value.codePointAt(index);
+        if (point > 0xffff) index++;
+        if (point >= 0xd800 && point <= 0xdfff) point = 0xfffd;
+        if (point <= 0x7f) output.push(point);
+        else if (point <= 0x7ff) output.push(0xc0 | point >> 6, 0x80 | point & 0x3f);
+        else if (point <= 0xffff) output.push(0xe0 | point >> 12, 0x80 | point >> 6 & 0x3f, 0x80 | point & 0x3f);
+        else output.push(0xf0 | point >> 18, 0x80 | point >> 12 & 0x3f, 0x80 | point >> 6 & 0x3f, 0x80 | point & 0x3f);
+    }
+    return new Uint8Array(output);
+}
+
+function __decodeUtf8(bytes) {
+    let output = '';
+    for (let index = 0; index < bytes.length;) {
+        const first = bytes[index++];
+        let point, needed;
+        if (first <= 0x7f) { point = first; needed = 0; }
+        else if (first >= 0xc2 && first <= 0xdf) { point = first & 0x1f; needed = 1; }
+        else if (first >= 0xe0 && first <= 0xef) { point = first & 0x0f; needed = 2; }
+        else if (first >= 0xf0 && first <= 0xf4) { point = first & 0x07; needed = 3; }
+        else { output += '\ufffd'; continue; }
+        if (index + needed > bytes.length) { output += '\ufffd'; break; }
+        let valid = true;
+        for (let offset = 0; offset < needed; offset++) { const continuation = bytes[index + offset]; if ((continuation & 0xc0) !== 0x80) { valid = false; break; } point = point << 6 | continuation & 0x3f; }
+        if (!valid) { output += '\ufffd'; continue; }
+        index += needed;
+        const overlong = needed === 2 && point < 0x800 || needed === 3 && point < 0x10000;
+        if (overlong || point > 0x10ffff || point >= 0xd800 && point <= 0xdfff) output += '\ufffd';
+        else if (point <= 0xffff) output += String.fromCharCode(point);
+        else { point -= 0x10000; output += String.fromCharCode(0xd800 | point >> 10, 0xdc00 | point & 0x3ff); }
+    }
+    return output;
+}
+
 class __RWBlob {
     constructor(parts = [], options = {}) {
         const arrays = [];
@@ -423,7 +460,7 @@ class __RWBlob {
             if (part instanceof __RWBlob) {
                 bytes = part.__bytes;
             } else if (typeof part === 'string') {
-                bytes = Uint8Array.from(part, character => character.charCodeAt(0) & 0xff);
+                bytes = __encodeUtf8(part);
             } else if (part instanceof ArrayBuffer) {
                 bytes = new Uint8Array(part);
             } else if (ArrayBuffer.isView(part)) {
@@ -442,6 +479,7 @@ class __RWBlob {
     }
     arrayBuffer() { const copy = this.__bytes.slice(); return Promise.resolve(copy.buffer); }
     bytes() { return Promise.resolve(this.__bytes.slice()); }
+    text() { return Promise.resolve(__decodeUtf8(this.__bytes)); }
     slice(start = 0, end = this.size, type = '') {
         const bytes = this.__bytes.slice(start, end);
         return new __RWBlob([bytes], { type });

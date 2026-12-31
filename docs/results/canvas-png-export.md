@@ -16,9 +16,9 @@ The Web Canvas element exports its current backing store as PNG, JPEG or WebP th
   asynchronously through `queueMicrotask` with a Blob. Unsupported MIME types call back
   with `null`; non-function callbacks throw `TypeError`.
 - The bootstrap Blob supports byte arrays, strings, ArrayBuffers and typed-array views.
-  It exposes `size`, lower-cased `type`, `arrayBuffer()`, `bytes()` and `slice()` for the
-  binary export workflow. This is a compact binary Blob implementation, not a complete
-  browser MIME multipart or text-encoding surface.
+  String parts encode as UTF-8, including surrogate pairs; it exposes `size`, lower-cased
+  `type`, `arrayBuffer()`, `bytes()`, async `text()` and `slice()`. Invalid UTF-8 byte
+  sequences decode to U+FFFD. This is not a complete browser multipart Blob/stream surface.
 - PNG quality arguments are accepted and ignored, as expected for lossless PNG. JPEG
   quality is finite-clamped to `[0,1]`, defaults to 0.92, and maps to encoder quality
   1-100. Transparent pixels composite onto black by using the stored premultiplied RGB
@@ -54,7 +54,7 @@ with `rgba(255,64,0,0.5)` and checks:
 - asynchronous JPEG/WebP Blobs have matching MIME types, substantial sizes and valid
   `FF D8 FF` / `RIFF....WEBP` signatures.
 
-The complete deterministic WebRuntime headless suite currently passes **39/39**. Export is
+The complete deterministic WebRuntime headless suite currently passes **47/47**. Export is
 product capability evidence rather than a release-performance or token claim. Lossy WebP
 is not available through the current encoder; complete MIME multipart/text Blob semantics
 remain separate gaps.

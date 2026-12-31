@@ -254,7 +254,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   TinySkia paths for fill, stroke, clip and fill hit testing without changing active path
   state. SVG path strings (including relative/smooth/arc commands), copy construction,
   affine addPath transform and Path2D stroke hit testing work; rendered pixels verify all
-  operations. The deterministic headless suite passes 46/46.
+  operations. The deterministic headless suite passes 47/47. Blob string parts now use
+  UTF-8 and expose async text/bytes/arrayBuffer views with invalid-sequence replacement.
   Evidence is in `docs/results/canvas-path2d.md`; no performance or token claim.
 - Native WebGL blending snapshots four-bit color write masks per draw in deferred and
   per-draw paths, keys lazy
