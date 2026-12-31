@@ -162,6 +162,9 @@ CPU draws compare against GPU-written depth. All 26 WebRuntime headless tests pa
 The coordinator also handles multiple triangles inside one draw (strip/fan-expanded) when
 depth, blend and culling are off, using CPU coverage union and last-covering-triangle
 replay only for edge mismatches. Independent multi-draw batching remains open.
+An `Rgba8Unorm` fast-target experiment was also reverted: despite half the readback bytes,
+three 1280x720 runs regressed to 1,939.68–2,044.88 ms and 39–52 ms warm frames, so the
+RGBA16Float path remains faster on the measured adapter.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

@@ -459,6 +459,11 @@ Two follow-up experiments were measured and deliberately not kept.
    admits blend/color-mask/scissor states that pass the full 26-test headless suite. The
    unreconciled fast default retains the narrower admission; broader multi-draw corpora
    remain required before widening it.
+3. Using `Rgba8Unorm` instead of `Rgba16Float` for the fast target was slower despite
+   halving readback bytes. Three 1280x720 release runs took 1,939.68–2,044.88 ms with
+   warm frames roughly 39–52 ms, versus the retained RGBA16 path at roughly 28–40 ms and
+   1,620–1,797 ms total. The final hash did not improve. The change was reverted; GPU
+   conversion/write behavior outweighed host readback bandwidth on this adapter.
 
 These negative results tighten the next GPU work: persistent pipelines/resources need a
 different submission strategy, and additional render states require an explicit
