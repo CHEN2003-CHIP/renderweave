@@ -99,8 +99,11 @@ cargo run --release -q -p renderweave-cli -- render-html \
   中位 **44,748 总 token / 393 输出 / 2 次调用 / 15.0 秒**；HyperFrames 0.10.81
   真实源码编辑加 CLI 渲染为 **91,787 / 1,055 / 8 次 / 30.6 秒**。总 token 降
   **51.25%**、输出降 **62.75%**、非缓存输入降 **49.42%**、墙钟快 **2.04×**。
-  两条成片解码比较为 SSIM All 0.996825、PSNR 46.41 dB。它是单场景、单模型、三轮
-  的实际成片 TCO 证据，不代表多文件或任意 HyperFrames 项目；方法与边界见
+  两条成片解码比较为 SSIM All 0.996825、PSNR 46.41 dB。`deepseek-flash` 三轮同任务
+  也 6/6 成功：RenderWeave **59,564 / 506 / 2 次 / 7.7 秒**，HyperFrames
+  **91,519 / 1,031 / 5 次 / 20.1 秒**，总 token 降 **34.92%**、输出降 **50.92%**、
+  墙钟快 **2.61×**。收益方向在两个模型均复现。它仍是单一小场景的实际成片 TCO 证据，
+  不代表多文件或任意 HyperFrames 项目；方法与边界见
   [MP4 配对报告](docs/results/mp4-trials.md)。
 - 跨模型 `deepseek-flash` 三轮四组全部成功：单属性 MCP 总 token 比 HyperFrames 编辑低
   **55.2%**、墙钟快 **3.17×**；双节点原子 MCP 低 **52.5%**、墙钟快 **2.01×**。两种模型
@@ -513,9 +516,12 @@ MCP `patch_scene` plus `render_scene` had medians of **44,748 total / 393 output
 two calls and 15.0 s**; HyperFrames 0.10.81 source editing plus real CLI rendering used
 **91,787 / 1,055, eight calls and 30.6 s**. Total tokens fell **51.25%**, output tokens
 **62.75%**, uncached input **49.42%**, and wall time improved **2.04x**. Decoded outputs
-measured SSIM All 0.996825 / PSNR 46.41 dB. This is one small scene and one model; the
-[MP4 trial report](docs/results/mp4-trials.md) records the exact task, permission boundary
-and raw samples.
+measured SSIM All 0.996825 / PSNR 46.41 dB. A `deepseek-flash` replication also succeeded
+6/6: RenderWeave used **59,564 total / 506 output tokens, two calls and 7.7 s**, versus
+HyperFrames **91,519 / 1,031, five calls and 20.1 s**, reducing total tokens **34.92%**,
+output tokens **50.92%** and wall time **2.61x**. The direction reproduced on both models.
+This remains one small scene; the [MP4 trial report](docs/results/mp4-trials.md) records
+the exact task, permission boundary and raw samples.
 
 The same four tool arms were repeated with `deepseek-flash` (12/12 tasks successful).
 Single-edit MCP used **44,955 total / 318 output tokens**, 55.2% fewer total and 85.1%

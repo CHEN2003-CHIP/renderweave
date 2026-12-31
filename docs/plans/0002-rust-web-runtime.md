@@ -300,9 +300,10 @@ A later three-pair matched task supplied portable FFmpeg 9.1 and required both s
 deliver a decoded 160x100, 10-frame H.264 MP4. MCP `patch_scene` plus `render_scene` used
 a 44,748 total-token, 393-output, two-call and 15.0-second median; HyperFrames 0.10.81
 editing plus its actual CLI render used 91,787, 1,055, eight and 30.6 seconds. Both arms
-succeeded 3/3 with stable per-arm hashes. Cross-model MP4 trials and larger/multi-file
-compositions remain open; formal runs used full process permissions because Chrome
-cannot launch inside the nested Windows workspace sandbox.
+succeeded 3/3 with stable per-arm hashes. A `deepseek-flash` repetition also succeeded
+6/6 and reduced total tokens 34.92% and wall time 2.61x. Larger/multi-file compositions
+remain open; formal runs used full process permissions because Chrome cannot launch
+inside the nested Windows workspace sandbox.
 A `deepseek-flash` cross-model run then completed 12/12 tool trials. MCP reduced total
 tokens 55.2% for single edits and 52.5% for the atomic two-node batch versus tool-based
 HyperFrames source editing, with output reductions of 85.1% and 77.6%. Absolute totals

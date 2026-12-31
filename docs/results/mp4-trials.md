@@ -1,8 +1,9 @@
 # Matched model edit-and-MP4 trials
 
-Measured on the Windows x86-64 development machine with the authenticated Codex CLI,
-`deepseek-v4-pro`, Node 24.10.0, HyperFrames 0.10.81 and FFmpeg/FFprobe 9.1 essentials with
-`libx264`. Both tools, browser and package caches were warmed before the measured runs.
+Measured on the Windows x86-64 development machine with the authenticated Codex CLI and
+two models, `deepseek-v4-pro` and `deepseek-flash`, Node 24.10.0, HyperFrames 0.10.81 and
+FFmpeg/FFprobe 9.1 essentials with `libx264`. Both tools, browser and package caches were
+warmed before the measured runs.
 
 ## Task and accounting
 
@@ -63,18 +64,38 @@ SSIM All **0.996825** and average PSNR **46.41 dB**. Both outputs show the reque
 and motion; the difference combines Rust rasterization versus Chrome capture and the two
 encoder configurations.
 
+## Cross-model replication
+
+The same six formal trials were repeated with `deepseek-flash`, again alternating arm
+order. All six produced the same decoded MP4 properties and the same per-arm hashes as the
+`deepseek-v4-pro` runs.
+
+| Metric | RenderWeave MCP | HyperFrames CLI | Difference |
+|---|---:|---:|---:|
+| Successful decoded outputs | 3/3 | 3/3 | both stable |
+| Total tokens | **59,564** | 91,519 | **-34.92%** |
+| Output tokens | **506** | 1,031 | **-50.92%** |
+| Uncached input tokens | **2,116** | 2,808 | **-24.64%** |
+| Tool calls | **2** | 5 | **-60.0%** |
+| End-to-end wall time | **7.7 s** | 20.1 s | **2.61x faster** |
+
+The total-token, output-token, uncached-input and wall-time benefits therefore reproduce
+across both tested models. Absolute totals differ because model input caching and tool
+plans differ.
+
 ## Boundary
 
 This is the first matched evidence that the native edit-plus-MP4 path saves both total
 model tokens and wall time against an actual HyperFrames render. It is one small scene,
-one model and three repetitions. It does not establish savings for multi-file projects,
-long or media-heavy compositions, other models or quality-normalized codec output.
-The earlier large-scene and cross-model results cover editing separately. Cross-model
-MP4 delivery, larger and more complex compositions, and encoder-quality normalization
-remain next gates.
+three repetitions per model and two tested models. It does not establish savings for
+multi-file projects, long or media-heavy compositions, other models or quality-normalized
+codec output. The earlier large-scene results cover editing separately. Larger and more
+complex compositions and encoder-quality normalization remain next gates.
 
 Raw events, usage, hashes and probe metadata are retained in
-[`codex-mp4-trials.json`](codex-mp4-trials.json). The portable FFmpeg archive used here
+[`codex-mp4-trials.json`](codex-mp4-trials.json) and
+[`codex-mp4-trials-deepseek-flash.json`](codex-mp4-trials-deepseek-flash.json). The
+portable FFmpeg archive used here
 had SHA-256 `B9BBBB3ACECE000CBEEC994F856649354E52C773807841E78908374B24D658FD`.
 
 ```powershell

@@ -234,7 +234,9 @@ All six tasks produced decoded 160x100, ten-frame videos. RenderWeave's median w
 44,748 total / 393 output tokens, two calls and 15.0 s; HyperFrames used 91,787 / 1,055,
 eight calls and 30.6 s. The complete 51.25% total-token reduction, 62.75% output-token
 reduction, 2.04x wall-time result, quality comparison and permissions boundary are in
-[`mp4-trials.md`](mp4-trials.md).
+[`mp4-trials.md`](mp4-trials.md). `deepseek-flash` replicated 6/6 on the same task:
+RenderWeave used a 59,564 total-token median versus 91,519 for HyperFrames (34.92%
+lower), with 50.92% fewer output tokens and 2.61x lower wall time.
 
 ## Scope
 
@@ -242,8 +244,8 @@ These edit trials measure small tasks with one model, Codex runtime/system promp
 workspace or MCP tools, tool outputs, retries and native preview rendering when
 requested. They exclude human review. MP4 delivery is measured separately in the
 matched report linked above. They do not establish a general token advantage for
-arbitrary HTML, complex scenes, multi-file projects or other models. Cross-model MP4
-delivery and more complex compositions remain open.
+arbitrary HTML, complex scenes, multi-file projects or other models. MP4 delivery itself
+replicated across two models for the small scene; more complex compositions remain open.
 
 ## Reproduce
 
