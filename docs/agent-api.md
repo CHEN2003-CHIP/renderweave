@@ -125,6 +125,8 @@ See [`results/video-runtime-create.md`](results/video-runtime-create.md).
 Static `<video>`/`<audio>` elements accept local `<source src>` children. Video candidates
 fall through on actual FFprobe failure; audio selects its first local candidate. See
 [`results/media-source-fallback.md`](results/media-source-fallback.md).
+Local and data-URL `<img>` sources support static SVG through resvg/usvg; see
+[`results/svg-image.md`](results/svg-image.md).
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and

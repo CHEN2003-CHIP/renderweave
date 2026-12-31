@@ -383,6 +383,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   audio track at amplitude 0.249525. Every video candidate enters checkpoint hashes.
   Evidence is in `docs/results/media-source-fallback.md`; dynamic/runtime source-child
   collections remain open.
+- Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.45.1 on
+  the shared tiny-skia 0.11.4, including gradients, paths, opacity, transforms, embedded
+  images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes
+  and 33.361 dB with Arial text; data-URL pixels equal the local-file render. Evidence is
+  in `docs/results/svg-image.md`; scripted/SMIL SVG animation remains open.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

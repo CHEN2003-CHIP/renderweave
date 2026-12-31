@@ -761,6 +761,13 @@ the direct or first local child source. All video source candidates participate 
 checkpoint hashes. A release probe skipped one missing and one corrupt video before
 rendering a green third clip and mixed a 660Hz `<audio><source>` at amplitude 0.2495;
 see [source fallback](docs/results/media-source-fallback.md).
+Local and base64 data-URL `<img>` sources now accept static SVG through pure-Rust
+`resvg/usvg 0.45.1`, sharing the existing `tiny-skia 0.11.4` rasterizer. Gradients,
+rounded shapes, strokes, transforms, opacity, embedded raster images and system-font text
+enter the same premultiplied Widget and `object-fit` path. A 96x96 Chrome comparison
+measured **42.105 dB** for vector shapes and **33.361 dB** with platform Arial text; the
+data-URL render is pixel-identical to the local file. See
+[SVG images](docs/results/svg-image.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

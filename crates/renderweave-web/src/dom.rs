@@ -2669,10 +2669,71 @@ fn decode_image_source(
             )
         })?
     };
+    if bytes.starts_with(&[0x1f, 0x8b])
+        || String::from_utf8_lossy(&bytes[..bytes.len().min(1024)])
+            .to_ascii_lowercase()
+            .contains("<svg")
+    {
+        return decode_svg_image(&bytes, base_dir, &label)
+            .map_err(|error| (-3, format!("failed to decode SVG {label}: {error}")));
+    }
     let image = image::load_from_memory(&bytes)
         .map_err(|error| (-3, format!("failed to decode image {label}: {error}")))?;
     let rgba = image.to_rgba8();
     Ok((rgba.width(), rgba.height(), rgba.into_raw()))
+}
+
+fn decode_svg_image(
+    bytes: &[u8],
+    base_dir: Option<&Path>,
+    label: &str,
+) -> Result<(u32, u32, Vec<u8>), String> {
+    static FONTDB: std::sync::OnceLock<std::sync::Arc<resvg::usvg::fontdb::Database>> =
+        std::sync::OnceLock::new();
+    let fontdb = FONTDB.get_or_init(|| {
+        let mut database = resvg::usvg::fontdb::Database::new();
+        database.load_system_fonts();
+        std::sync::Arc::new(database)
+    });
+    let mut options = resvg::usvg::Options {
+        resources_dir: base_dir.map(Path::to_owned),
+        ..resvg::usvg::Options::default()
+    };
+    options.fontdb = std::sync::Arc::clone(fontdb);
+    let tree = resvg::usvg::Tree::from_data(bytes, &options)
+        .map_err(|error| format!("invalid SVG {label}: {error}"))?;
+    let size = tree.size().to_int_size();
+    let width = size.width();
+    let height = size.height();
+    if width == 0 || height == 0 {
+        return Err(format!("SVG {label} has empty intrinsic dimensions"));
+    }
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
+        .ok_or_else(|| format!("cannot allocate SVG raster {width}x{height}"))?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::identity(),
+        &mut pixmap.as_mut(),
+    );
+    let mut straight = Vec::with_capacity(pixmap.data().len());
+    for pixel in pixmap.pixels() {
+        let alpha = pixel.alpha();
+        if alpha == 0 {
+            straight.extend_from_slice(&[0, 0, 0, 0]);
+        } else {
+            let channel = |value: u8| -> u8 {
+                u8::try_from((u16::from(value) * 255 + u16::from(alpha) / 2) / u16::from(alpha))
+                    .unwrap_or(255)
+            };
+            straight.extend_from_slice(&[
+                channel(pixel.red()),
+                channel(pixel.green()),
+                channel(pixel.blue()),
+                alpha,
+            ]);
+        }
+    }
+    Ok((width, height, straight))
 }
 
 fn load_image_for_web(

@@ -21,6 +21,7 @@ renderweave-cache = { path = "../renderweave-cache" }
 sha2.workspace = true
 scraper.workspace = true
 regex = "1.13.2"
+resvg = "=0.45.1"
 renderweave-glsl = { path = "../renderweave-glsl", features = ["gpu"] }
 serde_json.workspace = true
 rquickjs = "0.15.0"

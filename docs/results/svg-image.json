@@ -1,0 +1,56 @@
+{
+  "generated_at": "2026-12-31T23:54:09Z",
+  "cases": {
+    "shapes": {
+      "receipt": {
+        "bytes": 9407,
+        "elapsed_ms": 27,
+        "height": 96,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\shapes.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\rust-shapes.png",
+        "pixel_hash_fnv64": "2bfb067c25e6c195",
+        "time": 0.0,
+        "width": 96
+      },
+      "channels": 27648,
+      "psnr_db": 42.10459171678377,
+      "mean_absolute_channel_difference": 0.4794921875,
+      "maximum_channel_difference": 48,
+      "channels_over_sixteen_levels": 103
+    },
+    "vector-text": {
+      "receipt": {
+        "bytes": 9847,
+        "elapsed_ms": 26,
+        "height": 96,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\vector-text.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\rust-vector-text.png",
+        "pixel_hash_fnv64": "a1a4e46ac950068e",
+        "time": 0.0,
+        "width": 96
+      },
+      "channels": 27648,
+      "psnr_db": 33.361497382482106,
+      "mean_absolute_channel_difference": 0.9641927083333334,
+      "maximum_channel_difference": 153,
+      "channels_over_sixteen_levels": 401
+    }
+  },
+  "data_url": {
+    "receipt": {
+      "bytes": 9847,
+      "elapsed_ms": 27,
+      "height": 96,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\data-url.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\rust-data-url.png",
+      "pixel_hash_fnv64": "a1a4e46ac950068e",
+      "time": 0.0,
+      "width": 96
+    },
+    "wall_ms": 114.7298000000001,
+    "sha256": "4b65764094ba3a0d55c11ebfa11fd17e71df9a86e1946b4d5ba94569a5de57f4",
+    "equal_to_local_svg": true
+  },
+  "implementation": "resvg 0.45.1 / usvg 0.45.1 on the existing tiny-skia 0.11.4 rasterizer",
+  "boundary": "Two fixed 96x96 SVGs on one Windows host; text differences include Chrome platform font antialiasing, not arbitrary SVG animation, filters or cross-platform font identity"
+}

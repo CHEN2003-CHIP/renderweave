@@ -255,6 +255,12 @@ rendered the green third candidate and mixed a 660Hz audio source at 0.249525 am
 All video source-child files enter checkpoint hashes. Dynamic/runtime source-child
 collections remain open. See [media source fallback](results/media-source-fallback.md).
 
+Static local/data-URL SVG images now rasterize through `resvg/usvg 0.45.1` on the shared
+`tiny-skia 0.11.4`. A 96x96 Chrome comparison measured 42.105 dB for gradient/shape/path
+content and 33.361 dB after adding platform Arial text; data URL and local-file pixels
+are identical. See [SVG images](results/svg-image.md). Scripted/SMIL SVG animation remains
+open.
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
