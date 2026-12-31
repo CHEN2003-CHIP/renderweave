@@ -4671,6 +4671,7 @@ fn collect_glsl_fragments(
         batch_active || std::env::var_os("RW_GPU_DEFER_BLEND").is_some_and(|value| value != "0");
     let native_blend = (native_destination.is_some() || batch_active)
         && gpu_native_composite_admission(state, canvas_width, canvas_height, vertices)
+        && (state.blend_enabled || state.stencil_enabled)
         && (!state.depth_enabled || defer_requested)
         && (!state.stencil_enabled || defer_requested);
     let gpu_admitted =
@@ -4703,7 +4704,11 @@ fn collect_glsl_fragments(
                 GlslShaderError::Runtime("invalid native stencil state".to_owned())
             })?;
             let native_stencil_seed = gpu_native_stencil_seed(state, canvas_width, canvas_height);
-            let blend = state.blend;
+            let blend = if state.blend_enabled {
+                state.blend
+            } else {
+                GpuBlendMode::PremultipliedReplace
+            };
             let scissor = gpu_composite_scissor(state, canvas_width, canvas_height)
                 .ok_or_else(|| GlslShaderError::Runtime("invalid native scissor".to_owned()))?;
             let scissor = match scissor {
@@ -4806,7 +4811,7 @@ fn collect_glsl_fragments(
                         &selected,
                         destination,
                         &mut frame,
-                        state.blend,
+                        blend,
                         state.color_mask,
                     )?;
                     return Ok(GlslRenderOutput::CompositedGpu(frame));
@@ -5052,7 +5057,7 @@ fn gpu_native_composite_admission(
 }
 
 fn gpu_native_composite_state_admission(state: &WebGlState, width: u32, height: u32) -> bool {
-    state.blend_enabled
+    (state.blend_enabled || (state.bound_framebuffer == 0 && state.color_mask == [true; 4]))
         && (!state.depth_enabled
             || (GpuCompareFunction::from_webgl(state.depth_func).is_some()
                 && gpu_native_depth_target_supported(state, width, height)))

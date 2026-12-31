@@ -57,8 +57,9 @@ Subtract / ReverseSubtract / Min / Max equations, dynamic blendColor, color writ
 non-opaque FBO alpha, and resident eight-bit stencil comparison/update through
 `Depth32FloatStencil8` when the adapter exposes it. Native stencil coverage includes all
 eight WebGL update operations, separate front/back state and masks, winding, depth-fail
-updates, seed/readback, and CPU contour replay. Release GPU integration tests pass
-**19/19**.
+updates, seed/readback, CPU contour replay, and unblended straight-to-premultiplied
+replacement through fixed-function factors. Release GPU integration tests pass
+**20/20**.
 
 Cold basic-material jobs can still lose to pipeline construction. The 160x90 basic smoke
 showed 7.487 ms warm GPU versus 22.455 ms CPU but a slower 15-frame total because the
@@ -125,9 +126,8 @@ corruption, eviction and atomic repair.
 
 ## Open gates before calling the whole goal complete
 
-1. Extend native stencil beyond the blended, deferred default-canvas path to
-   stencil-only replacement, framebuffer-object stencil attachments and retained
-   per-draw compositor state.
+1. Extend native stencil beyond the deferred default-canvas path to
+   framebuffer-object stencil attachments and retained per-draw compositor state.
 2. Broader browser APIs: shadows, filters, conic/off-center gradients, lossy WebP,
    multipart/streaming Blob behavior, complete DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.

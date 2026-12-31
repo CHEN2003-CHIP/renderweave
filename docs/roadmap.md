@@ -271,12 +271,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   `docs/results/offscreen-canvas.md`; no performance or token claim.
 - Persistent native WebGL stencil now covers all eight update operations, separate
   front/back comparisons and write masks, winding, depth-fail updates, seeding and
-  readback on `Depth32FloatStencil8` adapters, with matching CPU contour replay. The
-  deterministic headless suite passes 50/50 and release GPU tests pass 19/19. A
+  readback on `Depth32FloatStencil8` adapters, with matching CPU contour replay. Full-mask
+  unblended draws now premultiply straight-alpha output through fixed-function factors
+  without requiring WebGL blending. The deterministic headless suite passes 50/50 and
+  release GPU tests pass 20/20. A
   depth-and-stencil Standard-PBR fixture measured 30,584.076 ms CPU versus 982.784 ms
   GPU (31.12x total) and 103.31x on warm frames with maximum channel difference two.
-  The accelerated admission remains opt-in, blended, deferred default-canvas state;
-  stencil-only replacement and FBO attachments remain open. Evidence is in
+  The accelerated admission remains opt-in and deferred on the default canvas; FBO
+  attachments and per-draw stencil persistence remain open. Evidence is in
   `docs/results/three-native-stencil-benchmark.md`; no new token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.

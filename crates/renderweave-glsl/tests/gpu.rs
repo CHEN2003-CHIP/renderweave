@@ -1300,3 +1300,29 @@ fn hardware_stencil_separate_write_masks_preserve_triangle_order() {
     assert!(pixel[0] > 0.99 && pixel[1] < 0.01, "{pixel:?}");
     assert_eq!(frame.stencil(), &[0xAB_u8].repeat(16));
 }
+
+#[test]
+fn hardware_premultiplied_replace_writes_unblended_straight_alpha_output() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let mut program = stencil_test_program();
+    set_stencil_test_tint(&mut program, [0.8, 0.4, 0.2, 0.5]);
+    let destination = [17_u8, 34, 51, 255].repeat(16);
+    let mut session = GpuCompositeSession::new(4, 4, &destination).expect("RGBA8 session");
+    assert!(session.push(
+        &program,
+        &full_screen_triangle(0.0),
+        &HashMap::new(),
+        GpuBlendMode::PremultipliedReplace,
+        None,
+    ));
+    let frame = session.finish().expect("finished replace session");
+    let expected = [0.4_f32, 0.2, 0.1, 0.5];
+    for (actual, wanted) in frame.pixels()[40..44].iter().zip(expected) {
+        assert!(
+            (actual - wanted).abs() <= 1.0 / 255.0,
+            "{actual} vs {wanted}"
+        );
+    }
+}

@@ -538,13 +538,16 @@ profiles or unrelated Chromium services:
   Persistent eight-bit WebGL stencil now runs inside the resident wgpu pass when the
   adapter exposes `DEPTH32FLOAT_STENCIL8`: all eight update operations, separate
   front/back state and masks, winding, dynamic reference, depth-fail updates, seed,
-  readback and CPU contour replay are covered. A transparent Standard-PBR scene with
+  readback and CPU contour replay are covered. Unblended stencil draws use fixed-function
+  factors to premultiply straight-alpha output into the resident canvas target. A
+  transparent Standard-PBR scene with
   depth and per-material stencil replacement measured **30,584.076 ms CPU versus
   982.784 ms deferred native GPU (31.12x total)** and warm frames **10,219.474 versus
   98.924 ms (103.31x)** across three 640x360 pairs, with maximum channel difference two.
-  The current release GPU suite passes **19/19** and the deterministic headless suite
-  passes **50/50**. Admission is currently the opt-in blended deferred default-canvas
-  path; stencil-only replacement and FBO stencil attachments stay on CPU. See
+  The current release GPU suite passes **20/20** and the deterministic headless suite
+  passes **50/50**. Admission is currently the opt-in deferred default-canvas path for
+  blended draws or full-mask unblended stencil draws; FBO stencil attachments and
+  non-deferred per-draw stencil persistence stay on CPU. See
   [three-native-stencil-benchmark.md](docs/results/three-native-stencil-benchmark.md).
   Native WebGL blending now carries explicit RGB and alpha source/destination factors.
   Straight and premultiplied SourceOver/Additive, Multiply, premultiplied Multiply,

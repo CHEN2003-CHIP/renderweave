@@ -2346,7 +2346,7 @@ fn webgl_stencil_separate_faces_apply_ref_masks_and_operations() {
 
 #[test]
 #[allow(clippy::too_many_lines)]
-fn webgl_blended_stencil_persists_across_deferred_draws() {
+fn webgl_native_stencil_persists_with_and_without_blending() {
     let html = r#"<!doctype html><html><head><style>
         html, body { margin: 0; width: 100%; height: 100%; background: #000; }
         canvas { display: block; width: 16px; height: 16px; }
@@ -2418,6 +2418,15 @@ fn webgl_blended_stencil_persists_across_deferred_draws() {
         gl.disable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT);
         gl.stencilFunc(gl.EQUAL, 9, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
         draw(0, 0, 1); expect([0,0,255,255], 'depth-fail operation did not update stencil');
+
+        gl.disable(gl.BLEND);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.stencilMask(0xff); gl.stencilFunc(gl.ALWAYS, 7, 0xff);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        draw(1, 0, 1); expect([255,0,255,255], 'unblended stencil REPLACE did not draw');
+        gl.clear(gl.COLOR_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 7, 0xff);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        draw(0, 1, 1); expect([0,255,255,255], 'unblended stencil EQUAL lost persistent value');
         if (gl.getError() !== gl.NO_ERROR) throw new Error('native stencil path set a WebGL error');
     </script></body></html>"#;
     let mut document = ScriptedWebDocument::new(
@@ -2430,7 +2439,7 @@ fn webgl_blended_stencil_persists_across_deferred_draws() {
     .unwrap();
     assert_eq!(
         document.render_at_time(0.0).unwrap().pixel(8, 8),
-        Some([0, 0, 255, 255])
+        Some([0, 255, 255, 255])
     );
 }
 

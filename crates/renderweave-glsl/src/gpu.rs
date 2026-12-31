@@ -98,6 +98,11 @@ pub enum GpuBlendMode {
     PremultipliedSourceOver,
     /// Premultiplied-input `ONE, ONE` additive blending.
     PremultipliedAdditive,
+    /// Replaces the target with premultiplied straight-alpha source output.
+    ///
+    /// This internal fixed-function state implements WebGL drawing with blending disabled:
+    /// RGB uses `SRC_ALPHA, ZERO` and alpha uses `SRC_ALPHA_SATURATE, ZERO`.
+    PremultipliedReplace,
     /// Straight-alpha `ZERO, SRC_COLOR` multiplicative blending.
     Multiply,
     /// Premultiplied-input `ZERO, SRC_COLOR` color and `ZERO, SRC_ALPHA` alpha.
@@ -120,12 +125,15 @@ impl GpuBlendMode {
         GpuBlendFactor,
         GpuBlendFactor,
     ) {
-        use GpuBlendFactor::{One, OneMinusSrc, OneMinusSrcAlpha, Src, SrcAlpha, Zero};
+        use GpuBlendFactor::{
+            One, OneMinusSrc, OneMinusSrcAlpha, Src, SrcAlpha, SrcAlphaSaturated, Zero,
+        };
         match self {
             Self::SourceOver => (SrcAlpha, OneMinusSrcAlpha, One, OneMinusSrcAlpha),
             Self::Additive => (SrcAlpha, One, One, One),
             Self::PremultipliedSourceOver => (One, OneMinusSrcAlpha, One, OneMinusSrcAlpha),
             Self::PremultipliedAdditive => (One, One, One, One),
+            Self::PremultipliedReplace => (SrcAlpha, Zero, SrcAlphaSaturated, Zero),
             Self::Multiply => (Zero, Src, Zero, Src),
             Self::PremultipliedMultiply => (Zero, Src, Zero, SrcAlpha),
             Self::Screen => (One, OneMinusSrc, One, OneMinusSrcAlpha),

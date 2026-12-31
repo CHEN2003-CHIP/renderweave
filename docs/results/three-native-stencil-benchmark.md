@@ -22,34 +22,43 @@ states they actually measured.
   front-only and back-only pipelines; draw ranges switch pipelines without reordering
   triangles. Color, depth, and stencil remain resident across draws and are read back
   once at session finish.
+- Unblended stencil draws use an internal premultiplied-replacement state: RGB applies
+  `SRC_ALPHA, ZERO`, while alpha uses `SRC_ALPHA_SATURATE, ZERO`. This reproduces WebGL's
+  straight-alpha fragment write into the premultiplied canvas target without changing the
+  shader. It is admitted for the opaque default canvas with a full color mask.
 - The CPU contour coordinator replays the same stencil comparison, fail/depth-fail/pass
   operation, face winding, reference, and write mask before replacing edge colors. Hardware
   stencil is written back to the default WebGL canvas after reconciliation.
 
 ## Conformance results
 
-The release GPU integration suite passes **19/19**. Four new tests directly cover:
+The release GPU integration suite passes **20/20**. Five new tests directly cover:
 
 1. persistent `REPLACE`, `EQUAL`, and a zero write mask across ordered draws;
 2. depth failure updating stencil while preserving color and the nearer depth;
 3. `KEEP`, `ZERO`, `REPLACE`, `INCREMENT`, `DECREMENT`, `INVERT`,
    `INCR_WRAP`, and `DECR_WRAP`;
 4. separate front/back write masks and `frontFace(CW)` with ordered triangle output.
+5. premultiplied replacement of a straight-alpha fragment into an arbitrary existing
+   RGBA8 destination.
 
 The deterministic headless suite passes **50/50**, including
-`webgl_blended_stencil_persists_across_deferred_draws`. That test passes in the default
+`webgl_native_stencil_persists_with_and_without_blending`. That test passes in the default
 CPU arm and with:
 
 ```powershell
 $env:RW_GPU_FRAGMENTS='1'
 $env:RW_GPU_DEFER_BLEND='1'
-cargo test -p renderweave-web --test headless webgl_blended_stencil_persists_across_deferred_draws -- --nocapture
+cargo test -p renderweave-web --test headless webgl_native_stencil_persists_with_and_without_blending -- --nocapture
 ```
 
 With `RW_GPU_TRACE=1`, the RTX 4060 Laptop adapter reports
 `depth32float_stencil8=true`, and the draw trace reports
-`native_blend=true ... depth=true ... stencil=true blend=true`. A two-frame 160x90
-run of the Three.js fixture reports 24 such admissions, followed by
+`native_blend=true ... depth=true ... stencil=true blend=true`. The Canvas test trace
+additionally shows unblended `stencil=true blend=false` draws passing through that native
+admission. A
+two-frame 160x90 run of the Three.js fixture reports 24 blended/depth/stencil admissions,
+followed by
 `gpu deferred contour replay draws=12` for each frame, and exits successfully.
 
 ## Paired performance
@@ -93,9 +102,11 @@ the existing measured MCP workflow results unchanged.
 
 ## Remaining boundary
 
-The accelerated persistent stencil path is currently admitted for blended default-canvas
-draws with `RW_GPU_FRAGMENTS=1` and `RW_GPU_DEFER_BLEND=1`. Stencil-only color
-replacement without blending, framebuffer-object stencil attachments, and non-deferred
+The accelerated persistent stencil path is currently admitted for default-canvas draws
+with `RW_GPU_FRAGMENTS=1` and `RW_GPU_DEFER_BLEND=1`, either with blending enabled or with
+an unblended full color mask. Framebuffer-object stencil attachments and non-deferred
 per-draw stencil persistence still use the deterministic CPU compositor. The new APIs
 and correctness evidence establish the native mechanism; they do not claim every WebGL
 stencil application is accelerated or that the overall Chrome/HyperFrames goal is done.
+The paired performance table above measures the blended fixture; the unblended extension
+has direct GPU numeric and Canvas trace evidence but no separate throughput claim.
