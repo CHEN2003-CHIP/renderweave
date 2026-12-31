@@ -35,7 +35,8 @@ frame-pipe failure, FFmpeg failure and publication failure are typed separately.
 temporary files are removed on failure.
 
 The default output is video-only; optional external audio is currently muxed from a file,
-not authored in the Scene graph. Alpha is not preserved by `yuv420p`; native audio graphs,
+not authored in the Scene graph. Scripted Web video separately supports offline local
+HTML `<audio>` timelines; see [web audio mixing](results/web-audio-mix.md). Alpha is not preserved by `yuv420p`; live/native audio graphs,
 offset/looping and hardware encoders are later adapters. Visual equality and compressed bitstream equality
 are separate contracts: a fixed FFmpeg build and arguments should be recorded when
 reproducing encoded bytes.

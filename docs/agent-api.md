@@ -104,6 +104,10 @@ videos were byte-identical. A release GPU Three.js smoke produced a 4-frame, 160
 10 fps H.264 file that `ffprobe` decoded. One complete two-worker request plus receipt
 measures 374 bytes / 119 `cl100k_base` tokens; see
 [`results/web-video-tool.md`](results/web-video-tool.md).
+Local declarative `<audio src>` tracks support delayed starts, source trims, finite or
+looped durations and gain, and are mixed with external `audio` into one AAC stream. See
+[`results/web-audio-mix.md`](results/web-audio-mix.md) for the authoring contract and
+release spectral evidence.
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and

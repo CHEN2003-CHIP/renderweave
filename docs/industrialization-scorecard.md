@@ -203,6 +203,15 @@ render progress after restart, and completed-artifact cache hits reduce repeated
 verification/copy time. The artifact/frame cache budgets are bounded and tested for
 corruption, eviction and atomic repair.
 
+Scripted Web video now accepts static local `<audio src>` timelines with delayed starts,
+source offsets, finite or looped durations and linear gain. FFmpeg mixes them with an
+existing `--audio` input into one 48kHz stereo AAC stream and pads silence to the complete
+video duration. A release 6-frame probe verified exact 0.6s video/audio duration, a
+440Hz track at requested 0.5 gain, an 880Hz track delayed to 0.2s, two-track overlap,
+silence outside both windows and repeat playback beyond the first source pass. See
+[HTML audio mixing](results/web-audio-mix.md). Live audio elements and Web Audio graphs
+remain open.
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
@@ -212,8 +221,9 @@ corruption, eviction and atomic repair.
    ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
    corpus and repeated quality scores at larger resolutions.
-4. HyperFrames-scale multi-file, media-heavy, audio/video compositions and larger
-   cross-model token trials beyond the current structured-edit fixtures.
+4. HyperFrames-scale multi-file, media-heavy compositions with video layers, live Web
+   Audio or richer audio automation, and larger cross-model token trials beyond the
+   current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback
    diagnostics and VRAM accounting.
 

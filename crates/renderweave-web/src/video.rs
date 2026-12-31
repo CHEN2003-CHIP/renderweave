@@ -493,6 +493,8 @@ pub fn encode_scripted_web(
             "chunk_frames must be positive".to_owned(),
         ));
     }
+    let prepared_audio = crate::audio::PreparedAudio::new(request, encode, destination)?;
+    let encode = &prepared_audio.options;
     let checkpoints = Arc::new(FrameCheckpoints::new(request)?);
     let artifact_cache = ArtifactCache::new(&checkpoints, request, encode)?;
     let started = Instant::now();

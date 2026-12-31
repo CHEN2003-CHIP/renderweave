@@ -1,0 +1,104 @@
+{
+  "generated_at": "2026-12-31T22:05:33Z",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "0.600000",
+    "nb_frames": "6"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "0.600000",
+    "nb_frames": "30"
+  },
+  "format": {
+    "duration": "0.600000",
+    "size": "8375"
+  },
+  "decoded_samples": 28800,
+  "decoded_duration_s": 0.6,
+  "spectral_windows": {
+    "track_a_only": {
+      "rms": 0.14119409024715424,
+      "amplitude_440hz": 0.19983787525711055,
+      "amplitude_880hz": 0.0010411003960782296
+    },
+    "overlap": {
+      "rms": 0.19903582334518433,
+      "amplitude_440hz": 0.19825422034257095,
+      "amplitude_880hz": 0.19785523867951235
+    },
+    "track_b_only": {
+      "rms": 0.14137223362922668,
+      "amplitude_440hz": 0.0011026946785181373,
+      "amplitude_880hz": 0.19990418812728306
+    },
+    "silence_tail": {
+      "rms": 0.0,
+      "amplitude_440hz": 0.0,
+      "amplitude_880hz": 0.0
+    }
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 8375,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 152,
+    "fps": 10,
+    "frames": 6,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-mix\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-mix\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "loop": {
+    "decoded_samples": 28800,
+    "rms_windows": {
+      "before_start": 0.0,
+      "first_source_pass": 0.07068424671888351,
+      "second_source_pass": 0.07073177397251129,
+      "late_repeat": 0.07072380930185318,
+      "after_end": 3.4164961107308045e-05
+    },
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 10414,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 128,
+      "fps": 10,
+      "frames": 6,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-mix\\loop.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-mix\\loop.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 1
+    }
+  },
+  "wall_ms_including_process_start": 270.87440000000004,
+  "track_contract": {
+    "a": {
+      "source_hz": 440,
+      "gain": 0.5,
+      "source_amplitude": 0.4
+    },
+    "b": {
+      "start_s": 0.2,
+      "duration_s": 0.25,
+      "source_amplitude": 0.2
+    }
+  },
+  "boundary": "Debug or release result follows the invoked CLI path; six-frame 160x90 synthetic page and two sine tracks, not arbitrary audio or model-token evidence"
+}

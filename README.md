@@ -716,6 +716,13 @@ Artifact hashing/copying streams in 64 KiB chunks, and generic RGBA checkpoints 
 to a 100,000-entry / 8 GiB cross-worker LRU budget.
 Completed artifacts have a separate 256-file / 32 GiB budget that prunes oldest entries
 and their sidecars while protecting the active key.
+Static HTML `<audio src>` elements can now define an offline multi-track timeline with
+`data-start`, `data-offset`, `data-duration`, `data-volume` and `loop`; seconds or explicit
+`*-ms` attributes are accepted. Rust/FFmpeg normalize, delay, trim, gain and mix local
+tracks with the existing external `--audio`, pad silence to the video duration and emit
+one AAC stream. A release six-frame probe verified separate 440Hz/880Hz windows, a clean
+overlap, exact 0.6s picture/audio duration and looping after the first source pass.
+Evidence and limitations are in [web-audio-mix.md](docs/results/web-audio-mix.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

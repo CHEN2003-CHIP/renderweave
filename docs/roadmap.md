@@ -328,6 +328,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   22.947 to 32.562 dB PSNR, mean absolute difference 0.524089 and 237 channels above
   sixteen. Platform font masks remain the weakest visual gate. Evidence is in
   `docs/results/canvas-text-shaping.md`.
+- Scripted Web video now composes static local HTML `<audio src>` tracks into one
+  offline timeline with delay, source offset, duration, gain and loop controls; external
+  `--audio` remains compatible and mixes with them. A release 160x90 six-frame probe
+  produced exact 0.6s H.264/AAC streams, verified 440Hz and 880Hz frequency windows,
+  overlap, requested gain, silence padding and loop repetition. Evidence is in
+  `docs/results/web-audio-mix.md`; no new performance or model-token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

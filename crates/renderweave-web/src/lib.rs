@@ -13,6 +13,7 @@ use blitz_traits::shell::{ColorScheme, Viewport};
 use renderweave_script::ScriptError;
 use thiserror::Error;
 
+mod audio;
 mod canvas;
 mod dom;
 mod image_export;
