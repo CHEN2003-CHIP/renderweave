@@ -33,5 +33,5 @@ at x=20 while the live OffscreenCanvas renders blue at x=40. A cropped/resized
 `createImageBitmap` resolves as 6x5, closed-bitmap drawing rejects, CanvasPattern and
 WebGL upload succeed, and convertToBlob resolves to a PNG Blob over 40 bytes. Rendered
 pixels at `(10,10)` and `(30,10)` are orange and `(45,10)` is blue. The deterministic
-WebRuntime headless suite passes **57/57**. This is API correctness evidence without a
+WebRuntime headless suite passes **58/58**. This is API correctness evidence without a
 release-performance or token claim.

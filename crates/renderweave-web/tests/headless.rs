@@ -3438,3 +3438,35 @@ fn canvas_off_center_radial_gradient_solves_two_circle_geometry() {
     .unwrap();
     document.render_at_time(0.0).unwrap();
 }
+
+#[test]
+fn canvas_arabic_text_uses_connected_glyph_shaping() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 96px; height: 64px; }
+    </style></head><body><canvas id="stage" width="96" height="64"></canvas><script>
+        const ctx = document.querySelector('#stage').getContext('2d');
+        ctx.font = '30px Arial';
+        const connected = ctx.measureText('سلام').width;
+        const isolated = Array.from('سلام').reduce((total, glyph) => total + ctx.measureText(glyph).width, 0);
+        if (!(connected < isolated)) throw new Error('Arabic shaping did not reduce connected advance: ' + connected + ' >= ' + isolated);
+        ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'top'; ctx.fillText('سلام', 8, 8);
+        const pixels = ctx.getImageData(0, 0, 96, 64).data;
+        let painted = 0;
+        let top = 64;
+        for (let index = 0; index < pixels.length; index += 4) {
+            if (pixels[index] > 40) { painted++; top = Math.min(top, Math.floor(index / 4 / 96)); }
+        }
+        if (painted < 40) throw new Error('shaped Arabic text produced too few pixels: ' + painted);
+        if (top < 9 || top > 11) throw new Error('top baseline did not follow the Chrome em-box position: ' + top);
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 96,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document.render_at_time(0.0).unwrap();
+}

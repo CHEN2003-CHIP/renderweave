@@ -11,7 +11,6 @@ use anyrender::{PaintScene, RenderContext, Scene};
 use base64::Engine as _;
 use blitz_dom::node::ComputedStyles;
 use blitz_dom::{IntrinsicSizes, Widget};
-use fontdue::{Font as FontdueFont, FontSettings};
 use image::{
     ExtendedColorType, ImageEncoder,
     codecs::{jpeg::JpegEncoder, png::PngEncoder, webp::WebPEncoder},
@@ -34,6 +33,11 @@ use tiny_skia::{
     Transform,
 };
 use ttf_parser::OutlineBuilder;
+
+// Skia and DirectWrite darken grayscale glyph stems relative to a raw area coverage
+// mask. A 1/100 em round contour follows the scaled glyph size and brings solid text
+// coverage close to Chrome without applying the adjustment to gradient or pattern paint.
+const CANVAS_TEXT_STEM_DARKENING_EM: f32 = 0.01;
 
 #[derive(Clone, Copy, Debug)]
 enum PaintStyle {
@@ -4821,20 +4825,15 @@ impl CanvasSurface {
         let Some(resolved) = resolve_system_font(&parsed) else {
             return 1;
         };
-        let Some(line_metrics) = resolved.font.horizontal_line_metrics(parsed.px) else {
+        let Ok(face) = ttf_parser::Face::parse(&resolved.bytes, resolved.face_index) else {
             return 1;
         };
+        let (ascent, descent) = canvas_font_line_metrics(&face, parsed.px);
         let (letter_spacing, word_spacing) = {
             let inner = self.lock();
             (inner.state.letter_spacing, inner.state.word_spacing)
         };
-        let glyphs = position_glyphs(
-            &resolved.font,
-            text,
-            parsed.px,
-            letter_spacing,
-            word_spacing,
-        );
+        let glyphs = position_glyphs(&resolved, text, parsed.px, letter_spacing, word_spacing);
         let total_width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
 
         let mut inner = self.lock();
@@ -4844,117 +4843,45 @@ impl CanvasSurface {
             _ => 0.0,
         };
         let baseline_y = y + match inner.text_baseline.as_str() {
-            "top" | "hanging" => line_metrics.ascent,
-            "middle" => f32::midpoint(line_metrics.ascent, line_metrics.descent),
-            "bottom" | "ideographic" => line_metrics.descent,
+            "top" | "hanging" => parsed.px + descent,
+            "middle" => f32::midpoint(ascent, descent),
+            "bottom" | "ideographic" => descent,
             _ => 0.0,
         };
-        if matches!(
-            inner.state.fill,
-            PaintStyle::Gradient(_) | PaintStyle::Pattern(_)
-        ) {
-            let Ok(face) = ttf_parser::Face::parse(&resolved.bytes, resolved.face_index) else {
-                return 1;
-            };
-            let Some(path) =
-                build_glyph_outline(&face, &glyphs, text, parsed.px, origin_x, baseline_y)
-            else {
-                return 0;
-            };
-            inner.prepare_pattern_paints();
-            inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
-                let CanvasInner {
-                    pixmap,
-                    state,
-                    gradients,
-                    patterns,
-                    image_smoothing,
-                    ..
-                } = &mut *inner;
-                let paint = CanvasInner::paint_for(
-                    state,
-                    gradients,
-                    patterns,
-                    *image_smoothing,
-                    state.fill,
-                );
-                pixmap.fill_path(
-                    &path,
-                    &paint,
-                    FillRule::Winding,
-                    state.transform,
-                    state.clip.as_ref(),
-                );
-            });
-            inner.touch();
+        let Some(path) = build_glyph_outline(&face, &glyphs, parsed.px, origin_x, baseline_y)
+        else {
             return 0;
-        }
-        let PaintStyle::Solid(fill) = inner.state.fill else {
-            return 2;
         };
-
-        let Some(mut overlay) = Pixmap::new(inner.width, inner.height) else {
-            return 3;
-        };
-        let overlay_width = i32::try_from(inner.width).unwrap_or(i32::MAX);
-        let overlay_height = i32::try_from(inner.height).unwrap_or(i32::MAX);
-        for glyph in &glyphs {
-            let left = (origin_x + glyph.start_x).round() + glyph.metrics.xmin as f32;
-            let top =
-                baseline_y.round() - (glyph.metrics.ymin + glyph.metrics.height as i32) as f32;
-            let glyph_width = i32::try_from(glyph.metrics.width).unwrap_or(i32::MAX);
-            let glyph_height = i32::try_from(glyph.metrics.height).unwrap_or(i32::MAX);
-            for row in 0..glyph_height {
-                let target_y = top.round() as i32 + row;
-                if !(0..overlay_height).contains(&target_y) {
-                    continue;
-                }
-                for column in 0..glyph_width {
-                    let target_x = left.round() as i32 + column;
-                    if !(0..overlay_width).contains(&target_x) {
-                        continue;
-                    }
-                    let source_index = row as usize * glyph.metrics.width + column as usize;
-                    let coverage = glyph.bitmap[source_index];
-                    if coverage == 0 {
-                        continue;
-                    }
-                    let alpha = {
-                        let value = (u16::from(coverage) * u16::from(fill[3]) + 127) / 255;
-                        u8::try_from(value).unwrap_or(255)
-                    };
-                    let premultiply = |channel: u8| -> u8 {
-                        let value = (u16::from(channel) * u16::from(alpha) + 127) / 255;
-                        u8::try_from(value).unwrap_or(255)
-                    };
-                    let Some(pixel) = PremultipliedColorU8::from_rgba(
-                        premultiply(fill[0]),
-                        premultiply(fill[1]),
-                        premultiply(fill[2]),
-                        alpha,
-                    ) else {
-                        continue;
-                    };
-                    let index = target_y as usize * overlay_width as usize + target_x as usize;
-                    let existing = overlay.pixels()[index];
-                    if alpha >= existing.alpha() {
-                        overlay.pixels_mut()[index] = pixel;
-                    }
-                }
-            }
-        }
-
-        let paint = PixmapPaint {
-            opacity: inner.state.global_alpha,
-            blend_mode: inner.state.blend,
-            quality: FilterQuality::Bilinear,
-        };
-        let transform = inner.state.transform;
-        let clip = inner.state.clip.clone();
+        inner.prepare_pattern_paints();
         inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
-            inner
-                .pixmap
-                .draw_pixmap(0, 0, overlay.as_ref(), &paint, transform, clip.as_ref());
+            let CanvasInner {
+                pixmap,
+                state,
+                gradients,
+                patterns,
+                image_smoothing,
+                ..
+            } = &mut *inner;
+            let paint =
+                CanvasInner::paint_for(state, gradients, patterns, *image_smoothing, state.fill);
+            pixmap.fill_path(
+                &path,
+                &paint,
+                FillRule::Winding,
+                state.transform,
+                state.clip.as_ref(),
+            );
+            if matches!(state.fill, PaintStyle::Solid(_)) {
+                let width = parsed.px * CANVAS_TEXT_STEM_DARKENING_EM;
+                let stroke = Stroke {
+                    width,
+                    miter_limit: state.miter_limit,
+                    line_cap: LineCap::Round,
+                    line_join: LineJoin::Round,
+                    dash: None,
+                };
+                pixmap.stroke_path(&path, &paint, &stroke, state.transform, state.clip.as_ref());
+            }
         });
         inner.touch();
         0
@@ -4985,20 +4912,12 @@ impl CanvasSurface {
         let Ok(face) = ttf_parser::Face::parse(&resolved.bytes, resolved.face_index) else {
             return 1;
         };
-        let Some(line_metrics) = resolved.font.horizontal_line_metrics(parsed.px) else {
-            return 1;
-        };
+        let (ascent, descent) = canvas_font_line_metrics(&face, parsed.px);
         let (letter_spacing, word_spacing) = {
             let inner = self.lock();
             (inner.state.letter_spacing, inner.state.word_spacing)
         };
-        let glyphs = position_glyphs(
-            &resolved.font,
-            text,
-            parsed.px,
-            letter_spacing,
-            word_spacing,
-        );
+        let glyphs = position_glyphs(&resolved, text, parsed.px, letter_spacing, word_spacing);
         let total_width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
 
         let mut inner = self.lock();
@@ -5008,12 +4927,12 @@ impl CanvasSurface {
             _ => 0.0,
         };
         let baseline_y = y + match inner.text_baseline.as_str() {
-            "top" | "hanging" => line_metrics.ascent,
-            "middle" => f32::midpoint(line_metrics.ascent, line_metrics.descent),
-            "bottom" | "ideographic" => line_metrics.descent,
+            "top" | "hanging" => parsed.px + descent,
+            "middle" => f32::midpoint(ascent, descent),
+            "bottom" | "ideographic" => descent,
             _ => 0.0,
         };
-        let Some(path) = build_glyph_outline(&face, &glyphs, text, parsed.px, origin_x, baseline_y)
+        let Some(path) = build_glyph_outline(&face, &glyphs, parsed.px, origin_x, baseline_y)
         else {
             return 0;
         };
@@ -5062,14 +4981,13 @@ impl CanvasSurface {
         let Some(font) = resolve_system_font(&parsed) else {
             return Vec::new();
         };
-        let glyphs = position_glyphs(&font.font, text, parsed.px, letter_spacing, word_spacing);
+        let glyphs = position_glyphs(&font, text, parsed.px, letter_spacing, word_spacing);
         let width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
-        let metrics = font.font.horizontal_line_metrics(parsed.px);
-        vec![
-            width,
-            metrics.map_or(0.0, |value| value.ascent),
-            metrics.map_or(0.0, |value| -value.descent),
-        ]
+        let Ok(face) = ttf_parser::Face::parse(&font.bytes, font.face_index) else {
+            return Vec::new();
+        };
+        let (ascent, descent) = canvas_font_line_metrics(&face, parsed.px);
+        vec![width, ascent, -descent]
     }
 
     /// Draws another canvas's backing store. `args` is `[dx, dy]`,
@@ -8375,8 +8293,8 @@ struct ParsedCanvasFont {
 struct PositionedGlyph {
     start_x: f32,
     end_x: f32,
-    metrics: fontdue::Metrics,
-    bitmap: Vec<u8>,
+    y_offset: f32,
+    glyph_id: u16,
 }
 
 struct CanvasGlyphOutline<'a> {
@@ -8430,56 +8348,58 @@ impl OutlineBuilder for CanvasGlyphOutline<'_> {
 fn build_glyph_outline(
     face: &ttf_parser::Face<'_>,
     glyphs: &[PositionedGlyph],
-    text: &str,
     px: f32,
     origin_x: f32,
     baseline_y: f32,
 ) -> Option<Path> {
     let scale = px / f32::from(face.units_per_em());
     let mut builder = PathBuilder::new();
-    for (character, glyph) in text.chars().zip(glyphs) {
-        let Some(glyph_id) = face.glyph_index(character) else {
-            continue;
-        };
+    for glyph in glyphs {
+        let glyph_id = ttf_parser::GlyphId(glyph.glyph_id);
         let mut outline = CanvasGlyphOutline {
             builder: &mut builder,
             scale,
             origin_x: origin_x + glyph.start_x,
-            baseline_y,
+            baseline_y: baseline_y + glyph.y_offset,
         };
         let _ = face.outline_glyph(glyph_id, &mut outline);
     }
     builder.finish()
 }
 
+#[allow(clippy::cast_precision_loss)]
 fn position_glyphs(
-    font: &FontdueFont,
+    resolved: &ResolvedCanvasFont,
     text: &str,
     px: f32,
     letter_spacing: f32,
     word_spacing: f32,
 ) -> Vec<PositionedGlyph> {
+    let Some(face) = rustybuzz::Face::from_slice(&resolved.bytes, resolved.face_index) else {
+        return Vec::new();
+    };
+    let scale = px / face.units_per_em() as f32;
+    let mut buffer = rustybuzz::UnicodeBuffer::new();
+    buffer.push_str(text);
+    buffer.guess_segment_properties();
+    let shaped = rustybuzz::shape(&face, &[], buffer);
     let mut glyphs = Vec::new();
     let mut pen = 0.0_f32;
-    let mut previous = None;
-    for character in text.chars() {
-        if let Some(left) = previous {
-            pen += font.horizontal_kern(left, character, px).unwrap_or(0.0);
-        }
-        let (metrics, bitmap) = font.rasterize(character, px);
-        let start_x = pen;
-        pen += metrics.advance_width;
-        if character == ' ' {
+    for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
+        let glyph_id = u16::try_from(info.glyph_id).unwrap_or_default();
+        let start_x = pen + position.x_offset as f32 * scale;
+        let advance = position.x_advance as f32 * scale;
+        pen += advance;
+        if text.as_bytes().get(info.cluster as usize) == Some(&b' ') {
             pen += word_spacing;
         }
         pen += letter_spacing;
         glyphs.push(PositionedGlyph {
             start_x,
             end_x: pen,
-            metrics,
-            bitmap,
+            y_offset: -(position.y_offset as f32 * scale),
+            glyph_id,
         });
-        previous = Some(character);
     }
     glyphs
 }
@@ -8531,7 +8451,6 @@ fn parse_canvas_font(source: &str) -> Result<ParsedCanvasFont, ()> {
 }
 
 struct ResolvedCanvasFont {
-    font: Arc<FontdueFont>,
     bytes: Vec<u8>,
     face_index: u32,
 }
@@ -8591,23 +8510,22 @@ fn resolve_system_font(parsed: &ParsedCanvasFont) -> Option<Arc<ResolvedCanvasFo
             ..fontdb::Query::default()
         })
     })?;
-    let (font, bytes, face_index) = database
-        .with_face_data(face, |data, face_index| {
-            FontdueFont::from_bytes(data, FontSettings::default())
-                .ok()
-                .map(|font| (font, data.to_vec(), face_index))
-        })
-        .flatten()?;
-    let font = Arc::new(ResolvedCanvasFont {
-        font: Arc::new(font),
-        bytes,
-        face_index,
-    });
+    let (bytes, face_index) =
+        database.with_face_data(face, |data, face_index| (data.to_vec(), face_index))?;
+    let font = Arc::new(ResolvedCanvasFont { bytes, face_index });
     cache
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(key, Arc::clone(&font));
     Some(font)
+}
+
+fn canvas_font_line_metrics(face: &ttf_parser::Face<'_>, px: f32) -> (f32, f32) {
+    let scale = px / f32::from(face.units_per_em());
+    (
+        f32::from(face.ascender()) * scale,
+        f32::from(face.descender()) * scale,
+    )
 }
 
 fn blend_mode(value: &str) -> Option<BlendMode> {

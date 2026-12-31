@@ -194,14 +194,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   remain explicit errors. Evidence is in `docs/results/canvas-radial-arcto.md`; token
   accounting is unchanged.
 - Canvas2D `strokeText` now builds real glyph contours from the cached system font bytes
-  with `ttf-parser`, reusing Fontdue advances/kerning/alignment and TinySkia path stroke
-  state. Solid red and red-to-blue gradient outlined text pass direct rendered-frame
+  with `ttf-parser` and strokes them through TinySkia path state. Solid red and
+  red-to-blue gradient outlined text pass direct rendered-frame
   assertions, including bounds and invalid-coordinate errors. The deterministic
   WebRuntime headless suite passes 35/35. Evidence is in
   `docs/results/canvas-stroke-text.md`; this is visual coverage without a new release
   performance or token claim.
 - Gradient-filled `fillText` now uses the shared vector glyph outline builder and
-  TinySkia `fill_path`; solid fills remain on the cached Fontdue coverage-bitmap path.
+  TinySkia `fill_path`; the later shaping stage moved solid fills to that same path.
   A rendered red-to-blue gradient headline produces both red- and blue-dominant ranges,
   and the deterministic WebRuntime headless suite remains 35/35. Evidence is in
   `docs/results/canvas-gradient-fill-text.md`; no new release performance or token claim.
@@ -270,7 +270,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   crop/resize, and closed bitmaps reject later Canvas or WebGL use. Snapshots pass through
   drawImage, CanvasPattern and WebGL texture
   upload. Rendered pixels, PNG conversion and lifecycle errors are asserted; the
-  deterministic headless suite passes 57/57. Evidence is in
+  deterministic headless suite passes 58/58. Evidence is in
   `docs/results/offscreen-canvas.md`; no performance or token claim.
 - Persistent native WebGL stencil now covers all eight update operations, separate
   front/back comparisons and write masks, winding, depth-fail updates, seeding and
@@ -279,7 +279,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   without requiring WebGL blending. Framebuffer objects now accept independent or
   combined stencil renderbuffers with masked clear, completeness and CPU/GPU writeback.
   Synchronous per-draw compositor calls now seed and return depth/stencil while reusing
-  the target allocation. The deterministic headless suite passes 57/57 and release GPU
+  the target allocation. The deterministic headless suite passes 58/58 and release GPU
   tests pass 21/21. A
   depth-and-stencil Standard-PBR fixture measured 30,584.076 ms CPU versus 982.784 ms
   GPU (31.12x total) and 103.31x on warm frames with maximum channel difference two.
@@ -304,9 +304,10 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   raised agreement to 53.159 dB PSNR, mean absolute channel difference 0.082682, maximum
   14 and no channels above sixteen.
 - `scripts/canvas_oracle_suite.py` now reproduces radial/roundRect, shadows, color
-  filters, drop-shadow, conic and general radial gradients in one stable-screenshot gate.
-  Across 165,888 RGB channels the fixed-fixture aggregate is 52.488 dB PSNR, mean absolute difference 0.097825 and worst
-  channel difference 28; evidence is in `docs/results/canvas-oracle-suite.json`.
+  filters, drop-shadow, conic and general radial gradients plus shaped Arabic text in one
+  stable-screenshot gate. Across 193,536 RGB channels the fixed-fixture aggregate is
+  40.756 dB PSNR, mean absolute difference 0.158720 and worst channel difference 220;
+  evidence is in `docs/results/canvas-oracle-suite.json`.
 - createConicGradient renders clockwise stop interpolation through source coverage,
   inverse transforms, filters and shadows. A translated/rotated 96x96 Chrome fixture
   measured 50.835 dB PSNR, mean absolute difference 0.098307, maximum 27 and 14 channels
@@ -315,6 +316,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   geometry without the previous NotSupportedError. A 96x96 Chrome oracle measured
   55.627 dB PSNR, mean absolute difference 0.082718, maximum 25 and one channel above
   sixteen; evidence is in `docs/results/canvas-offcenter-radial-gradient.md`.
+- Rustybuzz now performs GSUB/GPOS shaping before one shared TinySkia vector outline
+  path, enabling connected Arabic forms and glyph offsets. Chrome-style em-box baseline
+  placement and size-scaled grayscale stem darkening raised the Arabic fixture from
+  22.947 to 32.562 dB PSNR, mean absolute difference 0.524089 and 237 channels above
+  sixteen. Platform font masks remain the weakest visual gate. Evidence is in
+  `docs/results/canvas-text-shaping.md`.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

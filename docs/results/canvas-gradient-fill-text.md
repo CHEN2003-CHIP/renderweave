@@ -1,5 +1,9 @@
 # Canvas2D gradient-filled text
 
+> Historical stage: solid and gradient text now share the TinySkia vector path described
+> in [canvas-text-shaping.md](canvas-text-shaping.md). Fontdue is no longer used by the
+> Canvas2D WebRuntime backend.
+
 `fillText` now accepts Canvas gradients in addition to solid colors. Gradient fills use
 the vector glyph outline path introduced for `strokeText`; solid fills retain the
 existing cached Fontdue coverage-bitmap path.

@@ -24,8 +24,11 @@ dimension errors. It never deletes previous output directories.
 | Canvas shadows | 49.282 dB | 0.174588 | 28 | 145 | 10 |
 | color/opacity/blur filters | 54.339 dB | 0.083695 | 18 | 83 | 1 |
 | chained subpixel drop-shadow | 53.159 dB | 0.082682 | 14 | 104 | 0 |
-| **Aggregate** | **52.488 dB** | **0.097825** | **28** | — | — |
+| shaped Arabic text | 32.562 dB | 0.524089 | 220 | 386 | 237 |
+| **Aggregate** | **40.756 dB** | **0.158720** | **220** | — | — |
 
-The aggregate is channel-weighted over 165,888 RGB samples. It is a regression metric
+The aggregate is channel-weighted over 193,536 RGB samples. It is a regression metric
 for these fixed fixtures, not a benchmark, arbitrary-site compatibility score or
-byte-identity claim. This evidence stage adds no performance or token claim.
+byte-identity claim. The Arabic canvas uses its default 300x150 backing store styled to
+96x96, so the score includes CSS compositor downsampling. This evidence stage adds no
+performance or token claim.

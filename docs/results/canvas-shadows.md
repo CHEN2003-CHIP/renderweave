@@ -25,7 +25,7 @@ quality boundaries, not hidden API fallbacks.
 
 ## Verification
 
-The deterministic headless suite passes **57/57**. The new tests assert offset shadow
+The deterministic headless suite passes **58/58**. The new tests assert offset shadow
 pixels, Gaussian halo coverage, source-over-source ordering, save/restore, ignored invalid
 blur values, and shadows from filled paths, stroked rectangles, system-font text and
 OffscreenCanvas image sources.

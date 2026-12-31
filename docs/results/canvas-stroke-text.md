@@ -1,5 +1,9 @@
 # Canvas2D vector-outline `strokeText`
 
+> Historical stage: the Fontdue positioning described below was later replaced by
+> Rustybuzz shaping and one shared TinySkia outline path. See
+> [canvas-text-shaping.md](canvas-text-shaping.md) for the current backend and scores.
+
 Canvas2D now implements `strokeText` with real glyph outlines. The previous explicit
 failure is removed for local system fonts and no bitmap-only approximation is used.
 

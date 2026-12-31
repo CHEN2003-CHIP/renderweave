@@ -1,6 +1,6 @@
 {
   "suite": "renderweave-canvas-chrome-oracle-v1",
-  "generated_at": "2026-12-31T19:16:13Z",
+  "generated_at": "2026-12-31T21:43:32Z",
   "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "chrome_flags": [
     "--headless=new",
@@ -99,16 +99,30 @@
       "maximum_channel_difference": 14,
       "channels_over_four_levels": 104,
       "channels_over_sixteen_levels": 0
+    },
+    {
+      "name": "arabic-shaping",
+      "fixture": "fixtures/web/canvas-arabic-shaping.js",
+      "rust_pixel_hash_fnv64": "a61be6c0f4716901",
+      "channels": 27648,
+      "squared_error_sum": 996672,
+      "absolute_error_sum": 14490,
+      "mse": 36.048611111111114,
+      "psnr_db": 32.561918240843106,
+      "mean_absolute_channel_difference": 0.5240885416666666,
+      "maximum_channel_difference": 220,
+      "channels_over_four_levels": 386,
+      "channels_over_sixteen_levels": 237
     }
   ],
   "aggregate": {
-    "cases": 6,
-    "channels": 165888,
-    "mse": 0.36668113425925924,
-    "psnr_db": 52.487917947793264,
-    "mean_absolute_channel_difference": 0.09782503858024691,
-    "maximum_channel_difference": 28,
-    "minimum_case_psnr_db": 49.28182937702516,
+    "cases": 7,
+    "channels": 193536,
+    "mse": 5.4640997023809526,
+    "psnr_db": 40.75561745633887,
+    "mean_absolute_channel_difference": 0.15871982473544974,
+    "maximum_channel_difference": 220,
+    "minimum_case_psnr_db": 32.561918240843106,
     "boundary": "Channel-weighted aggregate of fixed 96x96 fixtures; not a timing, arbitrary-site or byte-identity claim"
   }
 }

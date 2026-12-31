@@ -21,6 +21,7 @@ FIXTURES = {
     "shadows": "canvas-shadow-blur.js",
     "filters": "canvas-filter.js",
     "drop-shadow": "canvas-filter-drop-shadow.js",
+    "arabic-shaping": "canvas-arabic-shaping.js",
 }
 SIZE = 96
 SECONDS = 0.1

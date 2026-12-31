@@ -548,7 +548,7 @@ profiles or unrelated Chromium services:
   renderbuffers with completeness, masked clear, CPU fallback and deferred GPU writeback.
   Synchronous `GpuCompositor::render_with_state` now seeds and returns depth/stencil on
   every native draw without requiring deferred batching. The current release GPU suite
-  passes **21/21** and the deterministic headless suite passes **57/57**. Admission is
+  passes **21/21** and the deterministic headless suite passes **58/58**. Admission is
   opt-in for deferred or per-draw blended draws, full-mask unblended default-canvas
   stencil, and blended framebuffer stencil; unblended framebuffer stencil stays on CPU. See
   [three-native-stencil-benchmark.md](docs/results/three-native-stencil-benchmark.md).
@@ -590,13 +590,13 @@ profiles or unrelated Chromium services:
   functional evidence is in
   [canvas-radial-arcto.md](docs/results/canvas-radial-arcto.md).
   Canvas2D `strokeText` now consumes TrueType/CFF vector outlines through `ttf-parser`
-  using bytes cached alongside the selected Fontdue face, then strokes one combined glyph
-  path through TinySkia. Solid/gradient stroke paint, width, caps, joins, dash, transforms
+  using bytes cached by the system-font resolver, then strokes one combined glyph path
+  through TinySkia. Solid/gradient stroke paint, width, caps, joins, dash, transforms
   and clipping share the ordinary path engine. The CPU WebRuntime suite passes **35/35**
   with solid and gradient outlined-text pixel assertions; functional evidence is in
   [canvas-stroke-text.md](docs/results/canvas-stroke-text.md).
   Gradient-filled `fillText` now shares that vector glyph outline builder instead of
-  raising `NotSupportedError`; solid fills keep the existing Fontdue bitmap path. The
+  raising `NotSupportedError`; solid fills use the same path in the final text backend. The
   gradient shader uses TinySkia `fill_path`, so linear/radial stops, global alpha,
   compositing, transforms and clipping remain consistent with other Canvas paths. The
   CPU suite remains **35/35**, with red/blue coverage asserted on a rendered gradient
@@ -651,13 +651,13 @@ profiles or unrelated Chromium services:
   transferToImageBitmap. Transfers now clear the source and produce immutable snapshots;
   createImageBitmap supports Canvas, ImageData and decoded Image sources, crop, resize and closed-source rejection. OffscreenCanvas
   and ImageBitmap remain accepted by drawImage, createPattern and WebGL texImage2D. The
-  current CPU suite passes **57/57**; evidence is in
+  current CPU suite passes **58/58**; evidence is in
   [offscreen-canvas.md](docs/results/offscreen-canvas.md).
   Canvas shadows now render through an isolated source coverage mask with offset and
   blur, native save/restore and validated state for rectangles, paths, strokes, text and
   drawImage, including bilinear subpixel offsets. A 96x96 shadow fixture against installed
   Chrome 159 measured **49.282 dB PSNR**, mean absolute channel difference **0.174588**
-  and maximum 28. The current CPU suite passes **57/57**. Large-blur approximation remains explicit
+  and maximum 28. The current CPU suite passes **58/58**. Large-blur approximation remains explicit
   limits; evidence is in [canvas-shadows.md](docs/results/canvas-shadows.md).
   Canvas CSS filters now execute ordered blur, brightness, contrast, grayscale, sepia,
   saturate, hue-rotate, invert, opacity and subpixel drop-shadow chains before shadows
@@ -670,8 +670,8 @@ profiles or unrelated Chromium services:
   Evidence is in [chrome-canvas-drop-shadow-oracle.md](docs/results/chrome-canvas-drop-shadow-oracle.md).
   `python scripts/canvas_oracle_suite.py` now runs radial/roundRect, shadows,
   color filters, drop-shadow, conic and non-concentric radial gradients together. Across
-  165,888 RGB channels the aggregate is **52.488 dB PSNR**, mean absolute difference
-  **0.097825**, worst channel difference 28;
+  193,536 RGB channels the aggregate is **40.756 dB PSNR**, mean absolute difference
+  **0.158720**, worst channel difference 220;
   evidence is in [canvas-oracle-suite.md](docs/results/canvas-oracle-suite.md).
   createConicGradient supports clockwise stops around arbitrary centers and current
   transforms; the 96x96 Chrome fixture measured **50.835 dB PSNR**, mean absolute
@@ -681,6 +681,13 @@ profiles or unrelated Chromium services:
   measured **55.627 dB PSNR**, mean absolute difference **0.082718**, maximum 25 and one
   channel above sixteen against Chrome 159; evidence is in
   [canvas-offcenter-radial-gradient.md](docs/results/canvas-offcenter-radial-gradient.md).
+  Rustybuzz now performs GSUB/GPOS shaping for one shared TinySkia vector path, including
+  connected Arabic forms and glyph offsets. The text backend also corrects Chrome-style
+  `top`/`hanging` em-box placement and applies size-scaled grayscale stem darkening.
+  An Arabic Chrome fixture measured **32.562 dB PSNR**, mean absolute difference
+  **0.524089** and 237 channels above sixteen; platform text rasterization remains the
+  weakest fixed-fixture visual boundary. Evidence is
+  in [canvas-text-shaping.md](docs/results/canvas-text-shaping.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
 `rweave render-web-preview` / `render_web` and MCP `render_web_preview` / `render_web`.

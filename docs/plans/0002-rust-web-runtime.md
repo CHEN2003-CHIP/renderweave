@@ -731,6 +731,10 @@ pixels. The deterministic WebRuntime suite remains 35/35. The animated
 in the final frame. Evidence is in `docs/results/canvas-gradient-fill-text.md`; this is
 visual coverage without a new release performance or token claim.
 
+The later Rustybuzz stage in [canvas-text-shaping.md](../results/canvas-text-shaping.md)
+replaced this Fontdue positioning for both solid and gradient text with one shaped
+TinySkia vector path.
+
 `createPattern` adds an owned `PaintStyle::Pattern` backed by a premultiplied TinySkia
 Pixmap snapshot. Canvas and decoded Image sources are accepted for `repeat`; mutation of
 the source after creation cannot change an existing pattern. The paint factory borrows

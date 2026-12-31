@@ -22,6 +22,16 @@ All production crates forbid unsafe Rust. GPU resources, CPU conformance and cac
 ownership stay inside their named crates; evidence fixtures live under `fixtures/web`,
 reproduction scripts under `scripts`, raw JSON and human reports under `docs/results`.
 
+## Delivery estimate
+
+The management estimate toward the full stated objective is **about 64%** as of
+2026-12-31. This is a planning estimate, not a conformance percentage. It weights core
+Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (62%), measured
+performance evidence (70%), agent-edit/token workflow evidence (80%), HyperFrames and
+general browser breadth (30%), and production operations (50%). The large remaining
+denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
+not close that gap.
+
 ## WebGL performance and conformance
 
 All performance rows below are release-profile, 640x360, three frames, three fresh-process
@@ -72,7 +82,7 @@ first frame compiled pipelines. Performance is always reported at the measured b
 
 ## Canvas2D and visual quality
 
-The deterministic CPU WebRuntime headless suite passes **57/57**. Coverage added around
+The deterministic CPU WebRuntime headless suite passes **58/58**. Coverage added around
 the existing Blitz/TinySkia renderer includes:
 
 - source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,
@@ -81,7 +91,8 @@ the existing Blitz/TinySkia renderer includes:
 - linear, concentric/general two-circle radial and conic gradients, arcTo, roundRect,
   active-path reset and fill/stroke hit
   testing;
-- solid, gradient and stroked system-font text through cached TrueType/CFF outlines,
+- Rustybuzz GSUB/GPOS shaped text with connected Arabic forms, GPOS offsets, one shared
+  TinySkia outline path for solid/gradient/pattern fills and strokes,
   letterSpacing/wordSpacing, save/restore and reset;
 - offset and blurred Canvas shadows for rectangles, filled/stroked paths, text and
   drawImage, with native save/restore, invalid-state handling, source coverage blur,
@@ -137,11 +148,21 @@ absolute channel difference **0.082718**, maximum 25, with 29 channels above fou
 and one above sixteen. See
 [off-center radial gradients](results/canvas-offcenter-radial-gradient.md).
 
-The six 96x96 fixtures now run through
+An Arabic shaping fixture measured **32.562 dB PSNR**, mean absolute channel difference
+**0.524089**, maximum 220 and 237 channels above sixteen. Correcting Chrome-style
+`top`/`hanging` em-box placement raised the score from 22.947 to 31.789 dB; a 1/100 em
+solid-fill contour calibrated against Chrome's grayscale stem darkening raised it to
+32.562 dB, reducing squared error by 89.1% from the first shaping implementation. The
+fixture includes CSS compositor downsampling because its default 300x150 backing store is
+styled to 96x96. Platform font masks remain the weakest measured visual boundary and are
+not hidden inside the vector score. See
+[Canvas text shaping](results/canvas-text-shaping.md).
+
+The seven 96x96 fixtures now run through
 [canvas_oracle_suite.py](../scripts/canvas_oracle_suite.py), which waits for stable
-screenshots and aggregates 165,888 RGB channels. Aggregate agreement is **52.488 dB
-PSNR**, mean absolute channel difference **0.097825**, with worst-case channel difference
-28. This is the reproducible regression gate for fixed fixtures, not a general site
+screenshots and aggregates 193,536 RGB channels. Aggregate agreement is **40.756 dB
+PSNR**, mean absolute channel difference **0.158720**, with worst-case channel difference
+220. This is the reproducible regression gate for fixed fixtures, not a general site
 score. See [Canvas oracle suite](results/canvas-oracle-suite.md) and
 [raw suite JSON](results/canvas-oracle-suite.json).
 

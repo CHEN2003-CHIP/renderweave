@@ -1,0 +1,14 @@
+{
+  "fixture": "fixtures/web/canvas-arabic-shaping.js",
+  "channels": 27648,
+  "mse": 36.048611111111114,
+  "psnr_db": 32.561918240843106,
+  "mean_absolute_channel_difference": 0.5240885416666666,
+  "maximum_channel_difference": 220,
+  "channels_over_four_levels": 386,
+  "channels_over_sixteen_levels": 237,
+  "width": 96,
+  "height": 96,
+  "seconds": 0.1,
+  "boundary": "Rustybuzz-shaped Arial Arabic text rasterized as a TinySkia vector path versus Chrome 159 headless; both canvases use the default 300x150 backing store styled to 96x96, so CSS compositor downsampling is included"
+}
