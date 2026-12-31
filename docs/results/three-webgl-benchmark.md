@@ -405,6 +405,28 @@ binding readback. Edge coverage and alpha/compositing conformance remain open, h
 explicit opt-in and CPU fallback. No claim is made yet for blended, multisampled,
 stencil-tested, multi-draw or arbitrary WebGL content.
 
+## Rejected GPU changes and the admission boundary
+
+Two follow-up experiments were measured and deliberately not kept.
+
+1. Reusing per-program vertex/uniform buffers, texture views, samplers, bind group,
+   color/depth targets and readback buffer raised 1280x720 GPU time to 1,799–1,870 ms
+   across three runs (first frame 758–817 ms, warm frames roughly 33–44 ms). The direct
+   allocation version in `1446163` remained faster at 1,620–1,685 ms with warm frames
+   roughly 28–40 ms. The reuse experiment was reverted; reuse alone introduced more
+   synchronization/cache-management cost than it removed.
+2. Extending direct composition to blend, color-mask and scissor states reached those
+   code paths, but a 16x12 transformed-triangle test exposed the existing coverage-rule
+   difference. GPU coverage was 12 pixels in bounds x=2..5, y=4..8; the deterministic CPU
+   rasterizer intentionally includes a boundary column required by the exact-pixel test.
+   This is a top-left/inclusive-edge policy difference, not a Y-axis flip. The broader
+   admission change was reverted until a tolerance-based conformance corpus and a defined
+   edge rule are available.
+
+These negative results tighten the next GPU work: persistent pipelines/resources need a
+different submission strategy, and additional render states require an explicit
+rasterization conformance contract rather than simply loosening admission.
+
 ## Interpretation
 
 The deterministic CPU IR path remains the reference for every supported WebGL state and
@@ -418,8 +440,10 @@ next engineering work is explicit:
 
 1. extend the compiled form to typed numeric registers so
    unsupported GPU states still have a faster deterministic CPU fallback;
-2. broaden the reusable GPU backend to blending, depth/stencil, scissor/masks, multiple
-   draws and pipeline/resource reuse across frames while retaining CPU as the fallback;
+2. broaden the reusable GPU backend to blending, depth/stencil, scissor/masks and multiple
+   draws after defining edge-coverage conformance; redesign pipeline persistence and
+   resource reuse using the rejected-experiment evidence rather than retaining the
+   slower per-frame cache;
 3. broaden the now-recorded 160x90 and 1280x720 single-material gates to 1920x1080,
    multiple materials and a public visual-conformance corpus before general claims.
 

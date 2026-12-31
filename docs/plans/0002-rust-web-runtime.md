@@ -147,7 +147,11 @@ composition was 1,704.56 ms versus
 20,064.13 ms for the CPU path and 2,413.82 ms in the recorded Chrome SwiftShader run;
 warm GPU frames were 20.9x faster than CPU. GPU/CPU SSIM was 0.9999706 with 99.8456%
 exact RGB samples, so edge coverage is not yet pixel-identical. Blending, stencil,
-multiple draws, pipeline/resource reuse and dedicated VRAM accounting remain open.
+multiple draws and dedicated VRAM accounting remain open. A resource-reuse experiment
+regressed the 30-frame runtime to 1,799–1,870 ms and was reverted. Blend/mask/scissor
+admission was also reverted after an exact-pixel fixture exposed the CPU inclusive-edge
+versus GPU coverage-policy difference. The next GPU stage must pair a defined edge rule
+and tolerance corpus with any state expansion or new persistence strategy.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers
