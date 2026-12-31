@@ -34,6 +34,6 @@ Pillow compared all 27,648 RGB channels against Chrome 159 headless:
 | Channels above four levels | 106 |
 | Channels above sixteen levels | 14 |
 
-The additional fixture raises the reproducible five-case suite to **52.062 dB** across
-138,240 RGB channels; see [canvas-oracle-suite.md](canvas-oracle-suite.md). This is fixed
+The reproducible suite includes this fixture with five other visual cases; see
+[canvas-oracle-suite.md](canvas-oracle-suite.md). This is fixed
 fixture evidence, not arbitrary-site compatibility or a timing/token claim.

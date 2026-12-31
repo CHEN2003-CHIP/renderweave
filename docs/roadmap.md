@@ -270,7 +270,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   crop/resize, and closed bitmaps reject later Canvas or WebGL use. Snapshots pass through
   drawImage, CanvasPattern and WebGL texture
   upload. Rendered pixels, PNG conversion and lifecycle errors are asserted; the
-  deterministic headless suite passes 56/56. Evidence is in
+  deterministic headless suite passes 57/57. Evidence is in
   `docs/results/offscreen-canvas.md`; no performance or token claim.
 - Persistent native WebGL stencil now covers all eight update operations, separate
   front/back comparisons and write masks, winding, depth-fail updates, seeding and
@@ -279,7 +279,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   without requiring WebGL blending. Framebuffer objects now accept independent or
   combined stencil renderbuffers with masked clear, completeness and CPU/GPU writeback.
   Synchronous per-draw compositor calls now seed and return depth/stencil while reusing
-  the target allocation. The deterministic headless suite passes 56/56 and release GPU
+  the target allocation. The deterministic headless suite passes 57/57 and release GPU
   tests pass 21/21. A
   depth-and-stencil Standard-PBR fixture measured 30,584.076 ms CPU versus 982.784 ms
   GPU (31.12x total) and 103.31x on warm frames with maximum channel difference two.
@@ -304,13 +304,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   raised agreement to 53.159 dB PSNR, mean absolute channel difference 0.082682, maximum
   14 and no channels above sixteen.
 - `scripts/canvas_oracle_suite.py` now reproduces radial/roundRect, shadows, color
-  filters, drop-shadow and conic gradients in one stable-screenshot gate. Across 138,240
-  RGB channels the fixed-fixture aggregate is 52.062 dB PSNR, mean absolute difference 0.100846 and worst
+  filters, drop-shadow, conic and general radial gradients in one stable-screenshot gate.
+  Across 165,888 RGB channels the fixed-fixture aggregate is 52.488 dB PSNR, mean absolute difference 0.097825 and worst
   channel difference 28; evidence is in `docs/results/canvas-oracle-suite.json`.
 - createConicGradient renders clockwise stop interpolation through source coverage,
   inverse transforms, filters and shadows. A translated/rotated 96x96 Chrome fixture
   measured 50.835 dB PSNR, mean absolute difference 0.098307, maximum 27 and 14 channels
   above sixteen; evidence is in `docs/results/canvas-conic-gradient.md`.
+- General two-circle radial gradients now solve non-concentric inner/outer circle
+  geometry without the previous NotSupportedError. A 96x96 Chrome oracle measured
+  55.627 dB PSNR, mean absolute difference 0.082718, maximum 25 and one channel above
+  sixteen; evidence is in `docs/results/canvas-offcenter-radial-gradient.md`.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

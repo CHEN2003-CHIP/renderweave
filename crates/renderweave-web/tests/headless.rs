@@ -574,9 +574,9 @@ fn canvas_2d_gradients_paint_and_preserve_gradient_identity_across_restore() {
             if (!badColor) throw new Error('invalid gradient color was accepted');
             const ring = ctx.createRadialGradient(50, 20, 5, 50, 20, 20);
             if (!(ring instanceof CanvasGradient)) throw new Error('concentric non-zero radial gradient was rejected');
-            let offCenter = false;
-            try { ctx.createRadialGradient(40, 20, 1, 50, 20, 20); } catch (error) { offCenter = error.name === 'NotSupportedError'; }
-            if (!offCenter) throw new Error('off-center non-zero radial gradient was silently accepted');
+            const offCenter = ctx.createRadialGradient(40, 20, 1, 50, 20, 20);
+            offCenter.addColorStop(0, '#ffffff'); offCenter.addColorStop(1, '#1d4ed8');
+            if (!(offCenter instanceof CanvasGradient)) throw new Error('off-center radial gradient was rejected');
             ",
         )
         .unwrap();
@@ -3405,4 +3405,36 @@ fn create_image_bitmap_accepts_image_data_and_decoded_images() {
             ",
         )
         .unwrap();
+}
+
+#[test]
+fn canvas_off_center_radial_gradient_solves_two_circle_geometry() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 64px; height: 64px; }
+    </style></head><body><canvas id="stage" width="64" height="64"></canvas><script>
+        const ctx = document.querySelector('#stage').getContext('2d');
+        const gradient = ctx.createRadialGradient(18, 22, 4, 30, 26, 28);
+        gradient.addColorStop(0, '#ffffff');
+        gradient.addColorStop(0.5, '#f97316');
+        gradient.addColorStop(1, '#1d4ed8');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 64, 64);
+        const inner = Array.from(ctx.getImageData(18, 22, 1, 1).data);
+        const middle = Array.from(ctx.getImageData(30, 26, 1, 1).data);
+        const outer = Array.from(ctx.getImageData(55, 26, 1, 1).data);
+        if (inner.join(',') === middle.join(',')) throw new Error('off-center radial gradient did not vary');
+        if (!(inner[0] > 235 && inner[1] > 235 && inner[2] > 235)) throw new Error('inner stop: ' + inner.join(','));
+        if (!(middle[0] > 220 && middle[1] > 130 && middle[1] < 220 && middle[2] > 80 && middle[2] < 180)) throw new Error('middle stop: ' + middle.join(','));
+        if (!(outer[2] > 180 && outer[0] < 80 && outer[1] < 130)) throw new Error('outer stop: ' + outer.join(','));
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document.render_at_time(0.0).unwrap();
 }

@@ -17,6 +17,7 @@ from PIL import Image
 FIXTURES = {
     "radial-roundrect": "canvas-ring-rounded.js",
     "conic-gradient": "canvas-conic-gradient.js",
+    "offcenter-radial": "canvas-radial-offcenter.js",
     "shadows": "canvas-shadow-blur.js",
     "filters": "canvas-filter.js",
     "drop-shadow": "canvas-filter-drop-shadow.js",

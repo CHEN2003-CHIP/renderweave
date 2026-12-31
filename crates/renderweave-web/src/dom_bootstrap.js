@@ -988,10 +988,6 @@ class __RWCanvasRenderingContext2D {
         if (values[2] < 0 || values[5] < 0) {
             const error = new Error('radial gradient radii must be non-negative'); error.name = 'IndexSizeError'; throw error;
         }
-        if (values[2] > 0 && (values[0] !== values[3] || values[1] !== values[4])) {
-            const error = new Error('RenderWeave Canvas2D off-center two-circle radial gradients are not implemented');
-            error.name = 'NotSupportedError'; throw error;
-        }
         const id = __rw_canvas_create_radial_gradient(this.__handle, ...values);
         if (id < 0) throw new Error('canvas is not initialized');
         const gradient = new __RWCanvasGradient(this, id);

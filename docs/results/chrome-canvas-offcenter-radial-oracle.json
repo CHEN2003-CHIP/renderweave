@@ -1,0 +1,14 @@
+{
+  "fixture": "fixtures/web/canvas-radial-offcenter.js",
+  "channels": 27648,
+  "mse": 0.17798755787037038,
+  "psnr_db": 55.62690716632629,
+  "mean_absolute_channel_difference": 0.08271846064814815,
+  "maximum_channel_difference": 25,
+  "channels_over_four_levels": 29,
+  "channels_over_sixteen_levels": 1,
+  "width": 96,
+  "height": 96,
+  "seconds": 0.1,
+  "boundary": "Rust release PPM versus Chrome 159 headless for general two-circle radial gradients"
+}

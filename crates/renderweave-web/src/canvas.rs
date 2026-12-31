@@ -178,6 +178,19 @@ enum GradientKind {
 }
 
 impl CanvasGradient {
+    fn needs_isolation(&self) -> bool {
+        match self.kind {
+            GradientKind::Conic { .. } => true,
+            GradientKind::Radial {
+                start,
+                start_radius,
+                end,
+                ..
+            } => start_radius > 0.0 && start != end,
+            GradientKind::Linear { .. } => false,
+        }
+    }
+
     fn shader(&self, global_alpha: f32) -> Option<Shader<'static>> {
         if self.stops.is_empty() {
             return None;
@@ -3563,6 +3576,94 @@ fn apply_canvas_filter(pixmap: &mut Pixmap, specification: &str) {
     }
 }
 
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
+fn apply_radial_isolation(pixmap: &mut Pixmap, gradient: &CanvasGradient, transform: Transform) {
+    let GradientKind::Radial {
+        start,
+        start_radius,
+        end,
+        end_radius,
+    } = gradient.kind
+    else {
+        return;
+    };
+    let Some(inverse) = transform.invert() else {
+        return;
+    };
+    let mut stops = gradient.stops.clone();
+    stops.sort_by(|left, right| left.0.total_cmp(&right.0));
+    let width = pixmap.width() as usize;
+    for y in 0..pixmap.height() as usize {
+        for x in 0..width {
+            let index = y * width + x;
+            let coverage = f32::from(pixmap.pixels()[index].alpha()) / 255.0;
+            if coverage == 0.0 {
+                continue;
+            }
+            let mut point = Point::from_xy(x as f32 + 0.5, y as f32 + 0.5);
+            inverse.map_point(&mut point);
+            let parameter =
+                radial_gradient_parameter(point.x, point.y, start, start_radius, end, end_radius);
+            let Some(color) =
+                parameter.and_then(|parameter| interpolate_gradient_stops(&stops, parameter))
+            else {
+                pixmap.pixels_mut()[index] = PremultipliedColorU8::TRANSPARENT;
+                continue;
+            };
+            let alpha = channel_from_unit(coverage * f32::from(color[3]) / 255.0);
+            let premultiply = |channel: u8| {
+                u8::try_from((u16::from(channel) * u16::from(alpha) + 127) / 255)
+                    .unwrap_or_default()
+                    .min(alpha)
+            };
+            if let Some(pixel) = PremultipliedColorU8::from_rgba(
+                premultiply(color[0]),
+                premultiply(color[1]),
+                premultiply(color[2]),
+                alpha,
+            ) {
+                pixmap.pixels_mut()[index] = pixel;
+            }
+        }
+    }
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::many_single_char_names)]
+fn radial_gradient_parameter(
+    x: f32,
+    y: f32,
+    start: (f32, f32),
+    start_radius: f32,
+    end: (f32, f32),
+    end_radius: f32,
+) -> Option<f32> {
+    let dx = f64::from(end.0 - start.0);
+    let dy = f64::from(end.1 - start.1);
+    let dr = f64::from(end_radius - start_radius);
+    let px = f64::from(x - start.0);
+    let py = f64::from(y - start.1);
+    let a = dx * dx + dy * dy - dr * dr;
+    let b = -2.0 * (px * dx + py * dy + f64::from(start_radius) * dr);
+    let c = px * px + py * py - f64::from(start_radius).powi(2);
+    let parameter = if a.abs() <= 1.0e-9 {
+        if b.abs() <= 1.0e-9 {
+            return None;
+        }
+        -c / b
+    } else {
+        let discriminant = b * b - 4.0 * a * c;
+        if discriminant < -1.0e-6 {
+            return None;
+        }
+        (-b - discriminant.max(0.0).sqrt()) / (2.0 * a)
+    };
+    parameter.is_finite().then_some(parameter as f32)
+}
+
 #[allow(clippy::cast_precision_loss, clippy::cast_sign_loss)]
 fn apply_conic_gradient(pixmap: &mut Pixmap, gradient: &CanvasGradient, transform: Transform) {
     let GradientKind::Conic {
@@ -3616,12 +3717,16 @@ fn conic_stop_color(
     y: usize,
     inverse: &Transform,
 ) -> Option<[u8; 4]> {
-    let first = stops.first()?.1;
-    let last = stops.last()?.1;
     let mut point = Point::from_xy(x as f32 + 0.5, y as f32 + 0.5);
     inverse.map_point(&mut point);
     let angle = (point.y - center.1).atan2(point.x - center.0) - start_angle;
     let fraction = angle.rem_euclid(TAU) / TAU;
+    interpolate_gradient_stops(stops, fraction)
+}
+
+fn interpolate_gradient_stops(stops: &[(f32, [u8; 4])], fraction: f32) -> Option<[u8; 4]> {
+    let first = stops.first()?.1;
+    let last = stops.last()?.1;
     let mut lower = stops[0];
     let mut upper = stops[0];
     for stop in stops {
@@ -3703,7 +3808,7 @@ impl CanvasInner {
             },
             CanvasEffectPaint::Image => None,
         }
-        .filter(|gradient| matches!(gradient.kind, GradientKind::Conic { .. }))
+        .filter(|gradient| gradient.needs_isolation())
         .cloned();
         if !shadow && !filtered && conic_gradient.is_none() {
             return draw(self);
@@ -3720,7 +3825,15 @@ impl CanvasInner {
         self.state.clip = clip;
         let mut source = std::mem::replace(&mut self.pixmap, destination);
         if let Some(gradient) = &conic_gradient {
-            apply_conic_gradient(&mut source, gradient, self.state.transform);
+            match gradient.kind {
+                GradientKind::Conic { .. } => {
+                    apply_conic_gradient(&mut source, gradient, self.state.transform);
+                }
+                GradientKind::Radial { .. } => {
+                    apply_radial_isolation(&mut source, gradient, self.state.transform);
+                }
+                GradientKind::Linear { .. } => {}
+            }
         }
         if filtered {
             apply_canvas_filter(&mut source, &self.state.filter);
@@ -3866,7 +3979,7 @@ impl CanvasInner {
                 paint.set_color_rgba8(color[0], color[1], color[2], alpha);
             }
             PaintStyle::Gradient(id) => match gradients.get(&id) {
-                Some(gradient) if matches!(gradient.kind, GradientKind::Conic { .. }) => {
+                Some(gradient) if gradient.needs_isolation() => {
                     paint.set_color_rgba8(255, 255, 255, channel_from_unit(state.global_alpha));
                 }
                 Some(gradient) => {

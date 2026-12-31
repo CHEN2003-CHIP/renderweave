@@ -548,7 +548,7 @@ profiles or unrelated Chromium services:
   renderbuffers with completeness, masked clear, CPU fallback and deferred GPU writeback.
   Synchronous `GpuCompositor::render_with_state` now seeds and returns depth/stencil on
   every native draw without requiring deferred batching. The current release GPU suite
-  passes **21/21** and the deterministic headless suite passes **56/56**. Admission is
+  passes **21/21** and the deterministic headless suite passes **57/57**. Admission is
   opt-in for deferred or per-draw blended draws, full-mask unblended default-canvas
   stencil, and blended framebuffer stencil; unblended framebuffer stencil stays on CPU. See
   [three-native-stencil-benchmark.md](docs/results/three-native-stencil-benchmark.md).
@@ -651,13 +651,13 @@ profiles or unrelated Chromium services:
   transferToImageBitmap. Transfers now clear the source and produce immutable snapshots;
   createImageBitmap supports Canvas, ImageData and decoded Image sources, crop, resize and closed-source rejection. OffscreenCanvas
   and ImageBitmap remain accepted by drawImage, createPattern and WebGL texImage2D. The
-  current CPU suite passes **56/56**; evidence is in
+  current CPU suite passes **57/57**; evidence is in
   [offscreen-canvas.md](docs/results/offscreen-canvas.md).
   Canvas shadows now render through an isolated source coverage mask with offset and
   blur, native save/restore and validated state for rectangles, paths, strokes, text and
   drawImage, including bilinear subpixel offsets. A 96x96 shadow fixture against installed
   Chrome 159 measured **49.282 dB PSNR**, mean absolute channel difference **0.174588**
-  and maximum 28. The current CPU suite passes **56/56**. Large-blur approximation remains explicit
+  and maximum 28. The current CPU suite passes **57/57**. Large-blur approximation remains explicit
   limits; evidence is in [canvas-shadows.md](docs/results/canvas-shadows.md).
   Canvas CSS filters now execute ordered blur, brightness, contrast, grayscale, sepia,
   saturate, hue-rotate, invert, opacity and subpixel drop-shadow chains before shadows
@@ -669,13 +669,18 @@ profiles or unrelated Chromium services:
   mean absolute channel difference **0.082682**, maximum 14 and no channels above sixteen.
   Evidence is in [chrome-canvas-drop-shadow-oracle.md](docs/results/chrome-canvas-drop-shadow-oracle.md).
   `python scripts/canvas_oracle_suite.py` now runs radial/roundRect, shadows,
-  color filters, drop-shadow and conic gradients together. Across 138,240 RGB channels
-  the aggregate is **52.062 dB PSNR**, mean absolute difference **0.100846**, worst channel difference 28;
+  color filters, drop-shadow, conic and non-concentric radial gradients together. Across
+  165,888 RGB channels the aggregate is **52.488 dB PSNR**, mean absolute difference
+  **0.097825**, worst channel difference 28;
   evidence is in [canvas-oracle-suite.md](docs/results/canvas-oracle-suite.md).
   createConicGradient supports clockwise stops around arbitrary centers and current
   transforms; the 96x96 Chrome fixture measured **50.835 dB PSNR**, mean absolute
   difference **0.098307**, maximum 27 and 14 channels above sixteen. Evidence is in
   [canvas-conic-gradient.md](docs/results/canvas-conic-gradient.md).
+  General two-circle radial gradients now solve off-center inner/outer geometry and
+  measured **55.627 dB PSNR**, mean absolute difference **0.082718**, maximum 25 and one
+  channel above sixteen against Chrome 159; evidence is in
+  [canvas-offcenter-radial-gradient.md](docs/results/canvas-offcenter-radial-gradient.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
 `rweave render-web-preview` / `render_web` and MCP `render_web_preview` / `render_web`.
