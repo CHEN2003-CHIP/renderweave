@@ -354,8 +354,11 @@ pub(crate) fn open_layers(
     ffmpeg: &Path,
 ) -> Result<Vec<VideoLayer>, String> {
     let document = Html::parse_document(source);
-    let selector = Selector::parse("video[src]").map_err(|error| format!("{error:?}"))?;
-    let elements: Vec<_> = document.select(&selector).collect();
+    let selector = Selector::parse("video").map_err(|error| format!("{error:?}"))?;
+    let elements: Vec<_> = document
+        .select(&selector)
+        .filter(|element| !video_source_candidates(*element).is_empty())
+        .collect();
     if elements.len() != handles.len() {
         return Err(format!(
             "video markup count {} does not match DOM count {}",
@@ -366,9 +369,22 @@ pub(crate) fn open_layers(
     let mut layers = Vec::with_capacity(elements.len());
     for (element, handle) in elements.into_iter().zip(handles.iter().copied()) {
         let attributes = element.value();
-        let source_text = attributes.attr("src").unwrap_or_default().trim();
-        let path = resolve_local_media(source_text, base_dir, "video")?;
-        let probe = probe_video(ffmpeg, &path)?;
+        let mut selected = None;
+        let mut last_error = None;
+        for source_text in video_source_candidates(element) {
+            match resolve_local_media(&source_text, base_dir, "video")
+                .and_then(|path| probe_video(ffmpeg, &path).map(|probe| (path, probe)))
+            {
+                Ok(value) => {
+                    selected = Some(value);
+                    break;
+                }
+                Err(error) => last_error = Some(error),
+            }
+        }
+        let (path, probe) = selected.ok_or_else(|| {
+            last_error.unwrap_or_else(|| "video has no usable local source".to_owned())
+        })?;
         let poster = attributes
             .attr("poster")
             .filter(|value| !value.trim().is_empty())
@@ -417,6 +433,31 @@ pub(crate) fn open_layers(
         });
     }
     Ok(layers)
+}
+
+fn video_source_candidates(element: scraper::ElementRef<'_>) -> Vec<String> {
+    let direct = element
+        .value()
+        .attr("src")
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    direct
+        .map(str::to_owned)
+        .into_iter()
+        .chain(
+            element
+                .children()
+                .filter_map(scraper::ElementRef::wrap)
+                .filter_map(|child| {
+                    (&*child.value().name.local == "source")
+                        .then(|| child.value().attr("src"))
+                        .flatten()
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_owned)
+                }),
+        )
+        .collect()
 }
 
 fn resolve_local_media(

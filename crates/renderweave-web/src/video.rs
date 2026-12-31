@@ -399,6 +399,13 @@ fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sh
             hash_dependency(poster_path, base_dir, false, hasher, &mut visited);
         }
     }
+    let video_source_selector =
+        Selector::parse("video source[src]").expect("constant video source selector");
+    for source_element in document.select(&video_source_selector) {
+        if let Some(source_path) = source_element.value().attr("src") {
+            hash_dependency(source_path, base_dir, false, hasher, &mut visited);
+        }
+    }
     let script_media = SCRIPT_MEDIA.get_or_init(|| {
         Regex::new(r#"(?i)['\"]([^'\"]+\.(?:mp4|m4v|mov|webm|mkv))['\"]"#)
             .expect("constant script media literal regex")
@@ -989,7 +996,8 @@ mod tests {
         fs::write(root.join("clip.bin"), [4_u8, 5, 6]).unwrap();
         fs::write(root.join("poster.bin"), [7_u8, 8, 9]).unwrap();
         fs::write(root.join("dynamic.mp4"), [10_u8, 11, 12]).unwrap();
-        let source = r#"<script type="module">import './dep.mjs';</script><img src="image.bin"><video src="clip.bin" poster="poster.bin"></video><script>const nextMedia='dynamic.mp4';</script>"#;
+        fs::write(root.join("fallback.mp4"), [13_u8, 14, 15]).unwrap();
+        let source = r#"<script type="module">import './dep.mjs';</script><img src="image.bin"><video src="clip.bin" poster="poster.bin"><source src="fallback.mp4"></video><script>const nextMedia='dynamic.mp4';</script>"#;
         let digest = || {
             let mut hasher = Sha256::new();
             hash_page_dependencies(source, Some(&root), &mut hasher);
@@ -1010,6 +1018,9 @@ mod tests {
         assert_ne!(original, digest());
         fs::write(root.join("poster.bin"), [7_u8, 8, 9]).unwrap();
         fs::write(root.join("dynamic.mp4"), [10_u8, 11, 13]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("dynamic.mp4"), [10_u8, 11, 12]).unwrap();
+        fs::write(root.join("fallback.mp4"), [13_u8, 14, 16]).unwrap();
         assert_ne!(original, digest());
         let _ = fs::remove_dir_all(root);
     }

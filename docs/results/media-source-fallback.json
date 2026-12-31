@@ -1,0 +1,54 @@
+{
+  "generated_at": "2026-12-31T23:31:50Z",
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 6399,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 308,
+    "fps": 10,
+    "frames": 4,
+    "height": 50,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\source-fallback\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\source-fallback\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 80,
+    "workers": 1
+  },
+  "external_wall_ms": 410.1264,
+  "video_centers": [
+    [
+      32,
+      195,
+      92
+    ],
+    [
+      32,
+      195,
+      92
+    ],
+    [
+      32,
+      195,
+      92
+    ],
+    [
+      32,
+      195,
+      92
+    ]
+  ],
+  "video_green": true,
+  "audio_samples": 19200,
+  "audio_duration_s": 0.4,
+  "amplitude_660hz": 0.24952543027112004,
+  "video_candidates": [
+    "missing.mp4",
+    "bad.mp4",
+    "good.mp4"
+  ],
+  "selected_video": "good.mp4",
+  "selected_audio_source": "tone.wav",
+  "boundary": "Static source-child candidates only; video probes in DOM order, audio uses first local audio source, dynamic source-child fallback remains open"
+}

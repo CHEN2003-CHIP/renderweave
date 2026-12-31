@@ -755,6 +755,12 @@ Documents with no initial `<video>` markup can also create a node with
 the FFmpeg/base-directory tools, constructs the layer on demand, attaches the widget and
 emits media lifecycle events; the new video then supports the same clock, seek, decode
 and object-fit behavior. See [runtime video elements](docs/results/video-runtime-create.md).
+Static video elements also support ordered local `<source src>` children: invalid or
+missing candidates are skipped by actual FFprobe validation, while audio timelines use
+the direct or first local child source. All video source candidates participate in
+checkpoint hashes. A release probe skipped one missing and one corrupt video before
+rendering a green third clip and mixed a 660Hz `<audio><source>` at amplitude 0.2495;
+see [source fallback](docs/results/media-source-fallback.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

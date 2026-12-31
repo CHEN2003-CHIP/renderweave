@@ -537,6 +537,16 @@ impl WebDocument {
             };
             if let Some(element) = node.element_data()
                 && &*element.name.local == "video"
+                && (element.attr(blitz_dom::local_name!("src")).is_some()
+                    || node.children.iter().any(|child| {
+                        document
+                            .get_node(*child)
+                            .and_then(blitz_dom::Node::element_data)
+                            .is_some_and(|element| {
+                                &*element.name.local == "source"
+                                    && element.attr(blitz_dom::local_name!("src")).is_some()
+                            })
+                    }))
                 && let Ok(handle) = i64::try_from(node_id.as_u64())
             {
                 videos.push(handle);

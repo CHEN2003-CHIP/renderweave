@@ -122,6 +122,9 @@ immediately, resets the clock and emits media lifecycle events. See
 Scripts may also create and append new local video nodes in an initially video-free
 document; visual decoding, lifecycle events, clock, seek and CSS sizing are available.
 See [`results/video-runtime-create.md`](results/video-runtime-create.md).
+Static `<video>`/`<audio>` elements accept local `<source src>` children. Video candidates
+fall through on actual FFprobe failure; audio selects its first local candidate. See
+[`results/media-source-fallback.md`](results/media-source-fallback.md).
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and

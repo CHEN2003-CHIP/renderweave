@@ -248,6 +248,13 @@ normal compositor; a release probe verified layout, one each of
 Runtime-created source audio is not remixed. See
 [runtime video elements](results/video-runtime-create.md).
 
+Static `<video><source>` candidates are tried in DOM order with real FFprobe validation,
+so missing/corrupt inputs fall through to the first usable local source; `<audio>`
+accepts a direct or first child source. A release probe skipped missing and corrupt MP4s,
+rendered the green third candidate and mixed a 660Hz audio source at 0.249525 amplitude.
+All video source-child files enter checkpoint hashes. Dynamic/runtime source-child
+collections remain open. See [media source fallback](results/media-source-fallback.md).
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
@@ -258,7 +265,8 @@ Runtime-created source audio is not remixed. See
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
    corpus and repeated quality scores at larger resolutions.
 4. HyperFrames-scale multi-file, media-heavy compositions with network media, dynamic
-   audio remixing, live Web Audio or richer automation, shared/hardware video decode and
+   source-child collections/audio remixing, live Web Audio or richer automation,
+   shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback
    diagnostics and VRAM accounting.

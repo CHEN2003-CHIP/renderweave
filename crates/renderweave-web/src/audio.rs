@@ -80,7 +80,7 @@ fn parse_audio_tracks(
     base_dir: Option<&Path>,
 ) -> Result<Vec<AudioTrack>, EncodeError> {
     let document = Html::parse_document(source);
-    let selector = Selector::parse("audio[src], video[src]").map_err(|error| {
+    let selector = Selector::parse("audio, video").map_err(|error| {
         EncodeError::FrameSource(format!("cannot parse audio selector: {error:?}"))
     })?;
     let mut tracks = Vec::new();
@@ -89,12 +89,10 @@ fn parse_audio_tracks(
         if attributes.attr("muted").is_some() {
             continue;
         }
-        let source = attributes.attr("src").unwrap_or_default().trim();
-        if source.is_empty() {
-            return Err(EncodeError::FrameSource(
-                "HTML audio src cannot be empty".to_owned(),
-            ));
-        }
+        let Some(source) = audio_source_candidates(element).into_iter().next() else {
+            continue;
+        };
+        let source = source.as_str();
         let lower = source.to_ascii_lowercase();
         if lower.starts_with("http:")
             || lower.starts_with("https:")
@@ -144,6 +142,30 @@ fn parse_audio_tracks(
         });
     }
     Ok(tracks)
+}
+
+fn audio_source_candidates(element: scraper::ElementRef<'_>) -> Vec<String> {
+    element
+        .value()
+        .attr("src")
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .into_iter()
+        .chain(
+            element
+                .children()
+                .filter_map(scraper::ElementRef::wrap)
+                .filter_map(|child| {
+                    (&*child.value().name.local == "source")
+                        .then(|| child.value().attr("src"))
+                        .flatten()
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_owned)
+                }),
+        )
+        .collect()
 }
 
 #[allow(

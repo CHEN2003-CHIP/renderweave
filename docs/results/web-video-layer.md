@@ -37,7 +37,7 @@ methods. Rust synchronizes `currentTime`, `duration` and `ended` state before ea
 in Rust and resumes the layer from that source position. See [video clock](video-clock.md).
 
 This is an offline media layer, not a browser media engine. Network/Blob media,
-DRM/adaptive streaming, `<source>` selection, video tracks outside
+DRM/adaptive streaming, dynamic `<source>` collection changes, video tracks outside
 HTML markup, indexed random-access seeking, shared decoding across workers and zero-copy
 hardware decode remain open.
 

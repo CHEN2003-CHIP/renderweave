@@ -63,6 +63,8 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
   Scripts may replace an existing local video source; visual decoding and dimensions
   update immediately, while audio for dynamically assigned sources is not remixed.
   Script-created and appended local video nodes use the same visual pipeline.
+  Static video candidates may be supplied as ordered local `<source src>` children;
+  audio accepts a direct or first local source child.
   Pages may expose `__rw_set_time(seconds)` to update scene state before each explicit
   Rust timestamp sample. Before that hook, local video layers expose synchronized
   `currentTime`, `duration` and `ended` values; assigning `currentTime` seeks the layer.

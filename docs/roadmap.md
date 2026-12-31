@@ -376,6 +376,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   direct seek clock 40px and continuation to 60px. Evidence is in
   `docs/results/video-runtime-create.md`; audio for runtime-created media remains static-mix
   gap.
+- Static `<video><source src>` children are probed in DOM order with real FFprobe checks,
+  allowing missing/corrupt local candidates to fall through to the first usable file;
+  `<audio>` accepts direct or first local child source. A release probe skipped missing
+  and invalid MP4s, displayed the green third candidate and decoded a 660Hz child-source
+  audio track at amplitude 0.249525. Every video candidate enters checkpoint hashes.
+  Evidence is in `docs/results/media-source-fallback.md`; dynamic/runtime source-child
+  collections remain open.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer
