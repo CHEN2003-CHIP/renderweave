@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31T22:17:29Z",
+  "generated_at": "2026-12-31T22:34:11Z",
   "cli": "target/release/rweave.exe",
   "timeline": {
     "classes": [
@@ -53,7 +53,7 @@
       "bytes": 1788,
       "cache_hits": 0,
       "cache_misses": 0,
-      "elapsed_ms": 336,
+      "elapsed_ms": 203,
       "fps": 10,
       "frames": 7,
       "height": 36,
@@ -63,7 +63,7 @@
       "segments_reused": 0,
       "width": 64,
       "workers": 1,
-      "external_wall_ms": 423.74570000000006
+      "external_wall_ms": 298.14770000000004
     }
   },
   "loop": {
@@ -136,7 +136,7 @@
       "bytes": 1901,
       "cache_hits": 0,
       "cache_misses": 0,
-      "elapsed_ms": 656,
+      "elapsed_ms": 193,
       "fps": 10,
       "frames": 10,
       "height": 36,
@@ -146,7 +146,7 @@
       "segments_reused": 0,
       "width": 64,
       "workers": 1,
-      "external_wall_ms": 738.3775
+      "external_wall_ms": 273.94430000000006
     }
   },
   "embedded_audio": {
@@ -158,7 +158,7 @@
       "bytes": 7550,
       "cache_hits": 0,
       "cache_misses": 0,
-      "elapsed_ms": 388,
+      "elapsed_ms": 217,
       "fps": 10,
       "frames": 4,
       "height": 36,
@@ -168,8 +168,101 @@
       "segments_reused": 0,
       "width": 64,
       "workers": 1,
-      "external_wall_ms": 476.4958999999998
+      "external_wall_ms": 300.4837000000001
     }
+  },
+  "decoder_benchmark": {
+    "frames": 30,
+    "source": "64x36,10fps,3s testsrc2 H.264",
+    "repeats": 5,
+    "runs": {
+      "oneshot": [
+        {
+          "repeat": 0,
+          "elapsed_ms": 1814,
+          "external_wall_ms": 1892.1480999999999,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        },
+        {
+          "repeat": 1,
+          "elapsed_ms": 1840,
+          "external_wall_ms": 1920.7989999999998,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        },
+        {
+          "repeat": 2,
+          "elapsed_ms": 1825,
+          "external_wall_ms": 1904.0266999999992,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        },
+        {
+          "repeat": 3,
+          "elapsed_ms": 1803,
+          "external_wall_ms": 1879.0104999999996,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        },
+        {
+          "repeat": 4,
+          "elapsed_ms": 1818,
+          "external_wall_ms": 1895.1223000000007,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        }
+      ],
+      "persistent": [
+        {
+          "repeat": 0,
+          "elapsed_ms": 160,
+          "external_wall_ms": 249.45590000000007,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        },
+        {
+          "repeat": 1,
+          "elapsed_ms": 171,
+          "external_wall_ms": 246.2755000000003,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        },
+        {
+          "repeat": 2,
+          "elapsed_ms": 157,
+          "external_wall_ms": 247.90950000000043,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        },
+        {
+          "repeat": 3,
+          "elapsed_ms": 156,
+          "external_wall_ms": 234.06260000000057,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        },
+        {
+          "repeat": 4,
+          "elapsed_ms": 169,
+          "external_wall_ms": 246.46480000000003,
+          "bytes": 4740,
+          "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
+        }
+      ]
+    },
+    "median_elapsed_ms": {
+      "oneshot": 1818,
+      "persistent": 160
+    },
+    "median_external_wall_ms": {
+      "oneshot": 1895.1223000000007,
+      "persistent": 246.46480000000003
+    },
+    "speedup": 11.3625,
+    "latency_reduction_percent": 91.1991199119912,
+    "byte_identical": true,
+    "sha256": "773a6678a51b3c55f44c6ec32036e164347f5ff808b3a51e6576c02d74534f4d"
   },
   "source_clips": {
     "clip.mp4": "64x36,10fps,0.3s red then 0.3s blue,H.264",

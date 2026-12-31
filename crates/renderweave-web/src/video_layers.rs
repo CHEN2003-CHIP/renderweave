@@ -1,8 +1,9 @@
 //! Deterministic offline decoding of local HTML `<video>` layers.
 
 use std::{
+    io::Read as _,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, ChildStdout, Command, Stdio},
 };
 
 use scraper::{Html, Selector};
@@ -13,6 +14,14 @@ pub(crate) struct VideoFrame {
     pub(crate) rgba: Vec<u8>,
 }
 
+struct VideoProbe {
+    width: u32,
+    height: u32,
+    duration_ms: f64,
+    fps: Option<f64>,
+    total_frames: Option<u64>,
+}
+
 pub(crate) struct VideoLayer {
     pub(crate) handle: i64,
     ffmpeg: PathBuf,
@@ -20,6 +29,8 @@ pub(crate) struct VideoLayer {
     width: u32,
     height: u32,
     source_duration_ms: f64,
+    source_fps: Option<f64>,
+    total_frames: Option<u64>,
     poster: Option<VideoFrame>,
     start_ms: f64,
     offset_ms: f64,
@@ -28,6 +39,88 @@ pub(crate) struct VideoLayer {
     looped: bool,
     attached_key: Option<u64>,
     last_frame: Option<(u64, VideoFrame)>,
+    decoder: Option<PersistentDecoder>,
+    use_persistent: bool,
+}
+
+struct PersistentDecoder {
+    child: Child,
+    stdout: ChildStdout,
+    next_frame: u64,
+    frame_bytes: usize,
+}
+
+impl PersistentDecoder {
+    fn start(ffmpeg: &Path, source: &Path, frame_bytes: usize) -> Result<Self, String> {
+        let mut child = Command::new(ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
+            .arg(source)
+            .args([
+                "-map",
+                "0:v:0",
+                "-an",
+                "-fps_mode",
+                "passthrough",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgba",
+                "pipe:1",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .map_err(|error| {
+                format!(
+                    "cannot start persistent FFmpeg at {}: {error}",
+                    ffmpeg.display()
+                )
+            })?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| "persistent FFmpeg stdout pipe was unavailable".to_owned())?;
+        Ok(Self {
+            child,
+            stdout,
+            next_frame: 0,
+            frame_bytes,
+        })
+    }
+
+    fn frame_at(
+        &mut self,
+        target: u64,
+        ffmpeg: &Path,
+        source: &Path,
+    ) -> Result<Option<Vec<u8>>, String> {
+        if target < self.next_frame {
+            self.restart(ffmpeg, source)?;
+        }
+        let mut bytes = vec![0_u8; self.frame_bytes];
+        while self.next_frame <= target {
+            match self.stdout.read_exact(&mut bytes) {
+                Ok(()) => self.next_frame += 1,
+                Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+                Err(error) => return Err(format!("cannot read persistent video frame: {error}")),
+            }
+        }
+        Ok(Some(bytes))
+    }
+
+    fn restart(&mut self, ffmpeg: &Path, source: &Path) -> Result<(), String> {
+        self.child.kill().ok();
+        self.child.wait().ok();
+        *self = Self::start(ffmpeg, source, self.frame_bytes)?;
+        Ok(())
+    }
+}
+
+impl Drop for PersistentDecoder {
+    fn drop(&mut self) {
+        self.child.kill().ok();
+        self.child.wait().ok();
+    }
 }
 
 impl VideoLayer {
@@ -36,7 +129,21 @@ impl VideoLayer {
         let Some(source_ms) = self.source_time_ms(seconds) else {
             return self.inactive_frame();
         };
-        let key = (source_ms * 1000.0).round().max(0.0) as u64 + 1;
+        let persistent_target = self
+            .use_persistent
+            .then_some(self.source_fps)
+            .flatten()
+            .map(|fps| {
+                let mut target = (source_ms / 1000.0 * fps + 0.000_001).floor().max(0.0) as u64;
+                if let Some(total) = self.total_frames {
+                    target = target.min(total.saturating_sub(1));
+                }
+                target
+            });
+        let key = persistent_target.map_or_else(
+            || (source_ms * 1000.0).round().max(0.0) as u64 + 1,
+            |target| target + 1,
+        );
         if self.attached_key == Some(key) {
             return Ok(None);
         }
@@ -47,6 +154,42 @@ impl VideoLayer {
                 width: cached.width,
                 height: cached.height,
                 rgba: cached.rgba.clone(),
+            }
+        } else if let Some(target) = persistent_target {
+            let frame_bytes = pixel_bytes(self.width, self.height)?;
+            if self.decoder.is_none() {
+                self.decoder = Some(PersistentDecoder::start(
+                    &self.ffmpeg,
+                    &self.source,
+                    frame_bytes,
+                )?);
+            }
+            let bytes = self
+                .decoder
+                .as_mut()
+                .expect("started persistent decoder")
+                .frame_at(target, &self.ffmpeg, &self.source)?;
+            match bytes {
+                Some(rgba) => VideoFrame {
+                    width: self.width,
+                    height: self.height,
+                    rgba,
+                },
+                None => self.last_frame.as_ref().map_or_else(
+                    || {
+                        Err(
+                            "persistent video decoder reached EOF before its first frame"
+                                .to_owned(),
+                        )
+                    },
+                    |(_, cached)| {
+                        Ok(VideoFrame {
+                            width: cached.width,
+                            height: cached.height,
+                            rgba: cached.rgba.clone(),
+                        })
+                    },
+                )?,
             }
         } else {
             decode_frame(
@@ -99,11 +242,7 @@ impl VideoLayer {
                 rgba: poster.rgba.clone(),
             }));
         }
-        let expected = usize::try_from(self.width)
-            .ok()
-            .and_then(|width| usize::try_from(self.height).ok()?.checked_mul(width))
-            .and_then(|pixels| pixels.checked_mul(4))
-            .ok_or_else(|| "video dimensions are too large".to_owned())?;
+        let expected = pixel_bytes(self.width, self.height)?;
         Ok(Some(VideoFrame {
             width: self.width,
             height: self.height,
@@ -133,7 +272,7 @@ pub(crate) fn open_layers(
         let attributes = element.value();
         let source_text = attributes.attr("src").unwrap_or_default().trim();
         let path = resolve_local_media(source_text, base_dir, "video")?;
-        let (width, height, source_duration_ms) = probe_video(ffmpeg, &path)?;
+        let probe = probe_video(ffmpeg, &path)?;
         let poster = attributes
             .attr("poster")
             .filter(|value| !value.trim().is_empty())
@@ -161,9 +300,11 @@ pub(crate) fn open_layers(
             handle,
             ffmpeg: ffmpeg.to_owned(),
             source: path,
-            width,
-            height,
-            source_duration_ms,
+            width: probe.width,
+            height: probe.height,
+            source_duration_ms: probe.duration_ms,
+            source_fps: probe.fps,
+            total_frames: probe.total_frames,
             poster,
             start_ms: optional_time_ms(attributes, "start")?.unwrap_or(0.0),
             offset_ms: optional_time_ms(attributes, "offset")?.unwrap_or(0.0),
@@ -172,6 +313,9 @@ pub(crate) fn open_layers(
             looped: attributes.attr("loop").is_some(),
             attached_key: None,
             last_frame: None,
+            decoder: None,
+            use_persistent: !std::env::var("RW_VIDEO_DECODER")
+                .is_ok_and(|value| value.eq_ignore_ascii_case("oneshot")),
         });
     }
     Ok(layers)
@@ -237,7 +381,7 @@ fn optional_time_ms(
     Ok(Some(value * 1000.0))
 }
 
-fn probe_video(ffmpeg: &Path, source: &Path) -> Result<(u32, u32, f64), String> {
+fn probe_video(ffmpeg: &Path, source: &Path) -> Result<VideoProbe, String> {
     let ffprobe = ffmpeg.with_file_name(if cfg!(windows) {
         "ffprobe.exe"
     } else {
@@ -250,7 +394,7 @@ fn probe_video(ffmpeg: &Path, source: &Path) -> Result<(u32, u32, f64), String> 
             "-select_streams",
             "v:0",
             "-show_entries",
-            "stream=width,height,duration:format=duration",
+            "stream=width,height,duration,avg_frame_rate,r_frame_rate,nb_frames:format=duration",
             "-of",
             "json",
         ])
@@ -286,7 +430,44 @@ fn probe_video(ffmpeg: &Path, source: &Path) -> Result<(u32, u32, f64), String> 
         .and_then(|value| value.parse::<f64>().ok())
         .filter(|value| value.is_finite() && *value > 0.0)
         .ok_or_else(|| format!("invalid video duration in {}", source.display()))?;
-    Ok((width, height, duration * 1000.0))
+    let average_fps = stream["avg_frame_rate"].as_str().and_then(parse_frame_rate);
+    let nominal_fps = stream["r_frame_rate"].as_str().and_then(parse_frame_rate);
+    // The persistent frame-indexed path is only safe when average and nominal rates
+    // agree. Variable frame rate media falls back to timestamp-accurate one-shot seeks.
+    let source_fps = match (average_fps, nominal_fps) {
+        (Some(average), Some(nominal)) if (average - nominal).abs() / average > 0.005 => None,
+        (average, nominal) => average.or(nominal),
+    };
+    let total_frames = stream["nb_frames"]
+        .as_str()
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|value| *value > 0);
+    Ok(VideoProbe {
+        width,
+        height,
+        duration_ms: duration * 1000.0,
+        fps: source_fps,
+        total_frames,
+    })
+}
+
+fn parse_frame_rate(value: &str) -> Option<f64> {
+    let (numerator, denominator) = value.split_once('/')?;
+    let numerator = numerator.parse::<u64>().ok()?;
+    let denominator = denominator.parse::<u64>().ok()?;
+    if numerator == 0 || denominator == 0 {
+        return None;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    Some(numerator as f64 / denominator as f64)
+}
+
+fn pixel_bytes(width: u32, height: u32) -> Result<usize, String> {
+    usize::try_from(width)
+        .ok()
+        .and_then(|width| usize::try_from(height).ok()?.checked_mul(width))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| "video dimensions are too large".to_owned())
 }
 
 fn decode_frame(
@@ -322,11 +503,7 @@ fn decode_frame(
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    let expected = usize::try_from(width)
-        .ok()
-        .and_then(|width| usize::try_from(height).ok()?.checked_mul(width))
-        .and_then(|pixels| pixels.checked_mul(4))
-        .ok_or_else(|| "video dimensions are too large".to_owned())?;
+    let expected = pixel_bytes(width, height)?;
     if output.stdout.len() != expected {
         return Err(format!(
             "video frame decode returned {} bytes, expected {expected}",
@@ -353,6 +530,8 @@ mod tests {
             width: 64,
             height: 36,
             source_duration_ms: 600.0,
+            source_fps: Some(10.0),
+            total_frames: Some(6),
             poster: None,
             start_ms: 200.0,
             offset_ms: 0.0,
@@ -361,6 +540,8 @@ mod tests {
             looped: false,
             attached_key: None,
             last_frame: None,
+            decoder: None,
+            use_persistent: true,
         }
     }
 

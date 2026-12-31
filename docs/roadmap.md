@@ -339,8 +339,15 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   enters the same mix path. A release probe decoded a red/blue H.264 source at seven
   requested timestamps, looped it through ten frames and extracted 660Hz embedded AAC at
   amplitude 0.124886. Video and poster bytes participate in checkpoint keys. Evidence is
-  in `docs/results/web-video-layer.md`; dynamic/network media, object-fit and persistent
-  high-performance decoding remain open.
+  in `docs/results/web-video-layer.md`; dynamic/network media, object-fit and shared or
+  hardware decoding remain open.
+- Constant-frame-rate video layers now keep a persistent sequential FFmpeg decoder per
+  document/layer, restarting on loop wrap or backward seek; variable-rate media fall back
+  to timestamp-accurate one-shot decode. A fixed 30-frame release comparison over five
+  alternating pairs measured median encode-receipt time 1,818 ms one-shot versus 160 ms
+  persistent (**11.36x**, 91.20% lower latency), with byte-identical SHA-256 across all
+  ten outputs. Evidence is in `docs/results/web-video-layer.json`; this remains one small
+  process-spawn-dominated fixture rather than a universal codec claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

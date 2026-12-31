@@ -4,7 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
+import statistics
 import subprocess
 import time
 from pathlib import Path
@@ -17,9 +20,16 @@ HEIGHT = 36
 RATE = 48_000
 
 
-def run(command: list[str], *, timeout: int = 60) -> str:
+def run(
+    command: list[str], *, timeout: int = 60, environment: dict[str, str] | None = None
+) -> str:
     return subprocess.run(
-        command, check=True, capture_output=True, text=True, timeout=timeout
+        command,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=environment,
     ).stdout
 
 
@@ -59,7 +69,13 @@ def render_page(
     page: Path,
     output: Path,
     frames: int,
+    decoder: str = "persistent",
 ) -> dict:
+    environment = os.environ.copy()
+    if decoder == "oneshot":
+        environment["RW_VIDEO_DECODER"] = "oneshot"
+    else:
+        environment.pop("RW_VIDEO_DECODER", None)
     started = time.perf_counter()
     receipt = json.loads(
         run(
@@ -80,11 +96,16 @@ def render_page(
                 str(frames),
                 "--ffmpeg",
                 str(ffmpeg),
-            ]
+            ],
+            environment=environment,
         )
     )
     receipt["external_wall_ms"] = (time.perf_counter() - started) * 1000
     return receipt
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def main() -> None:
@@ -244,6 +265,73 @@ def main() -> None:
             f"video-contained audio failed: samples={audio.size}, amplitude={amplitude_660}"
         )
 
+    run(
+        [
+            str(ffmpeg),
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=64x36:rate=10:duration=3",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "10",
+            "-g",
+            "1",
+            "-pix_fmt",
+            "yuv420p",
+            str(output_dir / "bench.mp4"),
+        ]
+    )
+    benchmark_page = output_dir / "decoder-benchmark.html"
+    benchmark_page.write_text(
+        f'<!doctype html><html><head><style>{style}</style></head><body><video src="bench.mp4" muted data-duration="3"></video></body></html>',
+        encoding="utf-8",
+    )
+    benchmark_runs: dict[str, list[dict]] = {"oneshot": [], "persistent": []}
+    repeats = 5
+    for repeat in range(repeats):
+        modes = ("oneshot", "persistent") if repeat % 2 == 0 else ("persistent", "oneshot")
+        for decoder in modes:
+            benchmark_output = output_dir / f"decoder-{decoder}-{repeat}.mp4"
+            benchmark_receipt = render_page(
+                cli,
+                ffmpeg,
+                benchmark_page,
+                benchmark_output,
+                30,
+                decoder,
+            )
+            benchmark_runs[decoder].append(
+                {
+                    "repeat": repeat,
+                    "elapsed_ms": benchmark_receipt["elapsed_ms"],
+                    "external_wall_ms": benchmark_receipt["external_wall_ms"],
+                    "bytes": benchmark_receipt["bytes"],
+                    "sha256": file_sha256(benchmark_output),
+                }
+            )
+    reference_hashes = {run["sha256"] for run in benchmark_runs["oneshot"]}
+    persistent_hashes = {run["sha256"] for run in benchmark_runs["persistent"]}
+    if len(reference_hashes) != 1 or persistent_hashes != reference_hashes:
+        raise RuntimeError(
+            f"persistent decoder changed output bytes: {reference_hashes} vs {persistent_hashes}"
+        )
+    decoder_medians = {
+        mode: statistics.median(run["elapsed_ms"] for run in runs)
+        for mode, runs in benchmark_runs.items()
+    }
+    external_medians = {
+        mode: statistics.median(run["external_wall_ms"] for run in runs)
+        for mode, runs in benchmark_runs.items()
+    }
+
     report = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "cli": arguments.cli,
@@ -262,6 +350,21 @@ def main() -> None:
             "duration_s": audio.size / RATE,
             "amplitude_660hz": amplitude_660,
             "receipt": av_receipt,
+        },
+        "decoder_benchmark": {
+            "frames": 30,
+            "source": "64x36,10fps,3s testsrc2 H.264",
+            "repeats": repeats,
+            "runs": benchmark_runs,
+            "median_elapsed_ms": decoder_medians,
+            "median_external_wall_ms": external_medians,
+            "speedup": decoder_medians["oneshot"] / decoder_medians["persistent"],
+            "latency_reduction_percent": (
+                1.0 - decoder_medians["persistent"] / decoder_medians["oneshot"]
+            )
+            * 100.0,
+            "byte_identical": True,
+            "sha256": next(iter(reference_hashes)),
         },
         "source_clips": {
             "clip.mp4": "64x36,10fps,0.3s red then 0.3s blue,H.264",

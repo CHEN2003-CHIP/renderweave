@@ -20,11 +20,14 @@ their embedded audio to be mixed with `<audio>` and external `--audio`.
 - `loop`: wraps source time using the probed container duration after applying offset,
   delay, rate and visible duration.
 
-FFmpeg/FFprobe probe dimensions and duration when the document is created. Each changed
-sample time is decoded with an accurate input seek to straight RGBA, premultiplied by the
-runtime image registry and attached to the existing `<video>` widget. The previous
-video-owned image allocation is released after replacement. Video source and poster
-content are included in the frame-checkpoint dependency hash.
+FFmpeg/FFprobe probe dimensions, duration and frame-rate metadata when the document is
+created. Constant-frame-rate video keeps one persistent FFmpeg decoder per document and
+layer, reads changed frame indices sequentially, and restarts on loop wrap or backward
+seek. Variable-frame-rate media and `RW_VIDEO_DECODER=oneshot` use timestamp-accurate
+one-shot input seeks. Decoded straight RGBA is premultiplied by the runtime image
+registry and attached to the existing `<video>` widget; the previous video-owned image
+allocation is released after replacement. Video source and poster content are included
+in the frame-checkpoint dependency hash.
 
 `render_web` passes its `ffmpeg` executable through to the video-layer decoder. Preview
 and direct document entry points use `RW_FFMPEG` when set, otherwise `ffmpeg` from
@@ -34,8 +37,8 @@ automatically; explicit offline sampling is driven by `__rw_set_time(seconds)`.
 
 This is an offline media layer, not a browser media engine. Dynamic video insertion,
 network/Blob media, DRM/adaptive streaming, `<source>` selection, video tracks outside
-HTML markup, CSS `object-fit`/`object-position`, persistent high-performance decoding and
-real-time `currentTime` synchronization remain open.
+HTML markup, CSS `object-fit`/`object-position`, shared decoding across workers,
+zero-copy hardware decode and real-time `currentTime` synchronization remain open.
 
 ## Release evidence
 
@@ -66,6 +69,22 @@ A third 64x36 source contains 0.6s of green H.264 plus a 660Hz AAC track. An unm
 with 660Hz amplitude 0.124886. This verifies that a video container's audio enters the
 same offline mix path as standalone `<audio>`.
 
+## Persistent decoder benchmark
+
+The same probe generates a 64x36, 10fps, three-second `testsrc2` H.264 source and renders
+30 frames. It alternates five `oneshot` and five persistent runs, recording the CLI's
+inside-encode elapsed time, external process wall time and MP4 SHA-256.
+
+| Path | Median encode receipt | Median external wall | Output |
+|---|---:|---:|---|
+| One FFmpeg process per changed frame | 1,818 ms | 1,895.1 ms | 30 frames |
+| Persistent sequential decoder | **160 ms** | **246.5 ms** | same 30 frames |
+
+The inside-encode median is **11.36x faster**, reducing latency **91.20%**. End-to-end
+CLI wall time is **7.69x faster**, reducing latency **86.99%**. All ten output files have
+SHA-256 `773a6678a51b3c55...`; persistent and one-shot paths are byte-identical on this
+workload. This is process-spawn-dominated small-video evidence on one machine, not a
+claim about hardware decode or every codec/worker configuration.
+
 Raw release output is in [web-video-layer.json](web-video-layer.json). Timings in that
-file are single small CLI runs, not a general speed claim; this stage adds no model-token
-measurement.
+file come from the stated fixed runs; this stage adds no model-token measurement.

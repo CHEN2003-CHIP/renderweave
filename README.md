@@ -729,7 +729,11 @@ Rust probes the container with FFprobe, decodes changed timestamps through FFmpe
 the existing premultiplied image compositor, and includes video/poster bytes in checkpoint
 keys. Unmuted video audio is mixed through the same timeline. A release probe verified
 a red-to-blue source at delayed times, last-frame retention, repeat looping and a 660Hz
-embedded AAC track. See [local video layers](docs/results/web-video-layer.md).
+embedded AAC track. Constant-frame-rate layers retain one persistent sequential FFmpeg
+decoder per document and restart only on wrap/backward seek; variable-rate media use
+timestamp-accurate one-shot decode. On a fixed 30-frame release comparison, persistent
+decode reduced median encode-receipt time from 1,818 to 160 ms (**11.36x**) with
+byte-identical output. See [local video layers](docs/results/web-video-layer.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the
