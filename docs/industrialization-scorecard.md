@@ -72,7 +72,7 @@ first frame compiled pipelines. Performance is always reported at the measured b
 
 ## Canvas2D and visual quality
 
-The deterministic CPU WebRuntime headless suite passes **55/55**. Coverage added around
+The deterministic CPU WebRuntime headless suite passes **56/56**. Coverage added around
 the existing Blitz/TinySkia renderer includes:
 
 - source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,

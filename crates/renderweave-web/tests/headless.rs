@@ -3360,3 +3360,49 @@ fn canvas_conic_gradient_rotates_colors_around_its_center() {
     .unwrap();
     document.render_at_time(0.0).unwrap();
 }
+
+#[test]
+fn create_image_bitmap_accepts_image_data_and_decoded_images() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 16px; height: 16px; }
+    </style></head><body><canvas id="stage" width="16" height="16"></canvas><script>
+        const ctx = document.querySelector('#stage').getContext('2d');
+        const data = new ImageData(new Uint8ClampedArray([10,20,30,255, 200,100,50,128]), 2, 1);
+        const image = new Image();
+        image.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAABAAAAAQBPJcTWAAAAEklEQVR4nGP8VizCwMDAwgAGABL2AYPVmKfyAAAAAElFTkSuQmCC';
+        globalThis.__imageBitmaps = null;
+        Promise.all([
+            createImageBitmap(data),
+            createImageBitmap(data, { resizeWidth: 4, resizeHeight: 2, resizeQuality: 'pixelated' }),
+            createImageBitmap(image),
+        ]).then(([source, resized, decoded]) => { __imageBitmaps = { source, resized, decoded }; });
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    document.render_at_time(0.0).unwrap();
+    document
+        .execute(
+            r"
+            if (!__imageBitmaps) throw new Error('createImageBitmap promises did not resolve');
+            const { source, resized, decoded } = __imageBitmaps;
+            if (source.width !== 2 || source.height !== 1 || resized.width !== 4 || resized.height !== 2 || decoded.width !== 2 || decoded.height !== 2) throw new Error('ImageData/decoded image dimensions');
+            ctx.drawImage(source, 0, 0); ctx.drawImage(decoded, 4, 0);
+            const sourcePixel = Array.from(ctx.getImageData(0, 0, 1, 1).data);
+            if (sourcePixel.join(',') !== '10,20,30,255') throw new Error('ImageData bitmap pixels: ' + sourcePixel.join(','));
+            const decodedPixel = Array.from(ctx.getImageData(4, 0, 1, 1).data);
+            if (!(decodedPixel[0] > 200 && decodedPixel[3] === 255)) throw new Error('decoded image bitmap pixels: ' + decodedPixel.join(','));
+            const gl = document.createElement('canvas').getContext('webgl');
+            const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture); source.close();
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+            if (gl.getError() !== gl.INVALID_OPERATION) throw new Error('closed ImageBitmap WebGL upload was accepted');
+            ",
+        )
+        .unwrap();
+}

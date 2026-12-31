@@ -266,10 +266,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   `docs/results/webgl-native-color-mask.md`; no new performance or token claim.
 - OffscreenCanvas provides detached 2D/WebGL surfaces, dimensions, convertToBlob and
   transferToImageBitmap. ImageBitmap now owns an immutable snapshot, transfer clears the
-  source backing store, createImageBitmap supports crop/resize, and closed bitmaps reject
-  later Canvas use. Snapshots pass through drawImage, CanvasPattern and WebGL texture
+  source backing store, createImageBitmap supports ImageData/decoded Image sources and
+  crop/resize, and closed bitmaps reject later Canvas or WebGL use. Snapshots pass through
+  drawImage, CanvasPattern and WebGL texture
   upload. Rendered pixels, PNG conversion and lifecycle errors are asserted; the
-  deterministic headless suite passes 55/55. Evidence is in
+  deterministic headless suite passes 56/56. Evidence is in
   `docs/results/offscreen-canvas.md`; no performance or token claim.
 - Persistent native WebGL stencil now covers all eight update operations, separate
   front/back comparisons and write masks, winding, depth-fail updates, seeding and
@@ -278,7 +279,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   without requiring WebGL blending. Framebuffer objects now accept independent or
   combined stencil renderbuffers with masked clear, completeness and CPU/GPU writeback.
   Synchronous per-draw compositor calls now seed and return depth/stencil while reusing
-  the target allocation. The deterministic headless suite passes 55/55 and release GPU
+  the target allocation. The deterministic headless suite passes 56/56 and release GPU
   tests pass 21/21. A
   depth-and-stencil Standard-PBR fixture measured 30,584.076 ms CPU versus 982.784 ms
   GPU (31.12x total) and 103.31x on warm frames with maximum channel difference two.

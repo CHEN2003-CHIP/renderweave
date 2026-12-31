@@ -51,7 +51,7 @@ RGBA texture target, attaches a `STENCIL_INDEX8` renderbuffer, and verifies:
 The test passes through the deterministic CPU compositor and through the native GPU
 deferred path. With `RW_GPU_TRACE=1`, its 8x8 framebuffer draws report
 `native_blend=true ... stencil=true blend=true` followed by
-`gpu deferred contour replay`. The deterministic headless suite now passes **55/55**.
+`gpu deferred contour replay`. The deterministic headless suite now passes **56/56**.
 
 This stage makes no new throughput or token claim. It adds a correctness and
 compatibility boundary; the earlier paired GPU measurements retain their recorded fixture

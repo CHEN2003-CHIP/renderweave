@@ -1625,6 +1625,7 @@ class __RWWebGLRenderingContext {
             if (pixels instanceof __RWImageData) {
                 width = pixels.width; height = pixels.height; bytes = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.byteLength);
             } else if (pixels instanceof __RWCanvasElement || pixels instanceof __RWOffscreenCanvas || pixels instanceof __RWImageBitmap) {
+                if (pixels instanceof __RWImageBitmap && pixels.closed) { this.__setError(this.INVALID_OPERATION); return; }
                 const surface = pixels.__canvas || pixels;
                 width = surface.width; height = surface.height; bytes = new Uint8ClampedArray(__rw_canvas_get_image_data(surface.__handle, 0, 0, width, height));
             } else if (pixels instanceof __RWImageElement || pixels instanceof __RWImage) {
@@ -1689,6 +1690,7 @@ class __RWWebGLRenderingContext {
             if (pixels instanceof __RWImageData) {
                 width = pixels.width; height = pixels.height; bytes = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.byteLength);
             } else if (pixels instanceof __RWCanvasElement || pixels instanceof __RWOffscreenCanvas || pixels instanceof __RWImageBitmap) {
+                if (pixels instanceof __RWImageBitmap && pixels.closed) { this.__setError(this.INVALID_OPERATION); return; }
                 const surface = pixels.__canvas || pixels;
                 width = surface.width; height = surface.height; bytes = new Uint8ClampedArray(__rw_canvas_get_image_data(surface.__handle, 0, 0, width, height));
             } else if (pixels instanceof __RWImageElement || pixels instanceof __RWImage) {
@@ -2189,8 +2191,16 @@ function __rwSnapshotSource(source, options = {}) {
         const surface = source instanceof __RWImageBitmap ? source.__canvas : source.__canvas || source;
         sourceWidth = surface.width; sourceHeight = surface.height;
         base = __rwCopyCanvasSurface(surface, sourceWidth, sourceHeight);
+    } else if (source instanceof __RWImageElement || source instanceof __RWImage) {
+        if (!source.complete || source.__imageId < 0) {
+            const error = new Error('image has not loaded successfully'); error.name = 'InvalidStateError'; throw error;
+        }
+        sourceWidth = source.naturalWidth; sourceHeight = source.naturalHeight;
+        const bytes = new Uint8ClampedArray(__rw_decoded_image_rgba(source.__imageId));
+        base = document.createElement('canvas'); base.width = sourceWidth; base.height = sourceHeight;
+        base.getContext('2d').putImageData(new __RWImageData(bytes, sourceWidth, sourceHeight), 0, 0);
     } else {
-        const error = new Error('createImageBitmap supports Canvas, OffscreenCanvas, ImageBitmap and ImageData'); error.name = 'TypeError'; throw error;
+        const error = new Error('createImageBitmap supports Canvas, OffscreenCanvas, ImageBitmap, ImageData and decoded Image'); error.name = 'TypeError'; throw error;
     }
     const sx = Math.trunc(Number(options.sx ?? 0)), sy = Math.trunc(Number(options.sy ?? 0));
     const sw = Math.trunc(Number(options.sw ?? sourceWidth)), sh = Math.trunc(Number(options.sh ?? sourceHeight));
