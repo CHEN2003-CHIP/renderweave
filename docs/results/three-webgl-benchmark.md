@@ -433,6 +433,13 @@ mask, culling, stencil fallback, blend, additive blend, color-mask and scissor a
 The final reconciled release observation was 1,929.63 ms versus 1,764.53 ms for the fast
 default, both with hash `077d331341bbc782`.
 
+Coverage reconciliation also supports multiple triangles within one draw call (including
+the CPU-expanded strips and fans) when depth, blend and culling are disabled. CPU geometry
+computes the union of triangle coverage and records the last covering triangle per pixel;
+GPU still shades the interior, while missing/extra edge pixels are replayed or cleared to
+match that last-writer CPU rule. This covers one draw call; independent multi-draw command
+buffering remains open.
+
 ## Rejected GPU changes and the admission boundary
 
 Two follow-up experiments were measured and deliberately not kept.

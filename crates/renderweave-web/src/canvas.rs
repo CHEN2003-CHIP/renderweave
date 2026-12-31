@@ -3280,7 +3280,15 @@ fn gpu_fragment_admission(
         !state.cull_enabled
     };
     let reconcile = std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0");
+    let multi_ok = vertices.len() != 3
+        && reconcile
+        && vertices.len() >= 3
+        && vertices.len().is_multiple_of(3)
+        && !state.depth_enabled
+        && !state.blend_enabled
+        && !state.cull_enabled;
     std::env::var_os("RW_GPU_FRAGMENTS").is_some_and(|value| value != "0")
+        && (vertices.len() == 3 || multi_ok)
         && state.viewport
             == [
                 0,
@@ -3312,6 +3320,8 @@ fn gpu_vertices(vertices: &[GlslVertex]) -> Vec<renderweave_glsl::VertexOutput> 
 #[allow(
     clippy::too_many_lines,
     clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
     clippy::many_single_char_names
 )]
 fn reconcile_gpu_coverage(
@@ -3320,29 +3330,35 @@ fn reconcile_gpu_coverage(
     vertices: &[GlslVertex],
     frame: &mut renderweave_glsl::gpu::GpuFrame,
 ) -> Result<(), GlslShaderError> {
-    if vertices.len() != 3 {
+    if vertices.is_empty() || !vertices.len().is_multiple_of(3) {
         return Ok(());
     }
     let width = frame.width() as usize;
     let height = frame.height() as usize;
-    let (a, b, c) = (&vertices[0], &vertices[1], &vertices[2]);
-    let (ax, ay) = a.screen;
-    let (bx, by) = b.screen;
-    let (cx, cy) = c.screen;
-    let denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-    if denominator.abs() < 1.0e-8 {
-        return Ok(());
-    }
-    let mut covered = vec![false; width * height];
-    for y in 0..height {
-        for x in 0..width {
-            let px = x as f32 + 0.5;
-            let py = y as f32 + 0.5;
-            let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denominator;
-            let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denominator;
-            let l2 = 1.0 - l0 - l1;
-            if l0 >= -1.0e-6 && l1 >= -1.0e-6 && l2 >= -1.0e-6 {
-                covered[y * width + x] = true;
+    let mut covered = vec![usize::MAX; width * height];
+    for (triangle_index, triangle) in vertices.chunks_exact(3).enumerate() {
+        let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
+        let (ax, ay) = a.screen;
+        let (bx, by) = b.screen;
+        let (cx, cy) = c.screen;
+        let denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if denominator.abs() < 1.0e-8 {
+            continue;
+        }
+        let start_x = ax.min(bx).min(cx).floor().max(0.0) as usize;
+        let end_x = ax.max(bx).max(cx).ceil().min(width as f32) as usize;
+        let start_y = ay.min(by).min(cy).floor().max(0.0) as usize;
+        let end_y = ay.max(by).max(cy).ceil().min(height as f32) as usize;
+        for y in start_y..end_y {
+            for x in start_x..end_x {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denominator;
+                let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denominator;
+                let l2 = 1.0 - l0 - l1;
+                if l0 >= -1.0e-6 && l1 >= -1.0e-6 && l2 >= -1.0e-6 {
+                    covered[y * width + x] = triangle_index;
+                }
             }
         }
     }
@@ -3352,9 +3368,9 @@ fn reconcile_gpu_coverage(
         let gpu_covered = !frame.pixels()[start..start + 4]
             .iter()
             .all(|channel| channel.is_nan());
-        if expected && !gpu_covered {
-            missing.push(index);
-        } else if !expected && gpu_covered {
+        if expected != usize::MAX && !gpu_covered {
+            missing.push((index, expected));
+        } else if expected == usize::MAX && gpu_covered {
             frame.pixels_mut()[start..start + 4].fill(f32::NAN);
             frame.depths_mut()[index] = 1.0;
         }
@@ -3363,12 +3379,18 @@ fn reconcile_gpu_coverage(
         return Ok(());
     }
     let mut executor = program.fragment_executor(textures)?;
-    let mut inputs: HashMap<String, Vec<f32>> = a
+    let mut inputs: HashMap<String, Vec<f32>> = vertices[0]
         .varyings
         .iter()
         .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
         .collect();
-    for index in missing {
+    for (index, triangle_index) in missing {
+        let triangle = &vertices[triangle_index * 3..triangle_index * 3 + 3];
+        let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
+        let (ax, ay) = a.screen;
+        let (bx, by) = b.screen;
+        let (cx, cy) = c.screen;
+        let denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
         let x = index % width;
         let y = index / width;
         let px = x as f32 + 0.5;

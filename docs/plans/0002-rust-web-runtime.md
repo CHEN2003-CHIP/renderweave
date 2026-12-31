@@ -159,6 +159,9 @@ Reconciled mode now also admits blend, additive blend, color masks and scissor t
 the CPU compositor, and corrected GL-to-WebGPU depth conversion (`(z+w)/2`) lets later
 CPU draws compare against GPU-written depth. All 26 WebRuntime headless tests pass with
 `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`; the narrow fast default remains unchanged.
+The coordinator also handles multiple triangles inside one draw (strip/fan-expanded) when
+depth, blend and culling are off, using CPU coverage union and last-covering-triangle
+replay only for edge mismatches. Independent multi-draw batching remains open.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

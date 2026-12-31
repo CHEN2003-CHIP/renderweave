@@ -139,7 +139,8 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   片元或清除，并额外准入 blend、加性混合、颜色掩码与 scissor；GL clip z 通过
   `(z+w)/2` 转成 WebGPU 深度，GPU 写入后 CPU 后续 draw 可正确比较。该组合下 26 个
   WebRuntime 无头测试全部通过；代价约为热帧 +3–5 ms、默认总耗时约 +15%，因此默认
-  性能路径保持原生 GPU 覆盖与窄准入。
+  性能路径保持原生 GPU 覆盖与窄准入。协调模式还支持无深度/混合/culling 的单次
+  多三角形 draw，包含 strip/fan 展开。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -243,7 +244,8 @@ profiles or unrelated Chromium services:
   converted with `(z+w)/2` so later CPU draws see GPU-written depth. All 26 WebRuntime
   headless tests pass with this GPU+reconcile configuration; it costs roughly 3–5 ms per
   warm frame and about 15% end-to-end, so native GPU coverage and narrow admission remain
-  the fast default.
+  the fast default. Reconciled mode also handles multiple triangles in one draw when
+  depth/blend/culling are disabled, including CPU-expanded strips and fans.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
