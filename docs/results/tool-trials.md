@@ -126,14 +126,37 @@ showed large trajectory variance (6–19 tools). One MCP trial chose to call `in
 before `patch_nodes` and used two calls; the other two submitted the atomic patch directly.
 This variance is retained in the raw runs rather than discarded.
 
+## Failed-call recovery
+
+The recovery arm deliberately calls `patch_scene` first with nonexistent node
+`missing`, then corrects the same task to node `accent` in the same turn. The server must
+return a tool error without publishing an output, leave `scene.json` unchanged, and let
+the model recover from the structured error. Five trials all followed exactly two calls:
+
+| Trial | Total | Input | Cached | Uncached | Output | Tools | Wall |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 45,122 | 44,803 | 43,264 | 1,539 | 319 | 2 | 9,411 ms |
+| 2 | 45,649 | 45,138 | 43,520 | 1,618 | 511 | 2 | 11,276 ms |
+| 3 | 45,247 | 44,898 | 43,264 | 1,634 | 349 | 2 | 10,545 ms |
+| 4 | 45,255 | 44,898 | 43,264 | 1,634 | 357 | 2 | 9,320 ms |
+| 5 | 45,634 | 45,125 | 43,520 | 1,605 | 509 | 2 | 10,669 ms |
+| **Median** | **45,255** | **44,898** | **43,264** | **1,618** | **357** | **2** | **10,545 ms** |
+
+In every run the completed tool event sequence was `missing: failed` followed by
+`accent: completed`; the original scene stayed byte-identical and only the second call
+produced the valid result. Recovery added a median 15,348 total tokens, 135 output tokens,
+one tool call and 3.52 s over the first-call-success MCP edit. The structured error path
+therefore works without partial writes, while retry cost remains material relative to a
+tiny one-node edit. Raw events and usage are in
+[`codex-mcp-recovery-trials.json`](codex-mcp-recovery-trials.json).
+
 ## Scope
 
 These trials measure one tiny task with one model, Codex runtime/system prompt,
 workspace or MCP tools, tool outputs and retries. They exclude rendering, video encoding
 and human review. They do not establish a general token advantage for arbitrary HTML,
 complex scenes, multi-file projects or other models. The next step is to repeat the
-structured MCP arm with failed-tool recovery, larger scenes, more models and completed
-rendering verification.
+structured MCP arm with larger scenes, more models and completed rendering verification.
 
 ## Reproduce
 

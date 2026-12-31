@@ -64,6 +64,13 @@ MCP reduced total tokens 90.0%, output tokens 89.1%, and wall time 6.20x on this
 task. This demonstrates scaling value for structured atomic tools, while failed-call
 recovery, larger scenes, cross-model behaviour and rendering completion remain to test.
 
+Five recovery trials deliberately called `patch_scene` with nonexistent node `missing`,
+then corrected to `accent`. Each run received the MCP failure, kept the original scene
+byte-identical, and used exactly two calls before producing the valid output. Median
+usage was 45,255 total / 357 output tokens and 10.5 s; recovery cost about 15.3k tokens
+and 3.52 s over first-call success, demonstrating safe no-partial-write semantics while
+keeping retry overhead visible.
+
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
 `opacity_track` and `text`; multiple fields on one node apply atomically. Text content,
 font size, colour, alignment and line height are validated by the native IR. Animation track

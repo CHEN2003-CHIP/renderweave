@@ -87,6 +87,9 @@ cargo run --release -q -p renderweave-cli -- render-html \
   14 次 / 78.7 秒**。结构化 MCP 总 token 降 **90.0%**、输出降 **89.1%**、墙钟快
   **6.20×**，三次全部成功。HyperFrames 各轮为 130k–474k token、6–19 次工具调用，
   波动保留在原始数据中。
+- 失败恢复试验五轮均先用错误节点触发 MCP `isError`，再改用正确节点成功写出结果；
+  原场景保持字节不变。中位 **45,255 总 token / 357 输出 / 2 次调用 / 10.5 秒**，
+  相对直接成功 MCP 增加约 15.3k token 和 3.52 秒，但未产生部分写入。
 
 **适用边界**
 
@@ -456,6 +459,12 @@ HyperFrames CSS editing used **307,355 / 4,862, 14 calls and 78.7 s** across the
 three-trial count. MCP reduced total tokens **90.0%**, output tokens **89.1%**, and wall
 time **6.20x**. HyperFrames runs varied from 130k–474k tokens and 6–19 calls; the raw
 variance is retained in the [tool-trial report](docs/results/tool-trials.md).
+
+Five failed-call recovery trials first requested a nonexistent node (structured MCP
+failure), then corrected to `accent` in the same task. Every run used exactly two calls,
+left the original scene byte-identical, and produced only the valid final result. Median
+usage was **45,255 total / 357 output tokens, 2 calls and 10.5 s**—about 15.3k tokens and
+3.52 s over first-call success, with no partial publication.
 
 ### Workspace
 

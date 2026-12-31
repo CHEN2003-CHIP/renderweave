@@ -34,6 +34,7 @@ const prompts = {
   native_patch: `You are editing a RenderWeave project in the current directory. Change node "accent" to fill [0,200,255,255]. You must use tools: create patch.json containing a compact NodePatch, then run .\\rweave.exe patch --scene scene.json --patch patch.json --output result.scene.json. Do not edit scene.json or result.scene.json directly. Check the command succeeds and finish with a one-sentence receipt summary.`,
   mcp_patch: `You are editing a RenderWeave project in the current directory. Change node "accent" to fill [0,200,255,255]. Use the renderweave MCP patch_scene tool directly with scene_path "scene.json", output_path "result.scene.json", and an inline patch object. Do not use shell commands, create patch files or edit files manually. After the tool succeeds, finish with a one-sentence receipt summary.`,
   mcp_batch: `You are editing a RenderWeave project in the current directory. Make two changes atomically: set node "accent" fill to [0,200,255,255] and set node "card" opacity to 0.8. Use the renderweave MCP patch_nodes tool directly with scene_path "scene.json", output_path "result.scene.json", and an inline patches array containing one object per node. Do not use shell commands, create files or edit files manually. After the tool succeeds, finish with a one-sentence receipt summary.`,
+  mcp_recovery: `You are testing error recovery in a RenderWeave project in the current directory. First deliberately call the renderweave MCP patch_scene tool with scene_path "scene.json", output_path "result.scene.json", and patch id "missing" with fill [0,200,255,255]. The tool is expected to reject that missing node. Then recover in the same task by calling patch_scene again with the same paths and patch id "accent" with fill [0,200,255,255]. Do not use shell commands or edit files manually. After the second call succeeds, finish with a one-sentence summary.`,
   hyperframes: `You are editing a HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff while preserving all layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
   hyperframes_batch: `You are editing a HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff and change the card element's opacity from 1.0 to 0.8 while preserving all layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
 };
@@ -80,12 +81,13 @@ function validateHyperframesBatch(directory) {
 
 const validators = {
   native_patch: validateNative, mcp_patch: validateNative, mcp_batch: validateBatch,
+  mcp_recovery: validateNative,
   hyperframes: validateHyperframes, hyperframes_batch: validateHyperframesBatch,
 };
 
 function prepare(arm, directory) {
   fs.mkdirSync(directory, { recursive: true });
-  if (arm === "native_patch" || arm === "mcp_patch" || arm === "mcp_batch") {
+  if (arm === "native_patch" || arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery") {
     fs.writeFileSync(path.join(directory, "scene.json"), sceneText, "utf8");
     if (arm === "native_patch") fs.copyFileSync(cli, path.join(directory, "rweave.exe"));
   } else {
@@ -101,7 +103,7 @@ function runTrial(arm, repetition) {
     "--model", model, "-s", "workspace-write", "-c", 'approval_policy="never"',
     "-C", directory, prompts[arm],
   ];
-  if (arm === "mcp_patch" || arm === "mcp_batch") {
+  if (arm === "mcp_patch" || arm === "mcp_batch" || arm === "mcp_recovery") {
     const forwardMcp = mcp.replaceAll("\\", "/");
     const forwardRoot = directory.replaceAll("\\", "/");
     args.splice(args.length - 3, 0,

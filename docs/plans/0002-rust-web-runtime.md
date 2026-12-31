@@ -267,3 +267,7 @@ retries, cross-model and render-success trials remain open. A two-node/two-prope
 `patch_nodes` follow-up also succeeded 3/3 with a 30,614 total-token median versus
 307,355 for direct HyperFrames CSS editing: 90.0% fewer total tokens, 89.1% fewer output
 tokens and 6.20x lower wall time, with one median MCP tool call versus 14.
+Five failed-call recovery trials then forced a missing-node MCP error followed by a
+corrected call: all 5/5 recovered with no partial output, a 45,255 total-token median and
+two calls. Retry cost was about 15.3k tokens over immediate success and is counted rather
+than hidden.
