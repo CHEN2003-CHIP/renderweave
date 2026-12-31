@@ -11,8 +11,8 @@ use std::collections::HashMap;
 
 use naga::{
     AddressSpace, BinaryOperator, DerivativeAxis, Expression, Function, Handle, Literal,
-    MathFunction, Module, RelationalFunction, Scalar, Statement, TypeInner, UnaryOperator,
-    VectorSize,
+    MathFunction, Module, RelationalFunction, Scalar, Statement, SwitchValue, TypeInner,
+    UnaryOperator, VectorSize,
 };
 
 use crate::interpreter::{
@@ -85,7 +85,10 @@ impl CompiledProgram {
             let function = functions[index].as_ref()?;
             for op in &function.ops {
                 match &op.kind {
-                    OpKind::Jump { .. } | OpKind::JumpIfFalse { .. } | OpKind::Discard => {
+                    OpKind::Jump { .. }
+                    | OpKind::JumpIfFalse { .. }
+                    | OpKind::JumpIfCase { .. }
+                    | OpKind::Discard => {
                         return Some(true);
                     }
                     OpKind::Call { function, .. }
@@ -379,9 +382,10 @@ fn analyze_function(
                 }
                 Dependency::default()
             }
-            OpKind::Jump { .. } | OpKind::JumpIfFalse { .. } | OpKind::Discard => {
-                Dependency::default()
-            }
+            OpKind::Jump { .. }
+            | OpKind::JumpIfFalse { .. }
+            | OpKind::JumpIfCase { .. }
+            | OpKind::Discard => Dependency::default(),
         };
         if let Some(dst) = destination {
             expressions[dst as usize] = dependency;
@@ -428,6 +432,7 @@ fn cacheable_ops(function: &CompiledFunction, analysis: &FunctionAnalysis) -> Ve
                 | OpKind::Return { .. }
                 | OpKind::Jump { .. }
                 | OpKind::JumpIfFalse { .. }
+                | OpKind::JumpIfCase { .. }
                 | OpKind::Discard => None,
             }?;
             let is_call = matches!(&op.kind, OpKind::Call { .. });
@@ -550,6 +555,11 @@ enum OpKind {
         condition: u32,
         target: u32,
     },
+    JumpIfCase {
+        selector: u32,
+        case: SwitchValue,
+        target: u32,
+    },
     Discard,
     Relational {
         dst: u32,
@@ -650,7 +660,7 @@ impl<'module> Compiler<'module> {
             function,
             resolved: vec![None; function.expressions.len()],
             ops: Vec::new(),
-            loops: Vec::new(),
+            controls: Vec::new(),
         };
         for (index, (_, local)) in function.local_variables.iter().enumerate() {
             if let Some(init) = local.init {
@@ -685,7 +695,7 @@ struct FunctionBuilder<'module> {
     function: &'module Function,
     resolved: Vec<Option<Resolved>>,
     ops: Vec<Op>,
-    loops: Vec<LoopBuilder>,
+    controls: Vec<ControlBuilder>,
 }
 
 #[derive(Default)]
@@ -694,6 +704,20 @@ struct LoopBuilder {
     body_continues: Vec<usize>,
     continuing_continues: Vec<usize>,
     in_continuing: bool,
+}
+
+enum ControlBuilder {
+    Loop(LoopBuilder),
+    Switch { breaks: Vec<usize> },
+}
+
+impl ControlBuilder {
+    fn breaks_mut(&mut self) -> &mut Vec<usize> {
+        match self {
+            Self::Loop(loop_builder) => &mut loop_builder.breaks,
+            Self::Switch { breaks } => breaks,
+        }
+    }
 }
 
 impl FunctionBuilder<'_> {
@@ -776,11 +800,15 @@ impl FunctionBuilder<'_> {
                     break_if,
                 } => {
                     let loop_start = u32::try_from(self.ops.len()).map_err(|_| ())?;
-                    self.loops.push(LoopBuilder::default());
+                    self.controls
+                        .push(ControlBuilder::Loop(LoopBuilder::default()));
                     self.block(compiler, body)?;
                     let continuing_start = u32::try_from(self.ops.len()).map_err(|_| ())?;
                     let body_continues = {
-                        let context = self.loops.last_mut().ok_or(())?;
+                        let ControlBuilder::Loop(context) = self.controls.last_mut().ok_or(())?
+                        else {
+                            return Err(());
+                        };
                         context.in_continuing = true;
                         std::mem::take(&mut context.body_continues)
                     };
@@ -789,7 +817,9 @@ impl FunctionBuilder<'_> {
                     }
                     self.block(compiler, continuing)?;
                     let check = u32::try_from(self.ops.len()).map_err(|_| ())?;
-                    let context = self.loops.pop().ok_or(())?;
+                    let ControlBuilder::Loop(context) = self.controls.pop().ok_or(())? else {
+                        return Err(());
+                    };
                     for &jump in &context.continuing_continues {
                         self.patch_jump(jump, check)?;
                     }
@@ -823,19 +853,91 @@ impl FunctionBuilder<'_> {
                         self.patch_jump(exit_jump, loop_end)?;
                     }
                 }
+                Statement::Switch { selector, cases } => {
+                    let selector = self.value(*selector)?;
+                    let mut dispatch_jumps = vec![None; cases.len()];
+                    let mut default_dispatch = None;
+                    let mut default_case = None;
+                    for (index, case) in cases.iter().enumerate().rev() {
+                        if matches!(case.value, naga::SwitchValue::Default) {
+                            default_case = Some(index);
+                        } else {
+                            let jump = self.ops.len();
+                            self.ops.push(Op {
+                                kind: OpKind::JumpIfCase {
+                                    selector,
+                                    case: case.value,
+                                    target: 0,
+                                },
+                            });
+                            dispatch_jumps[index] = Some(jump);
+                        }
+                    }
+                    let mut end_jumps = Vec::new();
+                    if default_case.is_some() {
+                        default_dispatch = Some(self.ops.len());
+                        self.ops.push(Op {
+                            kind: OpKind::Jump { target: 0 },
+                        });
+                    } else {
+                        end_jumps.push(self.ops.len());
+                        self.ops.push(Op {
+                            kind: OpKind::Jump { target: 0 },
+                        });
+                    }
+                    self.controls
+                        .push(ControlBuilder::Switch { breaks: Vec::new() });
+                    for (index, case) in cases.iter().enumerate() {
+                        let start = u32::try_from(self.ops.len()).map_err(|_| ())?;
+                        if let Some(jump) = dispatch_jumps[index] {
+                            let OpKind::JumpIfCase { target, .. } = &mut self.ops[jump].kind else {
+                                return Err(());
+                            };
+                            *target = start;
+                        } else if let Some(jump) = default_dispatch {
+                            let OpKind::Jump { target } = &mut self.ops[jump].kind else {
+                                return Err(());
+                            };
+                            *target = start;
+                            default_dispatch = None;
+                        }
+                        self.block(compiler, &case.body)?;
+                        if !case.fall_through {
+                            end_jumps.push(self.ops.len());
+                            self.ops.push(Op {
+                                kind: OpKind::Jump { target: 0 },
+                            });
+                        }
+                    }
+                    let end = u32::try_from(self.ops.len()).map_err(|_| ())?;
+                    let Some(ControlBuilder::Switch { breaks }) = self.controls.pop() else {
+                        return Err(());
+                    };
+                    for jump in end_jumps.into_iter().chain(breaks) {
+                        self.patch_jump(jump, end)?;
+                    }
+                }
                 Statement::Break => {
                     let jump = self.ops.len();
                     self.ops.push(Op {
                         kind: OpKind::Jump { target: 0 },
                     });
-                    self.loops.last_mut().ok_or(())?.breaks.push(jump);
+                    self.controls.last_mut().ok_or(())?.breaks_mut().push(jump);
                 }
                 Statement::Continue => {
                     let jump = self.ops.len();
                     self.ops.push(Op {
                         kind: OpKind::Jump { target: 0 },
                     });
-                    let context = self.loops.last_mut().ok_or(())?;
+                    let context = self
+                        .controls
+                        .iter_mut()
+                        .rev()
+                        .find_map(|control| match control {
+                            ControlBuilder::Loop(context) => Some(context),
+                            ControlBuilder::Switch { .. } => None,
+                        })
+                        .ok_or(())?;
                     if context.in_continuing {
                         context.continuing_continues.push(jump);
                     } else {
@@ -1188,6 +1290,7 @@ fn remap_operation(kind: &mut OpKind, register_base: u32, local_base: u32) -> Op
         OpKind::Return { .. }
         | OpKind::Jump { .. }
         | OpKind::JumpIfFalse { .. }
+        | OpKind::JumpIfCase { .. }
         | OpKind::Discard => None,
     }
 }
@@ -1559,6 +1662,27 @@ impl<'texture> Executor<'texture> {
                     }
                     continue;
                 }
+                OpKind::JumpIfCase {
+                    selector,
+                    case,
+                    target,
+                } => {
+                    let selector =
+                        frame.values[*selector as usize]
+                            .as_scalar()
+                            .ok_or_else(|| {
+                                ShaderError::Runtime("switch selector is not scalar".to_owned())
+                            })?;
+                    let matched = match case {
+                        naga::SwitchValue::I32(value) => selector.as_i32() == *value,
+                        naga::SwitchValue::U32(value) => selector.as_u32() == *value,
+                        naga::SwitchValue::Default => true,
+                    };
+                    if matched {
+                        operation_index = *target as usize;
+                    }
+                    continue;
+                }
                 OpKind::Discard => {
                     self.discarded = true;
                     return Ok(None);
@@ -1595,6 +1719,7 @@ impl<'texture> Executor<'texture> {
                 | OpKind::Return { .. }
                 | OpKind::Jump { .. }
                 | OpKind::JumpIfFalse { .. }
+                | OpKind::JumpIfCase { .. }
                 | OpKind::Discard => continue,
             };
             frame.values[dst] = value;

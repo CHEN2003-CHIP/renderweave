@@ -265,21 +265,34 @@ clears only the expression cache; locals persist, and any cleared expression sti
 scope is recomputed from its operands.
 
 New correctness gates execute a four-iteration loop, a loop with conditional `continue`
-and `break`, a bounded infinite loop, and an unsupported switch-containing loop through
-the interpreter fallback. These are semantic and termination results, not a new speed
-claim for loop-heavy shaders.
+and `break`, and a bounded infinite loop. These are semantic and termination results,
+not a new speed claim for loop-heavy shaders.
+
+## After compiling switches
+
+`Statement::Switch` now emits explicit case comparisons before the case bodies. Explicit
+cases are lowered to comparison jumps; the default jump is checked only after every
+explicit case misses. Bodies remain in source
+order, allowing a normal fall-through into the next body while explicit `break` jumps to
+the switch end. A control stack lets `break` target the nearest switch or loop and lets
+`continue` find the nearest enclosing loop through nested switches.
+
+Compiled tests cover a switch inside a loop with case breaks and a selected case that
+falls through into a later case before exiting through `break`. A direct tree-interpreter
+unit test also executes the same switch loop without the compiled backend, retaining
+coverage for the per-iteration cache refresh. No switch-shader speed-up is claimed.
 
 ## Interpretation
 
 The general Rust IR path is valuable for deterministic execution, low memory and
 compatibility bring-up. It is not yet a performance replacement for a compiled shader
 GPU path. The straight-line plan and invariant cache now cover the common
-uniform/texture shader path in this fixture; structured branches and loops now use the
-compiled plan without cross-fragment caching, while switches, dynamic pointers and
-dynamic expressions still use either the tree interpreter or typed `Value` operations.
+uniform/texture shader path in this fixture; structured branches, loops and switches now
+use the compiled plan without cross-fragment caching, while dynamic pointers and dynamic
+expressions still use either the tree interpreter or typed `Value` operations.
 The next performance work is therefore explicit:
 
-1. extend the compiled form to switches, dynamic indexing and typed numeric registers so
+1. extend the compiled form to dynamic indexing and typed numeric registers so
    dynamic fragments stop boxing scalar/vector `Value`s on every operation;
 2. move coverage, interpolation and fragments to a reusable GPU backend over the same
    validated shader IR, retaining the CPU path as the deterministic fallback;

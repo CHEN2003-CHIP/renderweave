@@ -217,7 +217,7 @@ fn compiled_loops_support_nested_break_and_continue() {
 }
 
 #[test]
-fn interpreter_loops_refresh_expression_cache_for_fallback_functions() {
+fn compiled_loops_support_switch_and_case_breaks() {
     let program = link(
         "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
         r#"
@@ -235,10 +235,36 @@ fn interpreter_loops_refresh_expression_cache_for_fallback_functions() {
         }
         "#,
     );
-    assert!(!program.uses_compiled_fragment_path());
+    assert!(program.uses_compiled_fragment_path());
     assert_eq!(
         program.execute_fragment([0.0; 4]).unwrap(),
         Some([0.75, 0.5, 0.25, 1.0])
+    );
+}
+
+#[test]
+fn compiled_switch_supports_fallthrough_and_default_selection() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        void main() {
+            int choice = 2;
+            float value = 0.0;
+            switch (choice) {
+                case 1: value += 1.0; break;
+                case 2: value += 2.0;
+                case 3: value += 4.0; break;
+                default: value = 9.0; break;
+            }
+            gl_FragColor = vec4(value / 10.0, 0.5, 0.25, 1.0);
+        }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    assert_eq!(
+        program.execute_fragment([0.0; 4]).unwrap(),
+        Some([0.6, 0.5, 0.25, 1.0])
     );
 }
 

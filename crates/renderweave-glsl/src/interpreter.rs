@@ -1738,3 +1738,49 @@ pub(crate) fn eval_global_expr(
         ))),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::program::{Program, Shader, ShaderStage};
+
+    #[test]
+    fn direct_loop_evaluation_refreshes_expression_cache() {
+        let vertex = Shader::compile(
+            ShaderStage::Vertex,
+            "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        )
+        .unwrap();
+        let fragment = Shader::compile(
+            ShaderStage::Fragment,
+            r"
+            precision highp float;
+            void main() {
+                float sum = 0.0;
+                for (int index = 0; index < 4; index++) {
+                    switch (index) {
+                        case 0: sum += 1.0; break;
+                        case 1: sum += 2.0; break;
+                        default: sum += 3.0; break;
+                    }
+                }
+                gl_FragColor = vec4(sum / 12.0, 0.5, 0.25, 1.0);
+            }
+            ",
+        )
+        .unwrap();
+        let program = Program::link(&vertex, &fragment, &[]).unwrap();
+        let textures = HashMap::<u32, Texture2D<'_>>::new();
+        let output = execute_entry(&program, &program.fragment, Vec::new(), &textures)
+            .unwrap()
+            .unwrap();
+        let Value::Struct(fields) = output else {
+            panic!("fragment entry did not return its output struct");
+        };
+        let color = fields
+            .iter()
+            .find_map(Value::as_vector)
+            .expect("fragment output has a color");
+        assert_eq!(color, [0.75, 0.5, 0.25, 1.0]);
+    }
+}
