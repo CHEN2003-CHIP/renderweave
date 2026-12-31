@@ -252,6 +252,7 @@ struct DrawState {
     shadow_blur: f32,
     shadow_offset_x: f32,
     shadow_offset_y: f32,
+    filter: String,
 }
 
 #[allow(clippy::struct_excessive_bools)]
@@ -564,6 +565,7 @@ impl Default for DrawState {
             shadow_blur: 0.0,
             shadow_offset_x: 0.0,
             shadow_offset_y: 0.0,
+            filter: "none".to_owned(),
         }
     }
 }
@@ -2819,6 +2821,23 @@ impl CanvasSurface {
         self.lock().state.shadow_offset_y
     }
 
+    pub(crate) fn set_filter(&self, value: &str) -> bool {
+        let value = value.trim();
+        let Ok(operations) = parse_canvas_filter(value) else {
+            return false;
+        };
+        self.lock().state.filter = if operations.is_empty() {
+            "none".to_owned()
+        } else {
+            value.to_owned()
+        };
+        true
+    }
+
+    pub(crate) fn filter(&self) -> String {
+        self.lock().state.filter.clone()
+    }
+
     pub(crate) fn set_letter_spacing(&self, value: f32) -> bool {
         if !value.is_finite() {
             return false;
@@ -2944,6 +2963,126 @@ impl CanvasSurface {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+enum CanvasFilterOp {
+    Blur(f32),
+    Brightness(f32),
+    Contrast(f32),
+    Grayscale(f32),
+    Sepia(f32),
+    Saturate(f32),
+    HueRotate(f32),
+    Invert(f32),
+    Opacity(f32),
+}
+
+fn parse_filter_amount(value: &str, default: f32) -> Result<f32, ()> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(default);
+    }
+    let amount = if let Some(percent) = value.strip_suffix('%') {
+        percent.parse::<f32>().map_err(|_| ())? / 100.0
+    } else {
+        value.parse::<f32>().map_err(|_| ())?
+    };
+    if !amount.is_finite() || amount < 0.0 {
+        return Err(());
+    }
+    Ok(amount)
+}
+
+fn parse_filter_angle(value: &str) -> Result<f32, ()> {
+    let value = value.trim();
+    let lower = value.to_ascii_lowercase();
+    let (number, factor) = if let Some(number) = lower.strip_suffix("deg") {
+        (number, 1.0)
+    } else if let Some(number) = lower.strip_suffix("grad") {
+        (number, 0.9)
+    } else if let Some(number) = lower.strip_suffix("rad") {
+        (number, 180.0 / PI)
+    } else if let Some(number) = lower.strip_suffix("turn") {
+        (number, 360.0)
+    } else {
+        (lower.as_str(), 1.0)
+    };
+    let angle = number.parse::<f32>().map_err(|_| ())? * factor;
+    if angle.is_finite() {
+        Ok(angle)
+    } else {
+        Err(())
+    }
+}
+
+fn parse_canvas_filter(value: &str) -> Result<Vec<CanvasFilterOp>, ()> {
+    let value = value.trim();
+    if value.eq_ignore_ascii_case("none") {
+        return Ok(Vec::new());
+    }
+    if value.is_empty() {
+        return Err(());
+    }
+    let bytes = value.as_bytes();
+    let mut index = 0;
+    let mut operations = Vec::new();
+    while index < bytes.len() {
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        let name_start = index;
+        while index < bytes.len() && (bytes[index].is_ascii_alphanumeric() || bytes[index] == b'-')
+        {
+            index += 1;
+        }
+        if name_start == index || bytes.get(index) != Some(&b'(') {
+            return Err(());
+        }
+        let name = value[name_start..index].to_ascii_lowercase();
+        index += 1;
+        let argument_start = index;
+        while index < bytes.len() && bytes[index] != b')' {
+            if bytes[index] == b'(' {
+                return Err(());
+            }
+            index += 1;
+        }
+        if index >= bytes.len() {
+            return Err(());
+        }
+        let argument = value[argument_start..index].trim();
+        index += 1;
+        let operation = match name.as_str() {
+            "blur" => {
+                let length = argument.strip_suffix("px").ok_or(())?.trim();
+                let sigma = length.parse::<f32>().map_err(|_| ())?;
+                if !sigma.is_finite() || sigma < 0.0 {
+                    return Err(());
+                }
+                CanvasFilterOp::Blur(sigma)
+            }
+            "brightness" => CanvasFilterOp::Brightness(parse_filter_amount(argument, 1.0)?),
+            "contrast" => CanvasFilterOp::Contrast(parse_filter_amount(argument, 1.0)?),
+            "grayscale" => {
+                CanvasFilterOp::Grayscale(parse_filter_amount(argument, 1.0)?.clamp(0.0, 1.0))
+            }
+            "sepia" => CanvasFilterOp::Sepia(parse_filter_amount(argument, 1.0)?.clamp(0.0, 1.0)),
+            "saturate" => CanvasFilterOp::Saturate(parse_filter_amount(argument, 1.0)?),
+            "hue-rotate" => CanvasFilterOp::HueRotate(parse_filter_angle(argument)?),
+            "invert" => CanvasFilterOp::Invert(parse_filter_amount(argument, 1.0)?.clamp(0.0, 1.0)),
+            "opacity" => {
+                CanvasFilterOp::Opacity(parse_filter_amount(argument, 1.0)?.clamp(0.0, 1.0))
+            }
+            _ => return Err(()),
+        };
+        operations.push(operation);
+    }
+    if operations.is_empty() {
+        Err(())
+    } else {
+        Ok(operations)
+    }
+}
+
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
@@ -2951,7 +3090,7 @@ impl CanvasSurface {
     clippy::cast_sign_loss,
     clippy::too_many_lines
 )]
-fn blur_shadow_alpha(alpha: &[f32], width: usize, height: usize, sigma: f32) -> Vec<f32> {
+fn blur_scalar(alpha: &[f32], width: usize, height: usize, sigma: f32) -> Vec<f32> {
     if width == 0 || height == 0 || alpha.len() != width.saturating_mul(height) {
         return alpha.to_vec();
     }
@@ -3035,6 +3174,174 @@ fn blur_shadow_alpha(alpha: &[f32], width: usize, height: usize, sigma: f32) -> 
     values
 }
 
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn blur_filter_pixmap(pixmap: &mut Pixmap, sigma: f32) {
+    if sigma <= 0.0 {
+        return;
+    }
+    let width = pixmap.width() as usize;
+    let height = pixmap.height() as usize;
+    let pixels = pixmap.pixels();
+    let mut planes = std::array::from_fn::<_, 4, _>(|channel| {
+        pixels
+            .iter()
+            .map(|pixel| {
+                let value = match channel {
+                    0 => pixel.red(),
+                    1 => pixel.green(),
+                    2 => pixel.blue(),
+                    _ => pixel.alpha(),
+                };
+                f32::from(value) / 255.0
+            })
+            .collect::<Vec<_>>()
+    });
+    for plane in &mut planes {
+        *plane = blur_scalar(plane, width, height, sigma);
+    }
+    for (index, pixel) in pixmap.pixels_mut().iter_mut().enumerate() {
+        let channel = |plane: usize| {
+            u8::try_from((planes[plane][index].clamp(0.0, 1.0) * 255.0).round() as u16)
+                .unwrap_or_default()
+        };
+        let alpha = channel(3);
+        if let Some(color) = PremultipliedColorU8::from_rgba(
+            channel(0).min(alpha),
+            channel(1).min(alpha),
+            channel(2).min(alpha),
+            alpha,
+        ) {
+            *pixel = color;
+        }
+    }
+}
+
+#[allow(clippy::many_single_char_names)]
+fn apply_color_filter(
+    operation: CanvasFilterOp,
+    red: f32,
+    green: f32,
+    blue: f32,
+    alpha: f32,
+) -> (f32, f32, f32, f32) {
+    let clamp = |value: f32| value.clamp(0.0, 1.0);
+    match operation {
+        CanvasFilterOp::Brightness(amount) => (
+            clamp(red * amount),
+            clamp(green * amount),
+            clamp(blue * amount),
+            alpha,
+        ),
+        CanvasFilterOp::Contrast(amount) => (
+            clamp((red - 0.5) * amount + 0.5),
+            clamp((green - 0.5) * amount + 0.5),
+            clamp((blue - 0.5) * amount + 0.5),
+            alpha,
+        ),
+        CanvasFilterOp::Grayscale(amount) => {
+            let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+            (
+                clamp(red + (luminance - red) * amount),
+                clamp(green + (luminance - green) * amount),
+                clamp(blue + (luminance - blue) * amount),
+                alpha,
+            )
+        }
+        CanvasFilterOp::Sepia(amount) => (
+            clamp(red * (1.0 - 0.607 * amount) + green * 0.769 * amount + blue * 0.189 * amount),
+            clamp(red * 0.349 * amount + green * (1.0 - 0.314 * amount) + blue * 0.168 * amount),
+            clamp(red * 0.272 * amount + green * 0.534 * amount + blue * (1.0 - 0.869 * amount)),
+            alpha,
+        ),
+        CanvasFilterOp::Saturate(amount) => (
+            clamp(
+                (0.213 + 0.787 * amount) * red
+                    + (0.715 - 0.715 * amount) * green
+                    + (0.072 - 0.072 * amount) * blue,
+            ),
+            clamp(
+                (0.213 - 0.213 * amount) * red
+                    + (0.715 + 0.285 * amount) * green
+                    + (0.072 - 0.072 * amount) * blue,
+            ),
+            clamp(
+                (0.213 - 0.213 * amount) * red
+                    + (0.715 - 0.715 * amount) * green
+                    + (0.072 + 0.928 * amount) * blue,
+            ),
+            alpha,
+        ),
+        CanvasFilterOp::HueRotate(degrees) => {
+            let radians = degrees.to_radians();
+            let cosine = radians.cos();
+            let sine = radians.sin();
+            (
+                clamp(
+                    (0.213 + 0.787 * cosine - 0.213 * sine) * red
+                        + (0.715 - 0.715 * cosine - 0.715 * sine) * green
+                        + (0.072 - 0.072 * cosine + 0.928 * sine) * blue,
+                ),
+                clamp(
+                    (0.213 - 0.213 * cosine + 0.143 * sine) * red
+                        + (0.715 + 0.285 * cosine + 0.140 * sine) * green
+                        + (0.072 - 0.072 * cosine - 0.283 * sine) * blue,
+                ),
+                clamp(
+                    (0.213 - 0.213 * cosine - 0.787 * sine) * red
+                        + (0.715 - 0.715 * cosine + 0.715 * sine) * green
+                        + (0.072 + 0.928 * cosine + 0.072 * sine) * blue,
+                ),
+                alpha,
+            )
+        }
+        CanvasFilterOp::Invert(amount) => (
+            clamp(red + (1.0 - 2.0 * red) * amount),
+            clamp(green + (1.0 - 2.0 * green) * amount),
+            clamp(blue + (1.0 - 2.0 * blue) * amount),
+            alpha,
+        ),
+        CanvasFilterOp::Opacity(amount) => (red, green, blue, clamp(alpha * amount)),
+        CanvasFilterOp::Blur(_) => (red, green, blue, alpha),
+    }
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn apply_canvas_filter(pixmap: &mut Pixmap, specification: &str) {
+    let Ok(operations) = parse_canvas_filter(specification) else {
+        return;
+    };
+    for operation in operations {
+        if let CanvasFilterOp::Blur(sigma) = operation {
+            blur_filter_pixmap(pixmap, sigma);
+            continue;
+        }
+        for pixel in pixmap.pixels_mut() {
+            if pixel.alpha() == 0 {
+                continue;
+            }
+            let straight = pixel.demultiply();
+            let red = f32::from(straight.red()) / 255.0;
+            let green = f32::from(straight.green()) / 255.0;
+            let blue = f32::from(straight.blue()) / 255.0;
+            let alpha = f32::from(straight.alpha()) / 255.0;
+            let (red, green, blue, alpha) = apply_color_filter(operation, red, green, blue, alpha);
+            let alpha = u8::try_from((alpha * 255.0).round() as u16).unwrap_or_default();
+            let premultiply = |channel: f32| {
+                u8::try_from((channel.clamp(0.0, 1.0) * f32::from(alpha)).round() as u16)
+                    .unwrap_or_default()
+            };
+            if let Some(color) = PremultipliedColorU8::from_rgba(
+                premultiply(red).min(alpha),
+                premultiply(green).min(alpha),
+                premultiply(blue).min(alpha),
+                alpha,
+            ) {
+                *pixel = color;
+            }
+        }
+    }
+}
+
 impl CanvasInner {
     fn new(width: u32, height: u32) -> Option<Self> {
         Some(Self {
@@ -3068,7 +3375,9 @@ impl CanvasInner {
     }
 
     fn with_canvas_shadow<R>(&mut self, draw: impl FnOnce(&mut Self) -> R) -> R {
-        if self.state.shadow_color[3] == 0 {
+        let shadow = self.state.shadow_color[3] != 0;
+        let filtered = self.state.filter != "none";
+        if !shadow && !filtered {
             return draw(self);
         }
         let Some(source) = Pixmap::new(self.width, self.height) else {
@@ -3081,9 +3390,34 @@ impl CanvasInner {
         let result = draw(self);
         self.state.blend = blend;
         self.state.clip = clip;
-        let source = std::mem::replace(&mut self.pixmap, destination);
-        self.composite_canvas_shadow(&source);
+        let mut source = std::mem::replace(&mut self.pixmap, destination);
+        if filtered {
+            apply_canvas_filter(&mut source, &self.state.filter);
+        }
+        if shadow {
+            self.composite_canvas_shadow(&source);
+        } else {
+            self.composite_canvas_source(&source);
+        }
         result
+    }
+
+    fn composite_canvas_source(&mut self, source: &Pixmap) {
+        let paint = PixmapPaint {
+            opacity: 1.0,
+            blend_mode: self.state.blend,
+            quality: FilterQuality::Nearest,
+        };
+        let clip = self.state.clip.clone();
+        self.pixmap.draw_pixmap(
+            0,
+            0,
+            source.as_ref(),
+            &paint,
+            Transform::identity(),
+            clip.as_ref(),
+        );
+        self.touch();
     }
 
     #[allow(
@@ -3104,7 +3438,7 @@ impl CanvasInner {
         }
         let sigma = self.state.shadow_blur * 0.5;
         if sigma > 0.0 {
-            alpha = blur_shadow_alpha(&alpha, width, height, sigma);
+            alpha = blur_scalar(&alpha, width, height, sigma);
         }
         let offset_x = self.state.shadow_offset_x.round() as i64;
         let offset_y = self.state.shadow_offset_y.round() as i64;

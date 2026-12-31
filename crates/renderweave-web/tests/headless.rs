@@ -3244,3 +3244,61 @@ fn canvas_shadow_composes_paths_strokes_text_and_images() {
     .unwrap();
     document.render_at_time(0.0).unwrap();
 }
+
+#[test]
+fn canvas_filter_applies_ordered_color_alpha_and_blur_operations() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 64px; height: 64px; }
+    </style></head><body><canvas id="stage" width="64" height="64"></canvas><script>
+        const ctx = document.querySelector('#stage').getContext('2d');
+        const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+        const close = (value, expected, tolerance, label) => {
+            if (Math.abs(value - expected) > tolerance) throw new Error(label + ': ' + value);
+        };
+        ctx.fillStyle = '#ff0000';
+        ctx.filter = 'grayscale(1)';
+        ctx.fillRect(0, 0, 8, 8);
+        let value = pixel(4, 4);
+        close(value[0], 54, 2, 'grayscale red'); close(value[1], value[0], 1, 'grayscale g'); close(value[2], value[0], 1, 'grayscale b');
+
+        ctx.clearRect(0, 0, 64, 64); ctx.filter = 'sepia(1)'; ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(0, 0, 8, 8); value = pixel(4, 4);
+        close(value[0], 212, 3, 'sepia red'); close(value[1], 189, 3, 'sepia green'); close(value[2], 148, 3, 'sepia blue');
+        ctx.fillStyle = '#ff0000';
+
+        ctx.clearRect(0, 0, 64, 64); ctx.filter = 'brightness(0.5)';
+        ctx.fillRect(0, 0, 8, 8); value = pixel(4, 4); close(value[0], 128, 2, 'brightness');
+
+        ctx.clearRect(0, 0, 64, 64); ctx.filter = 'opacity(0.5)';
+        ctx.fillRect(0, 0, 8, 8); value = pixel(4, 4);
+        if (value[0] < 250 || Math.abs(value[3] - 128) > 2) throw new Error('opacity filter: ' + value.join(','));
+
+        ctx.clearRect(0, 0, 64, 64); ctx.filter = 'brightness(0) invert(1)';
+        ctx.fillRect(0, 0, 8, 8); value = pixel(4, 4);
+        if (value[0] < 250 || value[1] < 250 || value[2] < 250) throw new Error('ordered filter chain: ' + value.join(','));
+        ctx.filter = 'url(not-supported)';
+        if (ctx.filter !== 'brightness(0) invert(1)') throw new Error('invalid filter replaced state');
+
+        ctx.clearRect(0, 0, 64, 64); ctx.filter = 'blur(3px)';
+        ctx.fillRect(20, 20, 12, 12);
+        const halo = pixel(17, 26), center = pixel(26, 26);
+        if (!(halo[0] > 10 && halo[3] > 10 && halo[3] < 250)) throw new Error('filter blur halo: ' + halo.join(','));
+        if (!(center[0] > 250 && center[3] > 220)) throw new Error('filter blur center: ' + center.join(','));
+
+        ctx.save(); ctx.filter = 'sepia(1)'; ctx.restore();
+        if (ctx.filter !== 'blur(3px)') throw new Error('filter save/restore');
+        ctx.filter = 'none'; ctx.clearRect(0, 0, 64, 64);
+        ctx.fillRect(0, 0, 8, 8); value = pixel(4, 4);
+        if (value.join(',') !== '255,0,0,255') throw new Error('cleared filter: ' + value.join(','));
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document.render_at_time(0.0).unwrap();
+}

@@ -1,0 +1,54 @@
+# Canvas2D CSS filters
+
+`CanvasRenderingContext2D.filter` now belongs to Rust draw state rather than being
+ignored. It survives save/restore/reset, rejects unsupported or malformed assignments,
+and transforms source pixels before shadow generation and final clip/composite.
+
+## Supported contract
+
+The parser accepts ordered chains of:
+
+- `blur(px)`
+- `brightness()`, `contrast()`, `grayscale()`, `sepia()`, `saturate()`
+- `hue-rotate(deg|rad|grad|turn)`
+- `invert()`, `opacity()`
+- numeric or percent amounts, with CSS default values for omitted arguments
+
+Color operations run on straight-alpha values and premultiply back into RGBA8. Blur runs
+on premultiplied RGBA channels so transparent edges do not acquire dark color fringes.
+As with shadows, blur values through 32 px use a separable Gaussian kernel; larger radii
+use three box passes. Function order is preserved.
+
+The shared isolated-source path applies filters to the same drawing operations as shadows,
+including rectangles, paths, strokes, text and drawImage. Filters are then shadowed and
+composited through the current clip and composite mode. `drop-shadow()`, `url()`, SVG
+reference filters and arbitrary nested CSS functions remain explicit unsupported syntax;
+an invalid assignment leaves the previous valid filter unchanged.
+
+## Verification
+
+The deterministic headless suite passes **54/54**. Its filter test asserts grayscale,
+sepia interpolation, brightness, opacity, invalid-value retention, ordered chaining,
+Gaussian blur halo/center pixels, save/restore and return to `none`.
+
+## Real Chrome visual oracle
+
+`fixtures/web/canvas-filter.js` combines grayscale, sepia plus brightness, hue rotation
+plus saturation, and blurred opacity at 96x96 and explicit time 0.1 seconds. Rust and
+installed Chrome 159 headless with GPU disabled rendered the same canvas geometry. The
+first comparison exposed a reversed partial-sepia interpolation; correcting it changed
+the result to:
+
+| Metric | Result |
+|---|---:|
+| Channels compared | 27,648 |
+| PSNR | **54.339 dB** |
+| Mean squared error | **0.239439** |
+| Mean absolute channel difference | **0.083695** |
+| Maximum channel difference | 18 |
+| Channels above four levels | 83 |
+| Channels above sixteen levels | 1 |
+
+Raw values are in [chrome-canvas-filter-oracle.json](chrome-canvas-filter-oracle.json).
+This supports visual maturity for the fixed filter fixture without claiming arbitrary-site
+filter compatibility or byte identity. No new performance or token claim is made.

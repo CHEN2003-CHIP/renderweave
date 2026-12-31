@@ -1,0 +1,22 @@
+{
+  "fixture": "fixtures/web/canvas-filter.js",
+  "width": 96,
+  "height": 96,
+  "seconds": 0.1,
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "chrome_flags": [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--force-device-scale-factor=1",
+    "--window-size=96,96"
+  ],
+  "channels": 27648,
+  "mse": 0.2394386574074074,
+  "psnr_db": 54.338860922270094,
+  "mean_absolute_channel_difference": 0.08369502314814815,
+  "maximum_channel_difference": 18,
+  "channels_over_four_levels": 83,
+  "channels_over_sixteen_levels": 1,
+  "boundary": "Rust PPM final frame versus real Chrome Page screenshot for grayscale, sepia, brightness, hue-rotate, saturate, blur and opacity filters with independent coverage and blur implementations"
+}

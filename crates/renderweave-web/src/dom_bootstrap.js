@@ -848,6 +848,8 @@ class __RWCanvasRenderingContext2D {
     set wordSpacing(value) { const size = Number((/(\d+(?:\.\d+)?)px/i.exec(this.font) || [0, 10])[1]); const parsed = __parseCanvasSpacing(value, size); if (parsed !== null) __rw_canvas_set_word_spacing(this.__handle, parsed); }
     get direction() { return this.__direction; }
     set direction(value) { this.__direction = String(value); }
+    get filter() { return __rw_canvas_filter(this.__handle); }
+    set filter(value) { __rw_canvas_set_filter(this.__handle, String(value)); }
     get shadowColor() { return __rw_canvas_shadow_color(this.__handle); }
     set shadowColor(value) { __rw_canvas_set_shadow_color(this.__handle, String(value)); }
     get shadowBlur() { return __rw_canvas_shadow_blur(this.__handle); }

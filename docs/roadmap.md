@@ -276,7 +276,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   without requiring WebGL blending. Framebuffer objects now accept independent or
   combined stencil renderbuffers with masked clear, completeness and CPU/GPU writeback.
   Synchronous per-draw compositor calls now seed and return depth/stencil while reusing
-  the target allocation. The deterministic headless suite passes 53/53 and release GPU
+  the target allocation. The deterministic headless suite passes 54/54 and release GPU
   tests pass 21/21. A
   depth-and-stencil Standard-PBR fixture measured 30,584.076 ms CPU versus 982.784 ms
   GPU (31.12x total) and 103.31x on warm frames with maximum channel difference two.
@@ -290,6 +290,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   maximum 17 and one of 27,648 channels above sixteen. Fractional offsets and large-blur
   box approximation remain explicit limits. Evidence is in
   `docs/results/canvas-shadows.md`; no performance or token claim.
+- Canvas2D CSS filter chains now apply ordered blur, brightness, contrast, grayscale,
+  sepia, saturate, hue rotation, invert and opacity before shadows and final clipping.
+  Invalid or unsupported filters retain prior state. A 96x96 Chrome 159 oracle measured
+  54.339 dB PSNR, mean absolute channel difference 0.083695, maximum 18 and one of 27,648
+  channels above sixteen. Evidence is in `docs/results/canvas-filters.md`; no performance
+  or token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

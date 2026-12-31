@@ -548,7 +548,7 @@ profiles or unrelated Chromium services:
   renderbuffers with completeness, masked clear, CPU fallback and deferred GPU writeback.
   Synchronous `GpuCompositor::render_with_state` now seeds and returns depth/stencil on
   every native draw without requiring deferred batching. The current release GPU suite
-  passes **21/21** and the deterministic headless suite passes **53/53**. Admission is
+  passes **21/21** and the deterministic headless suite passes **54/54**. Admission is
   opt-in for deferred or per-draw blended draws, full-mask unblended default-canvas
   stencil, and blended framebuffer stencil; unblended framebuffer stencil stays on CPU. See
   [three-native-stencil-benchmark.md](docs/results/three-native-stencil-benchmark.md).
@@ -655,8 +655,13 @@ profiles or unrelated Chromium services:
   blur, native save/restore and validated state for rectangles, paths, strokes, text and
   drawImage. A 96x96 shadow fixture against installed Chrome 159 measured **51.012 dB
   PSNR**, mean absolute channel difference **0.160590** and maximum 17. The current CPU
-  suite passes **53/53**. Fractional offsets and large-blur approximation remain explicit
+  suite passes **54/54**. Fractional offsets and large-blur approximation remain explicit
   limits; evidence is in [canvas-shadows.md](docs/results/canvas-shadows.md).
+  Canvas CSS filters now execute ordered blur, brightness, contrast, grayscale, sepia,
+  saturate, hue-rotate, invert and opacity chains before shadows and final clipping. A
+  96x96 Chrome 159 filter fixture measured **54.339 dB PSNR**, mean absolute channel
+  difference **0.083695**, maximum 18 and one of 27,648 channels above sixteen. Evidence
+  is in [canvas-filters.md](docs/results/canvas-filters.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
 `rweave render-web-preview` / `render_web` and MCP `render_web_preview` / `render_web`.

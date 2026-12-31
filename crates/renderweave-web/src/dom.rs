@@ -520,6 +520,12 @@ impl ScriptedWebDocument {
                 text_baseline,
                 set_text_baseline
             );
+            canvas_string!(
+                "__rw_canvas_filter",
+                "__rw_canvas_set_filter",
+                filter,
+                set_filter
+            );
 
             let state = Rc::clone(&web);
             globals.set(
