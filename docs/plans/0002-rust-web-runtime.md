@@ -195,12 +195,18 @@ Fixed-length scalar/vector uniform arrays are now reflected with WebGL `name[0]`
 element count and base type. Flat float and integer vector-array uploads reach the CPU
 VM as nested `Value::Array`; GPU packs valid 16-byte-stride arrays and falls back before
 validation for unsupported layouts. The 29th WebRuntime test covers CPU and GPU pixels.
-`MeshLambertMaterial` still stops higher in Naga IR: direction lights are an array of
-structures (`directionalLights[1]`). Leaf-member reflection and nested uniform updates
-are required before Lambert/Phong execution or lighting performance can be claimed.
+Composite uniforms are expanded to active leaves such as
+`directionalLights[0].direction`; CPU rebuilds nested `Value::Struct/Array`, and GPU
+packs member offsets and array stride into one buffer per global. Boolean uniforms are
+lowered to uint plus `(value != 0u)` uses before Naga parsing, with unsigned scalar and
+vector WebGL setters implemented. The real `MeshLambertMaterial` ambient + directional
+gate now passes CPU and GPU+reconcile. Four 640x360/ten-frame release pairs measured
+11,040.77 ms CPU versus 822.49 ms GPU total (13.42x), with warm frames 1,104.38 versus
+10.13 ms (109.06x) and the same final hash. Chrome SwiftShader totaled 610.93 ms with
+its one-pixel completion boundary and remains faster on this fixture.
 End-to-end batching, resource persistence that beats reallocation, native GPU stencil and
-partial-depth pipelines, WebGL2, lighting/material families beyond Basic/Normal and a
-public compatibility corpus remain open.
+partial-depth pipelines, WebGL2, point/spot/multiple-light and shadow structures,
+Phong/Standard material families and a public compatibility corpus remain open.
 An `Rgba8Unorm` fast-target experiment was also reverted: despite half the readback bytes,
 three 1280x720 runs regressed to 1,939.68–2,044.88 ms and 39–52 ms warm frames, so the
 RGBA16Float path remains faster on the measured adapter.

@@ -158,11 +158,17 @@ struct GpuArgument {
     components: u32,
 }
 
+struct GpuUniformLeaf {
+    name: String,
+    kind: UniformType,
+    offset: u32,
+    size: u64,
+}
+
 enum GpuBinding {
     Uniform {
         binding: u32,
-        name: String,
-        kind: UniformType,
+        leaves: Vec<GpuUniformLeaf>,
         size: u64,
     },
     Texture {
@@ -288,13 +294,16 @@ impl GpuPipeline {
             let name = global.name.clone()?;
             match global.space {
                 AddressSpace::Uniform => {
-                    let kind = UniformType::from_naga(&module, global.ty)?;
                     let bytes = uniform_bytes(&module, global.ty)?;
                     let size = u64::from(align_up(bytes, 16));
+                    let mut leaves = Vec::new();
+                    collect_gpu_uniform_leaves(&module, global.ty, &name, 0, &mut leaves)?;
+                    if leaves.is_empty() {
+                        return None;
+                    }
                     bindings.push(GpuBinding::Uniform {
                         binding: resource.binding,
-                        name,
-                        kind,
+                        leaves,
                         size,
                     });
                     layout_entries.push(BindGroupLayoutEntry {
@@ -824,10 +833,15 @@ impl GpuPipeline {
         let mut samplers: Vec<Sampler> = Vec::new();
         for binding in &self.bindings {
             match binding {
-                GpuBinding::Uniform {
-                    name, kind, size, ..
-                } => {
-                    let bytes = pack_uniform(*kind, program.uniform_value(name), *size)?;
+                GpuBinding::Uniform { leaves, size, .. } => {
+                    let mut bytes = vec![0_u8; usize::try_from(*size).ok()?];
+                    for leaf in leaves {
+                        let packed =
+                            pack_uniform(leaf.kind, program.uniform_value(&leaf.name), leaf.size)?;
+                        let start = usize::try_from(leaf.offset).ok()?;
+                        let end = start.checked_add(packed.len())?;
+                        bytes.get_mut(start..end)?.copy_from_slice(&packed);
+                    }
                     let buffer = runtime.device.create_buffer(&BufferDescriptor {
                         label: Some("RenderWeave GPU uniform"),
                         size: *size,
@@ -1067,6 +1081,60 @@ fn uniform_bytes(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Option<
     Some(size)
 }
 
+fn collect_gpu_uniform_leaves(
+    module: &naga::Module,
+    ty: naga::Handle<naga::Type>,
+    prefix: &str,
+    base_offset: u32,
+    output: &mut Vec<GpuUniformLeaf>,
+) -> Option<()> {
+    if let Some(kind) = UniformType::from_naga(module, ty) {
+        let (size, _) = uniform_layout(module, ty)?;
+        output.push(GpuUniformLeaf {
+            name: prefix.to_owned(),
+            kind,
+            offset: base_offset,
+            size: u64::from(size),
+        });
+        return Some(());
+    }
+    match &module.types[ty].inner {
+        TypeInner::Struct { members, .. } => {
+            for member in members {
+                let name = member.name.as_deref()?;
+                collect_gpu_uniform_leaves(
+                    module,
+                    member.ty,
+                    &format!("{prefix}.{name}"),
+                    base_offset.checked_add(member.offset)?,
+                    output,
+                )?;
+            }
+            Some(())
+        }
+        TypeInner::Array {
+            base,
+            size: naga::ArraySize::Constant(length),
+            stride,
+        } if UniformType::from_naga(module, *base).is_none() => {
+            if !stride.is_multiple_of(16) {
+                return None;
+            }
+            for index in 0..length.get() {
+                collect_gpu_uniform_leaves(
+                    module,
+                    *base,
+                    &format!("{prefix}[{index}]"),
+                    base_offset.checked_add(stride.checked_mul(index)?)?,
+                    output,
+                )?;
+            }
+            Some(())
+        }
+        _ => None,
+    }
+}
+
 // WGSL uniform address-space layout for the scalar, vector, matrix and fixed-array
 // values exposed by this backend. Array elements use their rounded-up alignment, which
 // is especially important for vec3 arrays in Three.js lights.
@@ -1083,6 +1151,16 @@ fn uniform_layout(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Option
             let alignment = if rows == 2 { 8 } else { 16 };
             let column_stride = align_up(rows * 4, alignment);
             Some((columns.checked_mul(column_stride)?, alignment))
+        }
+        TypeInner::Struct { members, .. } => {
+            let mut size = 0_u32;
+            let mut alignment = 1_u32;
+            for member in members {
+                let (member_size, member_alignment) = uniform_layout(module, member.ty)?;
+                size = size.max(member.offset.checked_add(member_size)?);
+                alignment = alignment.max(member_alignment);
+            }
+            Some((align_up(size, alignment), alignment))
         }
         TypeInner::Array {
             base,

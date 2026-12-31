@@ -30,7 +30,10 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   with the same final hash; Chrome SwiftShader remains faster on this fixture.
 - Fixed-length scalar/vector uniform arrays now round-trip flat WebGL uploads into CPU
   `Value::Array` and WGSL uniform layout, with true active `size` and `name[0]` lookup.
-  CPU/GPU pixel gates pass; lighting remains blocked on arrays of structs.
+  CPU/GPU pixel gates pass. Composite leaf reflection, nested CPU values, bool-to-uint
+  lowering and std140 member packing add real Three.js `MeshLambertMaterial` support.
+  Four 640x360 release pairs measured 13.42x lower total time and 109.06x lower
+  warm-frame time than Rust CPU; Chrome SwiftShader remains faster on this fixture.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

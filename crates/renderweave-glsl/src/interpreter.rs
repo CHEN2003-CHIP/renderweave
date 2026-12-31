@@ -116,14 +116,20 @@ pub(crate) fn create_runtime<'a>(
         let Some(name) = global.name.as_deref() else {
             continue;
         };
-        let Some(value) = program.uniform_value(name) else {
+        let converted = if let Some(value) = program.uniform_value(name) {
+            Value::from_uniform(module, global.ty, value).ok_or_else(|| {
+                ShaderError::Runtime(format!(
+                    "uniform '{name}' does not match its reflected GLSL type"
+                ))
+            })?
+        } else if let Some(value) = program.uniform_value_tree(module, global.ty, name) {
+            value
+        } else {
             continue;
         };
-        let converted = Value::from_uniform(module, global.ty, value).ok_or_else(|| {
-            ShaderError::Runtime(format!(
-                "uniform '{name}' does not match its reflected GLSL type"
-            ))
-        })?;
+        if std::env::var_os("RW_GLSL_TRACE").is_some() {
+            eprintln!("GLSL uniform {name} = {converted:?}");
+        }
         runtime.globals[handle.index()] = converted;
     }
     Ok(runtime)

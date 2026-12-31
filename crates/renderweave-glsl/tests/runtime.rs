@@ -534,3 +534,38 @@ fn reflected_float_vector_arrays_execute_through_typed_ir() {
             .is_err()
     );
 }
+
+#[test]
+fn reflected_struct_array_members_rebuild_nested_uniform_values() {
+    let mut program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        struct Light { vec3 direction; vec3 color; };
+        uniform Light lights[2];
+        void main() { gl_FragColor = vec4(lights[1].color * lights[1].direction.x, 1.0); }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    for (name, expected) in [
+        ("lights[0].direction", UniformType::Vec3),
+        ("lights[0].color", UniformType::Vec3),
+        ("lights[1].direction", UniformType::Vec3),
+        ("lights[1].color", UniformType::Vec3),
+    ] {
+        let index = program.uniform_index(name).unwrap();
+        assert_eq!(program.uniforms()[index].kind, expected);
+    }
+    let direction = program.uniform_index("lights[1].direction").unwrap();
+    let color = program.uniform_index("lights[1].color").unwrap();
+    program
+        .set_uniform(direction, UniformValue::FloatVector(vec![1.0, 0.0, 0.0]))
+        .unwrap();
+    program
+        .set_uniform(color, UniformValue::FloatVector(vec![0.2, 0.4, 0.6]))
+        .unwrap();
+    let actual = program.execute_fragment([0.0; 4]).unwrap().unwrap();
+    for (actual, expected) in actual.into_iter().zip([0.2, 0.4, 0.6, 1.0]) {
+        assert!((actual - expected).abs() < 1.0e-6, "{actual} vs {expected}");
+    }
+}

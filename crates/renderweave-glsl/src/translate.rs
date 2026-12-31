@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use crate::ShaderStage;
@@ -13,6 +14,7 @@ pub(crate) fn legacy_glsl_to_vulkan(stage: ShaderStage, source: &str) -> String 
         .replace("const in ", "const ")
         .replace("gl_FragDepthEXT", "gl_FragDepth");
     translated = strip_precision_qualifiers(&translated);
+    translated = lower_boolean_uniforms(&translated);
     translated = match stage {
         ShaderStage::Vertex => translated.replace("varying ", "out "),
         ShaderStage::Fragment => translated
@@ -31,6 +33,89 @@ pub(crate) fn legacy_glsl_to_vulkan(stage: ShaderStage, source: &str) -> String 
     // Vulkan-style GLSL requires explicit bindings on every global uniform. Binding numbers
     // are local to this module; Program::link joins stages by uniform name and type.
     add_uniform_bindings(&translated)
+}
+
+fn lower_boolean_uniforms(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut tokens = Vec::<(usize, usize)>::new();
+    let mut cursor = 0_usize;
+    let mut block_comment = false;
+    while cursor < bytes.len() {
+        if block_comment {
+            if bytes.get(cursor..cursor + 2) == Some(b"*/") {
+                block_comment = false;
+                cursor += 2;
+            } else {
+                cursor += 1;
+            }
+            continue;
+        }
+        if bytes.get(cursor..cursor + 2) == Some(b"//") {
+            cursor += 2;
+            while cursor < bytes.len() && bytes[cursor] != b'\n' {
+                cursor += 1;
+            }
+            continue;
+        }
+        if bytes.get(cursor..cursor + 2) == Some(b"/*") {
+            block_comment = true;
+            cursor += 2;
+            continue;
+        }
+        if bytes[cursor].is_ascii_alphabetic() || bytes[cursor] == b'_' {
+            let start = cursor;
+            cursor += 1;
+            while cursor < bytes.len()
+                && (bytes[cursor].is_ascii_alphanumeric() || bytes[cursor] == b'_')
+            {
+                cursor += 1;
+            }
+            tokens.push((start, cursor));
+        } else {
+            cursor += 1;
+        }
+    }
+
+    let mut declarations = Vec::new();
+    let mut names = HashSet::new();
+    for window in tokens.windows(3) {
+        let [uniform, boolean, name] = window else {
+            continue;
+        };
+        if &source[uniform.0..uniform.1] == "uniform"
+            && &source[boolean.0..boolean.1] == "bool"
+            && source[name.1..].trim_start().starts_with(';')
+        {
+            let identifier = &source[name.0..name.1];
+            names.insert(identifier.to_owned());
+            declarations.push((*boolean, *name));
+        }
+    }
+    if names.is_empty() {
+        return source.to_owned();
+    }
+
+    let mut replacements = declarations
+        .iter()
+        .map(|(boolean, _)| (*boolean, "uint".to_owned()))
+        .collect::<Vec<_>>();
+    for (start, end) in &tokens {
+        let name = &source[*start..*end];
+        if !names.contains(name)
+            || declarations
+                .iter()
+                .any(|(_, declared)| declared.0 == *start && declared.1 == *end)
+        {
+            continue;
+        }
+        replacements.push(((*start, *end), format!("({name} != 0u)")));
+    }
+    replacements.sort_by_key(|(range, _)| std::cmp::Reverse(range.0));
+    let mut output = source.to_owned();
+    for ((start, end), replacement) in replacements {
+        output.replace_range(start..end, &replacement);
+    }
+    output
 }
 
 // Naga's desktop GLSL frontend rejects precision qualifiers on function parameters such
@@ -213,5 +298,15 @@ mod tests {
         assert!(!result.contains("in highp"));
         assert!(!result.contains("mediump vec2 v"));
         assert!(!result.contains("lowp float"));
+    }
+
+    #[test]
+    fn lowers_boolean_uniform_declarations_and_uses() {
+        let source = "precision highp float; uniform bool enabled; uniform bool inverted; void main(){ if (enabled && !inverted) gl_FragColor = vec4(1.0); }";
+        let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
+        assert!(result.contains("uniform uint enabled;"));
+        assert!(result.contains("uniform uint inverted;"));
+        assert!(result.contains("if ((enabled != 0u) && !(inverted != 0u))"));
+        assert!(!result.contains("uniform bool"));
     }
 }

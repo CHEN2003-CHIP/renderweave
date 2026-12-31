@@ -561,7 +561,7 @@ Setting `RW_GLSL_TRACE=1` now reports vertex/fragment execution failures and ras
 fragment or GPU-frame counts instead of leaving a failed draw opaque to callers. Process
 samples and exact boundaries are in `docs/results/three-normal-benchmark.json`.
 
-## Uniform arrays and the lighting-material boundary
+## Uniform arrays and Lambert lighting
 
 Reflection now represents fixed-length floating, signed, unsigned and boolean scalar or
 vector uniform arrays. WebGL reports the active name as `values[0]`, the real element
@@ -576,13 +576,39 @@ hardware gate reads element 1 of a `vec3[2]` after packing both 16-byte elements
 WebGL ABI test checks `size=2`, `FLOAT_VEC3`, `tints[0]` lookup, six-float upload and the
 resulting pixel under both CPU and GPU+reconcile. The headless suite is now 29 tests.
 
-This removes plain scalar/vector arrays as a blocker, but does not complete lighting
-materials. The real `MeshLambertMaterial` probe still exposes Naga's
-`directionalLights[1]` array of structures. Supporting it requires reflecting leaf paths
-such as `directionalLights[0].direction`, nested uniform storage and std140 struct-member
-updates. Until those exist, GPU returns to CPU; the CPU shader executes but skips the
-unreflected light structure. Lambert/Phong remain the next compatibility gate rather
-than a claimed capability.
+Naga represents Three.js directional lights as arrays of structures. Link-time expansion
+now exposes each active leaf such as `directionalLights[0].direction` and `.color` with
+its own WebGL location. The CPU VM rebuilds nested `Value::Struct/Array` values and uses
+zero for leaves the application did not set. The GPU backend writes all leaves of one
+global into a single uniform buffer at their Naga member offsets and array stride.
+
+Three.js also declares root boolean uniforms. These are lowered before Naga parsing from
+`uniform bool x` to `uniform uint x`, with uses rewritten to `(x != 0u)`. Unsigned
+`uniform1ui/2ui/3ui/4ui` and vector array setters are implemented. This keeps uniform
+loads type-correct in WGSL control flow without post-typing Naga IR expressions.
+
+The real unchanged Three.js 0.160 `MeshLambertMaterial` gate now renders under CPU and
+GPU+reconcile with an ambient light and a directional light. At 640x360, ten animated
+frames, four release pairs produced:
+
+| Implementation | Total median | Render median | Warm-frame median | Final hash |
+|---|---:|---:|---:|---|
+| Rust CPU | 11,040.77 ms | 10,989.28 ms | 1,104.38 ms | `3d00aae883fde645` |
+| Rust GPU + reconcile | **822.49 ms** | **773.87 ms** | **10.13 ms** | `3d00aae883fde645` |
+
+GPU reduced total time **13.42x**, render time **14.20x**, and warm-frame time
+**109.06x** against the Rust CPU fallback. Debug CPU/GPU output across three frames had
+zero differing pixels. At 160x90 the GPU pipeline build is not amortized: total was
+727.1 ms versus 685.6 ms CPU, with warm frames about 1.6 versus 65 ms and the same final
+hash.
+
+One Chrome SwiftShader run at 640x360 took 514.32 ms init and 96.61 ms for ten frames
+(610.93 ms total, about 603 MB sampled working set). Chrome remains faster than Rust GPU
+on this fixture. As with the normal-material oracle, Chrome only waits for a one-pixel
+`readPixels`, whereas Rust returns every complete RGBA frame; this is not an equal output
+boundary. Point/spot/multiple-light structs, shadows, Phong/Standard materials and
+quality-normalized browser comparisons remain open. Raw samples are in
+`docs/results/three-lambert-benchmark.json`.
 
 ## Rejected GPU changes and the admission boundary
 

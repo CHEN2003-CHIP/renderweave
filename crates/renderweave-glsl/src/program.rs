@@ -462,6 +462,46 @@ pub struct Program {
     pub(crate) gpu_pipeline: OnceLock<Option<crate::gpu::GpuPipeline>>,
 }
 
+fn collect_uniform_leaves(
+    module: &naga::Module,
+    ty: naga::Handle<naga::Type>,
+    prefix: &str,
+    output: &mut Vec<(String, UniformType)>,
+) -> bool {
+    if let Some(kind) = UniformType::from_naga(module, ty) {
+        output.push((prefix.to_owned(), kind));
+        return true;
+    }
+    match &module.types[ty].inner {
+        TypeInner::Struct { members, .. } => {
+            for member in members {
+                let Some(name) = member.name.as_deref() else {
+                    return false;
+                };
+                let leaf = format!("{prefix}.{name}");
+                if !collect_uniform_leaves(module, member.ty, &leaf, output) {
+                    return false;
+                }
+            }
+            true
+        }
+        TypeInner::Array {
+            base,
+            size: naga::ArraySize::Constant(length),
+            ..
+        } if UniformType::from_naga(module, *base).is_none() => {
+            for index in 0..length.get() {
+                let leaf = format!("{prefix}[{index}]");
+                if !collect_uniform_leaves(module, *base, &leaf, output) {
+                    return false;
+                }
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
 impl Program {
     /// Links a compiled vertex and fragment shader. `binding_overrides` mirrors prior
     /// `bindAttribLocation` calls and maps attribute names to explicit locations.
@@ -522,17 +562,25 @@ impl Program {
                 if name.ends_with("__rw_sampler") {
                     continue;
                 }
-                let Some(kind) = UniformType::from_naga(&shader.module, global.ty) else {
+                let mut leaves = Vec::new();
+                if !collect_uniform_leaves(&shader.module, global.ty, &name, &mut leaves) {
                     continue;
-                };
-                if let Some(existing) = uniforms.iter().find(|uniform| uniform.name == name) {
-                    if existing.kind != kind {
-                        return Err(ShaderError::Link(format!(
-                            "uniform '{name}' has different types in vertex and fragment stages"
-                        )));
+                }
+                for (leaf_name, kind) in leaves {
+                    if let Some(existing) =
+                        uniforms.iter().find(|uniform| uniform.name == leaf_name)
+                    {
+                        if existing.kind != kind {
+                            return Err(ShaderError::Link(format!(
+                                "uniform '{leaf_name}' has different types in vertex and fragment stages"
+                            )));
+                        }
+                    } else {
+                        uniforms.push(UniformInfo {
+                            name: leaf_name,
+                            kind,
+                        });
                     }
-                } else {
-                    uniforms.push(UniformInfo { name, kind });
                 }
             }
         }
@@ -605,6 +653,43 @@ impl Program {
     pub(crate) fn uniform_value(&self, name: &str) -> Option<&UniformValue> {
         let index = self.uniform_index(name)?;
         self.uniform_values[index].as_ref()
+    }
+
+    pub(crate) fn uniform_value_tree(
+        &self,
+        module: &naga::Module,
+        ty: naga::Handle<naga::Type>,
+        prefix: &str,
+    ) -> Option<Value> {
+        if let Some(value) = self.uniform_value(prefix) {
+            return Value::from_uniform(module, ty, value);
+        }
+        if UniformType::from_naga(module, ty).is_some() {
+            return Some(Value::zero(module, ty));
+        }
+        match &module.types[ty].inner {
+            TypeInner::Struct { members, .. } => Some(Value::Struct(
+                members
+                    .iter()
+                    .map(|member| {
+                        let name = member.name.as_deref()?;
+                        self.uniform_value_tree(module, member.ty, &format!("{prefix}.{name}"))
+                    })
+                    .collect::<Option<Vec<_>>>()?,
+            )),
+            TypeInner::Array {
+                base,
+                size: naga::ArraySize::Constant(length),
+                ..
+            } if self.uniform_value(prefix).is_none() => Some(Value::Array(
+                (0..length.get())
+                    .map(|index| {
+                        self.uniform_value_tree(module, *base, &format!("{prefix}[{index}]"))
+                    })
+                    .collect::<Option<Vec<_>>>()?,
+            )),
+            _ => None,
+        }
     }
 
     /// Current texture-unit assignments for reflected sampler uniforms.

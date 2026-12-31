@@ -187,8 +187,12 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   1 像素 `readPixels` 完成边界，Rust 交付完整 RGBA，故不外推为浏览器胜出。
   固定长度标量/向量 uniform 数组现可正确反射 `name[0]`、元素个数与基类型，并把
   WebGL 扁平上传还原为 CPU `Value::Array` 或打包进 WGSL uniform 布局；CPU 与
-  GPU+reconcile 的 `vec3[2]` 像素门禁均通过。真实 Lambert 材质仍被 Naga 的
-  `directionalLights[1]` Struct 数组阻断，需继续实现成员路径反射后才能声称支持光照材质。
+  GPU+reconcile 的 `vec3[2]` 像素门禁均通过。Composite uniform 进一步支持 Struct
+  数组 leaf，例如 `directionalLights[0].direction`，并完成 bool→uint lowering 与
+  unsigned uniform setter。真实 Three.js `MeshLambertMaterial`（ambient + directional）
+  已通过 CPU/GPU 门禁。640×360、10 帧四组 release 中位为 CPU **11,040.77 ms**、
+  GPU+reconcile **822.49 ms（13.42×）**，热帧 **1,104.38 → 10.13 ms（109.06×）**，
+  哈希一致；Chrome SwiftShader 单次 610.93 ms 仍更快，且使用 1 像素完成边界。
 
 该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、光照阴影、
 Framebuffer、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
@@ -312,9 +316,12 @@ profiles or unrelated Chromium services:
   remains faster on this fixture and no browser-level speed claim is made.
   Fixed-length scalar/vector uniform arrays now reflect `name[0]`, true element count and
   base type, round-trip flat WebGL uploads into CPU `Value::Array`, and pack valid WGSL
-  uniform layouts. CPU and GPU+reconcile `vec3[2]` pixel gates pass. Lighting materials
-  remain blocked on Naga arrays of structs such as `directionalLights[1]`; member-path
-  reflection is still required before claiming Lambert or Phong support.
+  uniform layouts. Struct-array leaves such as `directionalLights[0].direction`, nested
+  CPU values and std140 member packing now work, along with boolean-to-uint lowering.
+  Real Three.js `MeshLambertMaterial` passes CPU and GPU+reconcile. Four 640x360,
+  ten-frame release pairs measured **11,040.77 ms CPU versus 822.49 ms GPU (13.42x)**, with
+  warm frames **1,104.38 versus 10.13 ms (109.06x)** and the same final hash. Chrome
+  SwiftShader took 610.93 ms in one observation and remains faster on this fixture.
 
 This runtime is not yet the default CLI/MCP backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the

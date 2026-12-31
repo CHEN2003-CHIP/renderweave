@@ -1,0 +1,68 @@
+{
+  "benchmark": "three-mesh-lambert-material-v1",
+  "environment": {
+    "platform": "Windows x86-64",
+    "three": "0.160.0",
+    "fixture": "fixtures/web/three-lambert.js",
+    "adapter": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "backend": "Vulkan",
+    "binary": "target/release/rw-web-three-bench.exe",
+    "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "chrome_backend": "SwiftShader"
+  },
+  "workload": {
+    "width": 640,
+    "height": 360,
+    "frames": 10,
+    "fps": 10,
+    "material": "THREE.MeshLambertMaterial color 0x44aa88",
+    "lights": "0.4 white ambient plus 2.0 white directional light at (1,1,1)",
+    "geometry": "one animated planar triangle with explicit normals and UVs",
+    "rust_boundary": "complete RGBA8 frame returned for every timestamp",
+    "chrome_boundary": "synchronous gl.readPixels of one pixel after each timestamp"
+  },
+  "rust_cpu": {
+    "env": "no RW_GPU_FRAGMENTS or RW_GPU_RECONCILE",
+    "init_ms": [50.309, 52.669, 51.154, 50.173],
+    "render_ms": [10992.482, 10986.079, 10885.103, 11245.950],
+    "total_ms": [11042.791, 11038.748, 10936.257, 11296.123],
+    "per_run_warm_frame_ms_median": [1099.909, 1108.856, 1098.436, 1111.385],
+    "median": {
+      "init_ms": 50.7315,
+      "render_ms": 10989.2805,
+      "total_ms": 11040.7695,
+      "warm_frame_ms": 1104.3825
+    },
+    "final_pixel_hash_fnv64": "3d00aae883fde645"
+  },
+  "rust_gpu_reconcile": {
+    "env": "RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1",
+    "init_ms": [48.580, 49.232, 51.008, 48.674],
+    "render_ms": [782.583, 764.283, 783.343, 765.147],
+    "total_ms": [831.163, 813.515, 834.351, 813.821],
+    "per_run_warm_frame_ms_median": [10.113, 9.956, 10.139, 10.653],
+    "median": {
+      "init_ms": 48.953,
+      "render_ms": 773.865,
+      "total_ms": 822.492,
+      "warm_frame_ms": 10.126
+    },
+    "final_pixel_hash_fnv64": "3d00aae883fde645"
+  },
+  "rust_gpu_vs_cpu": {
+    "total_speedup": 13.4236,
+    "render_speedup": 14.2005,
+    "warm_frame_speedup": 109.0640,
+    "final_hash_equal": true,
+    "debug_three_frame_pixel_difference": 0
+  },
+  "chrome_swiftshader_one_observation": {
+    "init_ms": 514.3217,
+    "render_ms": 96.6109,
+    "total_ms": 610.9326,
+    "frame_ms": [70.1385, 2.1538, 3.1497, 1.7898, 5.7247, 1.8754, 3.1221, 2.3307, 4.1510, 2.1752],
+    "peak_working_set_mb": 602.6094,
+    "boundary": "gl.readPixels(1 pixel) synchronous completion; no PNG capture"
+  },
+  "interpretation": "Real Lambert lighting now runs on both Rust paths and the GPU is 13.42x faster than the Rust CPU fallback. It remains slower than the Chrome SwiftShader oracle on this fixture, and the completion/output boundaries differ."
+}

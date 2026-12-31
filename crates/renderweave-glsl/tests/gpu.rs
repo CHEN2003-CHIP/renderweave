@@ -247,3 +247,84 @@ fn hardware_backend_packs_float_vector_array_uniforms() {
         }
     }
 }
+
+#[test]
+fn hardware_backend_packs_struct_array_member_uniforms() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; struct Light { vec3 direction; vec3 color; }; uniform Light lights[2]; void main() { gl_FragColor = vec4(lights[1].color * lights[1].direction.x, 1.0); }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    for (name, values) in [
+        ("lights[1].direction", vec![1.0, 0.0, 0.0]),
+        ("lights[1].color", vec![0.2, 0.4, 0.6]),
+    ] {
+        let index = program.uniform_index(name).unwrap();
+        assert_eq!(
+            program.uniforms()[index].kind,
+            renderweave_glsl::UniformType::Vec3
+        );
+        program
+            .set_uniform(index, UniformValue::FloatVector(values))
+            .unwrap();
+    }
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let frame = program
+        .render_gpu(&vertices, &HashMap::new(), 4, 4)
+        .expect("hardware struct uniform output");
+    for pixel in frame.pixels().chunks_exact(4) {
+        for (actual, expected) in pixel.iter().zip([0.2, 0.4, 0.6, 1.0]) {
+            assert!((actual - expected).abs() < 0.002, "{actual} vs {expected}");
+        }
+    }
+}
+
+#[test]
+fn hardware_backend_lowers_boolean_uniform_loads_for_control_flow() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform bool enabled; void main() { if (enabled) gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); else gl_FragColor = vec4(0.0, 0.0, 1.0, 1.0); }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let enabled = program.uniform_index("enabled").unwrap();
+    program.set_uniform(enabled, UniformValue::Int(1)).unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let frame = program
+        .render_gpu(&vertices, &HashMap::new(), 4, 4)
+        .expect("hardware boolean uniform output");
+    assert_eq!(frame.pixels(), &[1.0, 0.0, 0.0, 1.0].repeat(16));
+}

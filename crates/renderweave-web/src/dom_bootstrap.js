@@ -1374,14 +1374,27 @@ class __RWWebGLRenderingContext {
         if (this.__setGlslUniform(location, [Number(x)])) return;
         this.__setError(this.INVALID_OPERATION);
     }
+    uniform1ui(location, x) { this.uniform1i(location, x); }
     uniform1fv(location, value) {
         if (location === null || location === undefined) return;
         if (!this.__setGlslUniform(location, Array.from(value))) this.__setError(this.INVALID_OPERATION);
     }
     uniform1iv(location, value) { this.uniform1fv(location, value); }
-    uniform2i(location, x, y) { this.uniform4f(location, x, y, 0, 0); }
-    uniform3i(location, x, y, z) { this.uniform4f(location, x, y, z, 0); }
+    uniform1uiv(location, value) { this.uniform1iv(location, value); }
+    uniform2i(location, x, y) {
+        if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, [Number(x), Number(y)])) return;
+        this.uniform4f(location, x, y, 0, 0);
+    }
+    uniform3i(location, x, y, z) {
+        if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, [Number(x), Number(y), Number(z)])) return;
+        this.uniform4f(location, x, y, z, 0);
+    }
     uniform4i(location, x, y, z, w) { this.uniform4f(location, x, y, z, w); }
+    uniform2ui(location, x, y) { this.uniform2i(location, x, y); }
+    uniform3ui(location, x, y, z) { this.uniform3i(location, x, y, z); }
+    uniform4ui(location, x, y, z, w) { this.uniform4i(location, x, y, z, w); }
     uniform2iv(location, value) {
         if (location === null || location === undefined) return;
         if (this.__setGlslUniform(location, Array.from(value))) return;
@@ -1397,6 +1410,9 @@ class __RWWebGLRenderingContext {
         if (this.__setGlslUniform(location, Array.from(value))) return;
         this.uniform4i(location, value[0], value[1], value[2], value[3]);
     }
+    uniform2uiv(location, value) { this.uniform2iv(location, value); }
+    uniform3uiv(location, value) { this.uniform3iv(location, value); }
+    uniform4uiv(location, value) { this.uniform4iv(location, value); }
     uniform4f(location, x, y, z, w) {
         if (location === null || location === undefined) return;
         if (this.__setGlslUniform(location, [Number(x), Number(y), Number(z), Number(w)])) return;
@@ -1405,6 +1421,7 @@ class __RWWebGLRenderingContext {
     }
     uniform3f(location, x, y, z) {
         if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, [Number(x), Number(y), Number(z)])) return;
         this.uniform4f(location, x, y, z, 1);
     }
     uniform2fv(location, value) {
@@ -1415,6 +1432,7 @@ class __RWWebGLRenderingContext {
     }
     uniform2f(location, x, y) {
         if (location === null || location === undefined) return;
+        if (this.__setGlslUniform(location, [Number(x), Number(y)])) return;
         this.uniform4f(location, Number(x), Number(y), 0, 0);
     }
     uniform3fv(location, value) {
