@@ -130,9 +130,62 @@ fn discard_returns_no_fragment_color() {
         "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
         "precision highp float; uniform float opacity; void main() { if (opacity < 0.0) discard; gl_FragColor = vec4(opacity); }",
     );
-    assert!(!program.uses_compiled_fragment_path());
+    assert!(program.uses_compiled_fragment_path());
     set(&mut program, "opacity", UniformValue::Float(-1.0));
     assert_eq!(program.execute_fragment([0.0; 4]).unwrap(), None);
+}
+
+#[test]
+fn compiled_conditionals_do_not_reuse_values_across_branches() {
+    let mut program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        uniform float cutoff;
+        varying float amount;
+        void main() {
+            if (amount < cutoff) discard;
+            vec4 color;
+            if (amount > 0.75) {
+                color = vec4(0.0, 1.0, 0.0, 1.0);
+            } else {
+                color = vec4(0.0, 0.0, 1.0, 1.0);
+            }
+            gl_FragColor = color;
+        }
+        "#,
+    );
+    assert!(program.uses_compiled_fragment_path());
+    set(&mut program, "cutoff", UniformValue::Float(0.3));
+    let textures = HashMap::new();
+    let mut executor = program.fragment_executor(&textures).unwrap();
+    for (amount, expected) in [
+        (0.1, None),
+        (0.5, Some([0.0, 0.0, 1.0, 1.0])),
+        (0.9, Some([0.0, 1.0, 0.0, 1.0])),
+        (0.4, Some([0.0, 0.0, 1.0, 1.0])),
+        (0.2, None),
+        (0.8, Some([0.0, 1.0, 0.0, 1.0])),
+    ] {
+        let inputs = HashMap::from([("amount".to_owned(), vec![amount])]);
+        assert_eq!(executor.execute(&inputs, [0.0; 4]).unwrap(), expected);
+    }
+}
+
+#[test]
+fn compiled_path_still_falls_back_for_loops() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        precision highp float;
+        void main() {
+            float sum = 0.0;
+            for (int index = 0; index < 4; index++) sum += float(index);
+            gl_FragColor = vec4(sum / 6.0, 0.5, 0.25, 1.0);
+        }
+        "#,
+    );
+    assert!(!program.uses_compiled_fragment_path());
 }
 
 #[test]
@@ -208,8 +261,8 @@ fn compiled_fragment_cache_preserves_varying_results_through_helper_calls() {
         .execute(&HashMap::from([("vMix".to_owned(), vec![1.0])]), [0.0; 4])
         .unwrap()
         .unwrap();
-    assert!((first[0] - 0.1).abs() < 1e-6);
-    assert!((second[0] - 0.6).abs() < 1e-6);
+    assert!((first[0] - 0.1).abs() < 1e-6, "first={first:?}");
+    assert!((second[0] - 0.6).abs() < 1e-6, "second={second:?}");
     assert_eq!(first[1], second[1]);
 }
 

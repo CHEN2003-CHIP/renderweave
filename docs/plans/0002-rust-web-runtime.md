@@ -128,8 +128,9 @@ pixel hash; the full Rust path is 392.11 ms versus 487.57 ms for the recorded Ch
 SwiftShader boundary, while steady-state frames remain slower. Borrowed varying slices,
 inline argument containers and draw-scoped interpolation scratch removed repeated heap
 allocation per pixel; reachable straight-line helpers are then expanded into the entry
-register frame before invariant analysis. General branches, loops and typed dynamic
-registers, plus the GPU backend and 1280x720 gate, remain open.
+register frame before invariant analysis. Structured `if`/`else` and `discard` now compile
+to forward jumps; plans with control flow conservatively disable cross-fragment caching.
+Loops, switches, typed dynamic registers, the GPU backend and the 1280x720 gate remain open.
 
 Local/base64 DOM `<img>` elements now preload into the same decoded Rust image registry
 and paint through a Blitz intrinsic-size widget with CSS scaling; changing `src` triggers

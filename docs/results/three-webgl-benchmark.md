@@ -181,7 +181,7 @@ Startup remains the reason for the end-to-end win on this small fixture. Pure dy
 frame throughput still favors SwiftShader, and none of these figures include video
 encoding, HyperFrames orchestration or a larger page corpus.
 
-## After straight-line helper inlining
+## After straight-line helper inlining (`a568df5`)
 
 The compiled entry now expands every reachable straight-line helper into its own register
 frame before dependency analysis. Registers and local slots are remapped, formal
@@ -205,7 +205,7 @@ Five sequential release trials produced:
 | 4 | 49.89 ms | 333.86 ms | 383.75 ms | `15bc5f018ee50dee` |
 | 5 | 50.23 ms | 352.19 ms | 402.42 ms | `15bc5f018ee50dee` |
 
-| Median comparison | `6c75d52` | Current | Result |
+| Median comparison | `6c75d52` | Intermediate (`a568df5`) | Result |
 |---|---:|---:|---|
 | Initialization | 48.96 ms | 51.17 ms | 0.96x (link-time tradeoff) |
 | 30 textured frames | 351.61 ms | 338.72 ms | **1.04x faster** |
@@ -227,6 +227,29 @@ Against the original 944.68 ms interpreter, 30 textured frames are now **2.79x f
 The remaining steady-state gap comes from executing each dynamic mathematical operation
 through typed `Value` dispatch; frame setup and helper-call management have largely left
 the hot path.
+
+## After compiling conditionals and discard
+
+The compiled executor now lowers structured `if`/`else` statements to forward jumps and
+`discard` to an explicit terminating instruction. A six-pixel regression alternates
+between discarded, blue and green paths in one pooled executor to prove branch values do
+not leak across fragments. A loop fixture still reports the interpreter fallback.
+
+Plans containing control flow deliberately skip helper inlining and cross-fragment
+invariant caching. Every executed expression is recomputed for the chosen path, while
+loops and other unsupported statements still fall back to the complete interpreter. This
+gate targets correctness and broader shader admission rather than a speed increase.
+
+The ordinary no-branch Three.js benchmark remained stable across five sequential runs:
+
+| Median | `a568df5` | With control flow support | Result |
+|---|---:|---:|---|
+| 30 textured frames | 338.72 ms | 340.75 ms | +0.6%, within run variance |
+| Init + 30 frames | 392.11 ms | 390.20 ms | -0.5%, within run variance |
+
+All five runs again produced 30 distinct frames and the final hash
+`15bc5f018ee50dee`. No conditional-shader speed-up is claimed without a separate matched
+interpreter benchmark.
 
 ## Interpretation
 

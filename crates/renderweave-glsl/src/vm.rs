@@ -68,6 +68,43 @@ struct FunctionAnalysis {
 }
 
 impl CompiledProgram {
+    fn has_control_flow(&self, entry: usize) -> Option<bool> {
+        fn visit(
+            functions: &[Option<CompiledFunction>],
+            index: usize,
+            states: &mut [u8],
+        ) -> Option<bool> {
+            match states[index] {
+                2 => return Some(false),
+                1 => return None,
+                _ => {}
+            }
+            states[index] = 1;
+            let function = functions[index].as_ref()?;
+            for op in &function.ops {
+                match &op.kind {
+                    OpKind::Jump { .. } | OpKind::JumpIfFalse { .. } | OpKind::Discard => {
+                        return Some(true);
+                    }
+                    OpKind::Call { function, .. }
+                        if visit(functions, *function as usize, states)? =>
+                    {
+                        return Some(true);
+                    }
+                    _ => {}
+                }
+            }
+            states[index] = 2;
+            Some(false)
+        }
+
+        visit(
+            &self.functions,
+            entry,
+            &mut vec![0_u8; self.functions.len()],
+        )
+    }
+
     fn inline_entry(&mut self, entry: usize) -> Option<()> {
         let mut expansions = 0_usize;
         loop {
@@ -340,6 +377,9 @@ fn analyze_function(
                 }
                 Dependency::default()
             }
+            OpKind::Jump { .. } | OpKind::JumpIfFalse { .. } | OpKind::Discard => {
+                Dependency::default()
+            }
         };
         if let Some(dst) = destination {
             expressions[dst as usize] = dependency;
@@ -381,9 +421,12 @@ fn cacheable_ops(function: &CompiledFunction, analysis: &FunctionAnalysis) -> Ve
                 | OpKind::Derivative { dst, .. }
                 | OpKind::ImageSample { dst, .. } => Some(*dst),
                 OpKind::Call { dst, .. } => *dst,
-                OpKind::StorePlace { .. } | OpKind::InitLocal { .. } | OpKind::Return { .. } => {
-                    None
-                }
+                OpKind::StorePlace { .. }
+                | OpKind::InitLocal { .. }
+                | OpKind::Return { .. }
+                | OpKind::Jump { .. }
+                | OpKind::JumpIfFalse { .. }
+                | OpKind::Discard => None,
             }?;
             let is_call = matches!(&op.kind, OpKind::Call { .. });
             Some(
@@ -498,6 +541,14 @@ enum OpKind {
         dst: u32,
         src: u32,
     },
+    Jump {
+        target: u32,
+    },
+    JumpIfFalse {
+        condition: u32,
+        target: u32,
+    },
+    Discard,
     Relational {
         dst: u32,
         function: RelationalFunction,
@@ -571,8 +622,10 @@ impl<'module> Compiler<'module> {
         let mut program = CompiledProgram {
             functions: compiler.functions,
         };
-        program.inline_entry(entry_index)?;
-        program.analyze(entry_index).ok()?;
+        if !program.has_control_flow(entry_index)? {
+            program.inline_entry(entry_index)?;
+            program.analyze(entry_index).ok()?;
+        }
         Some(program)
     }
 
@@ -675,12 +728,45 @@ impl FunctionBuilder<'_> {
                         },
                     });
                 }
+                Statement::If {
+                    condition,
+                    accept,
+                    reject,
+                } => {
+                    let condition = self.value(*condition)?;
+                    let branch = self.ops.len();
+                    self.ops.push(Op {
+                        kind: OpKind::JumpIfFalse {
+                            condition,
+                            target: 0,
+                        },
+                    });
+                    self.block(compiler, accept)?;
+                    let bypass = self.ops.len();
+                    self.ops.push(Op {
+                        kind: OpKind::Jump { target: 0 },
+                    });
+                    let reject_target = u32::try_from(self.ops.len()).map_err(|_| ())?;
+                    let OpKind::JumpIfFalse { target, .. } = &mut self.ops[branch].kind else {
+                        return Err(());
+                    };
+                    *target = reject_target;
+                    self.block(compiler, reject)?;
+                    let end = u32::try_from(self.ops.len()).map_err(|_| ())?;
+                    let OpKind::Jump { target } = &mut self.ops[bypass].kind else {
+                        return Err(());
+                    };
+                    *target = end;
+                }
                 Statement::Return { value } => {
                     let value = value.map(|handle| self.value(handle)).transpose()?;
                     self.ops.push(Op {
                         kind: OpKind::Return { value },
                     });
                 }
+                Statement::Kill => self.ops.push(Op {
+                    kind: OpKind::Discard,
+                }),
                 _ => return Err(()),
             }
         }
@@ -1007,7 +1093,10 @@ fn remap_operation(kind: &mut OpKind, register_base: u32, local_base: u32) -> Op
             }
             Some(())
         }
-        OpKind::Return { .. } => None,
+        OpKind::Return { .. }
+        | OpKind::Jump { .. }
+        | OpKind::JumpIfFalse { .. }
+        | OpKind::Discard => None,
     }
 }
 
@@ -1096,8 +1185,12 @@ impl<'texture> Executor<'texture> {
         cacheable: &[bool],
         frame: &mut Frame,
     ) -> Result<Option<Value>, ShaderError> {
-        for (operation_index, op) in ops.iter().enumerate() {
-            if cacheable.get(operation_index).copied().unwrap_or(false)
+        let mut operation_index = 0_usize;
+        while operation_index < ops.len() {
+            let op_index = operation_index;
+            let op = &ops[op_index];
+            operation_index += 1;
+            if cacheable.get(op_index).copied().unwrap_or(false)
                 && matches!(&op.kind, OpKind::Literal { dst, .. }
                     | OpKind::Constant { dst, .. }
                     | OpKind::ZeroValue { dst, .. }
@@ -1343,6 +1436,24 @@ impl<'texture> Executor<'texture> {
                     }
                     continue;
                 }
+                OpKind::Jump { target } => {
+                    operation_index = *target as usize;
+                    continue;
+                }
+                OpKind::JumpIfFalse { condition, target } => {
+                    let condition =
+                        frame.values[*condition as usize].as_bool().ok_or_else(|| {
+                            ShaderError::Runtime("if condition is not boolean".to_owned())
+                        })?;
+                    if !condition {
+                        operation_index = *target as usize;
+                    }
+                    continue;
+                }
+                OpKind::Discard => {
+                    self.discarded = true;
+                    return Ok(None);
+                }
                 OpKind::Return { value } => {
                     return Ok(value.map(|value| frame.values[value as usize].clone()));
                 }
@@ -1372,10 +1483,13 @@ impl<'texture> Executor<'texture> {
                 OpKind::StorePlace { .. }
                 | OpKind::InitLocal { .. }
                 | OpKind::Call { .. }
-                | OpKind::Return { .. } => continue,
+                | OpKind::Return { .. }
+                | OpKind::Jump { .. }
+                | OpKind::JumpIfFalse { .. }
+                | OpKind::Discard => continue,
             };
             frame.values[dst] = value;
-            if cacheable.get(operation_index).copied().unwrap_or(false) {
+            if cacheable.get(op_index).copied().unwrap_or(false) {
                 frame.cached[dst] = true;
             }
         }
