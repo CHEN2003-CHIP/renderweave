@@ -57,14 +57,54 @@ semantics directly. The measured three-run median after that fix was 94,092 toke
 tool calls. This before/after observation is diagnostic rather than a controlled paired
 study, but it identifies discoverability and verification loops as the dominant cost.
 
+## Structured MCP tool arm
+
+The next arm removes shell discovery and file round trips. Codex launches
+`target/release/rweave-mcp.exe --root <trial-directory>` as a temporary stdio MCP
+server. Its advertised `patch_scene` schema directly exposes `scene_path`, `output_path`
+and the inline `patch` object. The trial config sets only that server's
+`default_tools_approval_mode = "approve"`; no shell or file-edit tools are requested in
+the prompt. The server still confines paths to the trial directory and returns its
+ordinary compact receipt as the single tool result.
+
+Five measured MCP trials all succeeded:
+
+| Trial | Total | Input | Cached input | Output | Tools | Wall |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 29,882 | 29,671 | 28,160 | 211 | 1 | 6,564 ms |
+| 2 | 29,907 | 29,685 | 28,288 | 222 | 1 | 7,226 ms |
+| 3 | 29,894 | 29,681 | 28,288 | 213 | 1 | 6,120 ms |
+| 4 | 29,989 | 29,720 | 28,288 | 269 | 1 | 7,026 ms |
+| 5 | 30,072 | 29,769 | 28,288 | 303 | 1 | 11,910 ms |
+| **Median** | **29,907** | **29,685** | **28,288** | **222** | **1** | **7,026 ms** |
+
+Machine-readable MCP usage is in [`codex-mcp-trials.json`](codex-mcp-trials.json).
+
+Compared with the real shell-tool workflows:
+
+| Real tool workflow | Native shell patch | MCP `patch_scene` | Result |
+|---|---:|---:|---:|
+| Total tokens | 94,092 | **29,907** | MCP **68.2% lower** |
+| Output tokens | 816 | **222** | MCP **72.8% lower** |
+| Uncached input | 6,226 | **1,432** | MCP **77.0% lower** |
+| Tool calls | 7 | **1** | 6 fewer turns |
+| Wall time | 20,599 ms | **7,026 ms** | MCP **2.93x faster** |
+
+Against the tool-based HyperFrames file edit, MCP reduced total tokens by **59.6%**,
+output tokens by **74.7%**, uncached input by **47.2%**, and wall time by **70.0%
+(3.33x)**. This is the first tested real tool workflow with a verified end-to-end total
+token reduction. It depends on exposing the structured tool schema and approval directly
+to the model; it does not show that a shell-only CLI or arbitrary HTML runtime saves
+tokens by itself.
+
 ## Scope
 
-This measures one tiny fill edit with one model, Codex runtime/system prompt, workspace
-tools, tool outputs and retries. It excludes rendering, video encoding and human review.
-It does not establish any general token advantage for arbitrary HTML, complex scenes,
-multi-file projects or other models. A structured MCP schema exposed directly to the
-model, fewer verification round trips and compact receipts are required before repeating
-the tool trial.
+These trials measure one tiny fill edit with one model, Codex runtime/system prompt,
+workspace or MCP tools, tool outputs and retries. They exclude rendering, video encoding
+and human review. They do not establish a general token advantage for arbitrary HTML,
+complex scenes, multi-file projects or other models. The next step is to repeat the
+structured MCP arm with multi-node edits, tool errors/retries, more models and completed
+rendering verification.
 
 ## Reproduce
 
@@ -72,8 +112,19 @@ The command makes paid model requests and requires the already-authenticated Cod
 
 ```powershell
 cargo build --release -p renderweave-cli --bin rweave
+cargo build --release -p renderweave-mcp --bin rweave-mcp
 node scripts/codex-tool-trial.mjs `
   --repetitions 3 `
   --model deepseek-v4-pro `
   --out-dir target/bench/codex-tool-trials/reproduction
+```
+
+Run only the structured MCP arm with:
+
+```powershell
+node scripts/codex-tool-trial.mjs `
+  --arms mcp_patch `
+  --repetitions 5 `
+  --model deepseek-v4-pro `
+  --out-dir target/bench/codex-tool-trials/mcp-reproduction
 ```

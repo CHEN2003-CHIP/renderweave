@@ -11,6 +11,8 @@ const sceneText = fs.readFileSync(path.join(root, "fixtures/basic/scene.json"), 
 const hyperframesText = fs.readFileSync(path.join(root, "fixtures/token/hyperframes.html"), "utf8");
 const cli = path.join(root, "target/release/rweave.exe");
 if (!fs.existsSync(cli)) throw new Error(`build the release CLI first: ${cli}`);
+const mcp = path.join(root, "target/release/rweave-mcp.exe");
+if (!fs.existsSync(mcp)) throw new Error(`build the release MCP server first: ${mcp}`);
 
 function argument(name, fallback) {
   const index = process.argv.indexOf(name);
@@ -30,8 +32,13 @@ if (!Number.isSafeInteger(repetitions) || repetitions < 1) {
 
 const prompts = {
   native_patch: `You are editing a RenderWeave project in the current directory. Change node "accent" to fill [0,200,255,255]. You must use tools: create patch.json containing a compact NodePatch, then run .\\rweave.exe patch --scene scene.json --patch patch.json --output result.scene.json. Do not edit scene.json or result.scene.json directly. Check the command succeeds and finish with a one-sentence receipt summary.`,
+  mcp_patch: `You are editing a RenderWeave project in the current directory. Change node "accent" to fill [0,200,255,255]. Use the renderweave MCP patch_scene tool directly with scene_path "scene.json", output_path "result.scene.json", and an inline patch object. Do not use shell commands, create patch files or edit files manually. After the tool succeeds, finish with a one-sentence receipt summary.`,
   hyperframes: `You are editing a HyperFrames composition in the current directory. Change the accent element's background from #ffb43c to #00c8ff while preserving all layout, timing and GSAP motion. You must use tools to edit the project and leave the complete updated HTML as result.html. Do not only describe the change. Finish with a one-sentence summary.`,
 };
+const arms = argument("--arms", Object.keys(prompts).join(",")).split(",").filter(Boolean);
+if (!arms.length || arms.some((arm) => !(arm in prompts))) {
+  throw new Error("--arms contains an unknown arm");
+}
 
 function expectedScene() {
   const expected = JSON.parse(sceneText);
@@ -55,13 +62,13 @@ function validateHyperframes(directory) {
     && /<\/html>\s*$/i.test(html);
 }
 
-const validators = { native_patch: validateNative, hyperframes: validateHyperframes };
+const validators = { native_patch: validateNative, mcp_patch: validateNative, hyperframes: validateHyperframes };
 
 function prepare(arm, directory) {
   fs.mkdirSync(directory, { recursive: true });
-  if (arm === "native_patch") {
+  if (arm === "native_patch" || arm === "mcp_patch") {
     fs.writeFileSync(path.join(directory, "scene.json"), sceneText, "utf8");
-    fs.copyFileSync(cli, path.join(directory, "rweave.exe"));
+    if (arm === "native_patch") fs.copyFileSync(cli, path.join(directory, "rweave.exe"));
   } else {
     fs.writeFileSync(path.join(directory, "index.html"), hyperframesText, "utf8");
   }
@@ -75,6 +82,14 @@ function runTrial(arm, repetition) {
     "--model", model, "-s", "workspace-write", "-c", 'approval_policy="never"',
     "-C", directory, prompts[arm],
   ];
+  if (arm === "mcp_patch") {
+    const forwardMcp = mcp.replaceAll("\\", "/");
+    const forwardRoot = directory.replaceAll("\\", "/");
+    args.splice(args.length - 3, 0,
+      "-c", `mcp_servers.renderweave.command=${JSON.stringify(forwardMcp)}`,
+      "-c", `mcp_servers.renderweave.args=["--root", ${JSON.stringify(forwardRoot)}]`,
+      "-c", 'mcp_servers.renderweave.default_tools_approval_mode="approve"');
+  }
   const started = performance.now();
   const child = spawnSync(codex, args, {
     cwd: root,
@@ -125,7 +140,6 @@ function median(values) {
 }
 
 fs.mkdirSync(outputDirectory, { recursive: true });
-const arms = Object.keys(prompts);
 const groups = Object.fromEntries(arms.map((arm) => [arm, []]));
 for (let repetition = 1; repetition <= repetitions; repetition += 1) {
   const order = repetition % 2 ? arms : [...arms].reverse();
@@ -155,6 +169,13 @@ const summaries = Object.fromEntries(arms.map((arm) => {
   }];
 }));
 const reduction = (base, current) => base && current != null ? ((base - current) / base) * 100 : null;
+const comparisons = {};
+if (summaries.native_patch && summaries.hyperframes) {
+  comparisons.patch_vs_hyperframes_source = {
+    total_token_reduction_percent: reduction(summaries.hyperframes.median.total_tokens, summaries.native_patch.median.total_tokens),
+    output_token_reduction_percent: reduction(summaries.hyperframes.median.output_tokens, summaries.native_patch.median.output_tokens),
+  };
+}
 const report = {
   benchmark: "codex-real-model-tool-trial-v1",
   environment: {
@@ -170,12 +191,7 @@ const report = {
   },
   scope: "One fill edit per trial with real workspace tools. Includes Codex runtime, tool calls, tool outputs and retries. Excludes rendering, video encoding and human review.",
   arms: summaries,
-  comparisons: {
-    patch_vs_hyperframes_source: {
-      total_token_reduction_percent: reduction(summaries.hyperframes.median.total_tokens, summaries.native_patch.median.total_tokens),
-      output_token_reduction_percent: reduction(summaries.hyperframes.median.output_tokens, summaries.native_patch.median.output_tokens),
-    },
-  },
+  comparisons,
 };
 fs.writeFileSync(path.join(outputDirectory, "summary.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8");
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

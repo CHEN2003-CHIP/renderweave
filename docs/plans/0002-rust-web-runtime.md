@@ -249,5 +249,8 @@ multiple models and rendering success remain required before a general token cla
 first real workspace-tool follow-up succeeded 6/6 but used 94,092 total tokens for native
 patch versus 74,002 for direct HyperFrames editing: output was 7.1% smaller and wall time
 12% faster, while total tokens were 27.1% larger. Exposing the patch schema in CLI help
-removed a costly binary-discovery loop, but structured MCP input and fewer verification
-round trips are still required before claiming end-to-end token savings.
+removed a costly binary-discovery loop. A direct structured MCP arm then succeeded 5/5
+with one tool call per trial at a 29,907 total-token median, 68.2% below shell CLI patch
+and 59.6% below tool-based HyperFrames source editing. This is the first verified
+end-to-end tool token benefit, bounded to one tiny edit and one model; multi-node,
+retries, cross-model and render-success trials remain open.

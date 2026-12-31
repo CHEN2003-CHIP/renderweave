@@ -47,6 +47,15 @@ now exposes NodePatch fields and examples in `rweave patch --help`, removing a d
 binary reverse-engineering loop, but total-token savings in real tool workflows remain
 unproven. See [`results/tool-trials.md`](results/tool-trials.md).
 
+The structured MCP path then resolved that workflow cost. Five successful trials against
+the local `rweave-mcp` `patch_scene` tool each used one `mcp_tool_call` and a median
+29,907 total / 222 output tokens with 7.0 s wall time. Relative to the native shell CLI
+workflow, total tokens fell 68.2% and wall time fell 2.93x. Relative to tool-based
+HyperFrames source editing, total tokens fell 59.6%, output tokens fell 74.7%, and wall
+time fell 70.0% (3.33x). This is the first end-to-end total-token benefit measured with
+real tool calls. It is still one small edit and one model; structured tools and direct
+approval are essential parts of the workflow.
+
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
 `opacity_track` and `text`; multiple fields on one node apply atomically. Text content,
 font size, colour, alignment and line height are validated by the native IR. Animation track

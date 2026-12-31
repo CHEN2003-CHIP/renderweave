@@ -77,6 +77,11 @@ cargo run --release -q -p renderweave-cli -- render-html \
   输出 token 少 **7.1%**、墙钟快 **12.0%**，但总 token 多 **27.1%**。补齐 CLI schema
   帮助前的一次诊断曾耗费 328,155 token 逆向二进制；修复后工具轮次和用量显著下降，
   但正式工具试验仍是负的总量结果。
+- 将 `patch_scene` schema 通过本地 **MCP** 直接暴露给模型后，五轮全部成功且每轮只需
+  **1 次工具调用**：中位 **29,907 总 token / 222 输出 token / 7.0 秒**。相对 shell
+  原生 patch，总 token 降 **68.2%**、墙钟快 **2.93×**；相对真实工具编辑 HyperFrames
+  源码，总 token 降 **59.6%**、输出 token 降 **74.7%**、墙钟快 **3.33×**。这是首个
+  在真实工具流程中验证到端到端总 token 收益的方案；范围仍是单一小编辑、单一模型。
 
 **适用边界**
 
@@ -416,6 +421,15 @@ and checking the result used a median **94,092 total / 816 output tokens, 7 tool
 tokens were **27.1% higher**. Adding the patch schema to `rweave patch --help` removed a
 diagnostic binary reverse-engineering loop that had consumed 328,155 tokens, but the
 formal tool result remains negative. Raw runs and scope are in the
+[tool-trial report](docs/results/tool-trials.md).
+
+Exposing the compact patch as a structured local MCP tool changed the result. Five
+successful `patch_scene` trials each used **one tool call** and had medians of **29,907
+total / 222 output tokens and 7.0 s**. Against the native shell-tool arm this reduced
+total tokens **68.2%** and wall time **2.93x**; against tool-based HyperFrames editing it
+reduced total tokens **59.6%**, output tokens **74.7%**, and wall time **3.33x**. This is
+the first verified end-to-end total-token benefit in a real tool workflow, limited to
+this tiny single-model edit. Raw runs are in the
 [tool-trial report](docs/results/tool-trials.md).
 
 ### Workspace
