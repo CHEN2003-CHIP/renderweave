@@ -320,6 +320,27 @@ buffer while supplying a second vec3 attribute entirely through `vertexAttrib3f`
 use `SourceOver` for `blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` and additive `Plus` for
 `blendFunc(SRC_ALPHA, ONE)` / `(ONE, ONE)`. Half-alpha triangle tests verify replacement,
 SourceOver and additive pixels; unsupported factor pairs enter `INVALID_ENUM`.
+`blendFuncSeparate` additionally recognizes Three.js's full normal tuple
+`(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)` and additive tuple
+`(SRC_ALPHA, ONE, ONE, ONE)` without weakening rejection of other combinations.
+With `RW_GPU_FRAGMENTS=1` and reconciliation disabled, opaque default canvases admit both
+equations into lazy hardware pipelines backed by a premultiplied RGBA8 target. GPU shades
+and blends the interior triangles, hardware applies scissor, and a 0.05-pixel CPU
+coordinator replays contour pixels with integer compositing. The real transparent PBR
+result and its two-level non-byte-identical boundary are recorded in
+`docs/results/three-native-blend-benchmark.md`; offscreen and depth/stencil blends remain
+on the CPU path.
+`RW_GPU_DEFER_BLEND=1` keeps that target resident across consecutive admitted draws,
+captures per-draw Program/texture snapshots and flushes on observation/dependency
+boundaries. It replays ordered CPU compositing for a narrow contour-candidate union before
+exposing the frame. The opt-in result and its cold-start boundary are recorded in
+`docs/results/three-deferred-blend-benchmark.md`.
+Opaque RGBA8 texture framebuffers use the same native blend/target path: bottom-first FBO
+rows are converted to the top-first session seed and reversed on writeback, with a flush
+before framebuffer changes or `readPixels`. The tested RenderTarget chain and its distinct
+six-level texture-quantization boundary are recorded in
+`docs/results/three-deferred-fbo-benchmark.md`; transparent FBOs and depth/stencil blends
+remain on CPU.
 `blendEquation(FUNC_ADD)` is accepted; subtract/reverse-subtract equations remain
 unsupported and enter `INVALID_ENUM`.
 `enable`/`disable` retain the standard WebGL 1 capability state needed by Three.js during

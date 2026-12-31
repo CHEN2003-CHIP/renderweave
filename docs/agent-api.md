@@ -91,6 +91,23 @@ calls. Median usage was 45,513 total / 269 output tokens and 8.62 s; raster time
 1 ms receipt resolution. Compared with patch-only, preview added one call and about 15.6k
 total tokens in the model workflow. This validates the edit-to-rendered-artifact loop;
 MP4 encoding and HyperFrames full-task TCO remain open.
+`render_web_preview` extends the same structured preview contract to scripted
+HTML/Three.js pages. Its complete JSON-RPC request plus compact receipt measures 292 bytes
+and 98 `cl100k_base` tokens; this is protocol payload only. The actual MCP binary test
+decodes its PNG output, and the release CLI smoke executes the same native GPU resident
+blend path. See [`results/web-preview-tool.md`](results/web-preview-tool.md).
+`render_web` turns the same explicit-time runtime into a video endpoint: optional
+`__rw_set_time(seconds)` updates page state, Rust samples that timestamp, and a shared
+streaming encoder publishes H.264 MP4 atomically. Independent workers may sample absolute
+frames concurrently while the encoder restores index order; one- and four-worker test
+videos were byte-identical. A release GPU Three.js smoke produced a 4-frame, 160x90,
+10 fps H.264 file that `ffprobe` decoded. One complete two-worker request plus receipt
+measures 374 bytes / 119 `cl100k_base` tokens; see
+[`results/web-video-tool.md`](results/web-video-tool.md).
+`cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
+interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
+copy. Source or encoder configuration changes invalidate their keys; artifact hits and
+frame hits are reported separately.
 
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
 `opacity_track` and `text`; multiple fields on one node apply atomically. Text content,

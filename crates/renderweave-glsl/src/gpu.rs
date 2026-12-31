@@ -8,29 +8,35 @@
 #![allow(clippy::too_many_lines)]
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
-use std::sync::{OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 
 use half::f16;
-use naga::{AddressSpace, Binding, Handle, Scalar, ScalarKind, TypeInner, VectorSize};
+use naga::{
+    AddressSpace, Binding, Handle, Interpolation, Sampling, Scalar, ScalarKind, TypeInner,
+    VectorSize,
+};
+use sha2::{Digest, Sha256};
 use wgpu::{
     AddressMode, Backends, BindGroup, BindGroupEntry, BindGroupLayout, BindGroupLayoutEntry,
-    BindingResource, BindingType, Buffer, BufferAsyncError, BufferBindingType, BufferDescriptor,
-    BufferUsages, ColorTargetState, ColorWrites, CommandEncoderDescriptor, Device,
-    DeviceDescriptor, Extent3d, FilterMode, FragmentState, Instance, MapMode, MultisampleState,
-    PipelineLayoutDescriptor, PollType, PowerPreference, PrimitiveState, RenderPipeline,
-    RenderPipelineDescriptor, RequestAdapterOptions, Sampler, SamplerBindingType,
-    SamplerDescriptor, ShaderModuleDescriptor, ShaderSource, ShaderStages, TexelCopyBufferInfo,
-    TexelCopyBufferLayout, TexelCopyTextureInfo, Texture, TextureDescriptor, TextureDimension,
-    TextureFormat, TextureSampleType, TextureUsages, TextureViewDescriptor, TextureViewDimension,
-    VertexAttribute, VertexBufferLayout, VertexFormat, VertexState, VertexStepMode,
+    BindingResource, BindingType, BlendComponent, BlendFactor, BlendOperation, BlendState, Buffer,
+    BufferAsyncError, BufferBindingType, BufferDescriptor, BufferUsages, ColorTargetState,
+    ColorWrites, CommandEncoderDescriptor, CompareFunction, Device, DeviceDescriptor, Extent3d,
+    FilterMode, FragmentState, Instance, MapMode, MultisampleState, PipelineLayoutDescriptor,
+    PollType, PowerPreference, PrimitiveState, RenderPipeline, RenderPipelineDescriptor,
+    RequestAdapterOptions, Sampler, SamplerBindingType, SamplerDescriptor, ShaderModule,
+    ShaderModuleDescriptor, ShaderSource, ShaderStages, TexelCopyBufferInfo, TexelCopyBufferLayout,
+    TexelCopyTextureInfo, Texture, TextureDescriptor, TextureDimension, TextureFormat,
+    TextureSampleType, TextureUsages, TextureViewDescriptor, TextureViewDimension, VertexAttribute,
+    VertexBufferLayout, VertexFormat, VertexState, VertexStepMode,
 };
 
 use crate::program::{Program, UniformType, VertexOutput};
 use crate::value::{Texture2D, UniformValue};
 
 const TARGET_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+const COMPOSITE_TARGET_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 
 /// Adapter selected for the optional hardware fragment backend.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -50,6 +56,176 @@ pub struct GpuFrame {
     height: u32,
     pixels: Vec<f32>,
     depths: Vec<f32>,
+}
+
+/// Blend equation admitted by the native compositing path.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum GpuBlendMode {
+    /// Premultiplied WebGL `SRC_ALPHA, ONE_MINUS_SRC_ALPHA` source-over blending.
+    SourceOver,
+    /// Premultiplied `SRC_ALPHA, ONE` additive blending, saturated on 8-bit readback.
+    Additive,
+    /// Premultiplied-input `ONE, ONE_MINUS_SRC_ALPHA` source-over blending.
+    PremultipliedSourceOver,
+    /// Premultiplied-input `ONE, ONE` additive blending.
+    PremultipliedAdditive,
+    /// Straight-alpha `ZERO, SRC_COLOR` multiplicative blending.
+    Multiply,
+    /// Premultiplied-input `ZERO, SRC_COLOR` color and `ZERO, SRC_ALPHA` alpha.
+    PremultipliedMultiply,
+    /// `ONE, ONE_MINUS_SRC_COLOR` color and `ONE, ONE_MINUS_SRC_ALPHA` alpha.
+    Screen,
+    /// `ZERO, ONE_MINUS_SRC_COLOR` color and `ZERO, ONE` alpha.
+    Subtractive,
+}
+
+impl GpuBlendMode {
+    /// RGB and alpha `(source, destination)` factors for this WebGL blend mode.
+    pub const fn factors(
+        self,
+    ) -> (
+        GpuBlendFactor,
+        GpuBlendFactor,
+        GpuBlendFactor,
+        GpuBlendFactor,
+    ) {
+        use GpuBlendFactor::{One, OneMinusSrc, OneMinusSrcAlpha, Src, SrcAlpha, Zero};
+        match self {
+            Self::SourceOver => (SrcAlpha, OneMinusSrcAlpha, One, OneMinusSrcAlpha),
+            Self::Additive => (SrcAlpha, One, One, One),
+            Self::PremultipliedSourceOver => (One, OneMinusSrcAlpha, One, OneMinusSrcAlpha),
+            Self::PremultipliedAdditive => (One, One, One, One),
+            Self::Multiply => (Zero, Src, Zero, Src),
+            Self::PremultipliedMultiply => (Zero, Src, Zero, SrcAlpha),
+            Self::Screen => (One, OneMinusSrc, One, OneMinusSrcAlpha),
+            Self::Subtractive => (Zero, OneMinusSrc, Zero, One),
+        }
+    }
+}
+
+/// Fixed-function factor used by a [`GpuBlendMode`].
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum GpuBlendFactor {
+    /// Zero.
+    Zero,
+    /// One.
+    One,
+    /// The source component, or source alpha in the alpha equation.
+    Src,
+    /// One minus the source component.
+    OneMinusSrc,
+    /// Source alpha.
+    SrcAlpha,
+    /// One minus source alpha.
+    OneMinusSrcAlpha,
+    /// The destination component, or destination alpha in the alpha equation.
+    Dst,
+    /// One minus the destination component.
+    OneMinusDst,
+    /// Destination alpha.
+    DstAlpha,
+    /// One minus destination alpha.
+    OneMinusDstAlpha,
+    /// `min(source alpha, one minus destination alpha)` for color and one for alpha.
+    SrcAlphaSaturated,
+}
+
+impl GpuBlendFactor {
+    const fn wgpu(self) -> BlendFactor {
+        match self {
+            Self::Zero => BlendFactor::Zero,
+            Self::One => BlendFactor::One,
+            Self::Src => BlendFactor::Src,
+            Self::OneMinusSrc => BlendFactor::OneMinusSrc,
+            Self::SrcAlpha => BlendFactor::SrcAlpha,
+            Self::OneMinusSrcAlpha => BlendFactor::OneMinusSrcAlpha,
+            Self::Dst => BlendFactor::Dst,
+            Self::OneMinusDst => BlendFactor::OneMinusDst,
+            Self::DstAlpha => BlendFactor::DstAlpha,
+            Self::OneMinusDstAlpha => BlendFactor::OneMinusDstAlpha,
+            Self::SrcAlphaSaturated => BlendFactor::SrcAlphaSaturated,
+        }
+    }
+}
+
+/// Depth comparison used by a native composite draw.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum GpuCompareFunction {
+    /// No fragment passes.
+    Never,
+    /// A fragment passes when its depth is lower than the stored depth.
+    Less,
+    /// A fragment passes when its depth equals the stored depth.
+    Equal,
+    /// A fragment passes when its depth is lower than or equal to the stored depth.
+    LessEqual,
+    /// A fragment passes when its depth is higher than the stored depth.
+    Greater,
+    /// A fragment passes when its depth differs from the stored depth.
+    NotEqual,
+    /// A fragment passes when its depth is higher than or equal to the stored depth.
+    GreaterEqual,
+    /// Every fragment passes.
+    Always,
+}
+
+impl GpuCompareFunction {
+    /// Converts a WebGL `depthFunc` enum to the native comparison.
+    pub const fn from_webgl(value: u32) -> Option<Self> {
+        Some(match value {
+            0x0200 => Self::Never,
+            0x0201 => Self::Less,
+            0x0202 => Self::Equal,
+            0x0203 => Self::LessEqual,
+            0x0204 => Self::Greater,
+            0x0205 => Self::NotEqual,
+            0x0206 => Self::GreaterEqual,
+            0x0207 => Self::Always,
+            _ => return None,
+        })
+    }
+
+    const fn wgpu(self) -> CompareFunction {
+        match self {
+            Self::Never => CompareFunction::Never,
+            Self::Less => CompareFunction::Less,
+            Self::Equal => CompareFunction::Equal,
+            Self::LessEqual => CompareFunction::LessEqual,
+            Self::Greater => CompareFunction::Greater,
+            Self::NotEqual => CompareFunction::NotEqual,
+            Self::GreaterEqual => CompareFunction::GreaterEqual,
+            Self::Always => CompareFunction::Always,
+        }
+    }
+}
+
+/// Persistent depth state for one draw in a [`GpuCompositeSession`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GpuDepthState {
+    /// Comparison against the session's retained depth attachment.
+    pub compare: GpuCompareFunction,
+    /// Whether passing fragments replace the stored depth.
+    pub write: bool,
+}
+
+impl Default for GpuDepthState {
+    fn default() -> Self {
+        Self {
+            compare: GpuCompareFunction::Always,
+            write: false,
+        }
+    }
+}
+
+/// Inputs for one native composite draw over an existing normalized RGBA8 destination.
+#[derive(Clone, Copy)]
+pub struct GpuComposition<'a> {
+    /// Tight top-row-first premultiplied RGBA8 destination pixels.
+    pub destination: &'a [u8],
+    /// WebGL blend equation applied to straight-alpha fragment output.
+    pub blend: GpuBlendMode,
+    /// Optional top-left-origin `[x, y, width, height]` hardware scissor rectangle.
+    pub scissor: Option<[u32; 4]>,
 }
 
 impl GpuFrame {
@@ -145,12 +321,74 @@ pub fn gpu_adapter() -> Option<GpuAdapterInfo> {
     GpuRuntime::get().map(|runtime| runtime.info.clone())
 }
 
+const PIPELINE_CACHE_CAPACITY: usize = 64;
+
+#[derive(Default)]
+struct PipelineCache {
+    entries: HashMap<[u8; 32], Arc<GpuPipeline>>,
+    order: VecDeque<[u8; 32]>,
+    hits: u64,
+    misses: u64,
+    evictions: u64,
+}
+
+static PIPELINE_CACHE: OnceLock<Mutex<PipelineCache>> = OnceLock::new();
+
+/// Process-local compiled GPU pipeline cache counters used by integration tests.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GpuPipelineCacheStats {
+    /// Number of compiled pipelines currently retained.
+    pub entries: usize,
+    /// Program lookups served by an existing shared pipeline.
+    pub hits: u64,
+    /// Program lookups that required creating a pipeline.
+    pub misses: u64,
+    /// Oldest entries removed after the bounded cache reached capacity.
+    pub evictions: u64,
+}
+
+/// Returns process-local compiled pipeline cache counters without exposing resources.
+#[doc(hidden)]
+pub fn gpu_pipeline_cache_stats() -> GpuPipelineCacheStats {
+    let cache = PIPELINE_CACHE
+        .get_or_init(|| Mutex::new(PipelineCache::default()))
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    GpuPipelineCacheStats {
+        entries: cache.entries.len(),
+        hits: cache.hits,
+        misses: cache.misses,
+        evictions: cache.evictions,
+    }
+}
+
+/// Returns the shared compiled-pipeline address for an initialized Program.
+#[doc(hidden)]
+pub fn gpu_pipeline_identity(program: &Program) -> Option<usize> {
+    GpuPipeline::get(program).map(|pipeline| Arc::as_ptr(&pipeline).addr())
+}
+
 pub(crate) struct GpuPipeline {
     pipeline: RenderPipeline,
+    depth_tested_pipeline: RenderPipeline,
+    blend_pipelines: OnceLock<Mutex<HashMap<BlendPipelineKey, Option<Arc<RenderPipeline>>>>>,
     layout: BindGroupLayout,
+    pipeline_layout: wgpu::PipelineLayout,
+    vertex_module: ShaderModule,
+    fragment_module: ShaderModule,
+    attributes: Vec<VertexAttribute>,
+    entry_name: String,
     bindings: Vec<GpuBinding>,
     arguments: Vec<GpuArgument>,
     stride: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct BlendPipelineKey {
+    blend: GpuBlendMode,
+    compare: GpuCompareFunction,
+    depth_write: bool,
 }
 
 struct GpuArgument {
@@ -191,20 +429,56 @@ impl GpuBinding {
     }
 }
 
+fn pipeline_cache_key(module: &naga::Module) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"renderweave-gpu-pipeline-v1\0");
+    hasher.update(format!("{module:?}").as_bytes());
+    hasher.finalize().into()
+}
+
 impl GpuPipeline {
-    fn get(program: &Program) -> Option<&Self> {
+    fn get(program: &Program) -> Option<Arc<Self>> {
         program
             .gpu_pipeline
             .get_or_init(|| {
                 let runtime = GpuRuntime::get()?;
-                Self::create(runtime, program)
+                Self::get_or_create(runtime, program)
             })
-            .as_ref()
+            .clone()
     }
 
-    fn create(runtime: &GpuRuntime, program: &Program) -> Option<Self> {
+    fn get_or_create(runtime: &GpuRuntime, program: &Program) -> Option<Arc<Self>> {
         let mut module = program.fragment.module.clone();
         replace_non_host_shareable_uniforms(&mut module);
+        normalize_uniform_layouts(&mut module)?;
+        let key = pipeline_cache_key(&module);
+        let cache = PIPELINE_CACHE.get_or_init(|| Mutex::new(PipelineCache::default()));
+        {
+            let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(pipeline) = cache.entries.get(&key).cloned() {
+                cache.hits = cache.hits.wrapping_add(1);
+                return Some(pipeline);
+            }
+            cache.misses = cache.misses.wrapping_add(1);
+        }
+        let pipeline = Arc::new(Self::create(runtime, program, module)?);
+        let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(existing) = cache.entries.get(&key).cloned() {
+            cache.hits = cache.hits.wrapping_add(1);
+            return Some(existing);
+        }
+        if cache.entries.len() >= PIPELINE_CACHE_CAPACITY
+            && let Some(oldest) = cache.order.pop_front()
+        {
+            cache.entries.remove(&oldest);
+            cache.evictions = cache.evictions.wrapping_add(1);
+        }
+        cache.entries.insert(key, Arc::clone(&pipeline));
+        cache.order.push_back(key);
+        Some(pipeline)
+    }
+
+    fn create(runtime: &GpuRuntime, program: &Program, mut module: naga::Module) -> Option<Self> {
         let entry = module.entry_points.first_mut()?;
         if std::env::var_os("RW_GPU_TRACE").is_some() {
             for argument in &entry.function.arguments {
@@ -217,9 +491,18 @@ impl GpuPipeline {
         }
         let mut next_location = 0_u32;
         for argument in &mut entry.function.arguments {
-            if let Some(Binding::Location { location, .. }) = &mut argument.binding {
+            if let Some(Binding::Location {
+                location,
+                interpolation,
+                sampling,
+                ..
+            }) = &mut argument.binding
+            {
                 *location = next_location;
                 next_location = next_location.checked_add(1)?;
+                if sampling.is_none() && !matches!(interpolation, Some(Interpolation::Flat)) {
+                    *sampling = Some(Sampling::Center);
+                }
             }
         }
         let entry_name = entry.name.clone();
@@ -423,6 +706,40 @@ impl GpuPipeline {
                 multiview_mask: None,
                 cache: None,
             });
+        let depth_tested_pipeline =
+            runtime
+                .device
+                .create_render_pipeline(&RenderPipelineDescriptor {
+                    label: Some("RenderWeave depth-tested fragment pipeline"),
+                    layout: Some(&pipeline_layout),
+                    vertex: VertexState {
+                        module: &vertex_module,
+                        entry_point: Some("rw_main"),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        buffers: &[Some(VertexBufferLayout {
+                            array_stride: 16 * u64::try_from(arguments.len() + 1).ok()?,
+                            step_mode: VertexStepMode::Vertex,
+                            attributes: &attributes,
+                        })],
+                    },
+                    primitive: PrimitiveState::default(),
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: wgpu::TextureFormat::Depth32Float,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: MultisampleState::default(),
+                    fragment: Some(FragmentState {
+                        module: &fragment_module,
+                        entry_point: Some(entry_name.as_str()),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        targets: &targets,
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                });
         let validation_error = pollster::block_on(error_scope.pop());
         if let Some(error) = validation_error {
             if std::env::var_os("RW_GPU_TRACE").is_some() {
@@ -433,11 +750,112 @@ impl GpuPipeline {
         let stride = 16 * u64::try_from(arguments.len() + 1).ok()?;
         Some(Self {
             pipeline,
+            depth_tested_pipeline,
+            blend_pipelines: OnceLock::new(),
             layout,
+            pipeline_layout,
+            vertex_module,
+            fragment_module,
+            attributes,
+            entry_name,
             bindings,
             arguments,
             stride,
         })
+    }
+
+    fn composite_pipeline(
+        &self,
+        runtime: &GpuRuntime,
+        blend: GpuBlendMode,
+        depth: GpuDepthState,
+    ) -> Option<Arc<RenderPipeline>> {
+        let key = BlendPipelineKey {
+            blend,
+            compare: depth.compare,
+            depth_write: depth.write,
+        };
+        let pipelines = self
+            .blend_pipelines
+            .get_or_init(|| Mutex::new(HashMap::new()));
+        let mut pipelines = pipelines.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(pipeline) = pipelines.get(&key) {
+            return pipeline.clone();
+        }
+        let label = match (depth.write, depth.compare) {
+            (true, _) => "RenderWeave blended depth write pipeline",
+            (false, GpuCompareFunction::Always) => "RenderWeave blended fragment pipeline",
+            (false, _) => "RenderWeave blended depth test pipeline",
+        };
+        let error_scope = runtime
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let pipeline = Arc::new(
+            runtime
+                .device
+                .create_render_pipeline(&RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&self.pipeline_layout),
+                    vertex: VertexState {
+                        module: &self.vertex_module,
+                        entry_point: Some("rw_main"),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        buffers: &[Some(VertexBufferLayout {
+                            array_stride: self.stride,
+                            step_mode: VertexStepMode::Vertex,
+                            attributes: &self.attributes,
+                        })],
+                    },
+                    primitive: PrimitiveState::default(),
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: wgpu::TextureFormat::Depth32Float,
+                        depth_write_enabled: Some(depth.write),
+                        depth_compare: Some(depth.compare.wgpu()),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: MultisampleState::default(),
+                    fragment: Some(FragmentState {
+                        module: &self.fragment_module,
+                        entry_point: Some(self.entry_name.as_str()),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        targets: &[Some(ColorTargetState {
+                            format: COMPOSITE_TARGET_FORMAT,
+                            blend: Some(blend_state(blend)),
+                            write_mask: ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                }),
+        );
+        if let Some(error) = pollster::block_on(error_scope.pop()) {
+            if std::env::var_os("RW_GPU_TRACE").is_some() {
+                eprintln!("gpu blend pipeline validation failed: {error}");
+            }
+            pipelines.insert(key, None);
+            return None;
+        }
+        // Blend and depth variants compile on first use, so opaque programs and depth-free
+        // transparency retain their original startup cost.
+        pipelines.insert(key, Some(Arc::clone(&pipeline)));
+        Some(pipeline)
+    }
+}
+
+const fn blend_state(mode: GpuBlendMode) -> BlendState {
+    let (color_source, color_destination, alpha_source, alpha_destination) = mode.factors();
+    BlendState {
+        color: BlendComponent {
+            src_factor: color_source.wgpu(),
+            dst_factor: color_destination.wgpu(),
+            operation: BlendOperation::Add,
+        },
+        alpha: BlendComponent {
+            src_factor: alpha_source.wgpu(),
+            dst_factor: alpha_destination.wgpu(),
+            operation: BlendOperation::Add,
+        },
     }
 }
 
@@ -452,14 +870,41 @@ struct PendingGpuFrame {
     readback: Buffer,
     width: u32,
     height: u32,
+    color_format: TextureFormat,
     padded: u32,
     depth_padded: u32,
     readback_size: u32,
 }
 
+#[derive(Clone, Copy)]
+enum GpuCommandMode {
+    Replace,
+    DepthTested,
+    Composite {
+        blend: GpuBlendMode,
+        scissor: Option<[u32; 4]>,
+    },
+}
+
+#[derive(Clone, Copy)]
+struct GpuDraw<'a> {
+    mode: GpuCommandMode,
+    destination: Option<&'a [u8]>,
+}
+
+#[derive(Clone, Copy)]
+struct GpuSessionDraw<'a> {
+    vertices: &'a [VertexOutput],
+    textures: &'a HashMap<u32, Texture2D<'a>>,
+    blend: GpuBlendMode,
+    scissor: Option<[u32; 4]>,
+    depth: GpuDepthState,
+}
+
 struct GpuBatchTarget {
     width: u32,
     height: u32,
+    color_format: TextureFormat,
     color: Texture,
     color_view: wgpu::TextureView,
     depth: Texture,
@@ -475,12 +920,18 @@ impl PendingGpuFrame {
         );
         for row in 0..self.height as usize {
             let start = row.checked_mul(self.padded as usize)?;
-            let end = start.checked_add(self.width as usize * 8)?;
-            let row_bytes = mapped.get(start..end)?;
-            for components in row_bytes.chunks_exact(2) {
-                pixels.push(
-                    f16::from_bits(u16::from_ne_bytes([components[0], components[1]])).to_f32(),
-                );
+            if self.color_format == COMPOSITE_TARGET_FORMAT {
+                let end = start.checked_add(self.width as usize * 4)?;
+                for value in mapped.get(start..end)?.chunks_exact(4) {
+                    pixels.extend(value.iter().map(|channel| f32::from(*channel) / 255.0));
+                }
+            } else {
+                let end = start.checked_add(self.width as usize * 8)?;
+                for components in mapped.get(start..end)?.chunks_exact(2) {
+                    pixels.push(
+                        f16::from_bits(u16::from_ne_bytes([components[0], components[1]])).to_f32(),
+                    );
+                }
             }
         }
         let mut depths =
@@ -550,32 +1001,66 @@ impl GpuBatch {
         width: u32,
         height: u32,
     ) -> bool {
+        self.push_with_draw(
+            program,
+            vertices,
+            textures,
+            width,
+            height,
+            GpuDraw {
+                mode: GpuCommandMode::Replace,
+                destination: None,
+            },
+        )
+    }
+
+    fn push_with_draw(
+        &mut self,
+        program: &Program,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        width: u32,
+        height: u32,
+        draw: GpuDraw<'_>,
+    ) -> bool {
         if width == 0 || height == 0 || vertices.is_empty() || !vertices.len().is_multiple_of(3) {
             return false;
         }
         let runtime = self.runtime;
-        let target_index = if let Some(index) = self
-            .targets
-            .iter()
-            .position(|target| target.width == width && target.height == height)
-        {
+        let color_format = match draw.mode {
+            GpuCommandMode::Composite { .. } => COMPOSITE_TARGET_FORMAT,
+            GpuCommandMode::Replace | GpuCommandMode::DepthTested => TARGET_FORMAT,
+        };
+        let target_index = if let Some(index) = self.targets.iter().position(|target| {
+            target.width == width && target.height == height && target.color_format == color_format
+        }) {
             index
         } else {
             self.targets
-                .push(Self::create_target(runtime, width, height));
+                .push(Self::create_target(runtime, width, height, color_format));
             self.targets.len() - 1
         };
         let target = &self.targets[target_index];
-        let Some(pending) =
-            program.encode_gpu_command(runtime, &mut self.encoder, target, vertices, textures)
-        else {
+        let Some(pending) = program.encode_gpu_command(
+            runtime,
+            &mut self.encoder,
+            target,
+            vertices,
+            textures,
+            draw,
+        ) else {
             return false;
         };
         self.pending.push(pending);
         true
     }
 
-    fn create_target(runtime: &GpuRuntime, width: u32, height: u32) -> GpuBatchTarget {
+    fn create_target(
+        runtime: &GpuRuntime,
+        width: u32,
+        height: u32,
+        color_format: TextureFormat,
+    ) -> GpuBatchTarget {
         let extent = Extent3d {
             width,
             height,
@@ -587,8 +1072,10 @@ impl GpuBatch {
             mip_level_count: 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
-            format: TARGET_FORMAT,
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+            format: color_format,
+            usage: TextureUsages::RENDER_ATTACHMENT
+                | TextureUsages::COPY_SRC
+                | TextureUsages::COPY_DST,
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
@@ -608,6 +1095,7 @@ impl GpuBatch {
         GpuBatchTarget {
             width,
             height,
+            color_format,
             color,
             color_view,
             depth,
@@ -617,16 +1105,27 @@ impl GpuBatch {
 
     /// Submits every accepted draw, waits once for completion, and decodes frames in push
     /// order. Returns an empty vector for an empty batch.
-    pub fn finish(self) -> Option<Vec<GpuFrame>> {
+    pub fn finish(mut self) -> Option<Vec<GpuFrame>> {
+        self.finish_reused()
+    }
+
+    /// Finishes the current submission while retaining allocated render targets for the
+    /// next submission into this batch. Pending readback buffers still belong to the
+    /// completed submission and are released after decoding.
+    pub fn finish_reused(&mut self) -> Option<Vec<GpuFrame>> {
         if self.pending.is_empty() {
             return Some(Vec::new());
         }
-        let Self {
-            runtime,
-            encoder,
-            pending,
-            targets: _,
-        } = self;
+        let runtime = self.runtime;
+        let encoder = std::mem::replace(
+            &mut self.encoder,
+            runtime
+                .device
+                .create_command_encoder(&CommandEncoderDescriptor {
+                    label: Some("RenderWeave GPU fragment batch encoder"),
+                }),
+        );
+        let pending = std::mem::take(&mut self.pending);
         runtime.queue.submit(Some(encoder.finish()));
         let mut receivers = Vec::with_capacity(pending.len());
         for frame in &pending {
@@ -646,6 +1145,485 @@ impl GpuBatch {
             frames.push(frame.decode()?);
         }
         Some(frames)
+    }
+}
+
+/// Reusable RGBA8 compositing surface for sequential native WebGL blend draws.
+///
+/// Unlike [`Program::render_gpu_composited`], repeated renders through this type retain
+/// the color/depth target allocation created by the underlying [`GpuBatch`]. Every call
+/// still seeds the existing premultiplied destination, submits synchronously and returns
+/// a complete decoded frame; resource reuse does not defer CPU boundary coordination.
+pub struct GpuCompositor {
+    batch: GpuBatch,
+    width: u32,
+    height: u32,
+}
+
+const DEPTH_SEED_WGSL: &str = r"
+struct RwDepthSeed {
+    @location(0) rect: vec4<f32>,
+    @location(1) depth: f32,
+}
+
+@vertex
+fn rw_depth_seed(input: RwDepthSeed, @builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
+    var corners = array<vec2<f32>, 6>(
+        vec2<f32>(0.0, 0.0),
+        vec2<f32>(1.0, 0.0),
+        vec2<f32>(0.0, 1.0),
+        vec2<f32>(0.0, 1.0),
+        vec2<f32>(1.0, 0.0),
+        vec2<f32>(1.0, 1.0),
+    );
+    let corner = corners[index];
+    let x = select(input.rect.x, input.rect.z, corner.x > 0.5);
+    let y = select(input.rect.y, input.rect.w, corner.y > 0.5);
+    return vec4<f32>(x, y, input.depth, 1.0);
+}
+";
+
+static DEPTH_SEED_PIPELINE: OnceLock<Option<RenderPipeline>> = OnceLock::new();
+
+fn depth_seed_pipeline(runtime: &GpuRuntime) -> Option<&'static RenderPipeline> {
+    DEPTH_SEED_PIPELINE
+        .get_or_init(|| {
+            let error_scope = runtime
+                .device
+                .push_error_scope(wgpu::ErrorFilter::Validation);
+            let module = runtime.device.create_shader_module(ShaderModuleDescriptor {
+                label: Some("RenderWeave depth seed shader"),
+                source: ShaderSource::Wgsl(Cow::Borrowed(DEPTH_SEED_WGSL)),
+            });
+            let layout = runtime
+                .device
+                .create_pipeline_layout(&PipelineLayoutDescriptor {
+                    label: Some("RenderWeave depth seed pipeline layout"),
+                    bind_group_layouts: &[],
+                    immediate_size: 0,
+                });
+            let pipeline = runtime
+                .device
+                .create_render_pipeline(&RenderPipelineDescriptor {
+                    label: Some("RenderWeave depth seed pipeline"),
+                    layout: Some(&layout),
+                    vertex: VertexState {
+                        module: &module,
+                        entry_point: Some("rw_depth_seed"),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        buffers: &[Some(VertexBufferLayout {
+                            array_stride: 20,
+                            step_mode: VertexStepMode::Instance,
+                            attributes: &[
+                                VertexAttribute {
+                                    format: VertexFormat::Float32x4,
+                                    offset: 0,
+                                    shader_location: 0,
+                                },
+                                VertexAttribute {
+                                    format: VertexFormat::Float32,
+                                    offset: 16,
+                                    shader_location: 1,
+                                },
+                            ],
+                        })],
+                    },
+                    primitive: PrimitiveState::default(),
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: wgpu::TextureFormat::Depth32Float,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(CompareFunction::Always),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: MultisampleState::default(),
+                    fragment: None,
+                    multiview_mask: None,
+                    cache: None,
+                });
+            if let Some(error) = pollster::block_on(error_scope.pop()) {
+                if std::env::var_os("RW_GPU_TRACE").is_some() {
+                    eprintln!("gpu depth seed pipeline validation failed: {error}");
+                }
+                return None;
+            }
+            Some(pipeline)
+        })
+        .as_ref()
+}
+
+fn seed_depth_target(
+    runtime: &GpuRuntime,
+    encoder: &mut wgpu::CommandEncoder,
+    target: &GpuBatchTarget,
+    width: u32,
+    height: u32,
+    depths: &[f32],
+) -> Option<()> {
+    let pipeline = depth_seed_pipeline(runtime)?;
+    let pixels = usize::try_from(width.checked_mul(height)?).ok()?;
+    if depths.len() != pixels {
+        return None;
+    }
+    let mut upload = Vec::with_capacity(pixels.checked_mul(20)?);
+    for y in 0..height {
+        for x in 0..width {
+            let left = x as f32 * 2.0 / width as f32 - 1.0;
+            let right = (x + 1) as f32 * 2.0 / width as f32 - 1.0;
+            let bottom = 1.0 - (y + 1) as f32 * 2.0 / height as f32;
+            let top = 1.0 - y as f32 * 2.0 / height as f32;
+            for value in [
+                left,
+                bottom,
+                right,
+                top,
+                depths[y as usize * width as usize + x as usize],
+            ] {
+                upload.extend_from_slice(&value.to_ne_bytes());
+            }
+        }
+    }
+    let buffer = runtime.device.create_buffer(&BufferDescriptor {
+        label: Some("RenderWeave depth seed instances"),
+        size: u64::try_from(upload.len()).ok()?,
+        usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    runtime.queue.write_buffer(&buffer, 0, &upload);
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("RenderWeave depth seed pass"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: &target.depth_view,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_vertex_buffer(0, buffer.slice(..));
+    pass.draw(0..6, 0..u32::try_from(pixels).ok()?);
+    Some(())
+}
+
+fn clear_depth_target(encoder: &mut wgpu::CommandEncoder, target: &GpuBatchTarget) {
+    let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("RenderWeave depth clear pass"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: &target.depth_view,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+}
+
+impl GpuCompositor {
+    /// Creates reusable target capacity for the specified nonzero dimensions.
+    pub fn new(width: u32, height: u32) -> Option<Self> {
+        if width == 0 || height == 0 {
+            return None;
+        }
+        Some(Self {
+            batch: GpuBatch::new()?,
+            width,
+            height,
+        })
+    }
+
+    /// Renders one composite draw using this compositor's retained target allocation.
+    pub fn render(
+        &mut self,
+        program: &Program,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        composition: GpuComposition<'_>,
+    ) -> Option<GpuFrame> {
+        let pixels = usize::try_from(self.width.checked_mul(self.height)?).ok()?;
+        if composition.destination.len() != pixels.checked_mul(4)? {
+            return None;
+        }
+        if !self.batch.push_with_draw(
+            program,
+            vertices,
+            textures,
+            self.width,
+            self.height,
+            GpuDraw {
+                mode: GpuCommandMode::Composite {
+                    blend: composition.blend,
+                    scissor: composition.scissor,
+                },
+                destination: Some(composition.destination),
+            },
+        ) {
+            return None;
+        }
+        self.batch.finish_reused()?.into_iter().next()
+    }
+
+    /// Target width in pixels.
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Target height in pixels.
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+}
+
+/// Defers readback across an ordered sequence of native blend draws.
+///
+/// The session uploads the initial premultiplied RGBA8 destination once, encodes each
+/// accepted draw immediately using the Program's current uniforms and textures, and
+/// performs one submission/readback in [`Self::finish`]. It does not own CPU boundary
+/// reconciliation; callers must preserve their conformance strategy before exposing the
+/// returned frame.
+pub struct GpuCompositeSession {
+    runtime: &'static GpuRuntime,
+    target: GpuBatchTarget,
+    encoder: wgpu::CommandEncoder,
+    draws: usize,
+}
+
+impl GpuCompositeSession {
+    /// Creates a session seeded with top-row-first premultiplied RGBA8 pixels.
+    pub fn new(width: u32, height: u32, destination: &[u8]) -> Option<Self> {
+        Self::new_with_depth(width, height, destination, None)
+    }
+
+    /// Creates a session with optional top-row-first initial depth values.
+    ///
+    /// Passing a depth slice enables persistent [`GpuDepthState`] comparisons across all
+    /// draws in the session. Omitting it seeds depth to `1.0`, matching a cleared WebGL
+    /// depth buffer.
+    pub fn new_with_depth(
+        width: u32,
+        height: u32,
+        destination: &[u8],
+        depth: Option<&[f32]>,
+    ) -> Option<Self> {
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let pixels = usize::try_from(width.checked_mul(height)?).ok()?;
+        if destination.len() != pixels.checked_mul(4)? {
+            return None;
+        }
+        if depth.is_some_and(|values| {
+            values.len() != pixels || !values.iter().all(|value| value.is_finite())
+        }) {
+            return None;
+        }
+        let runtime = GpuRuntime::get()?;
+        let target = GpuBatch::create_target(runtime, width, height, COMPOSITE_TARGET_FORMAT);
+        let row_bytes = width.checked_mul(4)?;
+        let padded = align_up(row_bytes, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let mut upload = vec![0_u8; usize::try_from(padded.checked_mul(height)?).ok()?];
+        for row in 0..height as usize {
+            let source = row * width as usize * 4;
+            let target_offset = row * padded as usize;
+            upload[target_offset..target_offset + row_bytes as usize]
+                .copy_from_slice(&destination[source..source + row_bytes as usize]);
+        }
+        runtime.queue.write_texture(
+            TexelCopyTextureInfo {
+                texture: &target.color,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &upload,
+            TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded),
+                rows_per_image: Some(height),
+            },
+            Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        let mut encoder = runtime
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor {
+                label: Some("RenderWeave GPU composite session"),
+            });
+        if let Some(values) = depth.filter(|values| {
+            values
+                .iter()
+                .any(|value| value.to_bits() != 1.0_f32.to_bits())
+        }) {
+            seed_depth_target(runtime, &mut encoder, &target, width, height, values)?;
+        } else {
+            clear_depth_target(&mut encoder, &target);
+        }
+        Some(Self {
+            runtime,
+            target,
+            encoder,
+            draws: 0,
+        })
+    }
+
+    /// Width in pixels of the resident target.
+    pub const fn width(&self) -> u32 {
+        self.target.width
+    }
+
+    /// Height in pixels of the resident target.
+    pub const fn height(&self) -> u32 {
+        self.target.height
+    }
+
+    /// Number of draws accepted into the current encoder.
+    pub const fn draw_count(&self) -> usize {
+        self.draws
+    }
+
+    /// Encodes one ordered native blend draw without submitting or reading back yet.
+    pub fn push(
+        &mut self,
+        program: &Program,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        blend: GpuBlendMode,
+        scissor: Option<[u32; 4]>,
+    ) -> bool {
+        self.push_with_depth(
+            program,
+            vertices,
+            textures,
+            blend,
+            scissor,
+            GpuDepthState::default(),
+        )
+    }
+
+    /// Encodes one ordered native blend draw with persistent depth testing or writes.
+    pub fn push_with_depth(
+        &mut self,
+        program: &Program,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        blend: GpuBlendMode,
+        scissor: Option<[u32; 4]>,
+        depth: GpuDepthState,
+    ) -> bool {
+        if program
+            .encode_composite_session_draw(
+                self.runtime,
+                &mut self.encoder,
+                &self.target,
+                GpuSessionDraw {
+                    vertices,
+                    textures,
+                    blend,
+                    scissor,
+                    depth,
+                },
+            )
+            .is_none()
+        {
+            return false;
+        }
+        self.draws = self.draws.saturating_add(1);
+        true
+    }
+
+    /// Submits the ordered draws once and returns the complete decoded RGBA frame.
+    pub fn finish(self) -> Option<GpuFrame> {
+        let width = self.target.width;
+        let height = self.target.height;
+        let mut encoder = self.encoder;
+        let unpadded = width.checked_mul(4)?;
+        let padded = align_up(unpadded, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let readback_size = padded.checked_mul(height)?;
+        let depth_unpadded = width.checked_mul(4)?;
+        let depth_padded = align_up(depth_unpadded, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let depth_readback_size = depth_padded.checked_mul(height)?;
+        let total_readback = readback_size.checked_add(depth_readback_size)?;
+        let readback = self.runtime.device.create_buffer(&BufferDescriptor {
+            label: Some("RenderWeave GPU composite session readback"),
+            size: u64::from(total_readback),
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            TexelCopyTextureInfo {
+                texture: &self.target.color,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(height),
+                },
+            },
+            Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        encoder.copy_texture_to_buffer(
+            TexelCopyTextureInfo {
+                texture: &self.target.depth,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::DepthOnly,
+            },
+            TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: TexelCopyBufferLayout {
+                    offset: u64::from(readback_size),
+                    bytes_per_row: Some(depth_padded),
+                    rows_per_image: Some(height),
+                },
+            },
+            Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.runtime.queue.submit(Some(encoder.finish()));
+        let (sender, receiver) = mpsc::channel::<Result<(), BufferAsyncError>>();
+        readback.slice(..).map_async(MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        self.runtime
+            .device
+            .poll(PollType::wait_indefinitely())
+            .ok()?;
+        receiver.recv().ok()?.ok()?;
+        PendingGpuFrame {
+            readback,
+            width,
+            height,
+            color_format: COMPOSITE_TARGET_FORMAT,
+            padded,
+            depth_padded,
+            readback_size,
+        }
+        .decode()
     }
 }
 
@@ -670,6 +1648,172 @@ impl Program {
         batch.finish()?.into_iter().next()
     }
 
+    /// Renders multiple triangles with hardware depth selection before CPU composition.
+    ///
+    /// The regular hardware fragment path preserves submission order for independent
+    /// single-triangle draws. This variant uses `LessEqual` depth so overlapping triangles
+    /// within one mesh resolve to the nearest fragment before reconciliation.
+    pub fn render_gpu_depth_tested(
+        &self,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        width: u32,
+        height: u32,
+    ) -> Option<GpuFrame> {
+        let mut batch = GpuBatch::new()?;
+        if !batch.push_with_draw(
+            self,
+            vertices,
+            textures,
+            width,
+            height,
+            GpuDraw {
+                mode: GpuCommandMode::DepthTested,
+                destination: None,
+            },
+        ) {
+            return None;
+        }
+        batch.finish()?.into_iter().next()
+    }
+
+    /// Renders into a hardware copy of an existing tightly packed RGBA8 destination.
+    ///
+    /// Destination bytes are treated as premultiplied RGBA and loaded into a normalized
+    /// RGBA8 hardware attachment, so every blended write uses browser-width color storage.
+    /// The fragment output remains straight-alpha WebGL color; the selected native blend
+    /// state converts it to the premultiplied destination form. Returned [`GpuFrame`]
+    /// channels are normalized `f32` values decoded from those 8-bit attachment pixels.
+    /// Uncovered pixels retain their destination value, so the result is a complete frame
+    /// rather than a sparse fragment result. `scissor` is top-left-origin
+    /// `[x, y, width, height]` in destination pixels.
+    pub fn render_gpu_composited(
+        &self,
+        vertices: &[VertexOutput],
+        textures: &HashMap<u32, Texture2D<'_>>,
+        width: u32,
+        height: u32,
+        composition: GpuComposition<'_>,
+    ) -> Option<GpuFrame> {
+        let pixels = usize::try_from(width.checked_mul(height)?).ok()?;
+        if composition.destination.len() != pixels.checked_mul(4)? {
+            return None;
+        }
+        let mut batch = GpuBatch::new()?;
+        if !batch.push_with_draw(
+            self,
+            vertices,
+            textures,
+            width,
+            height,
+            GpuDraw {
+                mode: GpuCommandMode::Composite {
+                    blend: composition.blend,
+                    scissor: composition.scissor,
+                },
+                destination: Some(composition.destination),
+            },
+        ) {
+            return None;
+        }
+        batch.finish()?.into_iter().next()
+    }
+
+    fn encode_composite_session_draw(
+        &self,
+        runtime: &GpuRuntime,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &GpuBatchTarget,
+        draw: GpuSessionDraw<'_>,
+    ) -> Option<()> {
+        let GpuSessionDraw {
+            vertices,
+            textures,
+            blend,
+            scissor,
+            depth,
+        } = draw;
+        if target.width == 0
+            || target.height == 0
+            || vertices.is_empty()
+            || !vertices.len().is_multiple_of(3)
+        {
+            return None;
+        }
+        let pipeline = GpuPipeline::get(self)?;
+        let resources = pipeline.bind(runtime, self, textures)?;
+        let mut vertex_data = Vec::<u8>::with_capacity(
+            vertices
+                .len()
+                .checked_mul(usize::try_from(pipeline.stride).ok()?)?,
+        );
+        for vertex in vertices {
+            for value in vertex.clip_position {
+                vertex_data.extend_from_slice(&value.to_ne_bytes());
+            }
+            for argument in &pipeline.arguments {
+                let values = vertex
+                    .varyings
+                    .iter()
+                    .find(|(name, _)| name == &argument.name)
+                    .map_or(&[][..], |(_, values)| values.as_slice());
+                for component in 0..argument.components {
+                    let value = values.get(component as usize).copied().unwrap_or(0.0);
+                    vertex_data.extend_from_slice(&value.to_ne_bytes());
+                }
+                for _ in argument.components..4 {
+                    vertex_data.extend_from_slice(&0.0_f32.to_ne_bytes());
+                }
+            }
+        }
+        let vertex_buffer = runtime.device.create_buffer(&BufferDescriptor {
+            label: Some("RenderWeave GPU session vertex buffer"),
+            size: u64::try_from(vertex_data.len()).ok()?,
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        runtime.queue.write_buffer(&vertex_buffer, 0, &vertex_data);
+        if let Some([x, y, width, height]) = scissor
+            && (x.checked_add(width).is_none_or(|edge| edge > target.width)
+                || y.checked_add(height)
+                    .is_none_or(|edge| edge > target.height))
+        {
+            return None;
+        }
+        let selected_pipeline = pipeline.composite_pipeline(runtime, blend, depth)?;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("RenderWeave GPU session draw"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target.color_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &target.depth_view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(selected_pipeline.as_ref());
+        if let Some([x, y, width, height]) = scissor {
+            pass.set_scissor_rect(x, y, width, height);
+        }
+        pass.set_bind_group(0, &resources.bind_group, &[]);
+        pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+        pass.draw(0..u32::try_from(vertices.len()).ok()?, 0..1);
+        Some(())
+    }
+
     fn encode_gpu_command(
         &self,
         runtime: &GpuRuntime,
@@ -677,7 +1821,9 @@ impl Program {
         target: &GpuBatchTarget,
         vertices: &[VertexOutput],
         textures: &HashMap<u32, Texture2D<'_>>,
+        draw: GpuDraw<'_>,
     ) -> Option<PendingGpuFrame> {
+        let GpuDraw { mode, destination } = draw;
         let width = target.width;
         let height = target.height;
         if width == 0 || height == 0 || vertices.is_empty() || !vertices.len().is_multiple_of(3) {
@@ -717,6 +1863,57 @@ impl Program {
         });
         runtime.queue.write_buffer(&vertex_buffer, 0, &vertex_data);
 
+        let composite_pipeline;
+        let (selected_pipeline, composite, scissor) = match mode {
+            GpuCommandMode::Replace => (&pipeline.pipeline, false, None),
+            GpuCommandMode::DepthTested => (&pipeline.depth_tested_pipeline, false, None),
+            GpuCommandMode::Composite { blend, scissor } => {
+                let destination = destination?;
+                let pixel_count = usize::try_from(width.checked_mul(height)?).ok()?;
+                if destination.len() != pixel_count.checked_mul(4)? {
+                    return None;
+                }
+                let row_bytes = width.checked_mul(4)?;
+                let padded = align_up(row_bytes, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+                let mut upload = vec![0_u8; usize::try_from(padded.checked_mul(height)?).ok()?];
+                for row in 0..height as usize {
+                    let source = row * width as usize * 4;
+                    let target_offset = row * padded as usize;
+                    upload[target_offset..target_offset + row_bytes as usize]
+                        .copy_from_slice(&destination[source..source + row_bytes as usize]);
+                }
+                runtime.queue.write_texture(
+                    TexelCopyTextureInfo {
+                        texture: &target.color,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    &upload,
+                    TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(padded),
+                        rows_per_image: Some(height),
+                    },
+                    Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+                if let Some([x, y, width, height]) = scissor
+                    && (x.checked_add(width).is_none_or(|edge| edge > target.width)
+                        || y.checked_add(height)
+                            .is_none_or(|edge| edge > target.height))
+                {
+                    return None;
+                }
+                composite_pipeline =
+                    pipeline.composite_pipeline(runtime, blend, GpuDepthState::default())?;
+                (composite_pipeline.as_ref(), true, scissor)
+            }
+        };
+
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("RenderWeave GPU fragment pass"),
@@ -725,12 +1922,16 @@ impl Program {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: f64::NAN,
-                            g: f64::NAN,
-                            b: f64::NAN,
-                            a: f64::NAN,
-                        }),
+                        load: if composite {
+                            wgpu::LoadOp::Load
+                        } else {
+                            wgpu::LoadOp::Clear(wgpu::Color {
+                                r: f64::NAN,
+                                g: f64::NAN,
+                                b: f64::NAN,
+                                a: f64::NAN,
+                            })
+                        },
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -746,13 +1947,20 @@ impl Program {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&pipeline.pipeline);
+            pass.set_pipeline(selected_pipeline);
+            if let Some([x, y, width, height]) = scissor {
+                pass.set_scissor_rect(x, y, width, height);
+            }
             pass.set_bind_group(0, &resources.bind_group, &[]);
             pass.set_vertex_buffer(0, vertex_buffer.slice(..));
             pass.draw(0..u32::try_from(vertices.len()).ok()?, 0..1);
         }
 
-        let unpadded = width.checked_mul(8)?;
+        let unpadded = width.checked_mul(if target.color_format == COMPOSITE_TARGET_FORMAT {
+            4
+        } else {
+            8
+        })?;
         let alignment = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let padded = align_up(unpadded, alignment);
         let readback_size = padded.checked_mul(height)?;
@@ -812,6 +2020,7 @@ impl Program {
             readback,
             width,
             height,
+            color_format: target.color_format,
             padded,
             depth_padded,
             readback_size,
@@ -1044,6 +2253,77 @@ fn replacement_bool_type(inner: &TypeInner) -> Option<TypeInner> {
     }
 }
 
+// The GLSL frontend preserves declaration layouts that are legal for its inputs but do
+// not always satisfy WebGPU's uniform address-space rules. In particular, an array of
+// Three.js light-shadow records can arrive with a 24-byte element stride. WebGPU requires
+// every uniform-address-space array stride to be a multiple of 16. Clone-time
+// normalization keeps the interpreter on its original layout while the hardware module,
+// reflection offsets and packed bytes share one validated ABI.
+fn normalize_uniform_layouts(module: &mut naga::Module) -> Option<()> {
+    let uniform_globals = module
+        .global_variables
+        .iter()
+        .filter(|(_, global)| global.space == AddressSpace::Uniform)
+        .map(|(handle, global)| (handle, global.ty))
+        .collect::<Vec<_>>();
+    for (global, ty) in uniform_globals {
+        module.global_variables[global].ty = normalize_uniform_type(module, ty)?;
+    }
+    Some(())
+}
+
+fn normalize_uniform_type(
+    module: &mut naga::Module,
+    ty: Handle<naga::Type>,
+) -> Option<Handle<naga::Type>> {
+    let inner = module.types[ty].inner.clone();
+    let name = module.types[ty].name.clone();
+    Some(match inner {
+        TypeInner::Struct {
+            members,
+            span: type_span,
+        } => {
+            let mut normalized = Vec::with_capacity(members.len());
+            let mut next_offset = 0_u32;
+            for mut member in members {
+                member.ty = normalize_uniform_type(module, member.ty)?;
+                let (size, alignment) = uniform_layout(module, member.ty)?;
+                member.offset = align_up(next_offset, alignment);
+                next_offset = member.offset.checked_add(size)?;
+                normalized.push(member);
+            }
+            module.types.insert(
+                naga::Type {
+                    name,
+                    inner: TypeInner::Struct {
+                        members: normalized,
+                        span: type_span,
+                    },
+                },
+                naga::Span::UNDEFINED,
+            )
+        }
+        TypeInner::Array { base, size, stride } => {
+            let base = normalize_uniform_type(module, base)?;
+            let (base_size, base_alignment) = uniform_layout(module, base)?;
+            let required_alignment = base_alignment.max(16);
+            let normalized_stride = align_up(stride.max(base_size), required_alignment);
+            module.types.insert(
+                naga::Type {
+                    name,
+                    inner: TypeInner::Array {
+                        base,
+                        size,
+                        stride: normalized_stride,
+                    },
+                },
+                naga::Span::UNDEFINED,
+            )
+        }
+        _ => ty,
+    })
+}
+
 fn address_mode(mode: u32) -> Option<AddressMode> {
     Some(match mode {
         0x2901 => AddressMode::Repeat,
@@ -1131,9 +2411,6 @@ fn collect_gpu_uniform_leaves(
             size: naga::ArraySize::Constant(length),
             stride,
         } if UniformType::from_naga(module, *base).is_none() => {
-            if !stride.is_multiple_of(16) {
-                return None;
-            }
             for index in 0..length.get() {
                 collect_gpu_uniform_leaves(
                     module,
@@ -1181,11 +2458,8 @@ fn uniform_layout(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Option
             size: naga::ArraySize::Constant(length),
             stride,
         } => {
-            if !stride.is_multiple_of(16) {
-                return None;
-            }
             let (_, base_alignment) = uniform_layout(module, *base)?;
-            Some((stride.checked_mul(length.get())?, base_alignment))
+            Some((stride.checked_mul(length.get())?, base_alignment.max(16)))
         }
         _ => None,
     }
@@ -1361,4 +2635,88 @@ fn uint_vector(value: &UniformValue) -> Option<Vec<u32>> {
 
 fn align_up(value: u32, alignment: u32) -> u32 {
     value.div_ceil(alignment).saturating_mul(alignment)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uniform_layout_pads_struct_arrays_and_realigns_later_members() {
+        let mut module = naga::Module::default();
+        let float = module.types.insert(
+            naga::Type {
+                name: None,
+                inner: TypeInner::Scalar(Scalar {
+                    kind: ScalarKind::Float,
+                    width: 4,
+                }),
+            },
+            naga::Span::UNDEFINED,
+        );
+        let shadow = module.types.insert(
+            naga::Type {
+                name: Some("Shadow".to_owned()),
+                inner: TypeInner::Struct {
+                    members: [0, 4, 8]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, offset)| naga::StructMember {
+                            name: Some(format!("field{index}")),
+                            ty: float,
+                            binding: None,
+                            offset,
+                        })
+                        .collect(),
+                    span: 12,
+                },
+            },
+            naga::Span::UNDEFINED,
+        );
+        let shadows = module.types.insert(
+            naga::Type {
+                name: Some("ShadowArray".to_owned()),
+                inner: TypeInner::Array {
+                    base: shadow,
+                    size: naga::ArraySize::Constant(2.try_into().unwrap()),
+                    stride: 24,
+                },
+            },
+            naga::Span::UNDEFINED,
+        );
+        let frame = module.types.insert(
+            naga::Type {
+                name: Some("Frame".to_owned()),
+                inner: TypeInner::Struct {
+                    members: vec![
+                        naga::StructMember {
+                            name: Some("shadows".to_owned()),
+                            ty: shadows,
+                            binding: None,
+                            offset: 0,
+                        },
+                        naga::StructMember {
+                            name: Some("after".to_owned()),
+                            ty: float,
+                            binding: None,
+                            offset: 48,
+                        },
+                    ],
+                    span: 52,
+                },
+            },
+            naga::Span::UNDEFINED,
+        );
+
+        let normalized = normalize_uniform_type(&mut module, frame).unwrap();
+        let TypeInner::Struct { members, .. } = &module.types[normalized].inner else {
+            panic!("normalized frame is not a struct");
+        };
+        let TypeInner::Array { stride, .. } = &module.types[members[0].ty].inner else {
+            panic!("normalized shadows are not an array");
+        };
+        assert_eq!(*stride, 32);
+        assert_eq!(members[1].offset, 64);
+        assert_eq!(uniform_layout(&module, normalized), Some((80, 16)));
+    }
 }

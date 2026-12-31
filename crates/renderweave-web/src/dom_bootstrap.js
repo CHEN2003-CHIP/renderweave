@@ -393,6 +393,61 @@ class __RWCanvasGradient {
     }
 }
 
+class __RWCanvasPattern {
+    constructor(context, id) {
+        Object.defineProperty(this, '__context', { value: context, enumerable: false });
+        Object.defineProperty(this, '__id', { value: id, enumerable: false });
+    }
+    setTransform(transform) {
+        if (transform === null || transform === undefined || typeof transform !== 'object') {
+            throw new TypeError('CanvasPattern.setTransform expects a DOMMatrix2DInit');
+        }
+        const read = (name, fallback) => transform[name] === undefined ? fallback : Number(transform[name]);
+        const values = [read('a', 1), read('b', 0), read('c', 0), read('d', 1), read('e', 0), read('f', 0)];
+        if (values.some(value => !Number.isFinite(value))) {
+            throw new TypeError('CanvasPattern transform entries must be finite');
+        }
+        if (!__rw_canvas_pattern_set_transform(this.__context.__handle, this.__id, values)) {
+            const error = new Error('CanvasPattern belongs to a closed canvas');
+            error.name = 'InvalidStateError'; throw error;
+        }
+    }
+}
+
+class __RWBlob {
+    constructor(parts = [], options = {}) {
+        const arrays = [];
+        let size = 0;
+        for (const part of parts) {
+            let bytes;
+            if (part instanceof __RWBlob) {
+                bytes = part.__bytes;
+            } else if (typeof part === 'string') {
+                bytes = Uint8Array.from(part, character => character.charCodeAt(0) & 0xff);
+            } else if (part instanceof ArrayBuffer) {
+                bytes = new Uint8Array(part);
+            } else if (ArrayBuffer.isView(part)) {
+                bytes = new Uint8Array(part.buffer, part.byteOffset, part.byteLength);
+            } else {
+                bytes = Uint8Array.from(part, value => Number(value) & 0xff);
+            }
+            arrays.push(bytes);
+            size += bytes.length;
+        }
+        this.__bytes = new Uint8Array(size);
+        let offset = 0;
+        for (const bytes of arrays) { this.__bytes.set(bytes, offset); offset += bytes.length; }
+        this.size = size;
+        this.type = options && options.type ? String(options.type).toLowerCase() : '';
+    }
+    arrayBuffer() { const copy = this.__bytes.slice(); return Promise.resolve(copy.buffer); }
+    bytes() { return Promise.resolve(this.__bytes.slice()); }
+    slice(start = 0, end = this.size, type = '') {
+        const bytes = this.__bytes.slice(start, end);
+        return new __RWBlob([bytes], { type });
+    }
+}
+
 class __RWImage {
     constructor(width, height) {
         this.__listeners = new Map();
@@ -445,27 +500,38 @@ class __RWCanvasRenderingContext2D {
         this.__shadowOffsetX = 0;
         this.__shadowOffsetY = 0;
         this.__gradients = new Map();
+        this.__patterns = new Map();
     }
     get fillStyle() {
         const gradient = __rw_canvas_fill_gradient_id(this.__handle);
-        return gradient >= 0 ? this.__gradients.get(gradient) : __rw_canvas_fill_style(this.__handle);
+        if (gradient >= 0) return this.__gradients.get(gradient);
+        const pattern = __rw_canvas_fill_pattern_id(this.__handle);
+        return pattern >= 0 ? this.__patterns.get(pattern) : __rw_canvas_fill_style(this.__handle);
     }
     set fillStyle(value) {
         if (value instanceof __RWCanvasGradient) {
             if (value.__context !== this) throw new TypeError('CanvasGradient belongs to another context');
             __rw_canvas_set_fill_gradient(this.__handle, value.__id);
+        } else if (value instanceof __RWCanvasPattern) {
+            if (value.__context !== this) throw new TypeError('CanvasPattern belongs to another context');
+            __rw_canvas_set_fill_pattern(this.__handle, value.__id);
         } else {
             __rw_canvas_set_fill_style(this.__handle, String(value));
         }
     }
     get strokeStyle() {
         const gradient = __rw_canvas_stroke_gradient_id(this.__handle);
-        return gradient >= 0 ? this.__gradients.get(gradient) : __rw_canvas_stroke_style(this.__handle);
+        if (gradient >= 0) return this.__gradients.get(gradient);
+        const pattern = __rw_canvas_stroke_pattern_id(this.__handle);
+        return pattern >= 0 ? this.__patterns.get(pattern) : __rw_canvas_stroke_style(this.__handle);
     }
     set strokeStyle(value) {
         if (value instanceof __RWCanvasGradient) {
             if (value.__context !== this) throw new TypeError('CanvasGradient belongs to another context');
             __rw_canvas_set_stroke_gradient(this.__handle, value.__id);
+        } else if (value instanceof __RWCanvasPattern) {
+            if (value.__context !== this) throw new TypeError('CanvasPattern belongs to another context');
+            __rw_canvas_set_stroke_pattern(this.__handle, value.__id);
         } else {
             __rw_canvas_set_stroke_style(this.__handle, String(value));
         }
@@ -530,12 +596,20 @@ class __RWCanvasRenderingContext2D {
         const status = __rw_canvas_fill_text(this.__handle, String(text), Number(x), Number(y));
         if (status === 0) return;
         const messages = [null, 'no matching local system font is available for this canvas font',
-            'gradient-filled Canvas text is not implemented yet', 'invalid Canvas text coordinates'];
+            'invalid Canvas text paint', 'invalid Canvas text coordinates'];
         const error = new Error(messages[status] || 'Canvas fillText failed');
         error.name = status === 3 ? 'IndexSizeError' : 'NotSupportedError';
         throw error;
     }
-    strokeText() { throw new Error('RenderWeave Canvas2D.strokeText is not implemented'); }
+    strokeText(text, x, y) {
+        const status = __rw_canvas_stroke_text(this.__handle, String(text), Number(x), Number(y));
+        if (status === 0) return;
+        const messages = [null, 'no matching local system font is available for this canvas font',
+            null, 'invalid Canvas text coordinates'];
+        const error = new Error(messages[status] || 'Canvas strokeText failed');
+        error.name = status === 3 ? 'IndexSizeError' : 'NotSupportedError';
+        throw error;
+    }
     measureText(text) {
         const metrics = __rw_canvas_measure_text(this.__handle, String(text));
         if (!metrics || metrics.length < 3) {
@@ -551,9 +625,9 @@ class __RWCanvasRenderingContext2D {
         };
     }
     drawImage(source, ...position) {
-        if (position.length !== 2 && position.length !== 4) {
-            const error = new Error('source-rectangle drawImage is not implemented yet');
-            error.name = 'NotSupportedError'; throw error;
+        if (position.length !== 2 && position.length !== 4 && position.length !== 8) {
+            const error = new Error('drawImage expects 3, 5 or 9 arguments');
+            error.name = 'TypeError'; throw error;
         }
         const values = position.map(Number);
         if (values.some(value => !Number.isFinite(value))) throw new TypeError('drawImage coordinates must be finite');
@@ -589,8 +663,8 @@ class __RWCanvasRenderingContext2D {
         if (values[2] < 0 || values[5] < 0) {
             const error = new Error('radial gradient radii must be non-negative'); error.name = 'IndexSizeError'; throw error;
         }
-        if (values[2] !== 0) {
-            const error = new Error('RenderWeave Canvas2D radial gradients with non-zero inner radius are not implemented');
+        if (values[2] > 0 && (values[0] !== values[3] || values[1] !== values[4])) {
+            const error = new Error('RenderWeave Canvas2D off-center two-circle radial gradients are not implemented');
             error.name = 'NotSupportedError'; throw error;
         }
         const id = __rw_canvas_create_radial_gradient(this.__handle, ...values);
@@ -599,7 +673,35 @@ class __RWCanvasRenderingContext2D {
         this.__gradients.set(id, gradient);
         return gradient;
     }
-    createPattern() { throw new Error('RenderWeave Canvas2D.createPattern is not implemented'); }
+    createPattern(source, repetition = 'repeat') {
+        repetition = String(repetition).toLowerCase();
+        if (!['repeat', 'repeat-x', 'repeat-y', 'no-repeat'].includes(repetition)) {
+            const error = new Error('invalid CanvasPattern repetition');
+            error.name = 'SyntaxError'; throw error;
+        }
+        if (repetition !== 'repeat') {
+            const error = new Error('RenderWeave Canvas2D patterns currently support only repeat');
+            error.name = 'NotSupportedError'; throw error;
+        }
+        let id;
+        if (source instanceof __RWCanvasElement) {
+            if (!source.__context) source.getContext('2d');
+            id = __rw_canvas_create_pattern_canvas(this.__handle, source.__handle, repetition);
+        } else if (source instanceof __RWImage) {
+            if (!source.complete || source.__imageId < 0) {
+                const error = new Error('image has not loaded successfully');
+                error.name = 'InvalidStateError'; throw error;
+            }
+            id = __rw_canvas_create_pattern_image(this.__handle, source.__imageId, repetition);
+        } else {
+            const error = new Error('createPattern supports canvas and decoded Image sources');
+            error.name = 'TypeError'; throw error;
+        }
+        if (id < 0) throw new Error('cannot create CanvasPattern from the source');
+        const pattern = new __RWCanvasPattern(this, id);
+        this.__patterns.set(id, pattern);
+        return pattern;
+    }
     createImageData(width, height) {
         width = Math.trunc(Number(width)); height = Math.trunc(Number(height));
         if (!(width > 0) || !(height > 0)) throw new RangeError('createImageData dimensions must be positive');
@@ -633,7 +735,15 @@ class __RWCanvasRenderingContext2D {
         if (!__rw_canvas_set_line_dash(this.__handle, values)) throw new TypeError('invalid line dash');
     }
     getLineDash() { return __rw_canvas_line_dashes(this.__handle); }
-    arcTo() { throw new Error('RenderWeave Canvas2D.arcTo is not implemented'); }
+    arcTo(x1, y1, x2, y2, radius) {
+        const values = [x1, y1, x2, y2, radius].map(Number);
+        if (values.some(value => !Number.isFinite(value))) throw new TypeError('arcTo coordinates must be finite');
+        if (values[4] < 0) {
+            const error = new Error('arcTo radius must be non-negative');
+            error.name = 'IndexSizeError'; throw error;
+        }
+        __rw_canvas_arc_to(this.__handle, ...values);
+    }
 }
 
 class __RWWebGLBuffer {
@@ -888,10 +998,11 @@ class __RWWebGLRenderingContext {
         this.blendEquation(modeRGB);
     }
     blendFuncSeparate(sourceRGB, destinationRGB, sourceAlpha, destinationAlpha) {
-        if (sourceRGB !== sourceAlpha || destinationRGB !== destinationAlpha) {
+        if (!__rw_webgl_blend_func_separate(
+            this.__handle, sourceRGB >>> 0, destinationRGB >>> 0,
+            sourceAlpha >>> 0, destinationAlpha >>> 0)) {
             this.__setError(this.INVALID_ENUM); return;
         }
-        this.blendFunc(sourceRGB, destinationRGB);
     }
     blendColor() { /* A later custom-blend stage consumes this color. */ }
     depthFunc(comparison) {
@@ -1687,8 +1798,21 @@ class __RWCanvasElement extends __RWElement {
         // 'webgl2' before falling back to WebGL 1 and treats a null as normal.
         return null;
     }
-    toDataURL() { throw new Error('RenderWeave HTMLCanvasElement.toDataURL is not implemented'); }
-    toBlob() { throw new Error('RenderWeave HTMLCanvasElement.toBlob is not implemented'); }
+    toDataURL(type = 'image/png', _quality = undefined) {
+        const normalized = String(type).toLowerCase();
+        if (normalized !== 'image/png') return 'data:,';
+        return __rw_canvas_png_data_url(this.__handle);
+    }
+    toBlob(callback, type = 'image/png', _quality = undefined) {
+        if (typeof callback !== 'function') throw new TypeError('toBlob callback must be a function');
+        const normalized = String(type).toLowerCase();
+        if (normalized !== 'image/png') {
+            queueMicrotask(() => callback(null));
+            return;
+        }
+        const bytes = new Uint8Array(__rw_canvas_png(this.__handle));
+        queueMicrotask(() => callback(new __RWBlob([bytes], { type: 'image/png' })));
+    }
 }
 
 class __RWImageElement extends __RWElement {
@@ -1839,6 +1963,8 @@ globalThis.HTMLCanvasRenderingContext2D = __RWCanvasRenderingContext2D;
 globalThis.CanvasRenderingContext2D = __RWCanvasRenderingContext2D;
 globalThis.ImageData = __RWImageData;
 globalThis.CanvasGradient = __RWCanvasGradient;
+globalThis.CanvasPattern = __RWCanvasPattern;
+globalThis.Blob = __RWBlob;
 globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;

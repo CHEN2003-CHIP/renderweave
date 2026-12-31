@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use renderweave_cache::{CacheStatus, FrameCache, RenderSummary};
+use renderweave_cache::{CacheStatus, FrameCache, RenderSummary, RgbaCache, RgbaCacheLimits};
 use renderweave_ir::{
     Canvas, Easing, FrameRate, Node, OpacityTrack, Rect, Scene, TimeUs, TranslateTrack,
 };
@@ -85,6 +85,52 @@ fn count_files(root: &Path) -> usize {
         }
     }
     count
+}
+
+#[test]
+fn generic_rgba_cache_verifies_corruption_and_repairs_atomically() {
+    let temp = TempDirectory::new("rgba-generic");
+    let cache = RgbaCache::open(&temp.0).unwrap();
+    let key = "ab".repeat(32);
+    let pixels = [1_u8, 2, 3, 255].repeat(4);
+    assert_eq!(cache.get(&key, 2, 2).unwrap(), None);
+    cache.put(&key, 2, 2, &pixels).unwrap();
+    assert_eq!(cache.get(&key, 2, 2).unwrap(), Some(pixels.clone()));
+    assert_eq!(cache.get(&key, 3, 2).unwrap(), None);
+    let entry = find_rwf(&temp.0).into_iter().next().unwrap();
+    let mut corrupt = fs::read(&entry).unwrap();
+    let last = corrupt.len() - 1;
+    corrupt[last] ^= 0xFF;
+    fs::write(&entry, corrupt).unwrap();
+    assert_eq!(cache.get(&key, 2, 2).unwrap(), None);
+    cache.put(&key, 2, 2, &pixels).unwrap();
+    assert_eq!(cache.get(&key, 2, 2).unwrap(), Some(pixels));
+    assert!(cache.get("../escape", 2, 2).is_err());
+}
+
+#[test]
+fn generic_rgba_cache_evicts_least_recently_used_entries() {
+    let temp = TempDirectory::new("rgba-lru");
+    let cache = RgbaCache::open_with_limits(
+        &temp.0,
+        RgbaCacheLimits {
+            max_entries: 2,
+            max_bytes: 0,
+        },
+    )
+    .unwrap();
+    let pixels = [9_u8, 8, 7, 255].repeat(4);
+    let key = |byte: u8| format!("{byte:02x}").repeat(32);
+    cache.put(&key(0x11), 2, 2, &pixels).unwrap();
+    cache.put(&key(0x22), 2, 2, &pixels).unwrap();
+    cache.put(&key(0x33), 2, 2, &pixels).unwrap();
+    assert_eq!(cache.get(&key(0x11), 2, 2).unwrap(), None);
+    assert!(cache.get(&key(0x22), 2, 2).unwrap().is_some());
+    cache.put(&key(0x44), 2, 2, &pixels).unwrap();
+    assert!(cache.get(&key(0x22), 2, 2).unwrap().is_some());
+    assert_eq!(cache.get(&key(0x33), 2, 2).unwrap(), None);
+    assert!(cache.get(&key(0x44), 2, 2).unwrap().is_some());
+    assert_eq!(count_files(&temp.0), 2);
 }
 
 #[test]

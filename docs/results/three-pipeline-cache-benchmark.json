@@ -1,0 +1,540 @@
+{
+  "benchmark": "three-in-process-pipeline-cache-v1",
+  "generated_at": "2026-12-31T13:28:52.5497684Z",
+  "environment": {
+    "platform": "win32 x64",
+    "three": "0.160.0",
+    "adapter": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "backend": "Vulkan",
+    "executable": "target/release/rw-web-three-repeat-bench.exe",
+    "cache_capacity": 64,
+    "hash": "SHA-256 of normalized Naga module debug IR",
+    "eviction": "FIFO"
+  },
+  "protocol": {
+    "documents_per_process": 5,
+    "process_trials": 3,
+    "pbr": {
+      "width": 640,
+      "height": 360,
+      "fixture": "fixtures/web/three-blend.js"
+    },
+    "basic": {
+      "width": 160,
+      "height": 90,
+      "fixture": "fixtures/web/three-blend-basic.js"
+    },
+    "gpu_flags": [
+      "RW_GPU_FRAGMENTS=1"
+    ],
+    "measurement": "Each document is newly constructed, initialized, renders time 0 once and is then dropped; init_ms and first_frame_ms exclude process startup."
+  },
+  "trials": {
+    "pbr_gpu": [
+      {
+        "width": 640,
+        "height": 360,
+        "documents": 5,
+        "init_ms": [
+          51.479,
+          47.231,
+          46.826,
+          44.739,
+          45.549
+        ],
+        "first_frame_ms": [
+          892.809,
+          240.608,
+          231.743,
+          230.906,
+          227.542
+        ],
+        "cache_entries": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_hits": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "cache_misses": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_evictions": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_hashes": [
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a"
+        ]
+      },
+      {
+        "width": 640,
+        "height": 360,
+        "documents": 5,
+        "init_ms": [
+          50.439,
+          45.797,
+          46.242,
+          45.935,
+          45.632
+        ],
+        "first_frame_ms": [
+          854.736,
+          230.671,
+          230.41,
+          230.314,
+          227.611
+        ],
+        "cache_entries": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_hits": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "cache_misses": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_evictions": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_hashes": [
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a"
+        ]
+      },
+      {
+        "width": 640,
+        "height": 360,
+        "documents": 5,
+        "init_ms": [
+          50.237,
+          47.456,
+          47.152,
+          46.303,
+          45.899
+        ],
+        "first_frame_ms": [
+          850.944,
+          231.116,
+          230.052,
+          226.885,
+          227.521
+        ],
+        "cache_entries": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_hits": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "cache_misses": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_evictions": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_hashes": [
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a",
+          "9dde9aa4a6017a5a"
+        ]
+      }
+    ],
+    "basic_gpu": [
+      {
+        "width": 160,
+        "height": 90,
+        "documents": 5,
+        "init_ms": [
+          49.79,
+          46.034,
+          47.002,
+          45.251,
+          46.043
+        ],
+        "first_frame_ms": [
+          662.772,
+          34.176,
+          34.73,
+          32.487,
+          34.083
+        ],
+        "cache_entries": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_hits": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "cache_misses": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_evictions": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_hashes": [
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a"
+        ]
+      },
+      {
+        "width": 160,
+        "height": 90,
+        "documents": 5,
+        "init_ms": [
+          49.07,
+          45.969,
+          46.331,
+          45.836,
+          44.527
+        ],
+        "first_frame_ms": [
+          667.414,
+          33.926,
+          34.059,
+          33.544,
+          35.461
+        ],
+        "cache_entries": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_hits": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "cache_misses": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_evictions": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_hashes": [
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a"
+        ]
+      },
+      {
+        "width": 160,
+        "height": 90,
+        "documents": 5,
+        "init_ms": [
+          49.594,
+          46.227,
+          46.612,
+          46.972,
+          47.101
+        ],
+        "first_frame_ms": [
+          674.075,
+          32.592,
+          33.934,
+          32.678,
+          32.962
+        ],
+        "cache_entries": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_hits": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "cache_misses": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "cache_evictions": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_hashes": [
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a",
+          "ab9d3b0338ee434a"
+        ]
+      }
+    ],
+    "basic_cpu": [
+      {
+        "width": 160,
+        "height": 90,
+        "documents": 5,
+        "init_ms": [
+          51.618,
+          46.948,
+          46.326,
+          45.396,
+          46.944
+        ],
+        "first_frame_ms": [
+          38.147,
+          37.881,
+          37.164,
+          36.604,
+          37.398
+        ],
+        "cache_entries": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cache_hits": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cache_misses": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cache_evictions": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_hashes": [
+          "2a019c82711484e4",
+          "2a019c82711484e4",
+          "2a019c82711484e4",
+          "2a019c82711484e4",
+          "2a019c82711484e4"
+        ]
+      },
+      {
+        "width": 160,
+        "height": 90,
+        "documents": 5,
+        "init_ms": [
+          48.354,
+          45.002,
+          45.722,
+          45.297,
+          45.882
+        ],
+        "first_frame_ms": [
+          38.166,
+          37.909,
+          36.073,
+          36.783,
+          37.816
+        ],
+        "cache_entries": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cache_hits": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cache_misses": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cache_evictions": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_hashes": [
+          "2a019c82711484e4",
+          "2a019c82711484e4",
+          "2a019c82711484e4",
+          "2a019c82711484e4",
+          "2a019c82711484e4"
+        ]
+      },
+      {
+        "width": 160,
+        "height": 90,
+        "documents": 5,
+        "init_ms": [
+          50.239,
+          51.586,
+          50.843,
+          46.793,
+          46.753
+        ],
+        "first_frame_ms": [
+          38.206,
+          38.228,
+          41.374,
+          37.727,
+          37.315
+        ],
+        "cache_entries": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cache_hits": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cache_misses": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cache_evictions": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pixel_hashes": [
+          "2a019c82711484e4",
+          "2a019c82711484e4",
+          "2a019c82711484e4",
+          "2a019c82711484e4",
+          "2a019c82711484e4"
+        ]
+      }
+    ]
+  },
+  "summary": {
+    "pbr_first_document_frame_ms_median": 892.809,
+    "pbr_cached_document_frame_ms_median": 230.362,
+    "pbr_first_to_cached_speedup": 3.8757,
+    "pbr_one_miss_and_four_hits_per_process": true,
+    "pbr_unique_pixel_hashes": 1,
+    "basic_gpu_first_document_frame_ms_median": 674.075,
+    "basic_gpu_cached_document_frame_ms_median": 33.93,
+    "basic_gpu_first_to_cached_speedup": 19.8666,
+    "basic_cpu_frame_ms_median": 37.881,
+    "basic_cached_gpu_vs_cpu_speedup": 1.1164,
+    "basic_gpu_unique_pixel_hashes": 1,
+    "basic_cpu_unique_pixel_hashes": 1
+  }
+}

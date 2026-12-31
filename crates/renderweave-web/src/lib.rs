@@ -15,8 +15,10 @@ use thiserror::Error;
 
 mod canvas;
 mod dom;
+mod video;
 
 pub use dom::ScriptedWebDocument;
+pub use video::{WebVideoRequest, encode_scripted_web};
 
 /// Requested offscreen surface dimensions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

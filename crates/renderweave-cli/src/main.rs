@@ -4,6 +4,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
@@ -12,6 +13,9 @@ use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html, parse_color};
 use renderweave_ir::Scene;
 use renderweave_render::render_frame;
+use renderweave_web::{
+    ScriptedWebDocument, WebRenderOptions, WebVideoRequest, encode_scripted_web,
+};
 use serde_json::{Value, json};
 
 const RAW_MAGIC: &[u8; 8] = b"RWFRAW01";
@@ -102,6 +106,51 @@ enum Command {
         /// Optional external audio input muxed as AAC.
         #[arg(long)]
         audio: Option<PathBuf>,
+    },
+    /// Render one scripted Web/Three.js frame to a PNG preview.
+    RenderWebPreview {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+        #[arg(long, default_value_t = 1280)]
+        width: u32,
+        #[arg(long, default_value_t = 720)]
+        height: u32,
+        #[arg(long, default_value_t = 0.0)]
+        time: f64,
+    },
+    /// Render a scripted Web/Three.js page into an H.264 MP4.
+    RenderWeb {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+        #[arg(long, default_value_t = 1280)]
+        width: u32,
+        #[arg(long, default_value_t = 720)]
+        height: u32,
+        #[arg(long, default_value_t = 30)]
+        fps: u32,
+        #[arg(long, default_value_t = 30)]
+        frames: u32,
+        /// Independent Rust Web documents sampled concurrently.
+        #[arg(long, default_value_t = 1)]
+        workers: u32,
+        #[arg(long, default_value = "ffmpeg")]
+        ffmpeg: PathBuf,
+        #[arg(long, default_value = "medium")]
+        preset: String,
+        #[arg(long, default_value_t = 18)]
+        crf: u8,
+        #[arg(long)]
+        audio: Option<PathBuf>,
+        /// Optional verified frame checkpoint directory for resumable runs.
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
+        /// Optional independently encoded/cached segment size (requires cache-dir).
+        #[arg(long)]
+        chunk_frames: Option<u32>,
     },
     /// Stream native frames to `FFmpeg` and publish an H.264 MP4.
     Encode {
@@ -292,6 +341,106 @@ fn run(cli: Cli) -> Result<(), String> {
                 "output": output,
             }))
         }
+        Command::RenderWebPreview {
+            input,
+            output,
+            width,
+            height,
+            time,
+        } => {
+            let source = fs::read_to_string(&input)
+                .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+            let started = Instant::now();
+            let mut document = ScriptedWebDocument::new_with_base_dir(
+                &source,
+                WebRenderOptions { width, height },
+                input.parent(),
+            )
+            .map_err(|error| format!("cannot initialize {}: {error}", input.display()))?;
+            let frame = document
+                .render_at_time(time)
+                .map_err(|error| format!("cannot render {}: {error}", input.display()))?;
+            image::save_buffer_with_format(
+                &output,
+                frame.pixels(),
+                frame.width(),
+                frame.height(),
+                image::ColorType::Rgba8,
+                image::ImageFormat::Png,
+            )
+            .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+            let bytes = fs::metadata(&output)
+                .map_err(|error| format!("cannot inspect {}: {error}", output.display()))?
+                .len();
+            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            print_json(&json!({
+                "width": frame.width(),
+                "height": frame.height(),
+                "time": time,
+                "bytes": bytes,
+                "elapsed_ms": elapsed_ms,
+                "pixel_hash_fnv64": format!("{:016x}", frame_hash(&frame)),
+                "input": input,
+                "output": output,
+            }))
+        }
+        Command::RenderWeb {
+            input,
+            output,
+            width,
+            height,
+            fps,
+            frames,
+            workers,
+            ffmpeg,
+            preset,
+            crf,
+            audio,
+            cache_dir,
+            chunk_frames,
+        } => {
+            let source = fs::read_to_string(&input)
+                .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+            let started = Instant::now();
+            let report = encode_scripted_web(
+                WebVideoRequest {
+                    source: &source,
+                    width,
+                    height,
+                    fps,
+                    frames,
+                    workers,
+                    cache_dir: cache_dir.as_deref(),
+                    base_dir: input.parent(),
+                    chunk_frames,
+                },
+                &output,
+                &EncodeOptions {
+                    ffmpeg,
+                    preset: parse_preset(&preset)?,
+                    crf,
+                    audio,
+                },
+            )
+            .map_err(|error| error.to_string())?;
+            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            print_json(&json!({
+                "frames": report.encode.frames,
+                "width": width,
+                "height": height,
+                "fps": fps,
+                "workers": workers,
+                "bytes": report.encode.bytes,
+                "elapsed_ms": elapsed_ms,
+                "cache_hits": report.cache_hits,
+                "cache_misses": report.cache_misses,
+                "artifact_cache_hit": report.artifact_cache_hit,
+                "segments_reused": report.segments_reused,
+                "segments_created": report.segments_created,
+                "input": input,
+                "output": output,
+            }))
+        }
         Command::Encode {
             scene,
             output,
@@ -450,6 +599,15 @@ fn print_json(value: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
     println!("{text}");
     Ok(())
+}
+
+fn frame_hash(frame: &renderweave_web::WebFrame) -> u64 {
+    frame
+        .pixels()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
 }
 
 fn parse_preset(value: &str) -> Result<Preset, String> {

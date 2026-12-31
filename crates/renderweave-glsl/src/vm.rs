@@ -24,6 +24,7 @@ use crate::value::{ScalarValue, Texture2D, Value, vector_len};
 
 const MAX_VM_BACKWARD_JUMPS: u32 = 1_000_000;
 
+#[derive(Clone)]
 pub(crate) struct CompiledProgram {
     functions: Vec<Option<CompiledFunction>>,
 }

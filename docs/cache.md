@@ -41,6 +41,17 @@ from about 265 ms to 44.8 ms and a 28-hit/2-miss single-node edit from about 286
 invocations only benefit after loading frames from disk.
 
 The current store uses LZ4 to reduce disk traffic for flat UI graphics. Tile-level reuse,
-encoded GOP reuse and bounded eviction are later layers; they must preserve the same
+native disk eviction and encoded GOP reuse are later layers; they must preserve the same
 fingerprint and ABI rules. The checksum always covers the decompressed pixels, so it
 detects both damaged compressed bytes and incorrect decompression.
+
+## Generic RGBA checkpoints
+
+`RgbaCache` exposes the same verified `.rwf` format to non-Scene producers such as the
+scripted Web video renderer. Keys are caller-supplied 64-character hexadecimal SHA-256
+values. The default cache retains at most 100,000 entries / 8 GiB of compressed files;
+each cache shares a process-local LRU index across worker clones and evicts old files
+after atomic writes. `open_with_limits` allows explicit budgets, with zero disabling one
+limit. Completed encoded-video files use a separate sidecar-verified artifact cache with
+its own default budget of 256 files / 32 GiB, pruning oldest modification times and
+paired sidecars while protecting the active key.

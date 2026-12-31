@@ -207,12 +207,83 @@ WebGL 和音频图编辑，这些能力属于后续兼容后端或路线图。
   定向光 PCF 阴影进一步验证了离屏 Framebuffer：RGBA8 颜色纹理 + DEPTH_COMPONENT16
   renderbuffer 支持清屏、深度测试绘制、`readPixels` 和重采样，同时补齐常量 sampler 数组、
   sampler helper 参数、mat4 uniform 数组与 `step(edge, x)` 参数顺序。160×90 三帧场景的
-  最终 Rust CPU 帧与 Chrome 159 SwiftShader 截图 **0 个不同像素**。通过门禁但不宣称速度收益：
-  当前离屏绘制走 CPU 解释器，Chrome 对照使用 SwiftShader 与 1 像素完成边界。真实 Three.js
-  通过语料达到 **12 个场景**，原始结果见 [阴影门禁](docs/results/three-shadows.json)。
+  最终 Rust CPU 帧与 Chrome 159 SwiftShader 截图 **0 个不同像素**。开启
+  `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1` 后，64×64 离屏阴影图、带阴影纹理的 Lambert
+  接收端和 caster 投影都已在 RTX 4060 Vulkan 路径成功编译执行；GPU IR 副本把真实
+  Three.js uniform struct 数组的 24 字节步长规范为 WebGPU 要求的 32 字节，并同步重排
+  后续成员，CPU 解释器布局不变。640×360、3 帧、3 组 release 配对中位为 CPU
+  **37,145.253 ms** 对 GPU+reconcile **761.969 ms（48.75×，配对加速中位 49.03×）**，
+  热帧 **12,308.124 → 18.100 ms（680.03×）**。所有末帧 GPU/CPU 通道差最多 1 个
+  8 位级，因此哈希不同，不宣称逐像素相等。12 个真实 Three.js 场景和 31 个 WebRuntime
+  测试在 GPU+reconcile 下全部通过；原始样本与边界见
+  [阴影硬件基准](docs/results/three-shadow-gpu-benchmark.md) 和
+  [阴影门禁](docs/results/three-shadows.json)。
+  默认不透明画布上的透明混合也已进入 Rust GPU：SourceOver 与 Additive 管线按需编译，
+  RGBA8 硬件目标由现有预乘像素初始化，支持原生 scissor，并补齐 Three.js 使用的
+  `blendFuncSeparate` 因子组合。真实 12 张透明 `MeshStandardMaterial` 卡片（24 个三角形、
+  8 张普通混合、4 张加性混合）在 640×360、3 帧、3 组 release 配对中位为 CPU
+  **40,708.601 ms** 对 GPU **1,306.414 ms（31.16×）**，热帧
+  **14,870.444 → 192.342 ms（77.31×）**。该轮 CPU 处于更高外部负载，GPU 绝对耗时与此前
+  基本一致，不能把比例提升归因于复用。GPU 在其内部完成片元与混合，CPU 只重算
+  ≤0.05 像素的轮廓边界；末帧平均通道差 0.051769，最大差 **2 个 8 位级**，没有超过
+  2 级的通道，但仍非逐字节一致。该收益依赖 PBR 片元成本，简单 `MeshBasicMaterial`
+  小场景可能被整帧传输成本反超；开启 `RW_GPU_RECONCILE=1` 会保留完整 CPU 合成回退。
+  原始证据见 [原生混合基准](docs/results/three-native-blend-benchmark.md)。画布还会保留
+  `GpuCompositor` 的 RGBA8 颜色/深度目标纹理供后续 draw 复用；同拓扑的 160×90 简单
+  `MeshBasicMaterial` 15 帧配对中，GPU 热帧 **17.822 ms** 快于 CPU **22.417 ms
+  （1.26×）**，但首帧管线构建约 0.71–0.74 秒，使三组总耗时中位 CPU **374.009 ms**
+  对 GPU **983.046 ms**，短任务总体反而慢 **2.63×**。因此复用改善稳定态，不能替代
+  管线编译或跨 draw 批处理。
+  同一进程内的独立文档现可共享编译管线：缓存以规范化 Naga 模块的 SHA-256 为键，
+  保存 `Arc<GpuPipeline>`，容量上限 64 并采用 FIFO 淘汰。三次独立进程中，每进程创建
+  五份新 DOM/WebGL 文档时均只发生 1 次 miss，随后累计 4 次 hit。640×360 PBR 首文档
+  首帧中位 **892.809 ms**，缓存命中后 **230.362 ms（3.88×）**；160×90 简单材质从
+  **674.075 → 33.930 ms（19.87×）**，命中后比 CPU 同进程的 **37.881 ms** 快 **1.12×**。
+  所有 PBR 文档与进程末帧哈希一致。该缓存仅限当前进程与当前 GPU adapter，跨进程磁盘
+  缓存未启用；wgpu 的预填充持久缓存接口需要 unsafe，未绕过工作区约束。见
+  [进程内管线缓存基准](docs/results/three-pipeline-cache-benchmark.md)。
+  显式开启 `RW_GPU_DEFER_BLEND=1` 后，连续透明 draw 可共用常驻 RGBA8 GPU 目标：首帧
+  只上传一次，所有 draw 依次编码，到快照/`readPixels`/clear/非原生 draw 时一次提交、
+  一次回读。Program uniform/模块与纹理为每个 draw 保存快照；CPU 仅对轮廓候选并集从初始
+  目标顺序重放到批次末尾。640×360 透明 PBR 正式配对中位为 CPU **30,488.768 ms** 对
+  GPU **957.724 ms（31.83×）**，热帧 **10,212.874 → 94.241 ms（108.37×）**；相较
+  逐 draw 目标的 GPU 热帧 192.342 ms，批处理本身约快 **2.04×**。末帧平均通道差
+  0.051602、最大 **2 级**，无超过 2 级的通道。简单材质热帧 **7.487 ms** 对 CPU
+  **22.455 ms（3.00×）**，但首帧编译仍使 15 帧总耗时 GPU 819.459 ms 对 CPU
+  365.828 ms 落后；因此该路径继续 opt-in，逐 draw 与完整 CPU 回退保留。原始数据见
+  [常驻目标批处理基准](docs/results/three-deferred-blend-benchmark.md)。
+  同一原生混合会话现已覆盖不透明 RGBA8 纹理 FBO：底部优先纹理在批处理前后转换行序，
+  切 framebuffer 或 `readPixels` 前强制 flush，输出再由 GPU 单三角形采样到屏幕。12 张
+  透明 PBR 卡片先进入无深度/模板 RenderTarget 的真实场景，在 640×360 三组配对中位为
+  CPU **31,277.549 ms** 对 GPU **1,035.982 ms（30.19×）**，热帧 **10,388.415 →
+  108.580 ms（95.68×）**。经 FBO 量化与最近邻采样后，末帧最大通道差 **6 级**、平均
+  0.070880，质量边界与默认画布最大 2 级分开记录。透明 FBO、深度/模板混合与其他附件
+  格式仍未开放。见 [FBO 原生混合基准](docs/results/three-deferred-fbo-benchmark.md)。
 
-该 Web Runtime 尚未接入默认 `renderweave` CLI/MCP 生产路径；Mipmap LOD 选择、
-硬件离屏阴影、点/聚光与 VSM 阴影、comparison sampler、WebGL2/WebGPU 与完整 Web 标准测试仍在实施。详见
+该 Web Runtime 已通过 `rweave render-web-preview` / `render_web` 与 MCP
+`render_web_preview` / `render_web` 提供显式 PNG 和 H.264 视频入口。真实 GPU Three.js
+预览产出 4,099 字节、哈希 `7c178168a6a0b37f` 的 160×90 图像；GPU 视频冒烟产出
+4,776 字节、4 帧、160×90、10 fps H.264，`ffprobe` 实际解码确认 4 帧；单 worker 与
+双 worker 的完整 MP4 SHA-256 相同。页面可用
+`__rw_set_time(seconds)` 驱动逐帧状态。预览/视频完整 JSON-RPC 请求加紧凑回执分别为
+292/374 字节、98/119 个 `cl100k_base` 协议 token，属于 payload 测量而非新模型试验。
+`workers` 使用独立 Rust Web 文档并行采样绝对时间帧，再由编码器重排；60 帧轻量页面
+三组中位 78 → 65 ms（1.20×），两臂 MP4 SHA-256 完全相同，未夸大为线性扩展。
+`--cache-dir` / MCP `cache_dir` 提供经尺寸、LZ4 解压长度和像素 SHA-256 校验的帧检查点，
+重启时跳过文档创建与渲染。60 帧轻量页面三对冷/热中位 89 → 71 ms（1.25×，60 hits/0
+misses）；160×90 GPU PBR 四帧从 914 → 81 ms（11.28×，4 hits/0 misses），冷热 MP4
+哈希完全相同。检查点恢复的是渲染阶段，FFmpeg 中断后会从缓存重新编码。
+同一 `cache_dir` 还缓存完整 MP4 与 SHA-256 sidecar；命中前验证整文件哈希和 `ftyp`，
+再原子复制。60 帧页面三对冷/成品热中位 **91 → 2 ms（45.5×）**；GPU PBR 四帧
+**935 → 2 ms（467.5×）**，均报告 `artifact_cache_hit=true` 且冷热 MP4 字节一致。
+成品热路径只测校验与复制，不再执行渲染或 FFmpeg，也不把它混入帧检查点命中数。
+成品大文件使用 64 KiB 流式哈希与复制；通用帧缓存默认保留最多 100,000 项 / 8 GiB，
+跨 worker 共享 LRU 淘汰；完整成品另设 256 个 / 32 GiB 上限，按时间清理并成对删除
+SHA-256 sidecar，当前 key 不被该轮清理，避免两类缓存无限增长。
+它尚未成为默认视频后端；
+Mipmap LOD 选择、
+点/聚光与 VSM 阴影、原生 comparison sampler、离屏/深度混合与任意 blend factors、WebGL2/WebGPU
+与完整 Web 标准测试仍在实施。详见
 [Web Runtime 基准](docs/results/web-gsap-benchmark.md)、
 [Three.js Rust 着色器门槛](docs/results/three-rust-gate.md)、
 [Three.js 纹理性能对照](docs/results/three-webgl-benchmark.md) 与
@@ -357,11 +428,178 @@ profiles or unrelated Chromium services:
   framebuffer with an RGBA8 texture, a DEPTH_COMPONENT16 renderbuffer, constant sampler
   arrays, matrix-array uniforms and corrected step operand order. On the deterministic
   160x90 three-frame fixture, the final Rust frame matches Chrome's SwiftShader screenshot
-  at zero differing pixels. This is a correctness result: offscreen hardware execution
-  and the faster shadow variants remain open. The real Three.js corpus is now twelve
-  scenarios; raw evidence is in docs/results/three-shadows.json.
+  at zero differing pixels. With `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1`, the 64x64
+  offscreen shadow map, Lambert receiver and projected caster now compile and run on the
+  RTX 4060 Vulkan path. The GPU IR clone pads a real Three.js 24-byte uniform struct-array
+  stride to WebGPU's 32-byte requirement and realigns later members while leaving CPU
+  layout unchanged. Three 640x360, three-frame release pairs measured **37,145.253 ms
+  CPU versus 761.969 ms GPU+reconcile (48.75x total; 49.03x median paired speedup)**, with
+  warm frames **12,308.124 versus 18.100 ms (680.03x)**. Every final GPU channel differs
+  from CPU by at most one 8-bit level, so the hashes differ and pixel identity is not
+  claimed. All twelve Three.js scenarios and all 31 WebRuntime tests pass with
+  GPU+reconcile enabled. Raw samples and boundaries are in the
+  [hardware shadow benchmark](docs/results/three-shadow-gpu-benchmark.md) and
+  [shadow gate](docs/results/three-shadows.json).
+  The default opaque canvas now also supports native SourceOver and Additive fragments.
+  Lazy wgpu blend pipelines consume an RGBA8 target seeded from existing premultiplied
+  canvas bytes, apply hardware scissor, and recognize the exact `blendFuncSeparate`
+  tuples emitted by Three.js. Twelve transparent `MeshStandardMaterial` cards (24
+  triangles, eight normal and four additive) measured **40,708.601 ms CPU versus
+  1,306.414 ms GPU (31.16x)** over three paired 640x360/three-frame release runs, with
+  warm frames **14,870.444 versus 192.342 ms (77.31x)**. CPU host load was higher in this
+  capture; GPU absolute work stayed close to the earlier capture, so the ratio change is
+  not attributed to reuse. A narrow 0.05-pixel CPU edge
+  coordinator preserves exact integer contour compositing while GPU handles the
+  interior. Mean absolute channel difference is 0.051769 levels, maximum is two levels,
+  and no channel exceeds two; this remains a measured rounding boundary rather than
+  byte identity. The gain depends on PBR fragment cost: a tiny simple-material probe was
+  slower on GPU because per-draw frame transfer dominated. Setting
+  `RW_GPU_RECONCILE=1` disables the native blend branch and retains the complete CPU
+  compositor. Raw records are in
+  [three-native-blend-benchmark.json](docs/results/three-native-blend-benchmark.json).
+  `GpuCompositor` retains the normalized RGBA8 color/depth target allocation across
+  sequential draws while still completing CPU edge coordination per draw. A paired
+  160x90/15-frame basic-material probe measured warm GPU frames at **17.822 ms versus
+  22.417 ms CPU (1.26x GPU advantage)**. Its 707.674-744.430 ms first-frame pipeline build
+  kept 15-frame total time at 983.046 ms GPU versus 374.009 ms CPU, a 2.63x short-job
+  regression. Target reuse improves steady state but does not remove compilation or
+  provide deferred multi-draw batching.
+  Independent documents in one process now share compiled pipelines through a
+  SHA-256-keyed, 64-entry FIFO cache of `Arc<GpuPipeline>`. Across three processes that
+  each constructed five fresh DOM/WebGL documents, every PBR process recorded one miss
+  and four hits. First-document frame time fell from **892.809 ms to 230.362 ms after
+  cache hits (3.88x)**; the basic-material arm fell from **674.075 to 33.930 ms
+  (19.87x)** and became **1.12x faster than the 37.881 ms CPU frame** on cache hits. All
+  PBR documents and processes produced one identical frame hash. The cache is process
+  and adapter local; durable cross-process cache is not enabled because wgpu's
+  pre-populated persistent-cache API requires unsafe code. Raw evidence is in
+  [three-pipeline-cache-benchmark.json](docs/results/three-pipeline-cache-benchmark.json).
+  With explicit `RW_GPU_DEFER_BLEND=1`, consecutive native blends share one resident RGBA8
+  target: initial canvas upload once, ordered draw encoding without intermediate submits,
+  then one submit/readback at an observation or dependency boundary. Program and texture
+  snapshots preserve per-draw state. CPU replay starts from the original destination and
+  applies the full ordered batch for each contour-candidate union pixel. Three paired
+  640x360 transparent-PBR runs measured **30,488.768 ms CPU versus 957.724 ms GPU
+  (31.83x total)** and warm frames **10,212.874 versus 94.241 ms (108.37x)**. Compared with
+  per-draw target reuse at 192.342 ms, batching makes the warm GPU frame about 2.04x faster.
+  Final frames remain within two channel levels (mean 0.051602, no channel above two).
+  Basic-material warm frames are **7.487 ms GPU versus 22.455 ms CPU (3.00x)**, while lazy
+  compilation still makes its 15-frame total slower at 819.459 versus 365.828 ms. The path
+  therefore remains opt-in, with per-draw and full CPU reconciliation fallbacks retained.
+  Raw evidence is in
+  [three-deferred-blend-benchmark.json](docs/results/three-deferred-blend-benchmark.json).
+  The same resident blend session now covers opaque RGBA8 texture FBOs. Bottom-first
+  WebGL attachment storage is converted to a top-down seed and reversed when written back;
+  framebuffer switches and `readPixels` flush before dependency. In a real scene that first
+  renders twelve transparent PBR cards into a depth/stencil-free RenderTarget and then
+  samples it through a GPU covering triangle, three paired 640x360 runs measured
+  **31,277.549 ms CPU versus 1,035.982 ms GPU (30.19x total)** and warm frames
+  **10,388.415 versus 108.580 ms (95.68x)**. After render-target quantization and nearest
+  sampling, maximum channel difference is **six levels**, mean absolute RGB difference
+  0.070880; this wider boundary is reported separately from the default-canvas maximum of
+  two. Transparent FBOs, depth/stencil blending and other attachment formats remain open.
+  Raw records are in
+  [three-deferred-fbo-benchmark.json](docs/results/three-deferred-fbo-benchmark.json).
+  The resident GPU session now retains depth as well as color. A depth-only clear or a
+  safe per-pixel GPU seed initializes `Depth32Float`; later passes load that attachment,
+  and queued draws snapshot WebGL comparison functions and `depthMask`. CPU contour replay
+  uses the same initial depth and ordered test/write rules, then hardware depth is read
+  back into the canvas. The real transparent-PBR fixture with `depthTest: true` measured
+  **30,082.090 ms CPU versus 1,030.330 ms deferred GPU (29.20x total)** and warm frames
+  **10,035.090 versus 97.408 ms (103.02x)** over three 640x360 pairs. The GPU hash matched
+  the earlier depth-free result, with 32,153 differing pixels, mean channel difference
+  0.051602 and maximum two levels. A separate depth-write smoke passed with maximum one
+  level. Stencil blending, depth textures and partial color masks remain open; raw
+  evidence is in
+  [three-depth-native-blend-benchmark.md](docs/results/three-depth-native-blend-benchmark.md).
+  Offscreen RGBA8 FBOs with a `DEPTH_COMPONENT16` renderbuffer now use the same resident
+  depth session. Renderbuffer rows are reversed into the top-down seed and reversed again
+  on color/depth writeback, allowing later CPU draws to continue with the GPU-written
+  depth. A depth-write Standard-PBR RenderTarget scene measured **31,757.107 ms CPU
+  versus 1,059.729 ms deferred GPU (29.97x total)** and warm frames **10,574.704 versus
+  101.625 ms (104.06x)** over three 640x360 pairs. Maximum channel difference is six
+  levels after target sampling. A separate GPU-write-to-CPU-continuation probe produced
+  byte-identical CPU/GPU frames and zero differing pixels. Stencil, depth textures and
+  other renderbuffer formats remain open; evidence is in
+  [three-depth-fbo-benchmark.md](docs/results/three-depth-fbo-benchmark.md).
+  Native WebGL blending now carries explicit RGB and alpha source/destination factors.
+  Straight and premultiplied SourceOver/Additive, Multiply, premultiplied Multiply,
+  Screen and Subtractive share one factor engine across GPU pipelines, CPU fragments,
+  depth-aware replay and FBO writeback. A Screen-blended Standard-PBR fixture measured
+  **40,720.461 ms CPU versus 1,076.406 ms deferred GPU (37.83x total)** and warm frames
+  **14,693.675 versus 99.590 ms (147.54x)** over three 640x360 pairs. Exactly 6,813 pixels
+  differed, mean absolute RGB difference was 0.010064 and maximum channel difference was
+  **one level**. Constant blend color, non-add equations and arbitrary factor pairs remain
+  explicit fallbacks; evidence is in
+  [three-screen-blend-benchmark.md](docs/results/three-screen-blend-benchmark.md).
+  Canvas2D `drawImage` now supports its 3-, 5- and 9-argument forms. Source rectangles
+  compose with destination scale, flips, transforms, clipping, smoothing and alpha in the
+  existing TinySkia draw-pixmap path for both canvas and decoded-image sources. The full
+  CPU WebRuntime headless suite passes **33/33**, including rendered-frame assertions for
+  a scaled crop from a four-region source. Functional fixture data is in
+  [canvas-draw-image-crop.json](docs/results/canvas-draw-image-crop.json).
+  Canvas2D now also paints concentric radial gradients with a non-zero inner radius by
+  remapping stop positions between `r0` and `r1`, with endpoint padding inside and outside
+  the annulus. `arcTo` computes tangent points and an oriented circular sweep from the
+  path's current point, emitting cubic Bézier arc segments. The CPU WebRuntime headless
+  suite passes **34/34**, including annular midpoint/edge pixels and a four-call rounded
+  rectangle. Off-center non-zero-inner-radius conics remain explicit `NotSupportedError`s;
+  functional evidence is in
+  [canvas-radial-arcto.md](docs/results/canvas-radial-arcto.md).
+  Canvas2D `strokeText` now consumes TrueType/CFF vector outlines through `ttf-parser`
+  using bytes cached alongside the selected Fontdue face, then strokes one combined glyph
+  path through TinySkia. Solid/gradient stroke paint, width, caps, joins, dash, transforms
+  and clipping share the ordinary path engine. The CPU WebRuntime suite passes **35/35**
+  with solid and gradient outlined-text pixel assertions; functional evidence is in
+  [canvas-stroke-text.md](docs/results/canvas-stroke-text.md).
+  Gradient-filled `fillText` now shares that vector glyph outline builder instead of
+  raising `NotSupportedError`; solid fills keep the existing Fontdue bitmap path. The
+  gradient shader uses TinySkia `fill_path`, so linear/radial stops, global alpha,
+  compositing, transforms and clipping remain consistent with other Canvas paths. The
+  CPU suite remains **35/35**, with red/blue coverage asserted on a rendered gradient
+  headline. Functional evidence is in
+  [canvas-gradient-fill-text.md](docs/results/canvas-gradient-fill-text.md).
+  Canvas2D `createPattern` now snapshots Canvas or decoded-Image pixels into an owned
+  premultiplied TinySkia pattern for `repeat` tiling. Pattern identity survives save and
+  restore, later source edits do not alter an existing pattern, and pattern paint works
+  for rectangles, paths, strokes and glyph fills through the ordinary Paint path. The
+  CPU WebRuntime suite passes **36/36**. `CanvasPattern.setTransform` accepts a finite
+  affine matrix dictionary and drives tile translation/scale/rotation through the pattern
+  shader. Independent-axis/no-repeat spread remains an explicit gap; evidence is in
+  [canvas-repeating-pattern.md](docs/results/canvas-repeating-pattern.md).
+  Canvas backing stores can now be exported through `toDataURL('image/png')` and
+  asynchronous `toBlob(callback,'image/png')`. Premultiplied pixels are converted back to
+  straight RGBA8 before deterministic PNG encoding; data URLs and Blob payloads roundtrip
+  through the runtime's Image loader with semi-transparent color preserved. The CPU
+  WebRuntime headless suite passes **37/37**. JPEG/WebP and full Blob MIME semantics remain
+  explicit gaps; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
 
-This runtime is not yet the default CLI/MCP backend and does not establish general
+The runtime now exposes explicit PNG preview and H.264 video through
+`rweave render-web-preview` / `render_web` and MCP `render_web_preview` / `render_web`.
+A release GPU preview produced a 4,099-byte 160x90 PNG with hash `7c178168a6a0b37f`;
+the video smoke produced a 4,776-byte, four-frame, 160x90 H.264 file decoded by `ffprobe`,
+and one- versus two-worker GPU encodes were byte-identical.
+Pages may expose `__rw_set_time(seconds)` for explicit per-frame scene updates. Preview
+and video request+receipt payloads measure 292/374 bytes and 98/119 `cl100k_base` tokens.
+Independent workers sample absolute timestamps concurrently; on a light 60-frame page,
+three medians were 78 ms for one worker versus 65 ms for four (1.20x) with identical MP4
+SHA-256, so no linear-scaling claim is made.
+Frame checkpoints are enabled through `--cache-dir` / MCP `cache_dir`, with dimensions,
+decompressed length and pixel SHA-256 verified before reuse. Three cold/warm pairs on the
+60-frame page measured 89 -> 71 ms (1.25x, 60 hits); the four-frame GPU PBR page measured
+914 -> 81 ms (11.28x, 4 hits) with byte-identical cold/warm MP4s. This resumes rendering,
+not an interrupted FFmpeg process. Local classic scripts, literal static/dynamic module
+imports and local images are recursively fingerprinted relative to the HTML directory;
+remote/data dependencies retain Runtime support limits.
+Completed MP4s and SHA-256 sidecars are cached under the same directory and verified in
+full before atomic copy. Cold/artifact-warm medians measured 91 -> 2 ms on the 60-frame
+page and 935 -> 2 ms for the GPU PBR job, with identical cold/warm bytes. Artifact hits
+measure verification/copy only and are reported separately from frame checkpoint hits.
+Artifact hashing/copying streams in 64 KiB chunks, and generic RGBA checkpoints default
+to a 100,000-entry / 8 GiB cross-worker LRU budget.
+Completed artifacts have a separate 256-file / 32 GiB budget that prunes oldest entries
+and their sidecars while protecting the active key.
+The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the
 [Three.js Rust shader gate](docs/results/three-rust-gate.md),

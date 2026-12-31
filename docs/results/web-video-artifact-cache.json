@@ -1,0 +1,49 @@
+{
+  "benchmark": "web-video-encoded-artifact-cache-v1",
+  "generated_at": "2026-12-31T14:56:56.5905894Z",
+  "environment": {
+    "platform": "win32 x64",
+    "ffmpeg": "9.1 essentials",
+    "preset": "ultrafast",
+    "crf": 18,
+    "verification": "SHA-256 of complete cached MP4 plus ftyp check"
+  },
+  "light_page": {
+    "fixture": "fixtures/web/parallel-test.html",
+    "width": 160,
+    "height": 100,
+    "frames": 60,
+    "fps": 10,
+    "workers": 4,
+    "cold_ms": [
+      89,
+      91,
+      106
+    ],
+    "artifact_warm_ms": [
+      2,
+      2,
+      2
+    ],
+    "cold_median_ms": 91,
+    "warm_median_ms": 2,
+    "speedup": 45.5,
+    "artifact_hit_each": true,
+    "sha256": "9c2d3cd4cb64ce169b64c0ef2bfd6215975592d09f420d0b922ae4779b439883",
+    "cold_warm_equal": true
+  },
+  "gpu_pbr_page": {
+    "fixture": "scripted transparent PBR Three.js page",
+    "width": 160,
+    "height": 90,
+    "frames": 4,
+    "fps": 10,
+    "workers": 1,
+    "cold_ms": 935,
+    "artifact_warm_ms": 2,
+    "speedup": 467.5,
+    "artifact_hit": true,
+    "sha256": "48f294343368ea1e4f7fa3f79a436089165fd408469f3853dfb6cd117720a02a",
+    "cold_warm_equal": true
+  }
+}

@@ -572,9 +572,11 @@ fn canvas_2d_gradients_paint_and_preserve_gradient_identity_across_restore() {
             let badColor = false;
             try { linear.addColorStop(0.5, 'not-a-color'); } catch (error) { badColor = error.name === 'SyntaxError'; }
             if (!badColor) throw new Error('invalid gradient color was accepted');
-            let nonZeroInner = false;
-            try { ctx.createRadialGradient(50, 20, 1, 50, 20, 20); } catch (error) { nonZeroInner = error.name === 'NotSupportedError'; }
-            if (!nonZeroInner) throw new Error('non-zero radial inner radius was silently accepted');
+            const ring = ctx.createRadialGradient(50, 20, 5, 50, 20, 20);
+            if (!(ring instanceof CanvasGradient)) throw new Error('concentric non-zero radial gradient was rejected');
+            let offCenter = false;
+            try { ctx.createRadialGradient(40, 20, 1, 50, 20, 20); } catch (error) { offCenter = error.name === 'NotSupportedError'; }
+            if (!offCenter) throw new Error('off-center non-zero radial gradient was silently accepted');
             ",
         )
         .unwrap();
@@ -612,6 +614,29 @@ fn canvas_2d_gradients_paint_and_preserve_gradient_identity_across_restore() {
         corner[0] < 15 && corner[1] < 15 && corner[2] < 15,
         "radial edge: {corner:?}"
     );
+
+    document
+        .execute(
+            r"
+            ctx.clearRect(0, 0, 100, 40);
+            const annulus = ctx.createRadialGradient(50, 20, 5, 50, 20, 20);
+            annulus.addColorStop(0, 'white');
+            annulus.addColorStop(1, 'black');
+            ctx.fillStyle = annulus;
+            ctx.fillRect(0, 0, 100, 40);
+            ",
+        )
+        .unwrap();
+    let ring_frame = document.render_at_time(2.0).unwrap();
+    assert_eq!(ring_frame.pixel(50, 20), Some([255, 255, 255, 255]));
+    let ring_middle = ring_frame.pixel(60, 20).unwrap();
+    assert!(
+        (130..=210).contains(&ring_middle[0])
+            && ring_middle[0] == ring_middle[1]
+            && ring_middle[1] == ring_middle[2],
+        "annular gradient midpoint: {ring_middle:?}"
+    );
+    assert_eq!(ring_frame.pixel(80, 20), Some([0, 0, 0, 255]));
 }
 
 #[test]
@@ -678,16 +703,6 @@ fn canvas_2d_fill_text_uses_system_fonts_metrics_alignment_and_transforms() {
             }
             ctx.fillStyle = '#ffffff';
             ctx.fillText('Hello', 10, 46);
-            ctx.save();
-            ctx.font = '700 36px Arial';
-            ctx.fillStyle = ctx.createLinearGradient(0, 0, 10, 0);
-            let gradientRejected = false;
-            try { ctx.fillText('x', 0, 10); } catch (error) { gradientRejected = error.name === 'NotSupportedError'; }
-            ctx.restore();
-            if (!gradientRejected) throw new Error('gradient text was silently accepted');
-            let strokeRejected = false;
-            try { ctx.strokeText('x', 0, 10); } catch (_) { strokeRejected = true; }
-            if (!strokeRejected) throw new Error('strokeText was silently accepted');
             ",
         )
         .unwrap();
@@ -738,6 +753,114 @@ fn canvas_2d_fill_text_uses_system_fonts_metrics_alignment_and_transforms() {
     assert!(
         (154..=166).contains(&doubled_center),
         "centered glyph doubled midpoint {doubled_center}"
+    );
+
+    document
+        .execute(
+            r"
+            ctx.clearRect(0, 0, 160, 64);
+            ctx.font = '700 48px Arial'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+            const gradientFill = ctx.createLinearGradient(20, 0, 140, 0);
+            gradientFill.addColorStop(0, '#ff0000');
+            gradientFill.addColorStop(1, '#0000ff');
+            ctx.fillStyle = gradientFill;
+            ctx.fillText('RW', 20, 48);
+            ",
+        )
+        .unwrap();
+    let gradient = document.render_at_time(2.0).unwrap();
+    let red = (0..160)
+        .filter(|x| (0..64).any(|y| gradient.pixel(*x, y).unwrap()[0] > 130))
+        .count();
+    let blue = (0..160)
+        .filter(|x| (0..64).any(|y| gradient.pixel(*x, y).unwrap()[2] > 130))
+        .count();
+    assert!(
+        red > 20 && blue > 10,
+        "gradient fill coverage: red={red} blue={blue}"
+    );
+}
+
+#[test]
+fn canvas_2d_stroke_text_uses_vector_outlines_width_join_and_paint() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 160px; height: 64px; }
+    </style></head><body><canvas width="160" height="64"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 160,
+            height: 64,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            let invalid = false;
+            try { ctx.strokeText('x', NaN, 10); } catch (error) { invalid = error.name === 'IndexSizeError'; }
+            if (!invalid) throw new Error('invalid strokeText coordinates were accepted');
+            ctx.font = '700 48px Arial';
+            ctx.strokeStyle = '#ff3b30';
+            ctx.lineWidth = 4;
+            ctx.lineJoin = 'round';
+            ctx.strokeText('Hi', 20, 48);
+            ",
+        )
+        .unwrap();
+    let stroke = document.render_at_time(0.0).unwrap();
+    let mut red_count = 0_u32;
+    let mut min_x = u32::MAX;
+    let mut max_x = 0;
+    let mut min_y = u32::MAX;
+    let mut max_y = 0;
+    for y in 0..64 {
+        for x in 0..160 {
+            let pixel = stroke.pixel(x, y).unwrap();
+            if pixel[0] > 160 && pixel[1] < 120 && pixel[2] < 100 {
+                red_count += 1;
+                min_x = min_x.min(x);
+                max_x = max_x.max(x);
+                min_y = min_y.min(y);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+    assert!(red_count > 180, "too few stroked glyph pixels: {red_count}");
+    assert!(
+        max_x - min_x > 25,
+        "stroke horizontal bounds: {min_x}..{max_x}"
+    );
+    assert!(
+        max_y - min_y > 18,
+        "stroke vertical bounds: {min_y}..{max_y}"
+    );
+
+    document
+        .execute(
+            r"
+            ctx.clearRect(0, 0, 160, 64);
+            const gradientStroke = ctx.createLinearGradient(20, 0, 80, 0);
+            gradientStroke.addColorStop(0, '#ff0000');
+            gradientStroke.addColorStop(1, '#0000ff');
+            ctx.strokeStyle = gradientStroke;
+            ctx.lineWidth = 6;
+            ctx.strokeText('Hi', 20, 48);
+            ",
+        )
+        .unwrap();
+    let gradient = document.render_at_time(1.0).unwrap();
+    let red = (0..160)
+        .filter(|x| (0..64).any(|y| gradient.pixel(*x, y).unwrap()[0] > 130))
+        .count();
+    let blue = (0..160)
+        .filter(|x| (0..64).any(|y| gradient.pixel(*x, y).unwrap()[2] > 130))
+        .count();
+    assert!(
+        red > 10 && blue > 10,
+        "gradient stroke coverage: red={red} blue={blue}"
     );
 }
 
@@ -806,7 +929,7 @@ fn event_targets_bubble_once_handlers_and_default_actions_work() {
 }
 
 #[test]
-fn canvas_draw_image_blits_and_scales_another_canvas_backing_store() {
+fn canvas_draw_image_blits_scales_and_crops_another_canvas_backing_store() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }
       #visible { display: block; width: 100px; height: 50px; }
@@ -831,9 +954,9 @@ fn canvas_draw_image_blits_and_scales_another_canvas_backing_store() {
             sourceCtx.fillStyle = '#f97316'; sourceCtx.fillRect(0, 0, 20, 10);
             ctx.drawImage(source, 5, 7);
             ctx.drawImage(source, 50, 20, 40, 20);
-            let rejected = false;
-            try { ctx.drawImage(source, 0, 0, 10, 10, 0, 0, 10, 10); } catch (error) { rejected = error.name === 'NotSupportedError'; }
-            if (!rejected) throw new Error('nine-argument drawImage was silently accepted');
+            sourceCtx.fillStyle = '#16a34a'; sourceCtx.fillRect(10, 0, 10, 5);
+            sourceCtx.fillStyle = '#eab308'; sourceCtx.fillRect(10, 5, 10, 5);
+            ctx.drawImage(source, 10, 0, 10, 10, 60, 30, 20, 10);
             ",
         )
         .unwrap();
@@ -843,6 +966,152 @@ fn canvas_draw_image_blits_and_scales_another_canvas_backing_store() {
     assert_eq!(frame.pixel(25, 8), Some([16, 16, 16, 255]));
     assert_eq!(frame.pixel(60, 25), Some([249, 115, 22, 255]));
     assert_eq!(frame.pixel(95, 25), Some([16, 16, 16, 255]));
+    assert_eq!(frame.pixel(62, 32), Some([22, 163, 74, 255]));
+    assert_eq!(frame.pixel(62, 38), Some([234, 179, 8, 255]));
+    assert_eq!(frame.pixel(85, 45), Some([16, 16, 16, 255]));
+}
+
+#[test]
+fn canvas_2d_repeating_pattern_snapshots_canvas_pixels_and_preserves_identity() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 100px; height: 40px; }
+    </style></head><body><canvas width="100" height="40"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 100,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            const source = document.createElement('canvas');
+            source.width = 4; source.height = 4;
+            const sourceContext = source.getContext('2d');
+            sourceContext.fillStyle = '#ff0000'; sourceContext.fillRect(0, 0, 2, 2);
+            sourceContext.fillStyle = '#00ff00'; sourceContext.fillRect(2, 0, 2, 2);
+            sourceContext.fillStyle = '#0000ff'; sourceContext.fillRect(0, 2, 2, 2);
+            sourceContext.fillStyle = '#ffff00'; sourceContext.fillRect(2, 2, 2, 2);
+            const pattern = ctx.createPattern(source, 'repeat');
+            if (!(pattern instanceof CanvasPattern)) throw new Error('pattern type');
+            ctx.save(); ctx.imageSmoothingEnabled = false; ctx.fillStyle = pattern;
+            if (ctx.fillStyle !== pattern) throw new Error('pattern identity getter/setter');
+            ctx.save(); ctx.fillStyle = '#ffffff'; ctx.restore();
+            if (ctx.fillStyle !== pattern) throw new Error('pattern identity was not restored');
+            ctx.fillRect(0, 0, 40, 20);
+            sourceContext.fillStyle = '#ff00ff'; sourceContext.fillRect(0, 0, 4, 4);
+            ctx.fillRect(40, 0, 40, 20);
+            ctx.restore();
+            let unsupported = false;
+            try { ctx.createPattern(source, 'repeat-x'); } catch (error) { unsupported = error.name === 'NotSupportedError'; }
+            if (!unsupported) throw new Error('unsupported pattern repetition was accepted');
+            let invalid = false;
+            try { ctx.createPattern(source, 'stretch'); } catch (error) { invalid = error.name === 'SyntaxError'; }
+            if (!invalid) throw new Error('invalid pattern repetition was accepted');
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(1, 1), Some([255, 0, 0, 255]));
+    assert_eq!(frame.pixel(3, 1), Some([0, 255, 0, 255]));
+    assert_eq!(frame.pixel(1, 3), Some([0, 0, 255, 255]));
+    assert_eq!(frame.pixel(3, 3), Some([255, 255, 0, 255]));
+    assert_eq!(frame.pixel(5, 1), Some([255, 0, 0, 255]));
+    assert_eq!(frame.pixel(41, 1), Some([255, 0, 0, 255]));
+    assert_eq!(frame.pixel(41, 1), frame.pixel(1, 1));
+
+    document
+        .execute(
+            r"
+            ctx.clearRect(0, 0, 100, 40);
+            let invalidTransform = false;
+            try { pattern.setTransform({ a: Infinity }); } catch (error) { invalidTransform = error instanceof TypeError; }
+            if (!invalidTransform) throw new Error('non-finite pattern transform was accepted');
+            pattern.setTransform({ e: 2 });
+            ctx.imageSmoothingEnabled = false; ctx.fillStyle = pattern; ctx.fillRect(0, 0, 8, 4);
+            ",
+        )
+        .unwrap();
+    let translated = document.render_at_time(1.0).unwrap();
+    assert_eq!(translated.pixel(0, 1), Some([0, 255, 0, 255]));
+    assert_eq!(translated.pixel(2, 1), Some([255, 0, 0, 255]));
+    assert_eq!(translated.pixel(0, 3), Some([255, 255, 0, 255]));
+
+    document
+        .execute(
+            r"
+            ctx.clearRect(0, 0, 100, 40);
+            pattern.setTransform({ a: 2, d: 2 });
+            ctx.fillStyle = pattern; ctx.fillRect(0, 0, 8, 8);
+            ",
+        )
+        .unwrap();
+    let scaled = document.render_at_time(2.0).unwrap();
+    assert_eq!(scaled.pixel(3, 3), Some([255, 0, 0, 255]));
+    assert_eq!(scaled.pixel(4, 3), Some([0, 255, 0, 255]));
+    assert_eq!(scaled.pixel(3, 4), Some([0, 0, 255, 255]));
+    assert_eq!(scaled.pixel(4, 4), Some([255, 255, 0, 255]));
+}
+
+#[test]
+fn canvas_png_data_url_and_blob_preserve_straight_alpha_pixels() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 8px; height: 8px; }
+    </style></head><body><canvas id="source" width="8" height="8"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 8,
+            height: 8,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const canvas = document.getElementById('source');
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'rgba(255, 64, 0, 0.5)';
+            ctx.fillRect(0, 0, 4, 4);
+            const url = canvas.toDataURL('image/png');
+            if (!url.startsWith('data:image/png;base64,') || url.length < 100) throw new Error('invalid PNG data URL');
+            if (url !== canvas.toDataURL()) throw new Error('PNG export was not deterministic');
+            if (canvas.toDataURL('image/jpeg') !== 'data:,') throw new Error('unsupported export type did not return data:,');
+            const image = new Image(); image.src = url;
+            if (!image.complete || image.naturalWidth !== 8 || image.naturalHeight !== 8) throw new Error('exported PNG did not decode');
+            const decoded = document.createElement('canvas'); decoded.width = 8; decoded.height = 8;
+            const decodedContext = decoded.getContext('2d');
+            decodedContext.drawImage(image, 0, 0);
+            const pixel = decodedContext.getImageData(1, 1, 1, 1).data;
+            if (Math.abs(pixel[0] - 255) > 2 || Math.abs(pixel[1] - 64) > 2 || pixel[2] > 2 || Math.abs(pixel[3] - 128) > 2) {
+                throw new Error('PNG roundtrip changed straight-alpha pixel: ' + pixel.join(','));
+            }
+            globalThis.__pngBlob = null;
+            globalThis.__unsupportedBlob = 'pending';
+            canvas.toBlob(blob => { globalThis.__pngBlob = blob; }, 'image/png');
+            canvas.toBlob(blob => { globalThis.__unsupportedBlob = blob; }, 'image/jpeg');
+            ",
+        )
+        .unwrap();
+    document
+        .execute(
+            r"
+            if (!(__pngBlob instanceof Blob) || __pngBlob.type !== 'image/png' || __pngBlob.size < 100) throw new Error('PNG Blob was not produced');
+            const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+            if (!signature.every((value, index) => __pngBlob.__bytes[index] === value)) throw new Error('Blob did not contain PNG signature');
+            if (__unsupportedBlob !== null) throw new Error('unsupported toBlob type did not yield null');
+            let invalidCallback = false;
+            try { document.getElementById('source').toBlob(null); } catch (error) { invalidCallback = error instanceof TypeError; }
+            if (!invalidCallback) throw new Error('non-function toBlob callback was accepted');
+            ",
+        )
+        .unwrap();
+    document.render_at_time(0.0).unwrap();
 }
 
 #[test]
@@ -1904,4 +2173,228 @@ fn webgl_active_uniform_arrays_report_size_and_upload_flat_values() {
     for (actual, expected) in pixel.into_iter().zip([153, 179, 204, 255]) {
         assert!(actual.abs_diff(expected) <= 1, "{actual} vs {expected}");
     }
+}
+
+/// Two overlapping full-viewport triangles are submitted in one draw. With GPU fragments
+/// enabled and reconciliation disabled, the opaque canvas is seeded into the floating
+/// target and both premultiplied blend equations run in hardware. The default CPU path
+/// remains the byte-level oracle for interior and scissored-out pixels.
+#[test]
+fn webgl_gpu_native_blend_composites_ordered_triangles_with_scissor() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 16px; height: 16px; }
+    </style></head><body><canvas id="stage" width="16" height="16"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const compile = (type, source) => {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source); gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+            return shader;
+        };
+        const vertex = compile(gl.VERTEX_SHADER, `precision highp float;
+            attribute vec2 position; attribute vec4 tint; varying vec4 vTint;
+            void main() { gl_Position = vec4(position, 0.0, 1.0); vTint = tint; }`);
+        const fragment = compile(gl.FRAGMENT_SHADER, `precision highp float;
+            varying vec4 vTint; void main() { gl_FragColor = vTint; }`);
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+        gl.bindAttribLocation(program, 0, 'position'); gl.bindAttribLocation(program, 1, 'tint');
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        const positions = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+            -1,-1, 3,-1, -1,3,
+            -1,-1, 3,-1, -1,3,
+        ]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        const tints = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, tints);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+            1,0,0,128/255, 1,0,0,128/255, 1,0,0,128/255,
+            0,0,1,64/255, 0,0,1,64/255, 0,0,1,64/255,
+        ]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+        gl.clearColor(32/255, 64/255, 96/255, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(
+            gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA,
+            gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.blendEquation(gl.FUNC_ADD);
+        gl.enable(gl.SCISSOR_TEST); gl.scissor(2, 3, 5, 4);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const targetTexture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, targetTexture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 8, 8, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        const targetFramebuffer = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, targetFramebuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, targetTexture, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('blend target incomplete');
+        gl.viewport(0, 0, 8, 8); gl.disable(gl.SCISSOR_TEST);
+        gl.clearColor(10/255, 20/255, 30/255, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const targetPixel = new Uint8Array(4);
+        gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, targetPixel);
+        if (targetPixel.some((value, index) => Math.abs(value - [133,10,15,255][index]) > 1)) {
+            throw new Error('native offscreen blend mismatch: ' + targetPixel.join(','));
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('native blend draw set a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    let composited = frame.pixel(4, 11).unwrap();
+    for (actual, expected) in composited.into_iter().zip([182, 12, 50, 255]) {
+        assert!(
+            actual.abs_diff(expected) <= 1,
+            "composited pixel {composited:?} differs from {expected}"
+        );
+    }
+    assert_eq!(frame.pixel(4, 4), Some([32, 64, 96, 255]));
+}
+
+/// Transparent draws retain WebGL depth-test state across the deferred hardware batch.
+/// The middle green draw is farther than the red depth writer and must be rejected; the
+/// final blue draw is nearer and blends normally. With the deferred native flags enabled,
+/// this also exercises uploading the CPU depth seed and reconciling contours under the
+/// same `LESS` comparison.
+#[test]
+fn webgl_deferred_native_blend_honors_persistent_depth_test_and_writes() {
+    let html = r#"<!doctype html><html><head><style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+        canvas { display: block; width: 16px; height: 16px; }
+    </style></head><body><canvas id="stage" width="16" height="16"></canvas><script>
+        const gl = document.querySelector('#stage').getContext('webgl');
+        const compile = (type, source) => {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source); gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+            return shader;
+        };
+        const vertex = compile(gl.VERTEX_SHADER, `precision highp float;
+            attribute vec3 position;
+            void main() { gl_Position = vec4(position, 1.0); }`);
+        const fragment = compile(gl.FRAGMENT_SHADER, `precision highp float;
+            uniform vec4 tint;
+            void main() { gl_FragColor = tint; }`);
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+        gl.bindAttribLocation(program, 0, 'position');
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        const positions = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+            -1,-1,-0.6, 3,-1,-0.6, -1,3,-0.6,
+            -1,-1,-0.4, 3,-1,-0.4, -1,3,-0.4,
+            -1,-1,-0.8, 3,-1,-0.8, -1,3,-0.8,
+        ]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        const tint = gl.getUniformLocation(program, 'tint');
+        gl.clearColor(32/255, 64/255, 96/255, 1); gl.clearDepth(1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.CULL_FACE);
+        gl.uniform4f(tint, 1, 0, 0, 153/255); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.uniform4f(tint, 0, 1, 0, 128/255); gl.drawArrays(gl.TRIANGLES, 3, 3);
+        gl.uniform4f(tint, 0, 0, 1, 128/255); gl.drawArrays(gl.TRIANGLES, 6, 3);
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('depth-tested native blend set a WebGL error');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    let pixel = frame.pixel(8, 8).unwrap();
+    for (actual, expected) in pixel.into_iter().zip([83, 13, 147, 255]) {
+        assert!(
+            actual.abs_diff(expected) <= 2,
+            "depth-tested composited pixel {pixel:?} differs from {expected}"
+        );
+    }
+}
+
+/// The shared benchmark probe queues transparent draws into a depth renderbuffer,
+/// reads that target inside the page, then performs a CPU-admitted depth-tested draw.
+/// Its in-page assertions fail unless GPU depth was written back with the correct row
+/// orientation; this test makes that bridge contract part of the Rust regression suite.
+#[test]
+fn webgl_fbo_deferred_depth_writeback_continues_on_cpu_path() {
+    let probe = include_str!("../../../fixtures/web/webgl-fbo-depth-continuation.js");
+    let html = format!(
+        r#"<!doctype html><html><head><style>
+        html, body {{ margin: 0; width: 100%; height: 100%; background: #000; }}
+        canvas {{ display: block; width: 16px; height: 16px; }}
+        </style></head><body><canvas id="stage" width="16" height="16"></canvas>
+        <script>{probe}</script><script>
+        setupThreeBench(null, document.querySelector('#stage'), 16, 16)(0.1);
+        </script></body></html>"#
+    );
+    let mut document = ScriptedWebDocument::new(
+        &html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    document.render_at_time(0.1).unwrap();
+}
+
+#[test]
+fn canvas_2d_arc_to_builds_tangent_rounded_rectangles() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 100px; height: 80px; }
+    </style></head><body><canvas width="100" height="80"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 100,
+            height: 80,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            let negative = false;
+            try { ctx.arcTo(0, 0, 10, 0, -1); } catch (error) { negative = error.name === 'IndexSizeError'; }
+            if (!negative) throw new Error('negative arcTo radius was accepted');
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.moveTo(30, 10);
+            ctx.arcTo(90, 10, 90, 70, 20);
+            ctx.arcTo(90, 70, 30, 70, 20);
+            ctx.arcTo(30, 70, 30, 10, 20);
+            ctx.arcTo(30, 10, 90, 10, 20);
+            ctx.closePath();
+            ctx.fill();
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(60, 40), Some([34, 197, 94, 255]));
+    assert_eq!(frame.pixel(40, 15), Some([34, 197, 94, 255]));
+    assert_eq!(frame.pixel(31, 11), Some([0, 0, 0, 255]));
+    assert_eq!(frame.pixel(89, 69), Some([0, 0, 0, 255]));
 }

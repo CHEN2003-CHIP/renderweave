@@ -643,8 +643,8 @@ initializers are evaluated rather than assumed zero. A regression executes one r
 fragment executor three times and verifies its private accumulator restarts each time.
 After the fix, Physical CPU/GPU differences are 202 / 200 / 196 pixels with maximum one
 channel level, and the real Three.js Physical gate passes on both paths. Directional
-shadow admission is reported below; hardware offscreen shadows and comparison samplers
-remain open.
+shadow admission and its later hardware offscreen result are reported below; point/spot/
+VSM/cascade shadows and native comparison samplers remain open.
 
 The final combined material gate feeds a 2x2 nearest RGBA `DataTexture` through a
 `MeshStandardMaterial` with roughness/metalness and directional lighting. This exercises
@@ -696,10 +696,61 @@ zero differing pixels, zero maximum channel difference and zero MSE against Chro
 SwiftShader screenshot. This is exact agreement for this fixture, not a general identity
 claim. The debug Rust run took 19,712.70 ms for three frames including about 6.5 seconds
 per warm frame; Chrome's three-frame render loop took 111.43 ms with its one-pixel
-completion boundary. No speedup is claimed. Shadow GLSL currently uses the full
-interpreter on the CPU framebuffer path; hardware offscreen execution, point/spot/VSM
-shadows and comparison samplers remain open. Raw measurements and boundaries are in
-docs/results/three-shadows.json.
+completion boundary. That debug observation established correctness and is superseded for
+performance by the paired release result below.
+
+Hardware offscreen execution now covers the depth-map pass, Lambert shadow receiver and
+projected caster in this fixture. The GPU module clone normalizes uniform struct-array
+layout (the real Three screen requires a 24-to-32-byte stride change), and explicit
+center sampling removes the final vertex/fragment interface mismatch. At 640x360, three
+frames, three fresh-process release pairs measured **37,145.253 ms CPU versus 761.969 ms
+GPU+reconcile (48.75x total; paired-ratio median 49.03x)**. Warm frames measured
+**12,308.124 versus 18.100 ms (680.03x)**. Every GPU final-frame channel is within one
+8-bit level of CPU (76,672 of 230,400 pixels differ at that tolerance); the full hash
+therefore differs, and this is not a pixel-identity claim. All 12 Three.js gates and all
+31 WebRuntime tests pass with GPU+reconcile enabled. Point/spot/VSM/cascade shadows,
+native comparison samplers and general mixed-state offscreen batches remain open. Raw
+measurements and boundaries are in
+[three-shadow-gpu-benchmark.json](three-shadow-gpu-benchmark.json) and
+[three-shadows.json](three-shadows.json).
+
+Default-canvas SourceOver and Additive are the next admitted hardware states. Lazy
+bindings build the two blend pipelines only on demand; a dedicated RGBA8 target is seeded
+from the premultiplied canvas and hardware applies scissor. `blendFuncSeparate` now
+recognizes Three.js's exact normal/additive factor tuples. On twelve transparent PBR
+cards at 640x360/three frames, the final target-reusing build measured median **40,708.601
+ms CPU versus 1,306.414 ms GPU (31.16x)** and warm frames **14,870.444 versus 192.342 ms
+(77.31x)**. CPU samples reflected higher external host load and are all retained; GPU
+samples were 1,286.599-1,310.398 ms, close to the earlier capture. A 0.05-pixel CPU
+contour coordinator limits final-frame error to
+two levels (35 channels differ by two levels, none above two), with mean absolute RGB
+difference 0.051769. Byte identity is not claimed, and a tiny simple-shader probe was
+slower on GPU because per-draw full-frame transfer dominated. Details and raw differences
+are in [three-native-blend-benchmark.md](three-native-blend-benchmark.md) and
+[three-native-blend-benchmark.json](three-native-blend-benchmark.json).
+The retained RGBA8 target helps the cheap-shader steady state (160x90 basic-material warm
+frames 17.822 ms GPU versus 22.417 ms CPU, 1.26x) but first-frame pipeline construction
+keeps the 15-frame total slower on GPU (983.046 versus 374.009 ms). Raw basic evidence is
+in [three-native-blend-basic-benchmark.json](three-native-blend-basic-benchmark.json).
+Independent documents in one process can share normalized compiled pipelines through a
+bounded SHA-256 cache. Across three processes of five fresh documents, PBR first-frame
+median dropped from 892.809 to 230.362 ms after cache hits (3.88x), and basic material
+from 674.075 to 33.930 ms (19.87x), becoming 1.12x faster than CPU's 37.881 ms repeat
+frame. See [three-pipeline-cache-benchmark.md](three-pipeline-cache-benchmark.md).
+Opt-in `RW_GPU_DEFER_BLEND=1` additionally batches consecutive transparent draws into one
+resident target with one upload, submit and readback. Full-suffix contour replay preserves
+CPU ordering at edge candidates. The 640x360 PBR pairs measured 30,488.768 ms CPU versus
+957.724 ms GPU (31.83x total) and warm frames 10,212.874 versus 94.241 ms (108.37x); GPU
+warm work is about 2.04x below the per-draw target-reuse result. Maximum final-frame
+difference is two levels with no channel above two. Basic warm frames reach 3.00x GPU
+advantage at 7.487 versus 22.455 ms, but cold total still loses. Details are in
+[three-deferred-blend-benchmark.md](three-deferred-blend-benchmark.md).
+Opaque RGBA8 texture FBOs are admitted as well. A real transparent-PBR RenderTarget is
+flushed on framebuffer switch, row-converted back into WebGL storage and sampled through
+a GPU covering triangle. Three 640x360 pairs measured 31,277.549 ms CPU versus 1,035.982
+ms GPU (30.19x total) and warm frames 10,388.415 versus 108.580 ms (95.68x). FBO
+quantization/sampling raises the separately reported boundary to maximum six levels and
+mean 0.070880; see [three-deferred-fbo-benchmark.md](three-deferred-fbo-benchmark.md).
 
 ## Rejected GPU changes and the admission boundary
 

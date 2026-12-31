@@ -29,7 +29,7 @@ with MCP tool error content. Without `--root`, the adapter retains the original 
 single-user behaviour for backward compatibility.
 
 Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
-`tools/list` and `tools/call`. The adapter currently advertises six tools:
+`tools/list` and `tools/call`. The adapter currently advertises eight tools:
 
 - `inspect_scene`: validates `scene_path` and returns compact revision, dimensions,
   frame/node counts and native animation capabilities.
@@ -48,6 +48,17 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
 - `render_html`: accepts `input_path`, `output_path` and optional dimensions, frame
   rate, duration, FFmpeg, preset, CRF and audio; supported HTML is compiled and encoded
   in one tool call without writing an intermediate scene.
+- `render_web_preview`: accepts `input_path`, `output_path` and optional `width`, `height`
+  and `time`; it executes scripted HTML/Three.js in the Rust Web Runtime and returns a
+  compact PNG receipt. GPU admission remains controlled by the server process's
+  `RW_GPU_FRAGMENTS` / `RW_GPU_DEFER_BLEND` environment. One complete JSON-RPC request
+  plus receipt is 292 bytes / 98 `cl100k_base` tokens; see
+  [`results/web-preview-tool.md`](results/web-preview-tool.md).
+- `render_web`: accepts `input_path`, `output_path`, optional dimensions, `fps`, `frames`,
+  `workers`, `ffmpeg`, preset, CRF, audio and `cache_dir`; it streams scripted Web/Three.js frames to a H.264 MP4.
+  Pages may expose `__rw_set_time(seconds)` to update scene state before each explicit
+  Rust timestamp sample. One request plus receipt is 374 bytes / 119 `cl100k_base` tokens;
+  see [`results/web-video-tool.md`](results/web-video-tool.md).
 
 Protocol integration test starts the actual binary and verifies initialization, tool
 discovery and a real patch call. A manual stdio smoke test called `render_scene` on the

@@ -3,7 +3,10 @@
 
 use std::collections::HashMap;
 
-use renderweave_glsl::gpu::{GpuBatch, gpu_adapter};
+use renderweave_glsl::gpu::{
+    GpuBatch, GpuBlendMode, GpuCompareFunction, GpuCompositeSession, GpuComposition, GpuCompositor,
+    GpuDepthState, gpu_adapter, gpu_pipeline_identity,
+};
 use renderweave_glsl::{Program, Shader, ShaderStage, Texture2D, UniformValue, VertexOutput};
 
 #[test]
@@ -44,6 +47,474 @@ fn hardware_backend_renders_uniform_fragment_color() {
         "{}",
         frame.depths()[5]
     );
+}
+
+#[test]
+fn hardware_compositing_blends_ordered_triangles_and_honors_scissor() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; attribute vec4 tint; varying vec4 vTint; void main() { gl_Position = vec4(position, 0.0, 1.0); vTint = tint; }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; varying vec4 vTint; void main() { gl_FragColor = vTint; }",
+    )
+    .unwrap();
+    let program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let triangle = |tint: [f32; 4]| {
+        [
+            [-1.0, -1.0, 0.0, 1.0],
+            [3.0, -1.0, 0.0, 1.0],
+            [-1.0, 3.0, 0.0, 1.0],
+        ]
+        .map(|clip_position| VertexOutput {
+            clip_position,
+            varyings: vec![("vTint".to_owned(), tint.to_vec())],
+        })
+    };
+    let mut vertices = triangle([1.0, 0.0, 0.0, 128.0 / 255.0]).to_vec();
+    vertices.extend(triangle([0.0, 0.0, 1.0, 64.0 / 255.0]));
+    let destination = [32_u8, 64, 96, 255].repeat(16);
+    let frame = program
+        .render_gpu_composited(
+            &vertices,
+            &HashMap::new(),
+            4,
+            4,
+            GpuComposition {
+                destination: &destination,
+                blend: GpuBlendMode::SourceOver,
+                scissor: Some([1, 2, 2, 1]),
+            },
+        )
+        .expect("hardware source-over output");
+    let destination_unit: [f32; 3] = [32.0 / 255.0, 64.0 / 255.0, 96.0 / 255.0];
+    let first: [f32; 3] = std::array::from_fn(|channel| {
+        let source = if channel == 0 { 1.0 } else { 0.0 };
+        source * (128.0 / 255.0) + destination_unit[channel] * (1.0 - 128.0 / 255.0)
+    });
+    let expected: [f32; 3] = std::array::from_fn(|channel| {
+        let source = if channel == 2 { 1.0 } else { 0.0 };
+        source * (64.0 / 255.0) + first[channel] * (1.0 - 64.0 / 255.0)
+    });
+    for y in 0..4 {
+        for x in 0..4 {
+            let offset = (y * 4 + x) * 4;
+            let actual = &frame.pixels()[offset..offset + 4];
+            let scissored = y == 2 && (1..3).contains(&x);
+            for channel in 0..3 {
+                let wanted = if scissored {
+                    expected[channel]
+                } else {
+                    destination_unit[channel]
+                };
+                assert!(
+                    (actual[channel] - wanted).abs() < 0.002,
+                    "pixel ({x}, {y}) channel {channel}: {} vs {wanted}",
+                    actual[channel]
+                );
+            }
+            assert!((actual[3] - 1.0).abs() < 0.002);
+        }
+    }
+
+    let additive = program
+        .render_gpu_composited(
+            &vertices[..3],
+            &HashMap::new(),
+            4,
+            4,
+            GpuComposition {
+                destination: &destination,
+                blend: GpuBlendMode::Additive,
+                scissor: None,
+            },
+        )
+        .expect("hardware additive output");
+    for pixel in additive.pixels().chunks_exact(4) {
+        let red = destination_unit[0] + 128.0 / 255.0;
+        assert!((pixel[0] - red).abs() < 0.002, "{} vs {red}", pixel[0]);
+        assert!((pixel[1] - destination_unit[1]).abs() < 0.002);
+        assert!((pixel[2] - destination_unit[2]).abs() < 0.002);
+        assert!(
+            (pixel[3] - 1.0).abs() < 0.002,
+            "{} vs saturated alpha",
+            pixel[3]
+        );
+    }
+}
+
+#[test]
+fn hardware_compositor_reuses_its_target_across_destinations() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform vec4 tint; void main() { gl_FragColor = tint; }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let tint = program.uniform_index("tint").unwrap();
+    program
+        .set_uniform(tint, UniformValue::FloatVector(vec![1.0, 0.0, 0.0, 0.5]))
+        .unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let mut compositor = GpuCompositor::new(4, 4).expect("reusable hardware compositor");
+    assert_eq!((compositor.width(), compositor.height()), (4, 4));
+    for destination in [
+        [32_u8, 64, 96, 255].repeat(16),
+        [200, 100, 50, 255].repeat(16),
+    ] {
+        let frame = compositor
+            .render(
+                &program,
+                &vertices,
+                &HashMap::new(),
+                GpuComposition {
+                    destination: &destination,
+                    blend: GpuBlendMode::SourceOver,
+                    scissor: None,
+                },
+            )
+            .expect("reused target frame");
+        for (pixel, destination) in frame
+            .pixels()
+            .chunks_exact(4)
+            .zip(destination.chunks_exact(4))
+        {
+            let red = 0.5 + f32::from(destination[0]) / 255.0 * 0.5;
+            let green = f32::from(destination[1]) / 255.0 * 0.5;
+            let blue = f32::from(destination[2]) / 255.0 * 0.5;
+            for (actual, expected) in pixel.iter().zip([red, green, blue, 1.0]) {
+                assert!((actual - expected).abs() < 0.003, "{actual} vs {expected}");
+            }
+        }
+    }
+}
+
+#[test]
+fn hardware_pipeline_cache_is_shared_across_identical_programs() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; void main() { gl_FragColor = vec4(0.137, 0.271, 0.409, 1.0); }",
+    )
+    .unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let first = Program::link(&vertex, &fragment, &[]).unwrap();
+    let first_pipeline = gpu_pipeline_identity(&first).expect("first compiled pipeline");
+    let first_frame = first
+        .render_gpu(&vertices, &HashMap::new(), 3, 2)
+        .expect("first cached pipeline output");
+
+    let second = Program::link(&vertex, &fragment, &[]).unwrap();
+    let second_pipeline = gpu_pipeline_identity(&second).expect("second compiled pipeline");
+    assert_eq!(first_pipeline, second_pipeline);
+    let second_frame = second
+        .render_gpu(&vertices, &HashMap::new(), 3, 2)
+        .expect("shared cached pipeline output");
+    assert_eq!(first_frame.pixels(), second_frame.pixels());
+    for pixel in second_frame.pixels().chunks_exact(4) {
+        for (actual, expected) in pixel.iter().zip([0.137, 0.271, 0.409, 1.0]) {
+            assert!((actual - expected).abs() < 0.002, "{actual} vs {expected}");
+        }
+    }
+}
+
+#[test]
+fn hardware_composite_session_batches_ordered_uniform_snapshots() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform vec4 tint; void main() { gl_FragColor = tint; }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let tint = program.uniform_index("tint").unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    let destination = [32_u8, 64, 96, 255].repeat(16);
+    let mut session = GpuCompositeSession::new(4, 4, &destination).expect("GPU composite session");
+    assert_eq!(
+        (session.width(), session.height(), session.draw_count()),
+        (4, 4, 0)
+    );
+    program
+        .set_uniform(
+            tint,
+            UniformValue::FloatVector(vec![1.0, 0.0, 0.0, 128.0 / 255.0]),
+        )
+        .unwrap();
+    assert!(session.push(
+        &program,
+        &vertices,
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None
+    ));
+    program
+        .set_uniform(
+            tint,
+            UniformValue::FloatVector(vec![0.0, 0.0, 1.0, 64.0 / 255.0]),
+        )
+        .unwrap();
+    assert!(session.push(
+        &program,
+        &vertices,
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None
+    ));
+    assert_eq!(session.draw_count(), 2);
+    let frame = session.finish().expect("batched session frame");
+    for pixel in frame.pixels().chunks_exact(4) {
+        for (actual, expected) in
+            pixel
+                .iter()
+                .zip([108.0 / 255.0, 24.0 / 255.0, 100.0 / 255.0, 1.0])
+        {
+            assert!((actual - expected).abs() < 0.003, "{actual} vs {expected}");
+        }
+    }
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn hardware_composite_session_retains_depth_between_ordered_draws() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec3 position; void main() { gl_Position = vec4(position, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform vec4 tint; void main() { gl_FragColor = tint; }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let tint = program.uniform_index("tint").unwrap();
+    let triangle = |depth: f32| {
+        [[-1.0, -1.0, depth], [3.0, -1.0, depth], [-1.0, 3.0, depth]].map(|[x, y, depth]| {
+            VertexOutput {
+                clip_position: [x, y, depth, 1.0],
+                varyings: Vec::new(),
+            }
+        })
+    };
+    let destination = [32_u8, 64, 96, 255].repeat(16);
+    let initial_depth = vec![0.5_f32; 16];
+
+    let mut session = GpuCompositeSession::new_with_depth(4, 4, &destination, Some(&initial_depth))
+        .expect("depth-seeded GPU composite session");
+    program
+        .set_uniform(tint, UniformValue::FloatVector(vec![1.0, 0.0, 0.0, 1.0]))
+        .unwrap();
+    assert!(session.push_with_depth(
+        &program,
+        &triangle(-0.6),
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState {
+            compare: GpuCompareFunction::Less,
+            write: true,
+        },
+    ));
+    program
+        .set_uniform(tint, UniformValue::FloatVector(vec![0.0, 1.0, 0.0, 1.0]))
+        .unwrap();
+    assert!(session.push_with_depth(
+        &program,
+        &triangle(-0.4),
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState {
+            compare: GpuCompareFunction::Less,
+            write: true,
+        },
+    ));
+    let frame = session.finish().expect("depth-tested session frame");
+    assert_eq!(frame.pixels(), &[1.0, 0.0, 0.0, 1.0].repeat(16));
+    assert!(
+        frame
+            .depths()
+            .iter()
+            .all(|depth| (*depth - 0.2).abs() < 1.0e-4)
+    );
+
+    let mut session = GpuCompositeSession::new_with_depth(4, 4, &destination, Some(&initial_depth))
+        .expect("read-only depth GPU composite session");
+    program
+        .set_uniform(tint, UniformValue::FloatVector(vec![1.0, 0.0, 0.0, 1.0]))
+        .unwrap();
+    assert!(session.push_with_depth(
+        &program,
+        &triangle(-0.6),
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState {
+            compare: GpuCompareFunction::Less,
+            write: false,
+        },
+    ));
+    program
+        .set_uniform(tint, UniformValue::FloatVector(vec![0.0, 1.0, 0.0, 1.0]))
+        .unwrap();
+    assert!(session.push_with_depth(
+        &program,
+        &triangle(-0.4),
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState {
+            compare: GpuCompareFunction::Less,
+            write: false,
+        },
+    ));
+    let frame = session.finish().expect("read-only depth session frame");
+    assert_eq!(frame.pixels(), &[0.0, 1.0, 0.0, 1.0].repeat(16));
+    assert!(
+        frame
+            .depths()
+            .iter()
+            .all(|depth| (*depth - 0.5).abs() < 1.0e-4)
+    );
+
+    let mut session =
+        GpuCompositeSession::new(4, 4, &destination).expect("cleared-depth GPU composite session");
+    program
+        .set_uniform(tint, UniformValue::FloatVector(vec![1.0, 0.0, 0.0, 1.0]))
+        .unwrap();
+    assert!(session.push_with_depth(
+        &program,
+        &triangle(-0.6),
+        &HashMap::new(),
+        GpuBlendMode::SourceOver,
+        None,
+        GpuDepthState {
+            compare: GpuCompareFunction::Less,
+            write: true,
+        },
+    ));
+    let frame = session.finish().expect("cleared-depth session frame");
+    assert_eq!(frame.pixels(), &[1.0, 0.0, 0.0, 1.0].repeat(16));
+}
+
+#[test]
+fn hardware_composite_session_applies_premultiplied_and_multiplicative_factors() {
+    if gpu_adapter().is_none() {
+        return;
+    }
+    let vertex = Shader::compile(
+        ShaderStage::Vertex,
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+    )
+    .unwrap();
+    let fragment = Shader::compile(
+        ShaderStage::Fragment,
+        "precision highp float; uniform vec4 tint; void main() { gl_FragColor = tint; }",
+    )
+    .unwrap();
+    let mut program = Program::link(&vertex, &fragment, &[]).unwrap();
+    let tint = program.uniform_index("tint").unwrap();
+    let vertices = [
+        [-1.0, -1.0, 0.0, 1.0],
+        [3.0, -1.0, 0.0, 1.0],
+        [-1.0, 3.0, 0.0, 1.0],
+    ]
+    .map(|clip_position| VertexOutput {
+        clip_position,
+        varyings: Vec::new(),
+    });
+    for (mode, destination, source, expected) in [
+        (
+            GpuBlendMode::Multiply,
+            [200_u8, 100, 50, 255],
+            [128.0, 64.0, 255.0, 255.0],
+            [100_u8, 25, 50, 255],
+        ),
+        (
+            GpuBlendMode::PremultipliedAdditive,
+            [32_u8, 64, 96, 128],
+            [64.0, 32.0, 16.0, 128.0],
+            [96_u8, 96, 112, 255],
+        ),
+    ] {
+        program
+            .set_uniform(
+                tint,
+                UniformValue::FloatVector(source.into_iter().map(|value| value / 255.0).collect()),
+            )
+            .unwrap();
+        let destination = destination.repeat(16);
+        let mut session =
+            GpuCompositeSession::new(4, 4, &destination).expect("factor blend GPU session");
+        assert!(session.push(&program, &vertices, &HashMap::new(), mode, None,));
+        let frame = session.finish().expect("factor blend frame");
+        for pixel in frame.pixels().chunks_exact(4) {
+            for (actual, expected) in pixel
+                .iter()
+                .zip(expected.into_iter().map(|value| f32::from(value) / 255.0))
+            {
+                assert!(
+                    (actual - expected).abs() < 0.005,
+                    "{mode:?}: {actual} vs {expected}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

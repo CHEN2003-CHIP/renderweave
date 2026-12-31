@@ -22,7 +22,10 @@
     "bottom-up GL storage for framebuffer color and depth, including clear, depth-tested GLSL draw, and readPixels",
     "constant-length sampler2D arrays lowered to separate Naga texture and sampler bindings",
     "sampler helper parameters lowered to explicit texture and sampler argument pairs",
-    "matrix uniform arrays reflected and uploaded as flat column-major WebGL values"
+    "matrix uniform arrays reflected and uploaded as flat column-major WebGL values",
+    "hardware WebGPU/Vulkan depth-tested multi-triangle passes on full-viewport opaque framebuffers",
+    "GPU-copy uniform normalization pads 24-byte struct-array elements to a validated 32-byte stride and realigns following fields",
+    "GPU-copy interpolation defaults explicitly select center sampling where vertex WGSL uses it"
   ],
   "correctness_fixes": [
     "Naga MathFunction::Step consumes edge before value; the interpreter had these operands reversed",
@@ -58,22 +61,23 @@
   },
   "gates": {
     "webgl_framebuffer_depth_texture_roundtrip": "passes",
-    "web_runtime_headless": "30/30",
+    "web_runtime_headless": "31/31",
     "real_three_scenarios": 12,
     "real_three_cpu": "12/12",
-    "real_three_with_gpu_environment": "12/12; directional shadow currently executes through the CPU framebuffer path",
+    "real_three_with_gpu_environment": "12/12; the offscreen shadow-map pass and the textured receiver both complete on the RTX 4060 Vulkan path under RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1",
     "renderweave_glsl_gpu_feature": {
-      "unit_tests": 7,
+      "unit_tests": 8,
       "hardware_tests": 7,
       "runtime_tests": 23
     }
   },
   "limitations": [
-    "framebuffer GLSL draws currently take the CPU interpreter path; GPU offscreen execution is not yet admitted",
+    "hardware offscreen execution currently admits full-viewport opaque depth-tested geometry without blend or stencil; other framebuffer states retain the CPU path",
     "framebuffer stencil attachments, color renderbuffer attachments, multisampling, and depth textures are not implemented",
     "sampler arrays are expanded up to eight constant elements and require compile-time constant indices",
-    "matrix uniform arrays currently use the CPU uniform path and are not packed by the GPU backend",
+    "vertex-stage GLSL still executes on the deterministic Rust path; matrix-array uniforms consumed only by that stage do not need GPU packing",
     "shadow maps from point lights, spot lights, VSM, cascades, and comparison samplers are not yet part of the verified corpus"
   ],
-  "status": "directional PCF shadow maps admitted through the Rust CPU framebuffer path; hardware shadow execution remains open"
+  "hardware_benchmark": "docs/results/three-shadow-gpu-benchmark.json",
+  "status": "directional PCF shadow map, Lambert shadow receiver and projected caster pass execute through the Rust GPU offscreen path; other shadow variants remain open"
 }

@@ -36,6 +36,16 @@ impl ScriptedWebDocument {
         Self::new_with_base(source, options, None)
     }
 
+    /// Creates a document from in-memory HTML while resolving relative local scripts and
+    /// images against `base_dir`.
+    pub fn new_with_base_dir(
+        source: &str,
+        options: WebRenderOptions,
+        base_dir: Option<&Path>,
+    ) -> Result<Self, WebRenderError> {
+        Self::new_with_base(source, options, base_dir)
+    }
+
     /// Reads an HTML file, runs its classic scripts and resolves relative `<script src>`
     /// paths from the file's directory.
     pub fn from_file(
@@ -595,6 +605,102 @@ impl ScriptedWebDocument {
                         .map_or(-1, |surface| surface.stroke_gradient_id())
                 })?,
             )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_create_pattern_canvas",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, source: i64, repetition: String| -> i64 {
+                        let web = state.borrow();
+                        let (Some(destination), Some(source)) =
+                            (web.canvas_surface(handle), web.canvas_surface(source))
+                        else {
+                            return -1;
+                        };
+                        destination.create_pattern_from_canvas(&source, &repetition)
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_create_pattern_image",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, image_id: u32, repetition: String| -> i64 {
+                        if repetition != "repeat" {
+                            return -2;
+                        }
+                        let web = state.borrow();
+                        let Some(surface) = web.canvas_surface(handle) else {
+                            return -1;
+                        };
+                        let Some((width, height, pixels)) = web.decoded_image(image_id) else {
+                            return -1;
+                        };
+                        surface.create_pattern_from_premultiplied(
+                            width,
+                            height,
+                            pixels.as_ref().clone(),
+                        )
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_pattern_set_transform",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, pattern: u32, values: Vec<f32>| -> bool {
+                        let Ok(matrix): Result<[f32; 6], _> = values.try_into() else {
+                            return false;
+                        };
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| surface.set_pattern_transform(pattern, matrix))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_fill_pattern",
+                Function::new(context.clone(), move |handle: i64, pattern: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_fill_pattern(pattern))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_set_stroke_pattern",
+                Function::new(context.clone(), move |handle: i64, pattern: u32| -> bool {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .is_some_and(|surface| surface.set_stroke_pattern(pattern))
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_fill_pattern_id",
+                Function::new(context.clone(), move |handle: i64| -> i64 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(-1, |surface| surface.fill_pattern_id())
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_stroke_pattern_id",
+                Function::new(context.clone(), move |handle: i64| -> i64 {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or(-1, |surface| surface.stroke_pattern_id())
+                })?,
+            )?;
 
             let state = Rc::clone(&web);
             globals.set(
@@ -804,6 +910,8 @@ impl ScriptedWebDocument {
                     anticlockwise != 0.0
                 )
             );
+            canvas_f32!("__rw_canvas_arc_to", |s, x1, y1, x2, y2, radius| s
+                .arc_to(x1, y1, x2, y2, radius));
             let state = Rc::clone(&web);
             globals.set(
                 "__rw_canvas_ellipse",
@@ -838,6 +946,27 @@ impl ScriptedWebDocument {
                             })
                     },
                 )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_png",
+                Function::new(context.clone(), move |handle: i64| -> Vec<u8> {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .and_then(|surface| surface.encode_png())
+                        .unwrap_or_default()
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_png_data_url",
+                Function::new(context.clone(), move |handle: i64| -> String {
+                    state
+                        .borrow()
+                        .canvas_surface(handle)
+                        .map_or_else(|| "data:,".to_owned(), |surface| surface.png_data_url())
+                })?,
             )?;
             let state = Rc::clone(&web);
             globals.set(
@@ -878,6 +1007,19 @@ impl ScriptedWebDocument {
                             .borrow()
                             .canvas_surface(handle)
                             .map_or(1, |surface| surface.fill_text(&text, x, y))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_canvas_stroke_text",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, text: String, x: f32, y: f32| -> u8 {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .map_or(1, |surface| surface.stroke_text(&text, x, y))
                     },
                 )?,
             )?;
@@ -1176,6 +1318,31 @@ impl ScriptedWebDocument {
                             .borrow()
                             .canvas_surface(handle)
                             .is_some_and(|surface| surface.webgl_blend_func(source, destination))
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_webgl_blend_func_separate",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64,
+                          source_rgb: u32,
+                          destination_rgb: u32,
+                          source_alpha: u32,
+                          destination_alpha: u32|
+                          -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_blend_func_separate(
+                                    source_rgb,
+                                    destination_rgb,
+                                    source_alpha,
+                                    destination_alpha,
+                                )
+                            })
                     },
                 )?,
             )?;

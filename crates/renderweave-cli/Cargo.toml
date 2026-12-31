@@ -17,6 +17,8 @@ renderweave-cache = { path = "../renderweave-cache" }
 renderweave-html = { path = "../renderweave-html" }
 renderweave-encode = { path = "../renderweave-encode" }
 renderweave-agent = { path = "../renderweave-agent" }
+renderweave-web = { path = "../renderweave-web" }
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
 schemars.workspace = true
 clap.workspace = true
 serde_json.workspace = true

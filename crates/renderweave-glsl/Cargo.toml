@@ -8,7 +8,7 @@ license.workspace = true
 
 [features]
 default = []
-gpu = ["dep:half", "dep:pollster", "dep:wgpu"]
+gpu = ["dep:half", "dep:pollster", "dep:sha2", "dep:wgpu"]
 
 [dependencies]
 naga.workspace = true
@@ -17,6 +17,7 @@ thiserror.workspace = true
 wgpu = { workspace = true, optional = true }
 pollster = { workspace = true, optional = true }
 half = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -1,0 +1,42 @@
+{
+  "benchmark": "web-video-workers-v1",
+  "generated_at": "2026-12-31T14:38:16.6708515Z",
+  "environment": {
+    "platform": "win32 x64",
+    "fixture": "fixtures/web/parallel-test.html",
+    "width": 160,
+    "height": 100,
+    "frames": 60,
+    "fps": 10,
+    "workers_compared": [
+      1,
+      4
+    ],
+    "ffmpeg": "9.1 essentials",
+    "preset": "ultrafast",
+    "crf": 18
+  },
+  "serial_ms": [
+    119,
+    76,
+    78
+  ],
+  "parallel_ms": [
+    64,
+    65,
+    67
+  ],
+  "serial_median_ms": 78,
+  "parallel_median_ms": 65,
+  "speedup": 1.2,
+  "bytes": 3934,
+  "sha256": "9c2d3cd4cb64ce169b64c0ef2bfd6215975592d09f420d0b922ae4779b439883",
+  "mp4_sha_equal": true,
+  "ffprobe": {
+    "codec_name": "h264",
+    "width": 160,
+    "height": 100,
+    "nb_read_frames": 60
+  },
+  "note": "elapsed_ms includes document initialization, rendering and FFmpeg encode; each sample is a fresh CLI process."
+}

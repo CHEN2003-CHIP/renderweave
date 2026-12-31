@@ -47,12 +47,158 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   lit NormalMap now agrees between CPU and GPU within one channel level on every frame.
   Its 160x90 final frame reaches 48.315 / 48.303 dB against the Chrome SwiftShader
   screenshot for CPU / GPU+reconcile; the small residual is at coverage boundaries.
-  Directional PCF shadows pass through a Rust CPU framebuffer with an RGBA8 texture,
-  DEPTH_COMPONENT16 renderbuffer, constant sampler arrays, matrix-array uniforms and
-  corrected step operand order. The deterministic 160x90 final frame matches Chrome's
-  SwiftShader screenshot at zero differing pixels. This adds the twelfth real Three.js
-  scenario through the CPU path; hardware offscreen execution, point/spot/VSM shadows
-  and comparison samplers remain open, and no shadow speedup is claimed.
+  Directional PCF shadows pass through the Rust framebuffer with an RGBA8 texture,
+  DEPTH_COMPONENT16 renderbuffer, constant sampler arrays and matrix-array uniforms. The
+  deterministic 160x90 CPU final frame matches Chrome's SwiftShader screenshot at zero
+  differing pixels. `RW_GPU_FRAGMENTS=1 RW_GPU_RECONCILE=1` now also executes the
+  offscreen shadow map, Lambert receiver and projected caster on hardware. GPU-copy
+  uniform normalization pads a real Three.js 24-byte struct-array stride to 32 bytes
+  and realigns following members without changing CPU IR. On 640x360/three frames,
+  three release pairs measured 37,145.253 ms CPU versus 761.969 ms GPU+reconcile
+  (48.75x total), warm frames 12,308.124 versus 18.100 ms (680.03x), and at most a
+  one-level channel difference in every final GPU frame. Point/spot/VSM/cascade
+  shadows and native comparison samplers remain open; raw evidence is in
+  `docs/results/three-shadow-gpu-benchmark.json`.
+- Native default-canvas WebGL blending now runs SourceOver and Additive fragment work in
+  lazy wgpu pipelines over an RGBA8 target seeded from premultiplied canvas bytes.
+  `blendFuncSeparate` accepts the exact Three.js normal/additive tuples while rejecting
+  unsupported factors. A real 12-card transparent Standard PBR fixture (24 triangles)
+  measured, over three paired 640x360/three-frame release runs, 40,708.601 ms CPU versus
+  1,306.414 ms GPU (31.16x total) and 14,870.444 versus 192.342 ms warm frames (77.31x).
+  GPU shading covers interiors; a 0.05-pixel CPU edge coordinator gives a maximum
+  two-level channel difference with no outliers above two, while the fast path remains
+  explicitly non-byte-identical. Simple-material small frames can regress on transfer
+  overhead, and reconciled mode retains the CPU compositor. `GpuCompositor` now retains
+  its RGBA8 color/depth target allocation across sequential draws. A 160x90/15-frame
+  basic-material probe measured warm GPU frames at 17.822 ms versus 22.417 ms CPU
+  (1.26x), while first-frame pipeline construction kept total time at 983.046 ms GPU
+  versus 374.009 ms CPU; steady-state reuse does not make short jobs faster. Evidence is
+  in `docs/results/three-native-blend-benchmark.json` and
+  `docs/results/three-native-blend-basic-benchmark.json`.
+- A bounded process-local compiled-pipeline cache now shares `Arc<GpuPipeline>` values
+  across independent Programs and documents, keyed by SHA-256 of normalized Naga IR.
+  Three processes each created five fresh DOM/WebGL documents and observed one miss plus
+  four hits. PBR first-frame median fell from 892.809 ms on the first document to 230.362
+  ms after cache hits (3.88x); basic material fell from 674.075 to 33.930 ms (19.87x),
+  becoming 1.12x faster than the CPU repeat frame at 37.881 ms. PBR hashes remained
+  identical across all documents and processes. The 64-entry FIFO cache is process and
+  adapter local; durable cross-process cache remains open because wgpu's pre-populated
+  persistent-cache API requires unsafe code. Evidence is in
+  `docs/results/three-pipeline-cache-benchmark.json`.
+- Opt-in resident-target batching now defers intermediate readbacks for consecutive native
+  blends, snapshots per-draw Program/texture state and replays the full ordered CPU suffix
+  only for contour-candidate pixels. On 640x360 transparent PBR, three paired runs measured
+  30,488.768 ms CPU versus 957.724 ms GPU (31.83x total) and 10,212.874 versus 94.241 ms
+  warm frames (108.37x). GPU warm time improved about 2.04x over the per-draw target-reuse
+  result, with maximum final-frame channel difference two and no channel above two.
+  Basic-material warm frames improved to 7.487 versus 22.455 ms CPU (3.00x), while cold
+  pipeline construction still loses on 15-frame total time. `RW_GPU_DEFER_BLEND=1` remains
+  explicit; evidence is in `docs/results/three-deferred-blend-benchmark.json`.
+- Resident native blending now also covers opaque RGBA8 texture framebuffers through
+  bottom/top row conversion, forced flushes on framebuffer dependency and GPU textured
+  presentation. A transparent-PBR RenderTarget scene measured 31,277.549 ms CPU versus
+  1,035.982 ms GPU (30.19x total) and 10,388.415 versus 108.580 ms warm frames (95.68x).
+  Final-frame maximum channel difference is six levels with mean absolute RGB difference
+  0.070880 after FBO quantization/sampling; transparent attachments, depth/stencil blends
+  and other formats remain open. Evidence is in
+  `docs/results/three-deferred-fbo-benchmark.json`.
+- Scripted Web Runtime rendering is available through the product CLI
+  `rweave render-web-preview` and MCP `render_web_preview`. Both write a decoded PNG and
+  compact receipt; release tests exercise the actual binaries. A GPU Three.js smoke
+  produced a 4,099-byte 160x90 PNG, and one full JSON-RPC request plus receipt measures
+  292 bytes / 98 `cl100k_base` payload tokens. Evidence is in
+  `docs/results/web-preview-tool.md`.
+- `rweave render-web` and MCP `render_web` stream the same scripted runtime to H.264 MP4
+  through the shared `encode_rgba_frames` boundary. Independent page workers may sample
+  absolute frames concurrently and the encoder restores index order. A light 60-frame
+  three-pair test measured 78 ms with one worker versus 65 ms with four (1.20x), with
+  byte-identical MP4 SHA-256 and 60 decoded H.264 frames. A release GPU Three.js smoke produced
+  a 4,776-byte, four-frame, 160x90, 10 fps H.264 file decoded by `ffprobe`; one complete
+  two-worker tool request plus receipt measures 374 bytes / 119 `cl100k_base` tokens.
+  Evidence is in `docs/results/web-video-tool.md` and `docs/results/web-video-workers.json`.
+- Optional verified RGBA8 frame checkpoints (`--cache-dir` / MCP `cache_dir`) resume
+  rendering after a restart. The 60-frame workers fixture measured 89 -> 71 ms warm
+  (1.25x, 60 hits/0 misses); a scripted GPU PBR 4-frame job measured 914 -> 81 ms
+  (11.28x, 4 hits/0 misses) with identical cold/warm MP4 hashes. Corrupt entries fail
+  checksum checks and are repaired. This resumes frames before encoding, not a killed
+  FFmpeg process; evidence is in `docs/results/web-video-checkpoints.json`.
+- The same cache directory now stores verified completed MP4 artifacts plus SHA-256
+  sidecars keyed by page/frame inputs and encoder configuration. Cold to artifact-warm
+  medians measured 91 -> 2 ms on the 60-frame page (45.5x) and 935 -> 2 ms on the GPU PBR
+  job (467.5x), with identical cold/warm bytes. Artifact hits are reported separately
+  from frame hits; raw data is in `docs/results/web-video-artifact-cache.json`.
+  Artifact checksum/copy uses streaming 64 KiB buffers, and generic RGBA checkpoints now
+  default to a cross-worker LRU budget of 100,000 entries / 8 GiB with tested eviction.
+  Completed artifacts have a separate 256-file / 32 GiB age-ordered budget that removes
+  paired sidecars while protecting the active key.
+- Opt-in resident GPU blending now preserves `Depth32Float` across ordered transparent
+  draws. Initial depth is cleared or seeded through a depth-only render pass, every draw
+  snapshots a WebGL comparison function and depth-write flag, CPU contour replay follows
+  the same ordered depth rules, and hardware depth returns to the canvas. Three paired
+  640x360 Standard-PBR runs with `depthTest: true` measured 30,082.090 ms CPU versus
+  1,030.330 ms deferred GPU (29.20x total) and 10,035.090 versus 97.408 ms warm frames
+  (103.02x), with maximum channel difference two and the same GPU hash as the depth-free
+  capture. A depth-write smoke measured maximum difference one. Stencil, depth textures,
+  partial masks and asynchronous GPU queues remain open. Evidence is in
+  `docs/results/three-depth-native-blend-benchmark.md`; token accounting is unchanged.
+- Offscreen RGBA8 framebuffers with `DEPTH_COMPONENT16` renderbuffers now enter the same
+  resident depth batch. Bottom-first renderbuffer rows are reversed into a top-down seed
+  and synchronized back for later CPU draws; framebuffers without depth ignore depth state
+  as WebGL requires. Three paired 640x360 depth-writing Standard-PBR RenderTarget runs
+  measured 31,757.107 ms CPU versus 1,059.729 ms deferred GPU (29.97x total) and
+  10,574.704 versus 101.625 ms warm frames (104.06x), with maximum channel difference six
+  after RenderTarget sampling. A GPU-write-to-CPU-continuation probe produced identical
+  CPU/GPU hashes and zero differing pixels. Evidence is in
+  `docs/results/three-depth-fbo-benchmark.md`; token accounting is unchanged.
+- WebGL fixed-function blending now passes all four RGB/alpha factors through the DOM
+  bridge and evaluates them in one CPU/GPU factor model. Source-over/additive straight and
+  premultiplied forms, Multiply, premultiplied Multiply, Screen and Subtractive are
+  admitted. Three paired 640x360 Screen-blended Standard-PBR runs measured 40,720.461 ms
+  CPU versus 1,076.406 ms deferred GPU (37.83x total) and 14,693.675 versus 99.590 ms warm
+  frames (147.54x); maximum channel difference was one and 6,813 pixels differed. All 13
+  release GPU tests pass, including exact Multiply and premultiplied-Additive factors.
+  Evidence is in `docs/results/three-screen-blend-benchmark.md`; token accounting is unchanged.
+- Canvas2D `drawImage` accepts the standard 3-, 5- and 9-argument overloads. The source
+  rectangle maps through one affine transform and shares antialiasing, smoothing,
+  transform/clip, global alpha and blend state with existing full-source draws for both
+  canvases and decoded images. The deterministic WebRuntime headless suite passes 33/33,
+  including direct rendered-frame crop/size assertions. Evidence is in
+  `docs/results/canvas-draw-image-crop.md`; this is coverage rather than a new performance
+  or token claim.
+- Canvas2D supports concentric radial gradients with `r0 > 0` by remapping color-stop
+  positions from the `[r0,r1]` annulus into TinySkia's `[0,r1]` radial parameter. `arcTo`
+  now computes tangent distance, center, start angle and oriented sweep and emits cubic
+  Bézier segments. Negative radii throw `IndexSizeError`; degenerate corners become lines.
+  The deterministic WebRuntime headless suite passes 34/34, including inner/mid/outer
+  annulus pixels and a four-arc rounded rectangle. Off-center non-zero-inner-radius conics
+  remain explicit errors. Evidence is in `docs/results/canvas-radial-arcto.md`; token
+  accounting is unchanged.
+- Canvas2D `strokeText` now builds real glyph contours from the cached system font bytes
+  with `ttf-parser`, reusing Fontdue advances/kerning/alignment and TinySkia path stroke
+  state. Solid red and red-to-blue gradient outlined text pass direct rendered-frame
+  assertions, including bounds and invalid-coordinate errors. The deterministic
+  WebRuntime headless suite passes 35/35. Evidence is in
+  `docs/results/canvas-stroke-text.md`; this is visual coverage without a new release
+  performance or token claim.
+- Gradient-filled `fillText` now uses the shared vector glyph outline builder and
+  TinySkia `fill_path`; solid fills remain on the cached Fontdue coverage-bitmap path.
+  A rendered red-to-blue gradient headline produces both red- and blue-dominant ranges,
+  and the deterministic WebRuntime headless suite remains 35/35. Evidence is in
+  `docs/results/canvas-gradient-fill-text.md`; no new release performance or token claim.
+- Canvas2D `createPattern` creates an owned premultiplied snapshot from a Canvas or decoded
+  Image and paints it through TinySkia with `SpreadMode::Repeat`, current smoothing and
+  global alpha. Pattern paint identity survives save/restore and can fill paths, strokes
+  and text. Four-quadrant pixel tiling and source-mutation snapshot behavior are asserted;
+  the deterministic WebRuntime headless suite passes 36/36. `CanvasPattern.setTransform`
+  now applies finite affine pattern matrices, with translated and 2x-scaled tiles checked
+  in rendered frames. Other spread modes remain explicit gaps. Evidence is in
+  `docs/results/canvas-repeating-pattern.md`; no new performance or token claim.
+- Canvas `toDataURL` and asynchronous `toBlob` now export deterministic PNG payloads,
+  unpremultiplying the internal RGBA8 buffer before encoding. Semi-transparent pixel data
+  roundtrips through the runtime Image loader, and Blob payloads are checked for size,
+  MIME type and PNG signature. Unsupported MIME types return explicit null/`data:,`
+  fallbacks. The deterministic WebRuntime headless suite passes 37/37. Evidence is in
+  `docs/results/canvas-png-export.md`; no new performance or token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer
@@ -91,9 +237,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
    visual/codec quality, then add the pinned Chromium backend itself.
 8. Extend the matched MP4 TCO gate to multi-file, long and media-heavy compositions and
    quality-normalized encoder settings; retain both cross-model result sets.
-9. Connect GPU batch submission to WebRuntime state snapshots and deferred reconciliation,
-   then extend the fragment prototype with broader conformance, persistent resources that
-   beat reallocation, native GPU stencil and dedicated VRAM metrics.
+9. Extend the depth-aware resident GPU path with native stencil, depth attachments for
+   offscreen targets, broader blend/mask states, asynchronous overlap and dedicated VRAM
+   metrics; retain the CPU oracle and bounded visual-difference evidence for every slice.
 
 ## Quality contract
 

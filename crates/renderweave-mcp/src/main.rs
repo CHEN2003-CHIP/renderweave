@@ -10,6 +10,9 @@ use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html, parse_color};
 use renderweave_ir::Scene;
+use renderweave_web::{
+    ScriptedWebDocument, WebRenderOptions, WebVideoRequest, encode_scripted_web,
+};
 use serde_json::{Value, json};
 
 fn main() -> io::Result<()> {
@@ -157,6 +160,16 @@ fn tools_list() -> Value {
                 "name":"render_html",
                 "description":"Compile supported HTML/CSS in memory and encode directly to H.264 MP4 without an intermediate scene file.",
                 "inputSchema":{"type":"object","properties":{"input_path":{"type":"string"},"output_path":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"},"fps":{"type":"integer"},"duration_us":{"type":"integer"},"background":{"type":"string"},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51},"audio":{"type":"string"}},"required":["input_path","output_path"],"additionalProperties":false}
+            },
+            {
+                "name":"render_web_preview",
+                "description":"Render one scripted Web/Three.js page at an explicit time to PNG using the Rust Web Runtime. Returns dimensions, time, bytes, elapsed milliseconds and a pixel hash.",
+                "inputSchema":{"type":"object","properties":{"input_path":{"type":"string"},"output_path":{"type":"string"},"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1},"time":{"type":"number","minimum":0}},"required":["input_path","output_path"],"additionalProperties":false}
+            },
+            {
+                "name":"render_web",
+                "description":"Render a scripted Web/Three.js page to H.264 MP4. The page may expose __rw_set_time(seconds) to advance JavaScript state; CSS time is always sampled explicitly.",
+                "inputSchema":{"type":"object","properties":{"input_path":{"type":"string"},"output_path":{"type":"string"},"width":{"type":"integer","minimum":2},"height":{"type":"integer","minimum":2},"fps":{"type":"integer","minimum":1},"frames":{"type":"integer","minimum":1},"workers":{"type":"integer","minimum":1},"ffmpeg":{"type":"string"},"preset":{"type":"string"},"crf":{"type":"integer","minimum":0,"maximum":51},"audio":{"type":"string"},"cache_dir":{"type":"string"},"chunk_frames":{"type":"integer","minimum":1}},"required":["input_path","output_path"],"additionalProperties":false}
             }
         ]
     })
@@ -178,6 +191,8 @@ fn call_tool(params: &Value) -> Value {
         "render_scene" => render_scene(&arguments),
         "render_preview" => render_preview(&arguments),
         "render_html" => render_html(&arguments),
+        "render_web_preview" => render_web_preview(&arguments),
+        "render_web" => render_web(&arguments),
         other => Err(format!("unknown tool: {other}")),
     };
     match result {
@@ -271,6 +286,176 @@ fn render_preview(arguments: &Value) -> Result<String, String> {
     .to_string())
 }
 
+fn render_web_preview(arguments: &Value) -> Result<String, String> {
+    let input = checked_input(required_string(arguments, "input_path")?)?;
+    let output = checked_output(required_string(arguments, "output_path")?)?;
+    let width = u32::try_from(
+        arguments
+            .get("width")
+            .and_then(Value::as_u64)
+            .unwrap_or(1280),
+    )
+    .map_err(|_| "width is too large".to_owned())?;
+    let height = u32::try_from(
+        arguments
+            .get("height")
+            .and_then(Value::as_u64)
+            .unwrap_or(720),
+    )
+    .map_err(|_| "height is too large".to_owned())?;
+    let time = arguments.get("time").and_then(Value::as_f64).unwrap_or(0.0);
+    let source = fs::read_to_string(&input)
+        .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+    let started = Instant::now();
+    let mut document = ScriptedWebDocument::new_with_base_dir(
+        &source,
+        WebRenderOptions { width, height },
+        input.parent(),
+    )
+    .map_err(|error| error.to_string())?;
+    let frame = document
+        .render_at_time(time)
+        .map_err(|error| error.to_string())?;
+    image::save_buffer_with_format(
+        &output,
+        frame.pixels(),
+        frame.width(),
+        frame.height(),
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+    let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let bytes = fs::metadata(&output)
+        .map_err(|error| format!("cannot inspect {}: {error}", output.display()))?
+        .len();
+    Ok(json!({
+        "width":frame.width(),"height":frame.height(),"time":time,
+        "bytes":bytes,"elapsed_ms":elapsed_ms,
+        "pixel_hash_fnv64":format!("{:016x}",frame_hash(&frame))
+    })
+    .to_string())
+}
+
+fn frame_hash(frame: &renderweave_web::WebFrame) -> u64 {
+    frame
+        .pixels()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+}
+
+fn render_web(arguments: &Value) -> Result<String, String> {
+    let input = checked_input(required_string(arguments, "input_path")?)?;
+    let output = checked_output(required_string(arguments, "output_path")?)?;
+    let width = u32::try_from(
+        arguments
+            .get("width")
+            .and_then(Value::as_u64)
+            .unwrap_or(1280),
+    )
+    .map_err(|_| "width is too large".to_owned())?;
+    let height = u32::try_from(
+        arguments
+            .get("height")
+            .and_then(Value::as_u64)
+            .unwrap_or(720),
+    )
+    .map_err(|_| "height is too large".to_owned())?;
+    let fps = u32::try_from(arguments.get("fps").and_then(Value::as_u64).unwrap_or(30))
+        .map_err(|_| "fps is too large".to_owned())?;
+    let frames = u32::try_from(
+        arguments
+            .get("frames")
+            .and_then(Value::as_u64)
+            .unwrap_or(30),
+    )
+    .map_err(|_| "frames is too large".to_owned())?;
+    let workers = u32::try_from(
+        arguments
+            .get("workers")
+            .and_then(Value::as_u64)
+            .unwrap_or(1),
+    )
+    .map_err(|_| "workers is too large".to_owned())?;
+    let ffmpeg = arguments
+        .get("ffmpeg")
+        .and_then(Value::as_str)
+        .unwrap_or("ffmpeg");
+    let preset = encode_preset(arguments)?;
+    let crf = u8::try_from(arguments.get("crf").and_then(Value::as_u64).unwrap_or(18))
+        .map_err(|_| "CRF must be within 0..=51".to_owned())?;
+    let audio = arguments
+        .get("audio")
+        .and_then(Value::as_str)
+        .map(checked_input)
+        .transpose()?;
+    let cache_dir = arguments
+        .get("cache_dir")
+        .and_then(Value::as_str)
+        .map(checked_output)
+        .transpose()?;
+    let chunk_frames = arguments
+        .get("chunk_frames")
+        .and_then(Value::as_u64)
+        .map(u32::try_from)
+        .transpose()
+        .map_err(|_| "chunk_frames is too large".to_owned())?;
+    let source = fs::read_to_string(&input)
+        .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+    let started = Instant::now();
+    let report = encode_scripted_web(
+        WebVideoRequest {
+            source: &source,
+            width,
+            height,
+            fps,
+            frames,
+            workers,
+            cache_dir: cache_dir.as_deref(),
+            base_dir: input.parent(),
+            chunk_frames,
+        },
+        &output,
+        &EncodeOptions {
+            ffmpeg: ffmpeg.into(),
+            preset,
+            crf,
+            audio,
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    Ok(json!({
+        "frames":report.encode.frames,"width":width,"height":height,"fps":fps,"workers":workers,
+        "bytes":report.encode.bytes,"elapsed_ms":elapsed_ms,
+        "cache_hits":report.cache_hits,"cache_misses":report.cache_misses,
+        "artifact_cache_hit":report.artifact_cache_hit,
+        "segments_reused":report.segments_reused,"segments_created":report.segments_created
+    })
+    .to_string())
+}
+
+fn encode_preset(arguments: &Value) -> Result<Preset, String> {
+    match arguments
+        .get("preset")
+        .and_then(Value::as_str)
+        .unwrap_or("medium")
+    {
+        "ultrafast" => Ok(Preset::UltraFast),
+        "superfast" => Ok(Preset::SuperFast),
+        "veryfast" => Ok(Preset::VeryFast),
+        "faster" => Ok(Preset::Faster),
+        "fast" => Ok(Preset::Fast),
+        "medium" => Ok(Preset::Medium),
+        "slow" => Ok(Preset::Slow),
+        "slower" => Ok(Preset::Slower),
+        "veryslow" => Ok(Preset::VerySlow),
+        other => Err(format!("unknown preset: {other}")),
+    }
+}
+
 fn render_scene(arguments: &Value) -> Result<String, String> {
     let scene_path = required_string(arguments, "scene_path")?;
     let output_path = required_string(arguments, "output_path")?;
@@ -279,22 +464,7 @@ fn render_scene(arguments: &Value) -> Result<String, String> {
         .get("ffmpeg")
         .and_then(Value::as_str)
         .unwrap_or("ffmpeg");
-    let preset = match arguments
-        .get("preset")
-        .and_then(Value::as_str)
-        .unwrap_or("medium")
-    {
-        "ultrafast" => Preset::UltraFast,
-        "superfast" => Preset::SuperFast,
-        "veryfast" => Preset::VeryFast,
-        "faster" => Preset::Faster,
-        "fast" => Preset::Fast,
-        "medium" => Preset::Medium,
-        "slow" => Preset::Slow,
-        "slower" => Preset::Slower,
-        "veryslow" => Preset::VerySlow,
-        other => return Err(format!("unknown preset: {other}")),
-    };
+    let preset = encode_preset(arguments)?;
     let crf = arguments.get("crf").and_then(Value::as_u64).unwrap_or(18);
     let crf = u8::try_from(crf).map_err(|_| "CRF must be within 0..=51".to_owned())?;
     let audio = arguments

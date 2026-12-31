@@ -19,6 +19,10 @@ const HASH_ITERATIONS: u32 = 2_000;
 const PLAN_ITERATIONS: u32 = 2_000;
 const RENDER_ROUNDS: usize = 7;
 const IMPORT_ITERATIONS: u32 = 2_000;
+const WEB_PREVIEW_REQUEST: &str = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"render_web_preview","arguments":{"input_path":"page.html","output_path":"preview.png","width":160,"height":90,"time":0.2}}}"#;
+const WEB_PREVIEW_RECEIPT: &str = r#"{"bytes":4099,"elapsed_ms":1240,"height":90,"pixel_hash_fnv64":"7c178168a6a0b37f","time":0.2,"width":160}"#;
+const WEB_RENDER_REQUEST: &str = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"render_web","arguments":{"input_path":"page.html","output_path":"video.mp4","width":160,"height":90,"fps":10,"frames":4,"workers":2,"preset":"ultrafast","crf":18}}}"#;
+const WEB_RENDER_RECEIPT: &str = r#"{"artifact_cache_hit":false,"bytes":4776,"cache_hits":0,"cache_misses":0,"elapsed_ms":830,"fps":10,"frames":4,"height":90,"width":160,"workers":2}"#;
 
 #[allow(clippy::too_many_lines)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -71,6 +75,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         + tokenizer.encode_with_special_tokens(&rewritten).len();
     let semantic_tokens = tokenizer.encode_with_special_tokens(patch_json).len()
         + tokenizer.encode_with_special_tokens(&receipt_json).len();
+    let web_preview_tokens = tokenizer
+        .encode_with_special_tokens(WEB_PREVIEW_REQUEST)
+        .len()
+        + tokenizer
+            .encode_with_special_tokens(WEB_PREVIEW_RECEIPT)
+            .len();
+    let web_render_tokens = tokenizer
+        .encode_with_special_tokens(WEB_RENDER_REQUEST)
+        .len()
+        + tokenizer
+            .encode_with_special_tokens(WEB_RENDER_RECEIPT)
+            .len();
     let render = median_duration(RENDER_ROUNDS, || {
         for frame in 0..renderer_scene.frame_count() {
             black_box(render_frame(black_box(&renderer_scene), frame).expect("frame is valid"));
@@ -188,6 +204,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "token_reduction_percent": percent_reduction(full_tokens, semantic_tokens),
             "full_rewrite_bytes": FIXTURE.len() + rewritten.len(),
             "semantic_patch_bytes": patch_json.len() + receipt_json.len(),
+            "web_preview_tool_tokens": web_preview_tokens,
+            "web_preview_tool_bytes": WEB_PREVIEW_REQUEST.len() + WEB_PREVIEW_RECEIPT.len(),
+            "web_render_tool_tokens": web_render_tokens,
+            "web_render_tool_bytes": WEB_RENDER_REQUEST.len() + WEB_RENDER_RECEIPT.len(),
         },
         "reference_raster": {
             "width": renderer_scene.canvas.width,

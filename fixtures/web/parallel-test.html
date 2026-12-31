@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #08121c; overflow: hidden; }
+    #box { position: absolute; top: 20px; left: 8px; width: 24px; height: 24px; background: #22c55e; }
+  </style>
+</head>
+<body>
+  <div id="box"></div>
+  <script>
+    const box = document.getElementById('box');
+    globalThis.__rw_set_time = seconds => {
+      box.style.left = `${8 + Math.round(seconds * 100)}px`;
+      box.style.top = `${20 + Math.round(Math.sin(seconds * 3) * 6)}px`;
+    };
+  </script>
+</body>
+</html>

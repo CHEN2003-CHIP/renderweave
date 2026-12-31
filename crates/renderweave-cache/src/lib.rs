@@ -159,7 +159,231 @@ impl FrameCache {
     }
 }
 
-fn read_frame(path: &Path) -> Result<Option<RgbaFrame>, CacheError> {
+/// Persistent verified RGBA8 frame store addressed by caller-provided SHA-256 keys.
+#[derive(Clone, Debug)]
+pub struct RgbaCache {
+    root: PathBuf,
+    limits: RgbaCacheLimits,
+    index: Arc<Mutex<RgbaCacheIndex>>,
+}
+
+/// Maximum retained entries and compressed bytes for one generic RGBA cache.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RgbaCacheLimits {
+    /// Maximum files retained; zero disables the entry-count limit.
+    pub max_entries: usize,
+    /// Maximum compressed file bytes retained; zero disables the byte limit.
+    pub max_bytes: u64,
+}
+
+impl Default for RgbaCacheLimits {
+    fn default() -> Self {
+        Self {
+            max_entries: 100_000,
+            max_bytes: 8 * 1024 * 1024 * 1024,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct RgbaCacheIndex {
+    entries: HashMap<PathBuf, (u64, u64)>,
+    bytes: u64,
+    clock: u64,
+}
+
+impl RgbaCache {
+    /// Opens or creates a generic RGBA frame cache with default resource limits.
+    pub fn open(root: &Path) -> Result<Self, CacheError> {
+        Self::open_with_limits(root, RgbaCacheLimits::default())
+    }
+
+    /// Opens a cache, scans existing entries and enforces the supplied limits on writes.
+    pub fn open_with_limits(root: &Path, limits: RgbaCacheLimits) -> Result<Self, CacheError> {
+        fs::create_dir_all(root).map_err(|source| CacheError::Io {
+            action: "create RGBA cache directory",
+            path: root.to_owned(),
+            source,
+        })?;
+        let mut index = RgbaCacheIndex::default();
+        scan_cache_entries(root, &mut index)?;
+        Ok(Self {
+            root: root.to_owned(),
+            limits,
+            index: Arc::new(Mutex::new(index)),
+        })
+    }
+
+    /// Loads one verified frame, returning `None` for misses or corrupt entries.
+    pub fn get(
+        &self,
+        key: &str,
+        expected_width: u32,
+        expected_height: u32,
+    ) -> Result<Option<Vec<u8>>, CacheError> {
+        self.validate_key(key)?;
+        let path = self.entry_path(key);
+        let Some((width, height, pixels)) = read_pixels(&path)? else {
+            return Ok(None);
+        };
+        let expected = usize::try_from(expected_width)
+            .ok()
+            .and_then(|width| {
+                usize::try_from(expected_height)
+                    .ok()
+                    .and_then(|height| width.checked_mul(height))
+            })
+            .and_then(|pixels| pixels.checked_mul(4));
+        if width == expected_width && height == expected_height && Some(pixels.len()) == expected {
+            self.touch(&path);
+            Ok(Some(pixels))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Atomically stores a complete RGBA8 frame under a 64-character lowercase hex key.
+    pub fn put(&self, key: &str, width: u32, height: u32, pixels: &[u8]) -> Result<(), CacheError> {
+        self.validate_key(key)?;
+        let expected = usize::try_from(width)
+            .ok()
+            .and_then(|width| {
+                usize::try_from(height)
+                    .ok()
+                    .and_then(|height| width.checked_mul(height))
+            })
+            .and_then(|pixels| pixels.checked_mul(4));
+        if Some(pixels.len()) != expected {
+            return Err(CacheError::Io {
+                action: "validate cached frame",
+                path: self.entry_path(key),
+                source: std::io::Error::new(ErrorKind::InvalidInput, "RGBA frame length mismatch"),
+            });
+        }
+        let path = self.entry_path(key);
+        write_pixels(&path, width, height, pixels)?;
+        self.remember_and_evict(&path);
+        Ok(())
+    }
+
+    fn entry_path(&self, key: &str) -> PathBuf {
+        self.root.join(&key[..2]).join(format!("{key}.rwf"))
+    }
+
+    fn validate_key(&self, key: &str) -> Result<(), CacheError> {
+        if key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Ok(());
+        }
+        Err(CacheError::Io {
+            action: "validate RGBA cache key",
+            path: self.root.clone(),
+            source: std::io::Error::new(
+                ErrorKind::InvalidInput,
+                "key must be 64 hexadecimal characters",
+            ),
+        })
+    }
+
+    fn touch(&self, path: &Path) {
+        let mut index = self
+            .index
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        index.clock = index.clock.wrapping_add(1);
+        let clock = index.clock;
+        if let Some((_, stamp)) = index.entries.get_mut(path) {
+            *stamp = clock;
+        }
+    }
+
+    fn remember_and_evict(&self, path: &Path) {
+        let bytes = fs::metadata(path).map_or(0, |metadata| metadata.len());
+        let mut index = self
+            .index
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        index.clock = index.clock.wrapping_add(1);
+        let clock = index.clock;
+        let previous_bytes = index.entries.get_mut(path).map(|(old_bytes, stamp)| {
+            let previous = *old_bytes;
+            *old_bytes = bytes;
+            *stamp = clock;
+            previous
+        });
+        if let Some(old_bytes) = previous_bytes {
+            index.bytes = index.bytes.saturating_sub(old_bytes).saturating_add(bytes);
+        } else {
+            let stamp = clock;
+            index.entries.insert(path.to_owned(), (bytes, stamp));
+            index.bytes = index.bytes.saturating_add(bytes);
+        }
+        let mut victims = Vec::new();
+        loop {
+            let over_entries =
+                self.limits.max_entries > 0 && index.entries.len() > self.limits.max_entries;
+            let over_bytes = self.limits.max_bytes > 0 && index.bytes > self.limits.max_bytes;
+            if !over_entries && !over_bytes {
+                break;
+            }
+            let Some(oldest) = index
+                .entries
+                .iter()
+                .min_by_key(|(_, (_, stamp))| *stamp)
+                .map(|(path, _)| path.clone())
+            else {
+                break;
+            };
+            if let Some((bytes, _)) = index.entries.remove(&oldest) {
+                index.bytes = index.bytes.saturating_sub(bytes);
+                victims.push(oldest);
+            }
+        }
+        drop(index);
+        for victim in victims {
+            let _ = fs::remove_file(victim);
+        }
+    }
+}
+
+fn scan_cache_entries(root: &Path, index: &mut RgbaCacheIndex) -> Result<(), CacheError> {
+    for shard in fs::read_dir(root).map_err(|source| CacheError::Io {
+        action: "scan RGBA cache",
+        path: root.to_owned(),
+        source,
+    })? {
+        let shard = shard.map_err(|source| CacheError::Io {
+            action: "scan RGBA cache",
+            path: root.to_owned(),
+            source,
+        })?;
+        if !shard.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        for entry in fs::read_dir(shard.path()).map_err(|source| CacheError::Io {
+            action: "scan RGBA cache shard",
+            path: shard.path(),
+            source,
+        })? {
+            let entry = entry.map_err(|source| CacheError::Io {
+                action: "scan RGBA cache shard",
+                path: shard.path(),
+                source,
+            })?;
+            let path = entry.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("rwf") {
+                continue;
+            }
+            let bytes = entry.metadata().map_or(0, |metadata| metadata.len());
+            index.clock = index.clock.wrapping_add(1);
+            let stamp = index.clock;
+            index.entries.insert(path, (bytes, stamp));
+            index.bytes = index.bytes.saturating_add(bytes);
+        }
+    }
+    Ok(())
+}
+
+fn read_pixels(path: &Path) -> Result<Option<(u32, u32, Vec<u8>)>, CacheError> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(source) if source.kind() == ErrorKind::NotFound => return Ok(None),
@@ -205,6 +429,13 @@ fn read_frame(path: &Path) -> Result<Option<RgbaFrame>, CacheError> {
     if expected.as_slice() != &bytes[16..48] {
         return Ok(None);
     }
+    Ok(Some((width, height, pixels)))
+}
+
+fn read_frame(path: &Path) -> Result<Option<RgbaFrame>, CacheError> {
+    let Some((width, height, pixels)) = read_pixels(path)? else {
+        return Ok(None);
+    };
     match RgbaFrame::new(width, height, pixels) {
         Ok(frame) => Ok(Some(frame)),
         Err(RenderError::InvalidPixelLength { .. } | RenderError::AllocationOverflow) => Ok(None),
@@ -212,7 +443,7 @@ fn read_frame(path: &Path) -> Result<Option<RgbaFrame>, CacheError> {
     }
 }
 
-fn write_frame(path: &Path, frame: &RgbaFrame) -> Result<(), CacheError> {
+fn write_pixels(path: &Path, width: u32, height: u32, pixels: &[u8]) -> Result<(), CacheError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|source| CacheError::Io {
             action: "create cache shard",
@@ -233,12 +464,12 @@ fn write_frame(path: &Path, frame: &RgbaFrame) -> Result<(), CacheError> {
         })?;
     let result = (|| -> Result<(), std::io::Error> {
         file.write_all(MAGIC)?;
-        file.write_all(&frame.width().to_le_bytes())?;
-        file.write_all(&frame.height().to_le_bytes())?;
-        file.write_all(&Sha256::digest(frame.pixels()))?;
-        let raw_size = u32::try_from(frame.pixels().len())
+        file.write_all(&width.to_le_bytes())?;
+        file.write_all(&height.to_le_bytes())?;
+        file.write_all(&Sha256::digest(pixels))?;
+        let raw_size = u32::try_from(pixels.len())
             .map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))?;
-        let compressed = lz4_flex::block::compress(frame.pixels());
+        let compressed = lz4_flex::block::compress(pixels);
         file.write_all(&raw_size.to_le_bytes())?;
         file.write_all(&compressed)?;
         file.flush()
@@ -267,4 +498,8 @@ fn write_frame(path: &Path, frame: &RgbaFrame) -> Result<(), CacheError> {
             source,
         }
     })
+}
+
+fn write_frame(path: &Path, frame: &RgbaFrame) -> Result<(), CacheError> {
+    write_pixels(path, frame.width(), frame.height(), frame.pixels())
 }

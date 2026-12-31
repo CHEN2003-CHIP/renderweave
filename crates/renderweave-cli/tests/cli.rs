@@ -124,6 +124,127 @@ fn invalid_input_is_reported_without_a_backtrace_or_panic() {
 }
 
 #[test]
+fn render_web_preview_writes_a_decodable_png_and_compact_receipt() {
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/ordinary.html");
+    let destination = output_path("web-preview").with_extension("png");
+    let output = Command::new(binary())
+        .args([
+            "render-web-preview",
+            "--input",
+            input.to_str().unwrap(),
+            "--output",
+            destination.to_str().unwrap(),
+            "--width",
+            "160",
+            "--height",
+            "100",
+            "--time",
+            "0.25",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(receipt["width"], 160);
+    assert_eq!(receipt["height"], 100);
+    assert_eq!(receipt["time"], 0.25);
+    assert_eq!(receipt["pixel_hash_fnv64"].as_str().unwrap().len(), 16);
+    assert!(receipt["bytes"].as_u64().unwrap() > 0);
+    let decoded = image::open(&destination).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (160, 100));
+    let _ = fs::remove_file(destination);
+}
+
+#[test]
+fn render_web_streams_scripted_frames_to_mp4() {
+    let ffmpeg = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/tools/ffmpeg/extracted/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe");
+    if !ffmpeg.exists() {
+        eprintln!("ffmpeg is not installed; render-web assertion skipped");
+        return;
+    }
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/ordinary.html");
+    let destination = output_path("web-video").with_extension("mp4");
+    let cache = output_path("web-video-cache");
+    let run = || {
+        Command::new(binary())
+            .args([
+                "render-web",
+                "--input",
+                input.to_str().unwrap(),
+                "--output",
+                destination.to_str().unwrap(),
+                "--width",
+                "64",
+                "--height",
+                "64",
+                "--fps",
+                "10",
+                "--frames",
+                "3",
+                "--workers",
+                "2",
+                "--preset",
+                "ultrafast",
+                "--ffmpeg",
+                ffmpeg.to_str().unwrap(),
+                "--cache-dir",
+                cache.to_str().unwrap(),
+                "--chunk-frames",
+                "2",
+            ])
+            .output()
+            .unwrap()
+    };
+    let output = run();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(receipt["frames"], 3);
+    assert_eq!(receipt["width"], 64);
+    assert_eq!(receipt["fps"], 10);
+    assert_eq!(receipt["workers"], 2);
+    assert_eq!(receipt["cache_hits"], 0);
+    assert_eq!(receipt["cache_misses"], 3);
+    assert_eq!(receipt["artifact_cache_hit"], false);
+    assert_eq!(receipt["segments_reused"], 0);
+    assert_eq!(receipt["segments_created"], 2);
+    let bytes = fs::read(&destination).unwrap();
+    assert_eq!(&bytes[4..8], b"ftyp");
+    let warm_output = run();
+    assert!(
+        warm_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&warm_output.stderr)
+    );
+    let warm_receipt: serde_json::Value = serde_json::from_slice(&warm_output.stdout).unwrap();
+    assert_eq!(warm_receipt["artifact_cache_hit"], true);
+    assert_eq!(warm_receipt["cache_hits"], 0);
+    assert_eq!(warm_receipt["cache_misses"], 0);
+    assert_eq!(fs::read(&destination).unwrap(), bytes);
+    let decode = Command::new(&ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(&destination)
+        .args(["-f", "null", "-"])
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(destination);
+    let _ = fs::remove_dir_all(cache);
+    assert!(
+        decode.status.success(),
+        "{}",
+        String::from_utf8_lossy(&decode.stderr)
+    );
+}
+
+#[test]
 fn render_cached_reports_cold_misses_then_complete_hits() {
     let cache = output_path("cache-dir");
     let run = || {

@@ -2483,12 +2483,14 @@ name = "renderweave-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "image",
  "renderweave-agent",
  "renderweave-cache",
  "renderweave-encode",
  "renderweave-html",
  "renderweave-ir",
  "renderweave-render",
+ "renderweave-web",
  "schemars",
  "serde_json",
 ]
@@ -2509,6 +2511,7 @@ dependencies = [
  "half",
  "naga",
  "pollster",
+ "sha2",
  "smallvec",
  "thiserror",
  "wgpu",
@@ -2545,6 +2548,7 @@ dependencies = [
  "renderweave-html",
  "renderweave-ir",
  "renderweave-render",
+ "renderweave-web",
  "serde_json",
 ]
 
@@ -2583,12 +2587,18 @@ dependencies = [
  "image",
  "kurbo",
  "peniko",
+ "regex",
+ "renderweave-cache",
+ "renderweave-encode",
  "renderweave-glsl",
  "renderweave-script",
  "rquickjs",
+ "scraper",
  "serde_json",
+ "sha2",
  "thiserror",
  "tiny-skia",
+ "ttf-parser",
 ]
 
 [[package]]

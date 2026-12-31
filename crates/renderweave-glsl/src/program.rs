@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 #[cfg(feature = "gpu")]
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use naga::front::glsl::{Frontend, Options};
 use naga::{AddressSpace, Expression, ShaderStage as NagaStage, TypeInner, VectorSize};
@@ -531,7 +531,32 @@ pub struct Program {
     fragment_plan: Option<CompiledProgram>,
     fragment_derivatives: bool,
     #[cfg(feature = "gpu")]
-    pub(crate) gpu_pipeline: OnceLock<Option<crate::gpu::GpuPipeline>>,
+    pub(crate) gpu_pipeline: OnceLock<Option<Arc<crate::gpu::GpuPipeline>>>,
+}
+
+impl Clone for Program {
+    fn clone(&self) -> Self {
+        Self {
+            vertex: self.vertex.clone_for_link(),
+            fragment: self.fragment.clone_for_link(),
+            attributes: self.attributes.clone(),
+            uniforms: self.uniforms.clone(),
+            uniform_values: self.uniform_values.clone(),
+            fragment_plan: self.fragment_plan.clone(),
+            fragment_derivatives: self.fragment_derivatives,
+            #[cfg(feature = "gpu")]
+            gpu_pipeline: OnceLock::new(),
+        }
+    }
+}
+
+impl Program {
+    /// Captures CPU uniforms and shader modules for deferred software edge replay.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn replay_snapshot(&self) -> Self {
+        self.clone()
+    }
 }
 
 /// Maps compiler-private lowered sampler bindings back to the WebGL array element name.

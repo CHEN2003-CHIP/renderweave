@@ -8,25 +8,34 @@ use std::f32::consts::{PI, TAU};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use anyrender::{PaintScene, RenderContext, Scene};
+use base64::Engine as _;
 use blitz_dom::node::ComputedStyles;
 use blitz_dom::{IntrinsicSizes, Widget};
 use fontdue::{Font as FontdueFont, FontSettings};
+use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 use renderweave_glsl::{
-    Program as GlslProgram, Shader as GlslShader, ShaderError as GlslShaderError, ShaderStage,
-    Texture2D, UniformValue,
+    FragmentExecutor, Program as GlslProgram, Shader as GlslShader, ShaderError as GlslShaderError,
+    ShaderStage, Texture2D, UniformValue,
+    gpu::{
+        GpuBlendFactor, GpuBlendMode, GpuCompareFunction, GpuCompositeSession, GpuCompositor,
+        GpuDepthState,
+    },
 };
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, GradientStop, IntSize, LineCap, LineJoin,
-    LinearGradient, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point,
-    PremultipliedColorU8, RadialGradient, Rect, Shader, SpreadMode, Stroke, StrokeDash, Transform,
+    LinearGradient, Mask, Paint, Path, PathBuilder, Pattern as SkiaPattern, Pixmap, PixmapPaint,
+    Point, PremultipliedColorU8, RadialGradient, Rect, Shader, SpreadMode, Stroke, StrokeDash,
+    Transform,
 };
+use ttf_parser::OutlineBuilder;
 
 #[derive(Clone, Copy, Debug)]
 enum PaintStyle {
     Solid([u8; 4]),
     Gradient(u32),
+    Pattern(u32),
 }
 
 impl Default for PaintStyle {
@@ -41,19 +50,25 @@ struct CanvasGradient {
     stops: Vec<(f32, [u8; 4])>,
 }
 
+#[derive(Clone, Debug)]
+struct CanvasPattern {
+    pixmap: Pixmap,
+    transform: Transform,
+}
+
 #[derive(Clone, Copy, Debug)]
 enum GradientKind {
     Linear {
         start: (f32, f32),
         end: (f32, f32),
     },
-    // Canvas radial gradients with a zero inner radius map directly to tiny-skia's
-    // focal radial shader. Non-zero r0 is rejected in the JS adapter until two-point
-    // conical semantics are implemented.
+    // A zero-radius focal gradient and a concentric non-zero inner radius map to
+    // tiny-skia's radial shader. General off-center two-circle conics remain unsupported.
     Radial {
         start: (f32, f32),
+        start_radius: f32,
         end: (f32, f32),
-        radius: f32,
+        end_radius: f32,
     },
 }
 
@@ -62,14 +77,31 @@ impl CanvasGradient {
         if self.stops.is_empty() {
             return None;
         }
+        let inner_fraction = match self.kind {
+            GradientKind::Radial {
+                start,
+                start_radius,
+                end,
+                end_radius,
+            } if start_radius > 0.0 => {
+                let dx = end.0 - start.0;
+                let dy = end.1 - start.1;
+                if dx.hypot(dy) > 1.0e-6 || end_radius <= start_radius {
+                    return None;
+                }
+                Some(start_radius / end_radius)
+            }
+            _ => None,
+        };
         let mut stops = self.stops.clone();
         stops.sort_by(|left, right| left.0.total_cmp(&right.0));
         let stops = stops
             .into_iter()
             .map(|(offset, color)| {
                 let alpha = channel_from_unit(f32::from(color[3]) * global_alpha / 255.0);
+                let position = inner_fraction.map_or(offset, |base| base + offset * (1.0 - base));
                 GradientStop::new(
-                    offset,
+                    position,
                     Color::from_rgba8(color[0], color[1], color[2], alpha),
                 )
             })
@@ -82,10 +114,15 @@ impl CanvasGradient {
                 SpreadMode::Pad,
                 Transform::identity(),
             ),
-            GradientKind::Radial { start, end, radius } => RadialGradient::new(
+            GradientKind::Radial {
+                start,
+                end,
+                end_radius,
+                ..
+            } => RadialGradient::new(
                 Point::from_xy(start.0, start.1),
                 Point::from_xy(end.0, end.1),
-                radius,
+                end_radius,
                 stops,
                 SpreadMode::Pad,
                 Transform::identity(),
@@ -136,7 +173,7 @@ struct WebGlState {
     matrices: HashMap<i32, [f32; 16]>,
     viewport: [i32; 4],
     blend_enabled: bool,
-    blend_additive: bool,
+    blend: GpuBlendMode,
     depth_enabled: bool,
     depth_func: u32,
     depth_mask: bool,
@@ -218,6 +255,7 @@ struct WebGlShaderObject {
     compiled: Option<GlslShader>,
 }
 
+#[derive(Clone)]
 struct GlslVertex {
     clip_position: [f32; 4],
     screen: (f32, f32),
@@ -238,7 +276,67 @@ struct GlslFragment {
 
 enum GlslRenderOutput {
     Fragments(Vec<GlslFragment>),
+    FlushThenFragments(Vec<GlslFragment>),
     Gpu(renderweave_glsl::gpu::GpuFrame, bool),
+    CompositedGpu(renderweave_glsl::gpu::GpuFrame),
+    DeferredGpu,
+}
+
+struct OwnedNativeTexture {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+    min_filter: u32,
+    mag_filter: u32,
+    wrap_s: u32,
+    wrap_t: u32,
+}
+
+impl OwnedNativeTexture {
+    fn capture(texture: Texture2D<'_>) -> Self {
+        Self {
+            width: texture.width,
+            height: texture.height,
+            pixels: texture.pixels.to_vec(),
+            min_filter: texture.min_filter,
+            mag_filter: texture.mag_filter,
+            wrap_s: texture.wrap_s,
+            wrap_t: texture.wrap_t,
+        }
+    }
+
+    fn view(&self) -> Texture2D<'_> {
+        Texture2D {
+            width: self.width,
+            height: self.height,
+            pixels: &self.pixels,
+            min_filter: self.min_filter,
+            mag_filter: self.mag_filter,
+            wrap_s: self.wrap_s,
+            wrap_t: self.wrap_t,
+        }
+    }
+}
+
+struct QueuedNativeBlend {
+    program: GlslProgram,
+    vertices: Vec<GlslVertex>,
+    textures: HashMap<u32, OwnedNativeTexture>,
+    blend: GpuBlendMode,
+    depth: GpuDepthState,
+}
+
+struct NativeBlendBatch {
+    session: GpuCompositeSession,
+    destination: Vec<u8>,
+    depth_buffer: Vec<f32>,
+    draws: Vec<QueuedNativeBlend>,
+}
+
+#[derive(Default)]
+struct NativeGpuBlendState {
+    compositor: Option<GpuCompositor>,
+    batch: Option<NativeBlendBatch>,
 }
 
 impl Default for WebGlAttribute {
@@ -293,7 +391,7 @@ impl WebGlState {
                 i32::try_from(height).unwrap_or(i32::MAX),
             ],
             blend_enabled: false,
-            blend_additive: false,
+            blend: GpuBlendMode::SourceOver,
             depth_enabled: false,
             depth_func: 0x0201,
             depth_mask: true,
@@ -378,7 +476,10 @@ struct CanvasInner {
     snapshot: Option<(u64, Arc<PixelBuffer>)>,
     gradients: HashMap<u32, CanvasGradient>,
     next_gradient_id: u32,
+    patterns: HashMap<u32, CanvasPattern>,
+    next_pattern_id: u32,
     webgl: WebGlState,
+    gpu_blend: NativeGpuBlendState,
 }
 
 struct PixelBuffer(Vec<u8>);
@@ -417,6 +518,7 @@ impl CanvasSurface {
         inner.height = height;
         inner.pixmap = pixmap;
         inner.webgl.resize(width, height);
+        inner.gpu_blend = NativeGpuBlendState::default();
         inner.state = DrawState::default();
         inner.saved.clear();
         inner.path.clear();
@@ -578,12 +680,32 @@ impl CanvasSurface {
     }
 
     pub(crate) fn webgl_blend_func(&self, source: u32, destination: u32) -> bool {
-        let additive = match (source, destination) {
-            (0x0302 | 0x0001, 0x0303) => false, // straight/premultiplied SourceOver
-            (0x0302 | 0x0001, 0x0001) => true,  // SRC_ALPHA/ONE, ONE
+        let blend = match (source, destination) {
+            (0x0302, 0x0303) => GpuBlendMode::SourceOver,
+            (0x0302, 0x0001) => GpuBlendMode::Additive,
+            (0x0001, 0x0303) => GpuBlendMode::PremultipliedSourceOver,
+            (0x0001, 0x0001) => GpuBlendMode::PremultipliedAdditive,
+            (0x0000, 0x0300) => GpuBlendMode::Multiply,
+            (0x0000, 0x0301) => GpuBlendMode::Subtractive,
             _ => return false,
         };
-        self.lock().webgl.blend_additive = additive;
+        self.lock().webgl.blend = blend;
+        true
+    }
+
+    pub(crate) fn webgl_blend_func_separate(
+        &self,
+        source_rgb: u32,
+        destination_rgb: u32,
+        source_alpha: u32,
+        destination_alpha: u32,
+    ) -> bool {
+        let Some(blend) =
+            webgl_blend_mode(source_rgb, destination_rgb, source_alpha, destination_alpha)
+        else {
+            return false;
+        };
+        self.lock().webgl.blend = blend;
         true
     }
 
@@ -610,6 +732,7 @@ impl CanvasSurface {
             return;
         }
         let mut inner = self.lock();
+        let _ = flush_native_blend_batch(&mut inner);
         if inner.webgl.bound_framebuffer != 0 {
             clear_webgl_framebuffer(&mut inner, mask);
             return;
@@ -797,6 +920,7 @@ impl CanvasSurface {
         if id != 0 && !inner.webgl.framebuffers.contains_key(&id) {
             return false;
         }
+        let _ = flush_native_blend_batch(&mut inner);
         inner.webgl.bound_framebuffer = id;
         true
     }
@@ -1433,8 +1557,22 @@ impl CanvasSurface {
         if vertex_indices.is_empty() {
             return true;
         }
+        if inner.gpu_blend.batch.is_some()
+            && !gpu_native_composite_state_admission(&inner.webgl, target_width, target_height)
+        {
+            let _ = flush_native_blend_batch(&mut inner);
+        }
+        let native_destination = if inner.gpu_blend.batch.is_some() {
+            None
+        } else {
+            gpu_native_composite_destination(&inner)
+        };
         let fragment_output = {
-            let state = &inner.webgl;
+            let CanvasInner {
+                webgl: state,
+                gpu_blend,
+                ..
+            } = &mut *inner;
             let Some(program) = state.programs.get(&program_id) else {
                 return false;
             };
@@ -1486,6 +1624,8 @@ impl CanvasSurface {
                 &vertices,
                 target_width,
                 target_height,
+                native_destination.as_deref(),
+                gpu_blend,
             ) {
                 Ok(writes) => writes,
                 Err(error) => {
@@ -1501,8 +1641,21 @@ impl CanvasSurface {
                 GlslRenderOutput::Fragments(writes) => {
                     eprintln!("GLSL fragment writes={}", writes.len());
                 }
+                GlslRenderOutput::FlushThenFragments(writes) => {
+                    eprintln!("GLSL flush-before fragment writes={}", writes.len());
+                }
                 GlslRenderOutput::Gpu(frame, _) => {
                     eprintln!("GLSL GPU frame={}x{}", frame.width(), frame.height());
+                }
+                GlslRenderOutput::CompositedGpu(frame) => {
+                    eprintln!(
+                        "GLSL GPU composited frame={}x{}",
+                        frame.width(),
+                        frame.height()
+                    );
+                }
+                GlslRenderOutput::DeferredGpu => {
+                    eprintln!("GLSL GPU draw deferred to resident composite target");
                 }
             }
         }
@@ -1514,12 +1667,29 @@ impl CanvasSurface {
                     return false;
                 }
             }
-            GlslRenderOutput::Gpu(frame, front) => {
-                if inner.webgl.bound_framebuffer != 0 {
+            GlslRenderOutput::FlushThenFragments(fragment_writes) => {
+                if !flush_native_blend_batch(&mut inner) {
                     return false;
                 }
-                apply_gpu_frame(&mut inner, &frame, front);
+                if inner.webgl.bound_framebuffer == 0 {
+                    apply_glsl_fragment_writes(&mut inner, &fragment_writes);
+                } else if !apply_framebuffer_fragment_writes(&mut inner, &fragment_writes) {
+                    return false;
+                }
             }
+            GlslRenderOutput::Gpu(frame, front) => {
+                if inner.webgl.bound_framebuffer == 0 {
+                    apply_gpu_frame(&mut inner, &frame, front);
+                } else if !apply_gpu_frame_to_framebuffer(&mut inner, &frame) {
+                    return false;
+                }
+            }
+            GlslRenderOutput::CompositedGpu(frame) => {
+                if !apply_composited_gpu_frame(&mut inner, &frame) {
+                    return false;
+                }
+            }
+            GlslRenderOutput::DeferredGpu => {}
         }
         true
     }
@@ -1757,11 +1927,7 @@ impl CanvasSurface {
             alpha,
         );
         paint.blend_mode = if inner.webgl.blend_enabled {
-            if inner.webgl.blend_additive {
-                BlendMode::Plus
-            } else {
-                BlendMode::SourceOver
-            }
+            legacy_webgl_blend_mode(inner.webgl.blend)
         } else {
             BlendMode::Source
         };
@@ -1922,11 +2088,7 @@ impl CanvasSurface {
             channel_from_unit(color[3]),
         );
         paint.blend_mode = if inner.webgl.blend_enabled {
-            if inner.webgl.blend_additive {
-                BlendMode::Plus
-            } else {
-                BlendMode::SourceOver
-            }
+            legacy_webgl_blend_mode(inner.webgl.blend)
         } else {
             BlendMode::Source
         };
@@ -1974,7 +2136,8 @@ impl CanvasSurface {
         let Ok(y) = usize::try_from(y) else {
             return Vec::new();
         };
-        let inner = self.lock();
+        let mut inner = self.lock();
+        let _ = flush_native_blend_batch(&mut inner);
         if inner.webgl.bound_framebuffer != 0 {
             return read_webgl_framebuffer_pixels(&inner, x, y, width, height);
         }
@@ -2070,7 +2233,7 @@ impl CanvasSurface {
         &self,
         start_x: f32,
         start_y: f32,
-        _start_radius: f32,
+        start_radius: f32,
         end_x: f32,
         end_y: f32,
         end_radius: f32,
@@ -2083,8 +2246,9 @@ impl CanvasSurface {
             CanvasGradient {
                 kind: GradientKind::Radial {
                     start: (start_x, start_y),
+                    start_radius: start_radius.max(0.0),
                     end: (end_x, end_y),
-                    radius: end_radius.max(0.0),
+                    end_radius: end_radius.max(0.0),
                 },
                 stops: Vec::new(),
             },
@@ -2108,6 +2272,53 @@ impl CanvasSurface {
         0
     }
 
+    pub(crate) fn create_pattern_from_canvas(&self, source: &Self, repetition: &str) -> i64 {
+        if repetition != "repeat" {
+            return -2;
+        }
+        let (width, height, pixels) = source.snapshot();
+        self.create_pattern_from_premultiplied(width, height, pixels.0.clone())
+    }
+
+    pub(crate) fn create_pattern_from_premultiplied(
+        &self,
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    ) -> i64 {
+        let Some(size) = IntSize::from_wh(width, height) else {
+            return -1;
+        };
+        let Some(pixmap) = Pixmap::from_vec(pixels, size) else {
+            return -1;
+        };
+        let mut inner = self.lock();
+        let id = inner.next_pattern_id;
+        inner.next_pattern_id = inner.next_pattern_id.wrapping_add(1).max(1);
+        inner.patterns.insert(
+            id,
+            CanvasPattern {
+                pixmap,
+                transform: Transform::identity(),
+            },
+        );
+        i64::from(id)
+    }
+
+    pub(crate) fn set_pattern_transform(&self, pattern: u32, matrix: [f32; 6]) -> bool {
+        if matrix.iter().any(|value| !value.is_finite()) {
+            return false;
+        }
+        let mut inner = self.lock();
+        let Some(target) = inner.patterns.get_mut(&pattern) else {
+            return false;
+        };
+        target.transform = Transform::from_row(
+            matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5],
+        );
+        true
+    }
+
     pub(crate) fn set_fill_gradient(&self, gradient: u32) -> bool {
         let mut inner = self.lock();
         if !inner.gradients.contains_key(&gradient) {
@@ -2126,17 +2337,49 @@ impl CanvasSurface {
         true
     }
 
+    pub(crate) fn set_fill_pattern(&self, pattern: u32) -> bool {
+        let mut inner = self.lock();
+        if !inner.patterns.contains_key(&pattern) {
+            return false;
+        }
+        inner.state.fill = PaintStyle::Pattern(pattern);
+        true
+    }
+
+    pub(crate) fn set_stroke_pattern(&self, pattern: u32) -> bool {
+        let mut inner = self.lock();
+        if !inner.patterns.contains_key(&pattern) {
+            return false;
+        }
+        inner.state.stroke = PaintStyle::Pattern(pattern);
+        true
+    }
+
     pub(crate) fn fill_gradient_id(&self) -> i64 {
         match self.lock().state.fill {
             PaintStyle::Gradient(id) => i64::from(id),
-            PaintStyle::Solid(_) => -1,
+            PaintStyle::Solid(_) | PaintStyle::Pattern(_) => -1,
         }
     }
 
     pub(crate) fn stroke_gradient_id(&self) -> i64 {
         match self.lock().state.stroke {
             PaintStyle::Gradient(id) => i64::from(id),
-            PaintStyle::Solid(_) => -1,
+            PaintStyle::Solid(_) | PaintStyle::Pattern(_) => -1,
+        }
+    }
+
+    pub(crate) fn fill_pattern_id(&self) -> i64 {
+        match self.lock().state.fill {
+            PaintStyle::Pattern(id) => i64::from(id),
+            PaintStyle::Solid(_) | PaintStyle::Gradient(_) => -1,
+        }
+    }
+
+    pub(crate) fn stroke_pattern_id(&self) -> i64 {
+        match self.lock().state.stroke {
+            PaintStyle::Pattern(id) => i64::from(id),
+            PaintStyle::Solid(_) | PaintStyle::Gradient(_) => -1,
         }
     }
 
@@ -2276,6 +2519,7 @@ impl CanvasSurface {
 
     fn snapshot(&self) -> (u32, u32, Arc<PixelBuffer>) {
         let mut inner = self.lock();
+        let _ = flush_native_blend_batch(&mut inner);
         let data = if let Some((revision, data)) = &inner.snapshot
             && *revision == inner.revision
         {
@@ -2286,6 +2530,48 @@ impl CanvasSurface {
             data
         };
         (inner.width, inner.height, data)
+    }
+
+    pub(crate) fn encode_png(&self) -> Option<Vec<u8>> {
+        let (width, height, pixels) = self.snapshot();
+        let mut straight = Vec::with_capacity(pixels.0.len());
+        for pixel in pixels.0.chunks_exact(4) {
+            let alpha = pixel[3];
+            let unpremultiply = |channel: u8| -> u8 {
+                if alpha == 0 {
+                    0
+                } else {
+                    u8::try_from(
+                        ((u16::from(channel) * 255 + u16::from(alpha) / 2) / u16::from(alpha))
+                            .min(255),
+                    )
+                    .unwrap_or(255)
+                }
+            };
+            straight.extend_from_slice(&[
+                unpremultiply(pixel[0]),
+                unpremultiply(pixel[1]),
+                unpremultiply(pixel[2]),
+                alpha,
+            ]);
+        }
+        let mut encoded = Vec::new();
+        PngEncoder::new(&mut encoded)
+            .write_image(&straight, width, height, ExtendedColorType::Rgba8)
+            .ok()?;
+        Some(encoded)
+    }
+
+    pub(crate) fn png_data_url(&self) -> String {
+        self.encode_png().map_or_else(
+            || "data:,".to_owned(),
+            |png| {
+                format!(
+                    "data:image/png;base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(png)
+                )
+            },
+        )
     }
 }
 
@@ -2309,7 +2595,10 @@ impl CanvasInner {
             snapshot: None,
             gradients: HashMap::new(),
             next_gradient_id: 1,
+            patterns: HashMap::new(),
+            next_pattern_id: 1,
             webgl: WebGlState::new(width, height),
+            gpu_blend: NativeGpuBlendState::default(),
         })
     }
 
@@ -2318,19 +2607,23 @@ impl CanvasInner {
         self.snapshot = None;
     }
 
-    fn paint(&self, style: PaintStyle) -> Paint<'static> {
+    fn paint_for<'a>(
+        state: &DrawState,
+        gradients: &HashMap<u32, CanvasGradient>,
+        patterns: &'a HashMap<u32, CanvasPattern>,
+        image_smoothing: bool,
+        style: PaintStyle,
+    ) -> Paint<'a> {
         let mut paint = Paint::default();
         match style {
             PaintStyle::Solid(color) => {
-                let alpha =
-                    channel_from_unit(f32::from(color[3]) * self.state.global_alpha / 255.0);
+                let alpha = channel_from_unit(f32::from(color[3]) * state.global_alpha / 255.0);
                 paint.set_color_rgba8(color[0], color[1], color[2], alpha);
             }
             PaintStyle::Gradient(id) => {
-                if let Some(shader) = self
-                    .gradients
+                if let Some(shader) = gradients
                     .get(&id)
-                    .and_then(|gradient| gradient.shader(self.state.global_alpha))
+                    .and_then(|gradient| gradient.shader(state.global_alpha))
                 {
                     paint.shader = shader;
                 } else {
@@ -2339,8 +2632,25 @@ impl CanvasInner {
                     paint.set_color_rgba8(0, 0, 0, 0);
                 }
             }
+            PaintStyle::Pattern(id) => {
+                if let Some(pattern) = patterns.get(&id) {
+                    paint.shader = SkiaPattern::new(
+                        pattern.pixmap.as_ref(),
+                        SpreadMode::Repeat,
+                        if image_smoothing {
+                            FilterQuality::Bilinear
+                        } else {
+                            FilterQuality::Nearest
+                        },
+                        state.global_alpha,
+                        pattern.transform,
+                    );
+                } else {
+                    paint.set_color_rgba8(0, 0, 0, 0);
+                }
+            }
         }
-        paint.blend_mode = self.state.blend;
+        paint.blend_mode = state.blend;
         paint.anti_alias = true;
         paint
     }
@@ -2624,7 +2934,13 @@ impl CanvasSurface {
             let Some(rect) = Rect::from_xywh(x, y, width, height) else {
                 return;
             };
-            let paint = inner.paint(inner.state.fill);
+            let paint = CanvasInner::paint_for(
+                &inner.state,
+                &inner.gradients,
+                &inner.patterns,
+                inner.image_smoothing,
+                inner.state.fill,
+            );
             let transform = inner.state.transform;
             let clip = inner.state.clip.clone();
             inner
@@ -2664,7 +2980,13 @@ impl CanvasSurface {
             let Some(path) = builder.finish() else {
                 return;
             };
-            let paint = inner.paint(inner.state.stroke);
+            let paint = CanvasInner::paint_for(
+                &inner.state,
+                &inner.gradients,
+                &inner.patterns,
+                inner.image_smoothing,
+                inner.state.stroke,
+            );
             let stroke = inner.stroke_style();
             let transform = inner.state.transform;
             let clip = inner.state.clip.clone();
@@ -2713,6 +3035,15 @@ impl CanvasSurface {
         anticlockwise: bool,
     ) {
         self.ellipse(x, y, radius, radius, 0.0, start, end, anticlockwise);
+    }
+
+    pub(crate) fn arc_to(&self, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) {
+        if ![x1, y1, x2, y2, radius].into_iter().all(f32::is_finite) || radius < 0.0 {
+            return;
+        }
+        self.with_inner(|inner| {
+            append_arc_to(&mut inner.path, x1, y1, x2, y2, radius);
+        });
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2764,7 +3095,13 @@ impl CanvasSurface {
             } else {
                 FillRule::Winding
             };
-            let paint = inner.paint(inner.state.fill);
+            let paint = CanvasInner::paint_for(
+                &inner.state,
+                &inner.gradients,
+                &inner.patterns,
+                inner.image_smoothing,
+                inner.state.fill,
+            );
             let transform = inner.state.transform;
             let clip = inner.state.clip.clone();
             inner
@@ -2779,7 +3116,13 @@ impl CanvasSurface {
             let Some(path) = inner.build_path() else {
                 return;
             };
-            let paint = inner.paint(inner.state.stroke);
+            let paint = CanvasInner::paint_for(
+                &inner.state,
+                &inner.gradients,
+                &inner.patterns,
+                inner.image_smoothing,
+                inner.state.stroke,
+            );
             let stroke = inner.stroke_style();
             let transform = inner.state.transform;
             let clip = inner.state.clip.clone();
@@ -2811,10 +3154,12 @@ impl CanvasSurface {
         });
     }
 
-    /// Fills one line of system-font text. Returns 0 on success, 1 for an invalid or
-    /// unavailable font, 2 for gradient text (not implemented), or 3 for degenerate size.
+    /// Fills one line of system-font text. Solid paint uses the cached Fontdue coverage
+    /// bitmap; gradient paint fills the vector outline through the normal `TinySkia` paint path.
+    /// Returns 0 on success, 1 for an invalid or unavailable font, or 3 for invalid size.
     #[allow(
         clippy::cast_precision_loss,
+        clippy::too_many_lines,
         clippy::cast_possible_truncation,
         clippy::cast_possible_wrap,
         clippy::cast_sign_loss
@@ -2830,19 +3175,16 @@ impl CanvasSurface {
         let Ok(parsed) = parse_canvas_font(&font_spec) else {
             return 1;
         };
-        let Some(font) = resolve_system_font(&parsed) else {
+        let Some(resolved) = resolve_system_font(&parsed) else {
             return 1;
         };
+        let Some(line_metrics) = resolved.font.horizontal_line_metrics(parsed.px) else {
+            return 1;
+        };
+        let glyphs = position_glyphs(&resolved.font, text, parsed.px);
+        let total_width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
 
         let mut inner = self.lock();
-        let PaintStyle::Solid(fill) = inner.state.fill else {
-            return 2;
-        };
-        let Some(line_metrics) = font.horizontal_line_metrics(parsed.px) else {
-            return 1;
-        };
-        let glyphs = position_glyphs(&font, text, parsed.px);
-        let total_width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
         let origin_x = x + match inner.text_align.as_str() {
             "center" => -total_width / 2.0,
             "right" | "end" => -total_width,
@@ -2853,6 +3195,48 @@ impl CanvasSurface {
             "middle" => f32::midpoint(line_metrics.ascent, line_metrics.descent),
             "bottom" | "ideographic" => line_metrics.descent,
             _ => 0.0,
+        };
+        if matches!(
+            inner.state.fill,
+            PaintStyle::Gradient(_) | PaintStyle::Pattern(_)
+        ) {
+            let Ok(face) = ttf_parser::Face::parse(&resolved.bytes, resolved.face_index) else {
+                return 1;
+            };
+            let Some(path) =
+                build_glyph_outline(&face, &glyphs, text, parsed.px, origin_x, baseline_y)
+            else {
+                return 0;
+            };
+            {
+                let CanvasInner {
+                    pixmap,
+                    state,
+                    gradients,
+                    patterns,
+                    image_smoothing,
+                    ..
+                } = &mut *inner;
+                let paint = CanvasInner::paint_for(
+                    state,
+                    gradients,
+                    patterns,
+                    *image_smoothing,
+                    state.fill,
+                );
+                pixmap.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    state.transform,
+                    state.clip.as_ref(),
+                );
+            }
+            inner.touch();
+            return 0;
+        }
+        let PaintStyle::Solid(fill) = inner.state.fill else {
+            return 2;
         };
 
         let Some(mut overlay) = Pixmap::new(inner.width, inner.height) else {
@@ -2920,6 +3304,81 @@ impl CanvasSurface {
         0
     }
 
+    /// Strokes one line of system-font text using the font's vector outlines and the
+    /// current stroke paint, width, joins, caps, dash and transform.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss
+    )]
+    pub(crate) fn stroke_text(&self, text: &str, x: f32, y: f32) -> u8 {
+        if text.is_empty() {
+            return 0;
+        }
+        if !x.is_finite() || !y.is_finite() {
+            return 3;
+        }
+        let font_spec = self.lock().font.clone();
+        let Ok(parsed) = parse_canvas_font(&font_spec) else {
+            return 1;
+        };
+        let Some(resolved) = resolve_system_font(&parsed) else {
+            return 1;
+        };
+        let Ok(face) = ttf_parser::Face::parse(&resolved.bytes, resolved.face_index) else {
+            return 1;
+        };
+        let Some(line_metrics) = resolved.font.horizontal_line_metrics(parsed.px) else {
+            return 1;
+        };
+        let glyphs = position_glyphs(&resolved.font, text, parsed.px);
+        let total_width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
+
+        let mut inner = self.lock();
+        let origin_x = x + match inner.text_align.as_str() {
+            "center" => -total_width / 2.0,
+            "right" | "end" => -total_width,
+            _ => 0.0,
+        };
+        let baseline_y = y + match inner.text_baseline.as_str() {
+            "top" | "hanging" => line_metrics.ascent,
+            "middle" => f32::midpoint(line_metrics.ascent, line_metrics.descent),
+            "bottom" | "ideographic" => line_metrics.descent,
+            _ => 0.0,
+        };
+        let Some(path) = build_glyph_outline(&face, &glyphs, text, parsed.px, origin_x, baseline_y)
+        else {
+            return 0;
+        };
+        {
+            let CanvasInner {
+                pixmap,
+                state,
+                gradients,
+                patterns,
+                image_smoothing,
+                ..
+            } = &mut *inner;
+            let paint =
+                CanvasInner::paint_for(state, gradients, patterns, *image_smoothing, state.stroke);
+            let stroke = Stroke {
+                width: state.line_width,
+                miter_limit: state.miter_limit,
+                line_cap: state.line_cap,
+                line_join: state.line_join,
+                dash: if state.line_dash.is_empty() {
+                    None
+                } else {
+                    StrokeDash::new(state.line_dash.clone(), state.line_dash_offset)
+                },
+            };
+            pixmap.stroke_path(&path, &paint, &stroke, state.transform, state.clip.as_ref());
+        }
+        inner.touch();
+        0
+    }
+
     /// Returns `[advanceWidth, ascent, descent]` for `measureText`.
     pub(crate) fn measure_text(&self, text: &str) -> Vec<f32> {
         let font_spec = self.lock().font.clone();
@@ -2929,9 +3388,9 @@ impl CanvasSurface {
         let Some(font) = resolve_system_font(&parsed) else {
             return Vec::new();
         };
-        let glyphs = position_glyphs(&font, text, parsed.px);
+        let glyphs = position_glyphs(&font.font, text, parsed.px);
         let width = glyphs.last().map_or(0.0, |glyph| glyph.end_x);
-        let metrics = font.horizontal_line_metrics(parsed.px);
+        let metrics = font.font.horizontal_line_metrics(parsed.px);
         vec![
             width,
             metrics.map_or(0.0, |value| value.ascent),
@@ -2939,8 +3398,8 @@ impl CanvasSurface {
         ]
     }
 
-    /// Draws another canvas's backing store. `args` is `[dx, dy]` or
-    /// `[dx, dy, dw, dh]`; source-rectangle drawImage remains an explicit unsupported form.
+    /// Draws another canvas's backing store. `args` is `[dx, dy]`,
+    /// `[dx, dy, dw, dh]`, or `[sx, sy, sw, sh, dx, dy, dw, dh]`.
     pub(crate) fn draw_canvas_from(&self, source: &Self, args: &[f32]) -> u8 {
         let (source_width, source_height, pixels) = source.snapshot();
         self.draw_premultiplied_from(source_width, source_height, pixels.0.clone(), args)
@@ -2955,7 +3414,7 @@ impl CanvasSurface {
         pixels: Vec<u8>,
         args: &[f32],
     ) -> u8 {
-        if !matches!(args.len(), 2 | 4) || args.iter().any(|value| !value.is_finite()) {
+        if !matches!(args.len(), 2 | 4 | 8) || args.iter().any(|value| !value.is_finite()) {
             return 2;
         }
         let Some(size) = IntSize::from_wh(source_width, source_height) else {
@@ -2964,25 +3423,51 @@ impl CanvasSurface {
         let Some(source_pixmap) = Pixmap::from_vec(pixels, size) else {
             return 1;
         };
-        let (destination_x, destination_y) = (args[0], args[1]);
-        let (destination_width, destination_height) = if args.len() == 4 {
-            (args[2], args[3])
-        } else {
-            #[allow(clippy::cast_precision_loss)]
-            let dimensions = (source_width as f32, source_height as f32);
-            dimensions
+        #[allow(clippy::cast_precision_loss)]
+        let dimensions = (source_width as f32, source_height as f32);
+        let (
+            source_x,
+            source_y,
+            source_rect_width,
+            source_rect_height,
+            destination_x,
+            destination_y,
+            destination_width,
+            destination_height,
+        ) = match args {
+            [sx, sy, sw, sh, dx, dy, dw, dh] => (*sx, *sy, *sw, *sh, *dx, *dy, *dw, *dh),
+            [dx, dy, dw, dh] => (0.0, 0.0, dimensions.0, dimensions.1, *dx, *dy, *dw, *dh),
+            [dx, dy] => (
+                0.0,
+                0.0,
+                dimensions.0,
+                dimensions.1,
+                *dx,
+                *dy,
+                dimensions.0,
+                dimensions.1,
+            ),
+            _ => return 2,
         };
-
-        let mut inner = self.lock();
-        if destination_width == 0.0 || destination_height == 0.0 {
+        if source_rect_width <= 0.0
+            || source_rect_height <= 0.0
+            || destination_width == 0.0
+            || destination_height == 0.0
+        {
             return 0;
         }
-        #[allow(clippy::cast_precision_loss)]
-        let scale_x = destination_width / source_width as f32;
-        #[allow(clippy::cast_precision_loss)]
-        let scale_y = destination_height / source_height as f32;
-        let image_transform =
-            Transform::from_translate(destination_x, destination_y).pre_scale(scale_x, scale_y);
+
+        let mut inner = self.lock();
+        let scale_x = destination_width / source_rect_width;
+        let scale_y = destination_height / source_rect_height;
+        let image_transform = Transform::from_row(
+            scale_x,
+            0.0,
+            0.0,
+            scale_y,
+            destination_x - source_x * scale_x,
+            destination_y - source_y * scale_y,
+        );
         let transform = inner.state.transform.pre_concat(image_transform);
         let paint = PixmapPaint {
             opacity: inner.state.global_alpha,
@@ -3357,6 +3842,72 @@ fn depth_passes(function: u32, incoming: f32, stored: f32) -> bool {
     }
 }
 
+#[allow(clippy::float_cmp)]
+fn gpu_depth_passes(function: GpuCompareFunction, incoming: f32, stored: f32) -> bool {
+    match function {
+        GpuCompareFunction::Never => false,
+        GpuCompareFunction::Less => incoming < stored,
+        GpuCompareFunction::Equal => incoming == stored,
+        GpuCompareFunction::LessEqual => incoming <= stored,
+        GpuCompareFunction::Greater => incoming > stored,
+        GpuCompareFunction::NotEqual => incoming != stored,
+        GpuCompareFunction::GreaterEqual => incoming >= stored,
+        GpuCompareFunction::Always => true,
+    }
+}
+
+fn blend_factor_value(
+    factor: GpuBlendFactor,
+    source: [u8; 4],
+    destination: [u8; 4],
+    channel: usize,
+) -> u8 {
+    let one_minus = |value: u8| u8::MAX - value;
+    match factor {
+        GpuBlendFactor::Zero => 0,
+        GpuBlendFactor::One => u8::MAX,
+        GpuBlendFactor::Src => source[channel],
+        GpuBlendFactor::OneMinusSrc => one_minus(source[channel]),
+        GpuBlendFactor::SrcAlpha => source[3],
+        GpuBlendFactor::OneMinusSrcAlpha => one_minus(source[3]),
+        GpuBlendFactor::Dst => destination[channel],
+        GpuBlendFactor::OneMinusDst => one_minus(destination[channel]),
+        GpuBlendFactor::DstAlpha => destination[3],
+        GpuBlendFactor::OneMinusDstAlpha => one_minus(destination[3]),
+        GpuBlendFactor::SrcAlphaSaturated => {
+            if channel == 3 {
+                u8::MAX
+            } else {
+                source[3].min(one_minus(destination[3]))
+            }
+        }
+    }
+}
+
+fn scale_u8(value: u8, factor: u8) -> u8 {
+    u8::try_from((u16::from(value) * u16::from(factor) + 127) / 255).unwrap_or_default()
+}
+
+fn blend_rgba(mode: GpuBlendMode, source: [u8; 4], destination: [u8; 4]) -> [u8; 4] {
+    let (color_source, color_destination, alpha_source, alpha_destination) = mode.factors();
+    std::array::from_fn(|channel| {
+        let (source_factor, destination_factor) = if channel == 3 {
+            (alpha_source, alpha_destination)
+        } else {
+            (color_source, color_destination)
+        };
+        let blended_source = scale_u8(
+            source[channel],
+            blend_factor_value(source_factor, source, destination, channel),
+        );
+        let blended_destination = scale_u8(
+            destination[channel],
+            blend_factor_value(destination_factor, source, destination, channel),
+        );
+        blended_source.saturating_add(blended_destination)
+    })
+}
+
 const fn comparison_passes_u32(function: u32, incoming: u32, stored: u32) -> bool {
     match function {
         0x0201 => incoming < stored,
@@ -3497,6 +4048,8 @@ fn collect_glsl_fragments(
     vertices: &[GlslVertex],
     canvas_width: u32,
     canvas_height: u32,
+    native_destination: Option<&[u8]>,
+    gpu_blend: &mut NativeGpuBlendState,
 ) -> Result<GlslRenderOutput, GlslShaderError> {
     let width = canvas_width as usize;
     let height = canvas_height as usize;
@@ -3517,11 +4070,19 @@ fn collect_glsl_fragments(
     } else {
         (0, width, 0, height)
     };
-    let gpu_admitted = state.bound_framebuffer == 0
-        && gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
+    let batch_active = gpu_blend.batch.as_ref().is_some_and(|batch| {
+        batch.session.width() == canvas_width && batch.session.height() == canvas_height
+    });
+    let defer_requested =
+        batch_active || std::env::var_os("RW_GPU_DEFER_BLEND").is_some_and(|value| value != "0");
+    let native_blend = (native_destination.is_some() || batch_active)
+        && gpu_native_composite_admission(state, canvas_width, canvas_height, vertices)
+        && (!state.depth_enabled || defer_requested);
+    let gpu_admitted =
+        native_blend || gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
     if std::env::var_os("RW_GPU_TRACE").is_some() {
         eprintln!(
-            "gpu fragment admission={gpu_admitted} viewport={:?} depth={} depth_func=0x{:04x} depth_clear={} depth_mask={} stencil={} blend={} scissor={} cull={} mask={:?}",
+            "gpu fragment admission={gpu_admitted} native_blend={native_blend} viewport={:?} depth={} depth_func=0x{:04x} depth_clear={} depth_mask={} stencil={} blend={} scissor={} cull={} mask={:?}",
             state.viewport,
             state.depth_enabled,
             state.depth_func,
@@ -3534,23 +4095,131 @@ fn collect_glsl_fragments(
             state.color_mask,
         );
     }
+    let mut flush_before_fragments = false;
     if gpu_admitted {
-        let frame = program.render_gpu(
-            &gpu_vertices(vertices),
-            textures,
-            canvas_width,
-            canvas_height,
-        );
-        if std::env::var_os("RW_GPU_TRACE").is_some() {
-            eprintln!("gpu render_gpu_success={}", frame.is_some());
-        }
-        if let Some(mut frame) = frame {
-            if std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0") {
-                reconcile_gpu_coverage(program, textures, vertices, &mut frame)?;
+        let selected = select_gpu_vertices(state, vertices);
+        let hardware_vertices = gpu_vertices(&selected);
+        if native_blend {
+            let native_depth = gpu_native_depth_state(state)
+                .ok_or_else(|| GlslShaderError::Runtime("invalid native depth state".to_owned()))?;
+            let native_depth_seed = gpu_native_depth_seed(state, canvas_width, canvas_height)
+                .ok_or_else(|| GlslShaderError::Runtime("invalid native depth seed".to_owned()))?;
+            let blend = state.blend;
+            let scissor = gpu_composite_scissor(state, canvas_width, canvas_height)
+                .ok_or_else(|| GlslShaderError::Runtime("invalid native scissor".to_owned()))?;
+            let scissor = match scissor {
+                GpuScissor::Disabled => None,
+                GpuScissor::Rect(rectangle) => Some(rectangle),
+            };
+            let defer = defer_requested;
+            if defer {
+                if gpu_blend.batch.is_none()
+                    && let Some(destination) = native_destination
+                    && let Some(session) = GpuCompositeSession::new_with_depth(
+                        canvas_width,
+                        canvas_height,
+                        destination,
+                        Some(&native_depth_seed),
+                    )
+                {
+                    gpu_blend.batch = Some(NativeBlendBatch {
+                        session,
+                        destination: destination.to_vec(),
+                        depth_buffer: native_depth_seed,
+                        draws: Vec::new(),
+                    });
+                }
+                let pushed = gpu_blend.batch.as_mut().is_some_and(|batch| {
+                    batch.session.push_with_depth(
+                        program,
+                        &hardware_vertices,
+                        textures,
+                        blend,
+                        scissor,
+                        native_depth,
+                    )
+                });
+                if pushed {
+                    let batch = gpu_blend.batch.as_mut().expect("created batch");
+                    batch.draws.push(QueuedNativeBlend {
+                        program: program.replay_snapshot(),
+                        vertices: selected,
+                        textures: textures
+                            .iter()
+                            .map(|(unit, texture)| (*unit, OwnedNativeTexture::capture(*texture)))
+                            .collect(),
+                        blend,
+                        depth: native_depth,
+                    });
+                    return Ok(GlslRenderOutput::DeferredGpu);
+                }
+                let had_prior_draws = gpu_blend
+                    .batch
+                    .as_ref()
+                    .is_some_and(|batch| !batch.draws.is_empty());
+                if had_prior_draws {
+                    flush_before_fragments = true;
+                } else {
+                    gpu_blend.batch = None;
+                }
+            } else {
+                let destination = native_destination.ok_or_else(|| {
+                    GlslShaderError::Runtime("native blend destination disappeared".to_owned())
+                })?;
+                if gpu_blend.compositor.as_ref().is_none_or(|compositor| {
+                    compositor.width() != canvas_width || compositor.height() != canvas_height
+                }) {
+                    gpu_blend.compositor = GpuCompositor::new(canvas_width, canvas_height);
+                }
+                let frame = gpu_blend.compositor.as_mut().and_then(|compositor| {
+                    compositor.render(
+                        program,
+                        &hardware_vertices,
+                        textures,
+                        renderweave_glsl::gpu::GpuComposition {
+                            destination,
+                            blend,
+                            scissor,
+                        },
+                    )
+                });
+                if std::env::var_os("RW_GPU_TRACE").is_some() {
+                    eprintln!("gpu render_gpu_composited_success={}", frame.is_some());
+                }
+                if let Some(mut frame) = frame {
+                    reconcile_native_blend_edges(
+                        program,
+                        textures,
+                        &selected,
+                        destination,
+                        &mut frame,
+                        state.blend,
+                    )?;
+                    return Ok(GlslRenderOutput::CompositedGpu(frame));
+                }
             }
-            let front = vertices.len() == 3
-                && triangle_is_front(state, &vertices[0], &vertices[1], &vertices[2]);
-            return Ok(GlslRenderOutput::Gpu(frame, front));
+        } else {
+            let frame = if selected.len() > 3 && state.depth_enabled {
+                program.render_gpu_depth_tested(
+                    &hardware_vertices,
+                    textures,
+                    canvas_width,
+                    canvas_height,
+                )
+            } else {
+                program.render_gpu(&hardware_vertices, textures, canvas_width, canvas_height)
+            };
+            if std::env::var_os("RW_GPU_TRACE").is_some() {
+                eprintln!("gpu render_gpu_success={}", frame.is_some());
+            }
+            if let Some(mut frame) = frame {
+                if std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0") {
+                    reconcile_gpu_coverage(program, textures, &selected, &mut frame)?;
+                }
+                let front = selected.len() == 3
+                    && triangle_is_front(state, &selected[0], &selected[1], &selected[2]);
+                return Ok(GlslRenderOutput::Gpu(frame, front));
+            }
         }
     }
     let mut writes = Vec::new();
@@ -3700,7 +4369,222 @@ fn collect_glsl_fragments(
             }
         }
     }
-    Ok(GlslRenderOutput::Fragments(writes))
+    Ok(if flush_before_fragments {
+        GlslRenderOutput::FlushThenFragments(writes)
+    } else {
+        GlslRenderOutput::Fragments(writes)
+    })
+}
+
+fn gpu_native_composite_destination(inner: &CanvasInner) -> Option<Vec<u8>> {
+    if std::env::var_os("RW_GPU_FRAGMENTS").is_none_or(|value| value == "0")
+        || std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0")
+    {
+        return None;
+    }
+    if inner.webgl.bound_framebuffer == 0 {
+        let width = inner.width;
+        let height = inner.height;
+        if !gpu_native_composite_state_admission(&inner.webgl, width, height) {
+            return None;
+        }
+        let data = inner.pixmap.data();
+        let expected = usize::try_from(width.checked_mul(height)?.checked_mul(4)?).ok()?;
+        return (data.len() == expected && data.chunks_exact(4).all(|pixel| pixel[3] == u8::MAX))
+            .then(|| data.to_vec());
+    }
+    let (width, height) = framebuffer_color_dimensions(&inner.webgl)?;
+    if !gpu_native_composite_state_admission(&inner.webgl, width, height) {
+        return None;
+    }
+    let framebuffer = inner
+        .webgl
+        .framebuffers
+        .get(&inner.webgl.bound_framebuffer)?;
+    let color = framebuffer.color.as_ref()?;
+    let source = inner
+        .webgl
+        .textures
+        .get(&color.texture)?
+        .levels
+        .get(&(0x0DE1, color.level))?
+        .pixels
+        .as_slice();
+    let expected = usize::try_from(width.checked_mul(height)?.checked_mul(4)?).ok()?;
+    if source.len() != expected || !source.chunks_exact(4).all(|pixel| pixel[3] == u8::MAX) {
+        return None;
+    }
+    let row_bytes = usize::try_from(width.checked_mul(4)?).ok()?;
+    let height = usize::try_from(height).ok()?;
+    let mut top_down = vec![0_u8; expected];
+    for row in 0..height {
+        let source_offset = (height - 1 - row).checked_mul(row_bytes)?;
+        let target_offset = row.checked_mul(row_bytes)?;
+        top_down[target_offset..target_offset + row_bytes]
+            .copy_from_slice(&source[source_offset..source_offset + row_bytes]);
+    }
+    Some(top_down)
+}
+
+fn gpu_native_composite_admission(
+    state: &WebGlState,
+    width: u32,
+    height: u32,
+    vertices: &[GlslVertex],
+) -> bool {
+    gpu_native_composite_state_admission(state, width, height)
+        && !vertices.is_empty()
+        && vertices.len().is_multiple_of(3)
+}
+
+fn gpu_native_composite_state_admission(state: &WebGlState, width: u32, height: u32) -> bool {
+    state.blend_enabled
+        && (!state.depth_enabled
+            || (GpuCompareFunction::from_webgl(state.depth_func).is_some()
+                && gpu_native_depth_target_supported(state, width, height)))
+        && !state.stencil_enabled
+        && state.color_mask == [true; 4]
+        && state.viewport
+            == [
+                0,
+                0,
+                i32::try_from(width).unwrap_or(i32::MAX),
+                i32::try_from(height).unwrap_or(i32::MAX),
+            ]
+        && gpu_composite_scissor(state, width, height).is_some()
+}
+
+const fn webgl_blend_mode(
+    source_rgb: u32,
+    destination_rgb: u32,
+    source_alpha: u32,
+    destination_alpha: u32,
+) -> Option<GpuBlendMode> {
+    const ZERO: u32 = 0;
+    const ONE: u32 = 1;
+    const SRC_COLOR: u32 = 0x0300;
+    const ONE_MINUS_SRC_COLOR: u32 = 0x0301;
+    const SRC_ALPHA: u32 = 0x0302;
+    const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
+    Some(
+        match (source_rgb, destination_rgb, source_alpha, destination_alpha) {
+            (SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA) => GpuBlendMode::SourceOver,
+            (SRC_ALPHA, ONE, ONE, ONE) => GpuBlendMode::Additive,
+            (ONE, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA) => {
+                GpuBlendMode::PremultipliedSourceOver
+            }
+            (ONE, ONE, ONE, ONE) => GpuBlendMode::PremultipliedAdditive,
+            (ZERO, SRC_COLOR, ZERO, SRC_COLOR) => GpuBlendMode::Multiply,
+            (ZERO, SRC_COLOR, ZERO, SRC_ALPHA) => GpuBlendMode::PremultipliedMultiply,
+            (ONE, ONE_MINUS_SRC_COLOR, ONE, ONE_MINUS_SRC_ALPHA) => GpuBlendMode::Screen,
+            (ZERO, ONE_MINUS_SRC_COLOR, ZERO, ONE) => GpuBlendMode::Subtractive,
+            _ => return None,
+        },
+    )
+}
+
+const fn legacy_webgl_blend_mode(blend: GpuBlendMode) -> BlendMode {
+    match blend {
+        GpuBlendMode::Additive | GpuBlendMode::PremultipliedAdditive => BlendMode::Plus,
+        _ => BlendMode::SourceOver,
+    }
+}
+
+fn gpu_native_depth_state(state: &WebGlState) -> Option<GpuDepthState> {
+    let framebuffer_has_depth = state.bound_framebuffer == 0
+        || state
+            .framebuffers
+            .get(&state.bound_framebuffer)
+            .is_some_and(|framebuffer| framebuffer.depth_renderbuffer.is_some());
+    if !state.depth_enabled || !framebuffer_has_depth {
+        return Some(GpuDepthState::default());
+    }
+    Some(GpuDepthState {
+        compare: GpuCompareFunction::from_webgl(state.depth_func)?,
+        write: state.depth_mask,
+    })
+}
+
+fn gpu_native_depth_target_supported(state: &WebGlState, width: u32, height: u32) -> bool {
+    let Some(pixels) = width
+        .checked_mul(height)
+        .and_then(|count| usize::try_from(count).ok())
+    else {
+        return false;
+    };
+    if state.bound_framebuffer == 0 {
+        return state.depth_buffer.len() == pixels;
+    }
+    let Some(framebuffer) = state.framebuffers.get(&state.bound_framebuffer) else {
+        return false;
+    };
+    let Some(depth_id) = framebuffer.depth_renderbuffer else {
+        return true;
+    };
+    state
+        .renderbuffers
+        .get(&depth_id)
+        .is_some_and(|renderbuffer| {
+            renderbuffer.width == width
+                && renderbuffer.height == height
+                && renderbuffer.depth.len() == pixels
+        })
+}
+
+fn gpu_native_depth_seed(state: &WebGlState, width: u32, height: u32) -> Option<Vec<f32>> {
+    let width_usize = usize::try_from(width).ok()?;
+    let height_usize = usize::try_from(height).ok()?;
+    let pixels = width_usize.checked_mul(height_usize)?;
+    if !gpu_native_depth_target_supported(state, width, height) {
+        return None;
+    }
+    if state.bound_framebuffer == 0 {
+        return Some(state.depth_buffer.clone());
+    }
+    let Some(depth_id) = state
+        .framebuffers
+        .get(&state.bound_framebuffer)
+        .and_then(|framebuffer| framebuffer.depth_renderbuffer)
+    else {
+        return Some(vec![1.0; pixels]);
+    };
+    let storage = &state.renderbuffers.get(&depth_id)?.depth;
+    let mut top_down = vec![0.0; pixels];
+    for row in 0..height_usize {
+        let storage_row = height_usize.checked_sub(row + 1)?;
+        let source = storage_row.checked_mul(width_usize)?;
+        let target = row.checked_mul(width_usize)?;
+        top_down[target..target + width_usize]
+            .copy_from_slice(&storage[source..source + width_usize]);
+    }
+    Some(top_down)
+}
+
+enum GpuScissor {
+    Disabled,
+    Rect([u32; 4]),
+}
+
+fn gpu_composite_scissor(state: &WebGlState, width: u32, height: u32) -> Option<GpuScissor> {
+    if !state.scissor_enabled {
+        return Some(GpuScissor::Disabled);
+    }
+    let target_width = i64::from(width);
+    let target_height = i64::from(height);
+    let [x, y, scissor_width, scissor_height] = state.scissor.map(i64::from);
+    let left = x.clamp(0, target_width);
+    let right = x.saturating_add(scissor_width).clamp(0, target_width);
+    let bottom = y.clamp(0, target_height);
+    let top = y.saturating_add(scissor_height).clamp(0, target_height);
+    if left >= right || bottom >= top {
+        return None;
+    }
+    Some(GpuScissor::Rect([
+        u32::try_from(left).ok()?,
+        u32::try_from(target_height - top).ok()?,
+        u32::try_from(right - left).ok()?,
+        u32::try_from(top - bottom).ok()?,
+    ]))
 }
 
 fn gpu_fragment_admission(
@@ -3709,7 +4593,26 @@ fn gpu_fragment_admission(
     height: u32,
     vertices: &[GlslVertex],
 ) -> bool {
+    if std::env::var_os("RW_GPU_FRAGMENTS").is_none_or(|value| value == "0")
+        || vertices.is_empty()
+        || !vertices.len().is_multiple_of(3)
+        || state.viewport
+            != [
+                0,
+                0,
+                i32::try_from(width).unwrap_or(i32::MAX),
+                i32::try_from(height).unwrap_or(i32::MAX),
+            ]
+    {
+        return false;
+    }
     let reconcile = std::env::var_os("RW_GPU_RECONCILE").is_some_and(|value| value != "0");
+    if vertices.len() > 3 {
+        return reconcile
+            && !state.stencil_enabled
+            && !state.blend_enabled
+            && (!state.depth_enabled || state.depth_func == 0x0203);
+    }
     let clear_depth_passes = (state.depth_func == 0x0201
         || state.depth_func == 0x0203
         || state.depth_func == 0x0205
@@ -3717,39 +4620,35 @@ fn gpu_fragment_admission(
         && state.depth_clear.to_bits() == 1.0_f32.to_bits();
     let clear_bits = state.depth_clear.to_bits();
     let depth_is_clear = !state.depth_enabled
-        || (vertices.len() == 3
-            && clear_depth_passes
+        || (clear_depth_passes
+            && !state.depth_buffer.is_empty()
             && state
                 .depth_buffer
                 .iter()
                 .all(|depth| depth.to_bits() == clear_bits));
-    let cull_passes = if state.cull_enabled && vertices.len() == 3 {
+    let cull_passes = if state.cull_enabled {
         let front = triangle_is_front(state, &vertices[0], &vertices[1], &vertices[2]);
         !triangle_is_culled(state, front)
     } else {
-        !state.cull_enabled
+        true
     };
-    let multi_ok = vertices.len() != 3
-        && reconcile
-        && vertices.len() >= 3
-        && vertices.len().is_multiple_of(3)
-        && !state.depth_enabled
-        && !state.blend_enabled
-        && !state.cull_enabled;
-    std::env::var_os("RW_GPU_FRAGMENTS").is_some_and(|value| value != "0")
-        && (vertices.len() == 3 || multi_ok)
-        && state.viewport
-            == [
-                0,
-                0,
-                i32::try_from(width).unwrap_or(i32::MAX),
-                i32::try_from(height).unwrap_or(i32::MAX),
-            ]
-        && (depth_is_clear || reconcile && vertices.len() == 3)
+    (depth_is_clear || reconcile)
         && cull_passes
-        && (!state.stencil_enabled || reconcile && vertices.len() == 3)
+        && (!state.stencil_enabled || reconcile)
         && (reconcile
             || (!state.scissor_enabled && !state.blend_enabled && state.color_mask == [true; 4]))
+}
+
+fn select_gpu_vertices(state: &WebGlState, vertices: &[GlslVertex]) -> Vec<GlslVertex> {
+    let mut selected = Vec::with_capacity(vertices.len());
+    for triangle in vertices.chunks_exact(3) {
+        let front = triangle_is_front(state, &triangle[0], &triangle[1], &triangle[2]);
+        if triangle_is_culled(state, front) {
+            continue;
+        }
+        selected.extend(triangle.iter().cloned());
+    }
+    selected
 }
 
 fn gpu_vertices(vertices: &[GlslVertex]) -> Vec<renderweave_glsl::VertexOutput> {
@@ -3925,6 +4824,495 @@ fn reconcile_gpu_coverage(
         } else {
             frame.pixels_mut()[start..start + 4].fill(f32::NAN);
             frame.depths_mut()[index] = 1.0;
+        }
+    }
+    Ok(())
+}
+
+#[allow(
+    clippy::too_many_lines,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::many_single_char_names,
+    clippy::similar_names
+)]
+fn reconcile_native_blend_edges(
+    program: &GlslProgram,
+    textures: &HashMap<u32, Texture2D<'_>>,
+    vertices: &[GlslVertex],
+    destination: &[u8],
+    frame: &mut renderweave_glsl::gpu::GpuFrame,
+    blend: GpuBlendMode,
+) -> Result<(), GlslShaderError> {
+    const EDGE_BAND_PIXELS: f32 = 0.05;
+    let width = frame.width() as usize;
+    let height = frame.height() as usize;
+    let pixel_count = width.saturating_mul(height);
+    if !vertices.len().is_multiple_of(3) || destination.len() != pixel_count.saturating_mul(4) {
+        return Err(GlslShaderError::Runtime(
+            "native blend reconciliation dimensions are inconsistent".to_owned(),
+        ));
+    }
+    let mut candidates = vec![false; pixel_count];
+    for triangle in vertices.chunks_exact(3) {
+        let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
+        let (ax, ay) = a.screen;
+        let (bx, by) = b.screen;
+        let (cx, cy) = c.screen;
+        let area = ((by - cy) * (ax - cx) + (cx - bx) * (ay - cy)).abs();
+        if area < 1.0e-8 {
+            continue;
+        }
+        let altitude_a = area / (by - cy).hypot(bx - cx);
+        let altitude_b = area / (cy - ay).hypot(cx - ax);
+        let altitude_c = area / (ay - by).hypot(ax - bx);
+        let start_x = ax.min(bx).min(cx).floor().max(0.0) as usize;
+        let end_x = ax.max(bx).max(cx).ceil().min(width as f32) as usize;
+        let start_y = ay.min(by).min(cy).floor().max(0.0) as usize;
+        let end_y = ay.max(by).max(cy).ceil().min(height as f32) as usize;
+        for y in start_y..end_y {
+            for x in start_x..end_x {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy))
+                    / ((by - cy) * (ax - cx) + (cx - bx) * (ay - cy));
+                let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy))
+                    / ((by - cy) * (ax - cx) + (cx - bx) * (ay - cy));
+                let l2 = 1.0 - l0 - l1;
+                if (l0.abs() * altitude_a)
+                    .min(l1.abs() * altitude_b)
+                    .min(l2.abs() * altitude_c)
+                    <= EDGE_BAND_PIXELS
+                {
+                    candidates[y * width + x] = true;
+                }
+            }
+        }
+    }
+    let uncertain = candidates
+        .iter()
+        .enumerate()
+        .filter_map(|(index, candidate)| candidate.then_some(index))
+        .collect::<Vec<_>>();
+    if uncertain.is_empty() {
+        return Ok(());
+    }
+
+    let mut executor = program.fragment_executor(textures)?;
+    let uses_derivatives = executor.uses_derivatives();
+    let mut inputs: HashMap<String, Vec<f32>> = vertices[0]
+        .varyings
+        .iter()
+        .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
+        .collect();
+    let mut input_dx = if uses_derivatives {
+        inputs
+            .iter()
+            .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
+            .collect::<HashMap<_, _>>()
+    } else {
+        HashMap::new()
+    };
+    let mut input_dy = input_dx.clone();
+    for index in uncertain {
+        let x = index % width;
+        let y = index / width;
+        let px = x as f32 + 0.5;
+        let py = y as f32 + 0.5;
+        let destination_offset = index * 4;
+        let mut result = [
+            destination[destination_offset],
+            destination[destination_offset + 1],
+            destination[destination_offset + 2],
+            destination[destination_offset + 3],
+        ];
+        for triangle in vertices.chunks_exact(3) {
+            let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
+            let (ax, ay) = a.screen;
+            let (bx, by) = b.screen;
+            let (cx, cy) = c.screen;
+            let denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+            if denominator.abs() < 1.0e-8 {
+                continue;
+            }
+            let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denominator;
+            let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denominator;
+            let l2 = 1.0 - l0 - l1;
+            if l0 < -1.0e-6 || l1 < -1.0e-6 || l2 < -1.0e-6 {
+                continue;
+            }
+            let p0 = l0 / a.clip_w;
+            let p1 = l1 / b.clip_w;
+            let p2 = l2 / c.clip_w;
+            let perspective = p0 + p1 + p2;
+            if perspective.abs() < f32::EPSILON {
+                continue;
+            }
+            let weights = [p0 / perspective, p1 / perspective, p2 / perspective];
+            for (name, first) in &a.varyings {
+                let second = b.varyings.get(name);
+                let third = c.varyings.get(name);
+                let values = inputs.get_mut(name).expect("initialized varying");
+                for (component, first) in first.iter().enumerate() {
+                    values[component] = first * weights[0]
+                        + second
+                            .and_then(|values| values.get(component))
+                            .copied()
+                            .unwrap_or(0.0)
+                            * weights[1]
+                        + third
+                            .and_then(|values| values.get(component))
+                            .copied()
+                            .unwrap_or(0.0)
+                            * weights[2];
+                }
+            }
+            if uses_derivatives {
+                let weight_derivatives = varying_weight_derivatives(
+                    weights,
+                    1.0 / perspective,
+                    [a.clip_w, b.clip_w, c.clip_w],
+                    [
+                        (by - cy) / denominator,
+                        (cy - ay) / denominator,
+                        (ay - by) / denominator,
+                    ],
+                    [
+                        (cx - bx) / denominator,
+                        (ax - cx) / denominator,
+                        (bx - ax) / denominator,
+                    ],
+                );
+                interpolate_varying_derivatives(
+                    a,
+                    b,
+                    c,
+                    weight_derivatives,
+                    &mut input_dx,
+                    &mut input_dy,
+                )?;
+            }
+            let rendered = if uses_derivatives {
+                executor.execute_with_derivatives(
+                    &inputs,
+                    &input_dx,
+                    &input_dy,
+                    [px, py, 0.0, 1.0],
+                )?
+            } else {
+                executor.execute(&inputs, [px, py, 0.0, 1.0])?
+            };
+            let Some(color) = rendered else {
+                continue;
+            };
+            let source = [
+                channel_from_unit(color[0].clamp(0.0, 1.0)),
+                channel_from_unit(color[1].clamp(0.0, 1.0)),
+                channel_from_unit(color[2].clamp(0.0, 1.0)),
+                channel_from_unit(color[3].clamp(0.0, 1.0)),
+            ];
+            result = blend_rgba(blend, source, result);
+            let alpha = result[3];
+            for channel in &mut result[..3] {
+                *channel = (*channel).min(alpha);
+            }
+        }
+        let frame_offset = index * 4;
+        for (target, channel) in frame.pixels_mut()[frame_offset..frame_offset + 4]
+            .iter_mut()
+            .zip(result)
+        {
+            *target = f32::from(channel) / 255.0;
+        }
+    }
+    Ok(())
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn native_blend_edge_candidates(
+    vertices: &[GlslVertex],
+    width: usize,
+    height: usize,
+) -> Vec<usize> {
+    const EDGE_BAND_PIXELS: f32 = 0.05;
+    let mut candidates = vec![false; width.saturating_mul(height)];
+    for triangle in vertices.chunks_exact(3) {
+        let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
+        let (ax, ay) = a.screen;
+        let (bx, by) = b.screen;
+        let (cx, cy) = c.screen;
+        let denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        let area = denominator.abs();
+        if area < 1.0e-8 {
+            continue;
+        }
+        let altitude_a = area / (by - cy).hypot(bx - cx);
+        let altitude_b = area / (cy - ay).hypot(cx - ax);
+        let altitude_c = area / (ay - by).hypot(ax - bx);
+        let start_x = ax.min(bx).min(cx).floor().max(0.0) as usize;
+        let end_x = ax.max(bx).max(cx).ceil().min(width as f32) as usize;
+        let start_y = ay.min(by).min(cy).floor().max(0.0) as usize;
+        let end_y = ay.max(by).max(cy).ceil().min(height as f32) as usize;
+        for y in start_y..end_y {
+            for x in start_x..end_x {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denominator;
+                let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denominator;
+                let l2 = 1.0 - l0 - l1;
+                if (l0.abs() * altitude_a)
+                    .min(l1.abs() * altitude_b)
+                    .min(l2.abs() * altitude_c)
+                    <= EDGE_BAND_PIXELS
+                {
+                    candidates[y * width + x] = true;
+                }
+            }
+        }
+    }
+    candidates
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, candidate)| candidate.then_some(index))
+        .collect()
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::many_single_char_names,
+    clippy::similar_names
+)]
+fn replay_native_blend_pixel(
+    draw: &QueuedNativeBlend,
+    executor: &mut FragmentExecutor<'_>,
+    inputs: &mut HashMap<String, Vec<f32>>,
+    input_dx: &mut HashMap<String, Vec<f32>>,
+    input_dy: &mut HashMap<String, Vec<f32>>,
+    width: usize,
+    index: usize,
+    depth: &mut f32,
+    result: &mut [u8; 4],
+) -> Result<(), GlslShaderError> {
+    let x = index % width;
+    let y = index / width;
+    let px = x as f32 + 0.5;
+    let py = y as f32 + 0.5;
+    let uses_derivatives = executor.uses_derivatives();
+    for triangle in draw.vertices.chunks_exact(3) {
+        let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
+        let (ax, ay) = a.screen;
+        let (bx, by) = b.screen;
+        let (cx, cy) = c.screen;
+        let denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if denominator.abs() < 1.0e-8 {
+            continue;
+        }
+        let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denominator;
+        let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denominator;
+        let l2 = 1.0 - l0 - l1;
+        if l0 < -1.0e-6 || l1 < -1.0e-6 || l2 < -1.0e-6 {
+            continue;
+        }
+        let incoming_depth = l0 * a.depth + l1 * b.depth + l2 * c.depth;
+        if !gpu_depth_passes(draw.depth.compare, incoming_depth, *depth) {
+            continue;
+        }
+        let p0 = l0 / a.clip_w;
+        let p1 = l1 / b.clip_w;
+        let p2 = l2 / c.clip_w;
+        let perspective = p0 + p1 + p2;
+        if perspective.abs() < f32::EPSILON {
+            continue;
+        }
+        let weights = [p0 / perspective, p1 / perspective, p2 / perspective];
+        for (name, first) in &a.varyings {
+            let second = b.varyings.get(name);
+            let third = c.varyings.get(name);
+            let values = inputs.get_mut(name).expect("initialized varying");
+            for (component, first) in first.iter().enumerate() {
+                values[component] = first * weights[0]
+                    + second
+                        .and_then(|values| values.get(component))
+                        .copied()
+                        .unwrap_or(0.0)
+                        * weights[1]
+                    + third
+                        .and_then(|values| values.get(component))
+                        .copied()
+                        .unwrap_or(0.0)
+                        * weights[2];
+            }
+        }
+        if uses_derivatives {
+            let weight_derivatives = varying_weight_derivatives(
+                weights,
+                1.0 / perspective,
+                [a.clip_w, b.clip_w, c.clip_w],
+                [
+                    (by - cy) / denominator,
+                    (cy - ay) / denominator,
+                    (ay - by) / denominator,
+                ],
+                [
+                    (cx - bx) / denominator,
+                    (ax - cx) / denominator,
+                    (bx - ax) / denominator,
+                ],
+            );
+            interpolate_varying_derivatives(a, b, c, weight_derivatives, input_dx, input_dy)?;
+        }
+        let rendered = if uses_derivatives {
+            executor.execute_with_derivatives(inputs, input_dx, input_dy, [px, py, 0.0, 1.0])?
+        } else {
+            executor.execute(inputs, [px, py, 0.0, 1.0])?
+        };
+        let Some(color) = rendered else {
+            continue;
+        };
+        if draw.depth.write {
+            *depth = incoming_depth;
+        }
+        let source = [
+            channel_from_unit(color[0].clamp(0.0, 1.0)),
+            channel_from_unit(color[1].clamp(0.0, 1.0)),
+            channel_from_unit(color[2].clamp(0.0, 1.0)),
+            channel_from_unit(color[3].clamp(0.0, 1.0)),
+        ];
+        *result = blend_rgba(draw.blend, source, *result);
+        let alpha = result[3];
+        for channel in &mut result[..3] {
+            *channel = (*channel).min(alpha);
+        }
+    }
+    Ok(())
+}
+
+#[allow(
+    clippy::too_many_lines,
+    clippy::similar_names,
+    clippy::cast_precision_loss
+)]
+fn reconcile_deferred_native_blends(
+    destination: &[u8],
+    initial_depth: &[f32],
+    draws: &[QueuedNativeBlend],
+    frame: &mut renderweave_glsl::gpu::GpuFrame,
+) -> Result<(), GlslShaderError> {
+    let width = frame.width() as usize;
+    let height = frame.height() as usize;
+    let pixels = width.saturating_mul(height);
+    if destination.len() != pixels.saturating_mul(4) {
+        return Err(GlslShaderError::Runtime(
+            "deferred blend destination dimensions are inconsistent".to_owned(),
+        ));
+    }
+    if initial_depth.len() != pixels {
+        return Err(GlslShaderError::Runtime(
+            "deferred blend depth dimensions are inconsistent".to_owned(),
+        ));
+    }
+    let texture_maps = draws
+        .iter()
+        .map(|draw| {
+            draw.textures
+                .iter()
+                .map(|(unit, texture)| (*unit, texture.view()))
+                .collect::<HashMap<_, _>>()
+        })
+        .collect::<Vec<_>>();
+    let mut executors = draws
+        .iter()
+        .zip(&texture_maps)
+        .map(|(draw, textures)| draw.program.fragment_executor(textures))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut inputs = draws
+        .iter()
+        .map(|draw| {
+            draw.vertices[0]
+                .varyings
+                .iter()
+                .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
+                .collect::<HashMap<_, _>>()
+        })
+        .collect::<Vec<_>>();
+    let mut input_dx = executors
+        .iter()
+        .zip(&inputs)
+        .map(|(executor, inputs)| {
+            if executor.uses_derivatives() {
+                inputs
+                    .iter()
+                    .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
+                    .collect()
+            } else {
+                HashMap::new()
+            }
+        })
+        .collect::<Vec<HashMap<_, _>>>();
+    let mut input_dy = input_dx.clone();
+    let mut shadow = destination.to_vec();
+    let mut touched = vec![false; pixels];
+    for draw in draws {
+        for index in native_blend_edge_candidates(&draw.vertices, width, height) {
+            if touched[index] {
+                continue;
+            }
+            touched[index] = true;
+            let mut result = [0_u8; 4];
+            result.copy_from_slice(&shadow[index * 4..index * 4 + 4]);
+            let mut depth = initial_depth[index];
+            for replay in 0..draws.len() {
+                replay_native_blend_pixel(
+                    &draws[replay],
+                    &mut executors[replay],
+                    &mut inputs[replay],
+                    &mut input_dx[replay],
+                    &mut input_dy[replay],
+                    width,
+                    index,
+                    &mut depth,
+                    &mut result,
+                )?;
+            }
+            shadow[index * 4..index * 4 + 4].copy_from_slice(&result);
+        }
+    }
+    if std::env::var_os("RW_GPU_TRACE").is_some() {
+        eprintln!(
+            "gpu deferred contour replay draws={} touched={}",
+            draws.len(),
+            touched.iter().filter(|touched| **touched).count()
+        );
+        if let Ok(coordinate) = std::env::var("RW_GPU_TRACE_PIXEL")
+            && let Some((x, y)) = coordinate.split_once(',')
+            && let (Ok(x), Ok(y)) = (x.parse::<usize>(), y.parse::<usize>())
+            && x < width
+            && y < height
+        {
+            let index = y * width + x;
+            eprintln!(
+                "gpu deferred trace pixel=({x},{y}) touched={} shadow={:?} gpu={:?}",
+                touched[index],
+                &shadow[index * 4..index * 4 + 4],
+                &frame.pixels()[index * 4..index * 4 + 4]
+            );
+        }
+    }
+    for (index, touched) in touched.into_iter().enumerate() {
+        if touched {
+            for channel in 0..4 {
+                frame.pixels_mut()[index * 4 + channel] =
+                    f32::from(shadow[index * 4 + channel]) / 255.0;
+            }
         }
     }
     Ok(())
@@ -4109,7 +5497,7 @@ fn apply_framebuffer_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFrag
     let depth_attachment = framebuffer.depth_renderbuffer;
     let color_mask = inner.webgl.color_mask;
     let blend_enabled = inner.webgl.blend_enabled;
-    let additive = inner.webgl.blend_additive;
+    let blend = inner.webgl.blend;
     let depth_enabled = inner.webgl.depth_enabled;
     let depth_writes = inner.webgl.depth_mask;
     let depth_func = inner.webgl.depth_func;
@@ -4131,9 +5519,6 @@ fn apply_framebuffer_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFrag
     });
     let stride = width as usize;
     let height = height as usize;
-    let premultiply = |channel: u8, alpha: u8| -> u8 {
-        u8::try_from((u16::from(channel) * u16::from(alpha) + 127) / 255).unwrap_or(0)
-    };
     for fragment in writes {
         let Ok(x) = usize::try_from(fragment.x) else {
             return false;
@@ -4173,45 +5558,7 @@ fn apply_framebuffer_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFrag
             channel_from_unit(fragment.color[3]),
         ];
         let result = if blend_enabled {
-            let source_alpha = source[3];
-            let destination_alpha = destination[3];
-            let source_premultiplied = [
-                premultiply(source[0], source_alpha),
-                premultiply(source[1], source_alpha),
-                premultiply(source[2], source_alpha),
-                source_alpha,
-            ];
-            let destination_premultiplied = [
-                premultiply(destination[0], destination_alpha),
-                premultiply(destination[1], destination_alpha),
-                premultiply(destination[2], destination_alpha),
-                destination_alpha,
-            ];
-            let inverse = 255 - source_alpha;
-            let blended: [u8; 4] = std::array::from_fn(|channel| {
-                if additive {
-                    source_premultiplied[channel].saturating_add(destination_premultiplied[channel])
-                } else {
-                    source_premultiplied[channel]
-                        .saturating_add(premultiply(destination_premultiplied[channel], inverse))
-                }
-            });
-            let alpha = blended[3];
-            let mut straight = [0_u8; 4];
-            for channel in 0..3 {
-                straight[channel] = if alpha == 0 {
-                    0
-                } else {
-                    u8::try_from(
-                        ((u16::from(blended[channel]) * 255 + u16::from(alpha) / 2)
-                            / u16::from(alpha))
-                        .min(255),
-                    )
-                    .unwrap_or(255)
-                };
-            }
-            straight[3] = alpha;
-            straight
+            blend_rgba(blend, source, destination)
         } else {
             source
         };
@@ -4220,6 +5567,213 @@ fn apply_framebuffer_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFrag
                 level.pixels[offset + channel] = result[channel];
             }
         }
+    }
+    true
+}
+
+fn apply_gpu_frame_to_framebuffer(
+    inner: &mut CanvasInner,
+    frame: &renderweave_glsl::gpu::GpuFrame,
+) -> bool {
+    let Some(dimensions) = framebuffer_color_dimensions(&inner.webgl) else {
+        return false;
+    };
+    if dimensions != (frame.width(), frame.height()) {
+        return false;
+    }
+    let width = frame.width() as usize;
+    let mut writes = Vec::new();
+    for (index, pixel) in frame.pixels().chunks_exact(4).enumerate() {
+        if pixel.iter().all(|channel| channel.is_nan()) {
+            continue;
+        }
+        let Ok(x) = u32::try_from(index % width) else {
+            return false;
+        };
+        let Ok(y) = u32::try_from(index / width) else {
+            return false;
+        };
+        writes.push(GlslFragment {
+            x,
+            y,
+            color: [pixel[0], pixel[1], pixel[2], pixel[3]],
+            depth: frame.depths()[index],
+            front: true,
+        });
+    }
+    apply_framebuffer_fragment_writes(inner, &writes)
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn apply_composited_gpu_frame(
+    inner: &mut CanvasInner,
+    frame: &renderweave_glsl::gpu::GpuFrame,
+) -> bool {
+    if inner.webgl.bound_framebuffer != 0 {
+        return apply_composited_gpu_frame_to_framebuffer(inner, frame);
+    }
+    if frame.width() != inner.width || frame.height() != inner.height {
+        return false;
+    }
+    let Some(pixels) = inner
+        .width
+        .checked_mul(inner.height)
+        .and_then(|count| usize::try_from(count).ok())
+    else {
+        return false;
+    };
+    if frame.pixels().len() != pixels * 4
+        || !frame.pixels().iter().all(|channel| channel.is_finite())
+    {
+        return false;
+    }
+    for (target, pixel) in inner
+        .pixmap
+        .pixels_mut()
+        .iter_mut()
+        .zip(frame.pixels().chunks_exact(4))
+    {
+        let red = channel_from_unit(pixel[0].clamp(0.0, 1.0));
+        let green = channel_from_unit(pixel[1].clamp(0.0, 1.0));
+        let blue = channel_from_unit(pixel[2].clamp(0.0, 1.0));
+        let alpha = channel_from_unit(pixel[3].clamp(0.0, 1.0));
+        let Some(color) = PremultipliedColorU8::from_rgba(
+            red.min(alpha),
+            green.min(alpha),
+            blue.min(alpha),
+            alpha,
+        ) else {
+            return false;
+        };
+        *target = color;
+    }
+    inner.touch();
+    true
+}
+
+fn apply_composited_gpu_frame_to_framebuffer(
+    inner: &mut CanvasInner,
+    frame: &renderweave_glsl::gpu::GpuFrame,
+) -> bool {
+    let Some(dimensions) = framebuffer_color_dimensions(&inner.webgl) else {
+        return false;
+    };
+    if dimensions != (frame.width(), frame.height()) {
+        return false;
+    }
+    let Some(pixels) = frame
+        .width()
+        .checked_mul(frame.height())
+        .and_then(|count| usize::try_from(count).ok())
+    else {
+        return false;
+    };
+    if frame.pixels().len() != pixels * 4
+        || !frame.pixels().iter().all(|channel| channel.is_finite())
+    {
+        return false;
+    }
+    let framebuffer_id = inner.webgl.bound_framebuffer;
+    let Some(color) = inner
+        .webgl
+        .framebuffers
+        .get(&framebuffer_id)
+        .and_then(|framebuffer| framebuffer.color.clone())
+    else {
+        return false;
+    };
+    let Some(level) = inner
+        .webgl
+        .textures
+        .get_mut(&color.texture)
+        .and_then(|texture| texture.levels.get_mut(&(0x0DE1, color.level)))
+    else {
+        return false;
+    };
+    let width = frame.width() as usize;
+    let height = frame.height() as usize;
+    if level.pixels.len() != pixels * 4 {
+        return false;
+    }
+    for (top_down_index, pixel) in frame.pixels().chunks_exact(4).enumerate() {
+        let x = top_down_index % width;
+        let y = top_down_index / width;
+        let storage_y = height - 1 - y;
+        let destination = (storage_y * width + x) * 4;
+        for (channel, value) in pixel.iter().enumerate() {
+            level.pixels[destination + channel] = channel_from_unit(value.clamp(0.0, 1.0));
+        }
+    }
+    true
+}
+
+fn flush_native_blend_batch(inner: &mut CanvasInner) -> bool {
+    let Some(batch) = inner.gpu_blend.batch.take() else {
+        return true;
+    };
+    let NativeBlendBatch {
+        session,
+        destination,
+        depth_buffer,
+        draws,
+    } = batch;
+    let Some(mut frame) = session.finish() else {
+        return false;
+    };
+    if reconcile_deferred_native_blends(&destination, &depth_buffer, &draws, &mut frame).is_err() {
+        return false;
+    }
+    if !apply_composited_gpu_frame(inner, &frame) {
+        return false;
+    }
+    apply_composited_gpu_depth(inner, &frame)
+}
+
+fn apply_composited_gpu_depth(
+    inner: &mut CanvasInner,
+    frame: &renderweave_glsl::gpu::GpuFrame,
+) -> bool {
+    if !frame.depths().iter().all(|depth| depth.is_finite()) {
+        return false;
+    }
+    let width = frame.width() as usize;
+    let height = frame.height() as usize;
+    let Some(pixels) = width.checked_mul(height) else {
+        return false;
+    };
+    if frame.depths().len() != pixels {
+        return false;
+    }
+    if inner.webgl.bound_framebuffer == 0 {
+        if inner.webgl.depth_buffer.len() != pixels {
+            return false;
+        }
+        inner.webgl.depth_buffer.copy_from_slice(frame.depths());
+        return true;
+    }
+    let Some(depth_id) = inner
+        .webgl
+        .framebuffers
+        .get(&inner.webgl.bound_framebuffer)
+        .and_then(|framebuffer| framebuffer.depth_renderbuffer)
+    else {
+        return true;
+    };
+    let Some(renderbuffer) = inner.webgl.renderbuffers.get_mut(&depth_id) else {
+        return false;
+    };
+    if renderbuffer.width as usize != width
+        || renderbuffer.height as usize != height
+        || renderbuffer.depth.len() != pixels
+    {
+        return false;
+    }
+    for row in 0..height {
+        let storage_row = height - 1 - row;
+        let source = row * width;
+        let target = storage_row * width;
+        renderbuffer.depth[target..target + width]
+            .copy_from_slice(&frame.depths()[source..source + width]);
     }
     true
 }
@@ -4251,7 +5805,7 @@ fn apply_gpu_frame(inner: &mut CanvasInner, frame: &renderweave_glsl::gpu::GpuFr
     let depth_func = inner.webgl.depth_func;
     let mask = inner.webgl.color_mask;
     let blend_enabled = inner.webgl.blend_enabled;
-    let additive = inner.webgl.blend_additive;
+    let blend = inner.webgl.blend;
     let mut touched = false;
     for y in top_row..bottom_row {
         for x in left..right {
@@ -4323,9 +5877,9 @@ fn apply_gpu_frame(inner: &mut CanvasInner, frame: &renderweave_glsl::gpu::GpuFr
             };
             let (red, green, blue, alpha) = if blend_enabled {
                 let source = [
-                    premultiply(straight_result[0], source_alpha),
-                    premultiply(straight_result[1], source_alpha),
-                    premultiply(straight_result[2], source_alpha),
+                    straight_result[0],
+                    straight_result[1],
+                    straight_result[2],
                     source_alpha,
                 ];
                 let destination = [
@@ -4334,27 +5888,17 @@ fn apply_gpu_frame(inner: &mut CanvasInner, frame: &renderweave_glsl::gpu::GpuFr
                     existing.blue(),
                     existing.alpha(),
                 ];
-                let blended: [u8; 4] = std::array::from_fn(|channel| {
-                    if additive {
-                        source[channel].saturating_add(destination[channel])
+                let blended = blend_rgba(blend, source, destination);
+                let alpha = if mask[3] { blended[3] } else { destination[3] };
+                let channel = |index| {
+                    let value: u8 = if mask[index] {
+                        blended[index]
                     } else {
-                        let inverse = 255 - source_alpha;
-                        source[channel].saturating_add(premultiply(destination[channel], inverse))
-                    }
-                });
-                let mut result: [u8; 4] = std::array::from_fn(|channel| {
-                    if mask[channel] {
-                        blended[channel]
-                    } else {
-                        destination[channel]
-                    }
-                });
-                for channel in 0..3 {
-                    if mask[channel] {
-                        result[channel] = result[channel].min(result[3]);
-                    }
-                }
-                (result[0], result[1], result[2], result[3])
+                        destination[index]
+                    };
+                    value.min(alpha)
+                };
+                (channel(0), channel(1), channel(2), alpha)
             } else {
                 let existing_alpha = existing.alpha();
                 let unpremultiply = |channel: u8| -> u8 {
@@ -4416,7 +5960,7 @@ fn apply_glsl_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFragment]) 
     let stride = inner.width as usize;
     let mask = inner.webgl.color_mask;
     let blend_enabled = inner.webgl.blend_enabled;
-    let additive = inner.webgl.blend_additive;
+    let blend = inner.webgl.blend;
     let depth_enabled = inner.webgl.depth_enabled;
     let depth_writes = inner.webgl.depth_mask;
     let depth_func = inner.webgl.depth_func;
@@ -4482,39 +6026,24 @@ fn apply_glsl_fragment_writes(inner: &mut CanvasInner, writes: &[GlslFragment]) 
             u8::try_from((u16::from(channel) * u16::from(alpha) + 127) / 255).unwrap_or(0)
         };
         let (red, green, blue, alpha) = if blend_enabled {
-            let source = [
-                premultiply(straight[0], source_alpha),
-                premultiply(straight[1], source_alpha),
-                premultiply(straight[2], source_alpha),
-                source_alpha,
-            ];
+            let source = [straight[0], straight[1], straight[2], source_alpha];
             let destination = [
                 existing.red(),
                 existing.green(),
                 existing.blue(),
                 existing.alpha(),
             ];
-            let blended: [u8; 4] = std::array::from_fn(|channel| {
-                if additive {
-                    source[channel].saturating_add(destination[channel])
+            let blended = blend_rgba(blend, source, destination);
+            let alpha = if mask[3] { blended[3] } else { destination[3] };
+            let channel = |index| {
+                let value: u8 = if mask[index] {
+                    blended[index]
                 } else {
-                    let inverse = 255 - source_alpha;
-                    source[channel].saturating_add(premultiply(destination[channel], inverse))
-                }
-            });
-            let mut result: [u8; 4] = std::array::from_fn(|channel| {
-                if mask[channel] {
-                    blended[channel]
-                } else {
-                    destination[channel]
-                }
-            });
-            for channel in 0..3 {
-                if mask[channel] {
-                    result[channel] = result[channel].min(result[3]);
-                }
-            }
-            (result[0], result[1], result[2], result[3])
+                    destination[index]
+                };
+                value.min(alpha)
+            };
+            (channel(0), channel(1), channel(2), alpha)
         } else {
             let existing_alpha = existing.alpha();
             let unpremultiply = |channel: u8| -> u8 {
@@ -4643,6 +6172,79 @@ struct PositionedGlyph {
     bitmap: Vec<u8>,
 }
 
+struct CanvasGlyphOutline<'a> {
+    builder: &'a mut PathBuilder,
+    scale: f32,
+    origin_x: f32,
+    baseline_y: f32,
+}
+
+impl CanvasGlyphOutline<'_> {
+    fn x(&self, value: f32) -> f32 {
+        self.origin_x + value * self.scale
+    }
+
+    fn y(&self, value: f32) -> f32 {
+        self.baseline_y - value * self.scale
+    }
+}
+
+impl OutlineBuilder for CanvasGlyphOutline<'_> {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.builder.move_to(self.x(x), self.y(y));
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.builder.line_to(self.x(x), self.y(y));
+    }
+
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        self.builder
+            .quad_to(self.x(x1), self.y(y1), self.x(x), self.y(y));
+    }
+
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        self.builder.cubic_to(
+            self.x(x1),
+            self.y(y1),
+            self.x(x2),
+            self.y(y2),
+            self.x(x),
+            self.y(y),
+        );
+    }
+
+    fn close(&mut self) {
+        self.builder.close();
+    }
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn build_glyph_outline(
+    face: &ttf_parser::Face<'_>,
+    glyphs: &[PositionedGlyph],
+    text: &str,
+    px: f32,
+    origin_x: f32,
+    baseline_y: f32,
+) -> Option<Path> {
+    let scale = px / f32::from(face.units_per_em());
+    let mut builder = PathBuilder::new();
+    for (character, glyph) in text.chars().zip(glyphs) {
+        let Some(glyph_id) = face.glyph_index(character) else {
+            continue;
+        };
+        let mut outline = CanvasGlyphOutline {
+            builder: &mut builder,
+            scale,
+            origin_x: origin_x + glyph.start_x,
+            baseline_y,
+        };
+        let _ = face.outline_glyph(glyph_id, &mut outline);
+    }
+    builder.finish()
+}
+
 fn position_glyphs(font: &FontdueFont, text: &str, px: f32) -> Vec<PositionedGlyph> {
     let mut glyphs = Vec::new();
     let mut pen = 0.0_f32;
@@ -4711,9 +6313,15 @@ fn parse_canvas_font(source: &str) -> Result<ParsedCanvasFont, ()> {
     })
 }
 
-fn resolve_system_font(parsed: &ParsedCanvasFont) -> Option<Arc<FontdueFont>> {
+struct ResolvedCanvasFont {
+    font: Arc<FontdueFont>,
+    bytes: Vec<u8>,
+    face_index: u32,
+}
+
+fn resolve_system_font(parsed: &ParsedCanvasFont) -> Option<Arc<ResolvedCanvasFont>> {
     static DATABASE: OnceLock<fontdb::Database> = OnceLock::new();
-    static CACHE: OnceLock<Mutex<HashMap<String, Arc<FontdueFont>>>> = OnceLock::new();
+    static CACHE: OnceLock<Mutex<HashMap<String, Arc<ResolvedCanvasFont>>>> = OnceLock::new();
     let key = format!(
         "{}:{}:{}",
         parsed.weight,
@@ -4766,12 +6374,18 @@ fn resolve_system_font(parsed: &ParsedCanvasFont) -> Option<Arc<FontdueFont>> {
             ..fontdb::Query::default()
         })
     })?;
-    let font = database
-        .with_face_data(face, |data, _| {
-            FontdueFont::from_bytes(data, FontSettings::default()).ok()
+    let (font, bytes, face_index) = database
+        .with_face_data(face, |data, face_index| {
+            FontdueFont::from_bytes(data, FontSettings::default())
+                .ok()
+                .map(|font| (font, data.to_vec(), face_index))
         })
         .flatten()?;
-    let font = Arc::new(font);
+    let font = Arc::new(ResolvedCanvasFont {
+        font: Arc::new(font),
+        bytes,
+        face_index,
+    });
     cache
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -4827,6 +6441,76 @@ fn line_join(value: &str) -> Option<LineJoin> {
         "bevel" => LineJoin::Bevel,
         _ => return None,
     })
+}
+
+fn current_path_point(path: &[PathCommand]) -> Option<(f32, f32)> {
+    let mut current = None;
+    let mut subpath_start = None;
+    for command in path {
+        match *command {
+            PathCommand::LineTo(x, y)
+            | PathCommand::QuadTo(_, _, x, y)
+            | PathCommand::CubicTo(_, _, _, _, x, y) => current = Some((x, y)),
+            PathCommand::MoveTo(x, y) | PathCommand::Rect(x, y, _, _) => {
+                current = Some((x, y));
+                subpath_start = Some((x, y));
+            }
+            PathCommand::Close => current = subpath_start,
+        }
+    }
+    current
+}
+
+#[allow(clippy::many_single_char_names, clippy::similar_names)]
+fn append_arc_to(path: &mut Vec<PathCommand>, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) {
+    let Some((x0, y0)) = current_path_point(path) else {
+        path.push(PathCommand::MoveTo(x1, y1));
+        return;
+    };
+    let first = (x0 - x1, y0 - y1);
+    let second = (x2 - x1, y2 - y1);
+    let first_length = first.0.hypot(first.1);
+    let second_length = second.0.hypot(second.1);
+    if radius == 0.0 || first_length <= f32::EPSILON || second_length <= f32::EPSILON {
+        path.push(PathCommand::LineTo(x1, y1));
+        return;
+    }
+    let u1 = (first.0 / first_length, first.1 / first_length);
+    let u2 = (second.0 / second_length, second.1 / second_length);
+    let cross = u1.0 * u2.1 - u1.1 * u2.0;
+    let cosine = (u1.0 * u2.0 + u1.1 * u2.1).clamp(-1.0, 1.0);
+    let theta = cosine.acos();
+    let half_tangent = (theta * 0.5).tan();
+    if cross.abs() <= 1.0e-6 || half_tangent.abs() <= 1.0e-6 {
+        path.push(PathCommand::LineTo(x1, y1));
+        return;
+    }
+    let tangent_distance = radius / half_tangent;
+    let tangent1 = (x1 + u1.0 * tangent_distance, y1 + u1.1 * tangent_distance);
+    let bisector = (u1.0 + u2.0, u1.1 + u2.1);
+    let bisector_length = bisector.0.hypot(bisector.1);
+    if !tangent_distance.is_finite() || bisector_length <= f32::EPSILON {
+        path.push(PathCommand::LineTo(x1, y1));
+        return;
+    }
+    let center_distance = radius / (theta * 0.5).sin();
+    let center = (
+        x1 + bisector.0 / bisector_length * center_distance,
+        y1 + bisector.1 / bisector_length * center_distance,
+    );
+    let start_angle = (tangent1.1 - center.1).atan2(tangent1.0 - center.0);
+    let sweep = (PI - theta) * -cross.signum();
+    append_ellipse(
+        path,
+        center.0,
+        center.1,
+        radius,
+        radius,
+        0.0,
+        start_angle,
+        start_angle + sweep,
+        sweep < 0.0,
+    );
 }
 
 #[allow(clippy::too_many_arguments, clippy::many_single_char_names)]
