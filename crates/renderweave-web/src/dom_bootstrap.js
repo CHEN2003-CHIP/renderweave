@@ -587,7 +587,8 @@ class __RWPath2D {
     constructor(initializer = undefined) {
         this.__commands = [];
         if (initializer instanceof __RWPath2D) this.__commands = initializer.__commands.map(command => command.slice());
-        else if (initializer !== undefined) { const error = new Error('SVG-path Path2D initialization is not implemented'); error.name = 'NotSupportedError'; throw error; }
+        else if (typeof initializer === 'string') __appendSvgPath(this, initializer);
+        else if (initializer !== undefined) throw new TypeError('unsupported Path2D initializer');
     }
     __add(tag, ...values) { this.__commands.push([tag, ...values.map(Number)]); }
     __encode() { return this.__commands.flat(); }
@@ -616,6 +617,83 @@ class __RWPath2D {
             return;
         }
         for (const command of path.__commands) this.__commands.push(command.slice());
+    }
+}
+
+function __appendSvgPath(path, source) {
+    const pattern = /[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g;
+    const tokens = source.match(pattern) || [];
+    if (source.replace(pattern, '').replace(/[\s,]/g, '') !== '') { const error = new Error('invalid SVG path data'); error.name = 'SyntaxError'; throw error; }
+    let index = 0, command = '', x = 0, y = 0, startX = 0, startY = 0, cubicX = 0, cubicY = 0, quadX = 0, quadY = 0, previous = '';
+    const next = () => {
+        if (index >= tokens.length) { const error = new Error('truncated SVG path'); error.name = 'SyntaxError'; throw error; }
+        const value = tokens[index++];
+        if (/^[a-zA-Z]$/.test(value)) { const error = new Error('missing SVG path number'); error.name = 'SyntaxError'; throw error; }
+        const number = Number(value);
+        if (!Number.isFinite(number)) { const error = new Error('non-finite SVG path number'); error.name = 'SyntaxError'; throw error; }
+        return number;
+    };
+    const more = () => index < tokens.length && !/^[a-zA-Z]$/.test(tokens[index]);
+    const angle = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+    while (index < tokens.length) {
+        if (/^[a-zA-Z]$/.test(tokens[index])) command = tokens[index++];
+        else if (!command) { const error = new Error('SVG path must start with a command'); error.name = 'SyntaxError'; throw error; }
+        const relative = command === command.toLowerCase(), code = command.toUpperCase();
+        if (!'MLHVCSQTAZ'.includes(code)) { const error = new Error('unsupported SVG path command ' + command); error.name = 'SyntaxError'; throw error; }
+        let first = true;
+        do {
+            if (code === 'Z') { path.closePath(); x = startX; y = startY; previous = code; break; }
+            if (code === 'M' && first) {
+                const nx = next() + (relative ? x : 0), ny = next() + (relative ? y : 0);
+                path.moveTo(nx, ny); x = startX = nx; y = startY = ny; previous = 'M'; command = relative ? 'l' : 'L';
+            } else if (code === 'M' || code === 'L') {
+                const nx = next() + (relative ? x : 0), ny = next() + (relative ? y : 0);
+                path.lineTo(nx, ny); x = nx; y = ny; previous = 'L';
+            } else if (code === 'H') { const nx = next() + (relative ? x : 0); path.lineTo(nx, y); x = nx; previous = 'H';
+            } else if (code === 'V') { const ny = next() + (relative ? y : 0); path.lineTo(x, ny); y = ny; previous = 'V';
+            } else if (code === 'C') {
+                const ox = relative ? x : 0, oy = relative ? y : 0;
+                const x1 = next() + ox, y1 = next() + oy, x2 = next() + ox, y2 = next() + oy, nx = next() + ox, ny = next() + oy;
+                path.bezierCurveTo(x1, y1, x2, y2, nx, ny); cubicX = x2; cubicY = y2; x = nx; y = ny; previous = 'C';
+            } else if (code === 'S') {
+                const ox = relative ? x : 0, oy = relative ? y : 0, reflect = previous === 'C' || previous === 'S';
+                const x1 = reflect ? 2 * x - cubicX : x, y1 = reflect ? 2 * y - cubicY : y;
+                const x2 = next() + ox, y2 = next() + oy, nx = next() + ox, ny = next() + oy;
+                path.bezierCurveTo(x1, y1, x2, y2, nx, ny); cubicX = x2; cubicY = y2; x = nx; y = ny; previous = 'S';
+            } else if (code === 'Q') {
+                const ox = relative ? x : 0, oy = relative ? y : 0;
+                const cx = next() + ox, cy = next() + oy, nx = next() + ox, ny = next() + oy;
+                path.quadraticCurveTo(cx, cy, nx, ny); quadX = cx; quadY = cy; x = nx; y = ny; previous = 'Q';
+            } else if (code === 'T') {
+                const ox = relative ? x : 0, oy = relative ? y : 0, reflect = previous === 'Q' || previous === 'T';
+                const cx = reflect ? 2 * x - quadX : x, cy = reflect ? 2 * y - quadY : y, nx = next() + ox, ny = next() + oy;
+                path.quadraticCurveTo(cx, cy, nx, ny); quadX = cx; quadY = cy; x = nx; y = ny; previous = 'T';
+            } else if (code === 'A') {
+                let rx = Math.abs(next()), ry = Math.abs(next()), rotation = next() * Math.PI / 180;
+                const large = next() !== 0, sweep = next() !== 0, ox = relative ? x : 0, oy = relative ? y : 0, ex = next() + ox, ey = next() + oy;
+                if (rx === 0 || ry === 0 || (x === ex && y === ey)) { path.lineTo(ex, ey); x = ex; y = ey; previous = 'A'; continue; }
+                const cosine = Math.cos(rotation), sine = Math.sin(rotation), dx = (x - ex) / 2, dy = (y - ey) / 2;
+                const px = cosine * dx + sine * dy, py = -sine * dx + cosine * dy;
+                const lambda = px * px / (rx * rx) + py * py / (ry * ry);
+                if (lambda > 1) { const scale = Math.sqrt(lambda); rx *= scale; ry *= scale; }
+                const numerator = Math.max(0, rx * rx * ry * ry - rx * rx * py * py - ry * ry * px * px), denominator = rx * rx * py * py + ry * ry * px * px;
+                const factor = (large === sweep ? -1 : 1) * Math.sqrt(numerator / denominator), cpx = factor * rx * py / ry, cpy = factor * -ry * px / rx;
+                const cx = cosine * cpx - sine * cpy + (x + ex) / 2, cy = sine * cpx + cosine * cpy + (y + ey) / 2;
+                const ux = (px - cpx) / rx, uy = (py - cpy) / ry, vx = (-px - cpx) / rx, vy = (-py - cpy) / ry;
+                let theta = angle(1, 0, ux, uy), delta = angle(ux, uy, vx, vy);
+                if (!sweep && delta > 0) delta -= Math.PI * 2; else if (sweep && delta < 0) delta += Math.PI * 2;
+                const segments = Math.max(1, Math.ceil(Math.abs(delta) / (Math.PI / 2)));
+                for (let segment = 0; segment < segments; segment++) {
+                    const a0 = theta + delta * segment / segments, a1 = theta + delta * (segment + 1) / segments, alpha = 4 / 3 * Math.tan((a1 - a0) / 4);
+                    const point = a => { const ex0 = rx * Math.cos(a), ey0 = ry * Math.sin(a); return [cx + cosine * ex0 - sine * ey0, cy + sine * ex0 + cosine * ey0]; };
+                    const tangent = a => { const tx = -rx * Math.sin(a), ty = ry * Math.cos(a); return [cosine * tx - sine * ty, sine * tx + cosine * ty]; };
+                    const [p0x, p0y] = point(a0), [p1x, p1y] = point(a1), [t0x, t0y] = tangent(a0), [t1x, t1y] = tangent(a1);
+                    path.bezierCurveTo(p0x + alpha * t0x, p0y + alpha * t0y, p1x - alpha * t1x, p1y - alpha * t1y, p1x, p1y);
+                }
+                x = ex; y = ey; previous = 'A';
+            }
+            first = false;
+        } while (more() && code !== 'Z');
     }
 }
 

@@ -13,12 +13,17 @@ hit-testing operations without altering the context's active path.
   `isPointInPath(path,x,y[,rule])` temporarily build a TinySkia path and leave the
   context's current path untouched. Paint, gradients, patterns, line state, transforms,
   clipping, fill rules and visible pixels use the ordinary Canvas pipeline.
+- A string constructor parses SVG path data into the same command blocks. Absolute and
+  relative M/L/H/V/C/S/Q/T/A/Z, repeated coordinate tuples and compact separators are
+  supported. Elliptical arcs are converted from endpoint to center parameterization,
+  split into at most 90-degree spans and emitted as cubic Béziers. Malformed, truncated,
+  non-finite or unknown commands raise `SyntaxError`.
 - `addPath(other, matrix)` records a nested command block headed by the affine matrix.
   Rust recursively decodes the source, applies the matrix to Move/Line/Quad/Cubic/Rect
   points and expands rectangles to transformed polygons, so rotated/scaled source paths
   remain ordinary cubic/line commands. `isPointInStroke(path,x,y)` rasterizes temporary
-  coverage with real width/cap/join/dash/transform. SVG path-string construction remains
-  an explicit `NotSupportedError`; active-path functions continue unchanged.
+  coverage with real width/cap/join/dash/transform. Active-path functions continue
+  unchanged.
 
 ## Verification
 
@@ -33,6 +38,10 @@ unchanged background immediately outside.
 `DOMMatrix([2,0,0,2,20,10])` to a copied 10x10 rectangle: the rendered orange rectangle
 moves to x=20..40/y=10..30, x=19 stays background, and original coordinates no longer
 hit. A 4px green Path2D stroke hits its centerline at `(60,15)` and rejects `(60,25)`.
-The deterministic WebRuntime headless suite passes **45/45**.
+
+`canvas_path2d_parses_svg_commands_and_arcs` fills `M10 10 h30 v20 h-30 z` as an orange
+rectangle and a relative elliptical-arc shape ending in `L70 40 L50 40 Z` as cyan. The
+arc interior hits at `(60,25)` and an unrelated point misses; malformed `M 10 nope`
+raises `SyntaxError`. The deterministic WebRuntime headless suite passes **46/46**.
 
 This is reusable geometry/API coverage without a release-performance or token claim.

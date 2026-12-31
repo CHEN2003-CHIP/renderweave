@@ -911,6 +911,41 @@ fn canvas_path2d_transformed_add_path_and_stroke_hit_testing() {
 }
 
 #[test]
+fn canvas_path2d_parses_svg_commands_and_arcs() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 100px; height: 60px; }
+    </style></head><body><canvas width="100" height="60"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 100,
+            height: 60,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const ctx = document.querySelector('canvas').getContext('2d');
+            const rectangle = new Path2D('M10 10 h30 v20 h-30 z');
+            ctx.fillStyle = '#f97316'; ctx.fill(rectangle);
+            const arc = new Path2D('M50 30 A10 10 0 0 1 70 30 L70 40 L50 40 Z');
+            ctx.fillStyle = '#06b6d4'; ctx.fill(arc);
+            if (!ctx.isPointInPath(arc, 60, 25) || ctx.isPointInPath(arc, 20, 50)) throw new Error('SVG arc hit');
+            let invalid = false;
+            try { new Path2D('M 10 nope'); } catch (error) { invalid = error.name === 'SyntaxError'; }
+            if (!invalid) throw new Error('invalid SVG path accepted');
+            ",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(20, 20), Some([249, 115, 22, 255]));
+    assert_eq!(frame.pixel(60, 25), Some([6, 182, 212, 255]));
+    assert_eq!(frame.pixel(20, 50), Some([0, 0, 0, 255]));
+}
+
+#[test]
 fn canvas_2d_stroke_text_uses_vector_outlines_width_join_and_paint() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }

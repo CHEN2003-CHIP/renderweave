@@ -600,15 +600,15 @@ profiles or unrelated Chromium services:
   fill/stroke coverage with current transform and fill rule without mutating the Canvas;
   reset clears bitmap/state/path and restores defaults. The CPU suite passes **42/42**;
   evidence is in [canvas-reset-hit-testing.md](docs/results/canvas-reset-hit-testing.md).
-  Reusable `Path2D` objects now support clone construction, path commands, affine
-  `addPath`, and fill/stroke/clip/isPointInPath/isPointInStroke use without changing the
-  active context path. The CPU suite passes **45/45**; evidence is in
+  Reusable `Path2D` objects now support SVG path-string parsing, clone construction,
+  path commands, affine `addPath`, and fill/stroke/clip/hit testing without changing the
+  active context path. The CPU suite passes **46/46**; evidence is in
   [canvas-path2d.md](docs/results/canvas-path2d.md).
   Canvas backing stores can now be exported through `toDataURL` and asynchronous
   `toBlob` as PNG, JPEG or lossless WebP. PNG/WebP preserve straight-alpha roundtrips;
   JPEG composites transparency onto black and maps quality to 1-100. Data URLs and Blob
   payloads decode through the runtime Image loader with valid PNG/JPEG/RIFF-WEBP
-  signatures. The CPU WebRuntime headless suite passes **45/45**. Lossy WebP remains an
+  signatures. The CPU WebRuntime headless suite passes **46/46**. Lossy WebP remains an
   explicit gap; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through

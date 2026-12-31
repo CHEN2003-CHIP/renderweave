@@ -803,6 +803,8 @@ the existing Rust PathCommand stream and build temporary TinySkia paths for fill
 clip and hit testing, so the context's active path is unchanged. Copy construction and
 affine addPath work by recursively transforming nested commands. Rendered frames assert
 reused rounded fill/stroke, unaffected active rectangle, scaled/translated copy shapes,
-clipped blue pixels and stroke coverage. The deterministic suite passes 45/45. SVG path
-strings remain an explicit gap. Evidence is in `docs/results/canvas-path2d.md`; no
-performance or token claim is added.
+clipped blue pixels and stroke coverage. SVG path-string construction is parsed in JS for
+absolute/relative line/curve/arc/close commands; endpoint arcs convert to center
+parameterization and cubic Béziers. Malformed input raises SyntaxError and rendered
+rectangle/arc pixels are asserted. The deterministic suite passes 46/46. Evidence is in
+`docs/results/canvas-path2d.md`; no performance or token claim is added.
