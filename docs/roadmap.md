@@ -31,6 +31,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   writes, corrected calls succeeded, and retry cost was measured separately.
 - Five real-model MCP edit-and-preview tasks: 5/5 produced decoded 160x100 PNG through
   native Rust rasterization with two calls and separately reported total TCO.
+- Cross-model structured MCP validation on `deepseek-flash`: 12/12 successful across
+  single/batch and source-edit arms, with 55.2% and 52.5% total-token reductions.
 - Ubuntu, Windows and macOS CI plus a dedicated real-FFmpeg job.
 
 ## Next engineering gates
@@ -45,8 +47,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 6. Chromium compatibility backend with pinned fonts/renderer and conformance corpus.
 7. Repeat the initial same-size HyperFrames comparison across larger fixtures and matched
    visual/codec quality, then add the pinned Chromium backend itself.
-8. Extend the structured-MCP token/recovery/native-preview gates to MP4 encoding,
-   larger/multi-file scenes, several models and matched full-task TCO.
+8. Extend the cross-model structured-MCP token/recovery/native-preview gates to MP4
+   encoding, larger/multi-file scenes and matched full-task TCO.
 9. Extend the GPU fragment prototype to blend/depth/stencil/masks, multiple draws,
    persistent pipelines/resources, broader conformance corpus and dedicated VRAM metrics.
 

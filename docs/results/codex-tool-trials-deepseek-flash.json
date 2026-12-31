@@ -1,0 +1,378 @@
+{
+  "benchmark": "codex-real-model-tool-trial-v1",
+  "environment": {
+    "runner": "codex exec --ephemeral --json -s workspace-write",
+    "model": "deepseek-flash",
+    "node": "v24.10.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "repetitions": 3,
+    "user_configuration_loaded": true
+  },
+  "accounting": {
+    "total_tokens": "input_tokens + output_tokens from turn.completed",
+    "cached_input_tokens": "subset of input_tokens",
+    "reasoning_output_tokens": "subset of output_tokens",
+    "tool_calls": "completed command_execution, file_change, mcp_tool_call and web_search items"
+  },
+  "scope": "One tiny task per trial with real workspace/MCP tools. Includes Codex runtime, tool calls, outputs, retries and preview rendering when requested by the arm. Excludes video encoding and human review.",
+  "arms": {
+    "mcp_patch": {
+      "arm": "mcp_patch",
+      "trials": 3,
+      "successes": 3,
+      "median": {
+        "input_tokens": 44635,
+        "cached_input_tokens": 42112,
+        "uncached_input_tokens": 2551,
+        "output_tokens": 318,
+        "reasoning_output_tokens": 100,
+        "total_tokens": 44955,
+        "tool_calls": 1,
+        "wall_ms": 6508
+      },
+      "runs": [
+        {
+          "arm": "mcp_patch",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 6662,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call"
+          ],
+          "tool_calls": 1,
+          "usage": {
+            "input_tokens": 44620,
+            "cached_input_tokens": 40320,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 305,
+            "reasoning_output_tokens": 126
+          },
+          "total_tokens": 44925,
+          "uncached_input_tokens": 4300
+        },
+        {
+          "arm": "mcp_patch",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 5508,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call"
+          ],
+          "tool_calls": 1,
+          "usage": {
+            "input_tokens": 44635,
+            "cached_input_tokens": 42112,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 320,
+            "reasoning_output_tokens": 87
+          },
+          "total_tokens": 44955,
+          "uncached_input_tokens": 2523
+        },
+        {
+          "arm": "mcp_patch",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 6508,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call"
+          ],
+          "tool_calls": 1,
+          "usage": {
+            "input_tokens": 44663,
+            "cached_input_tokens": 42112,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 318,
+            "reasoning_output_tokens": 100
+          },
+          "total_tokens": 44981,
+          "uncached_input_tokens": 2551
+        }
+      ]
+    },
+    "mcp_batch": {
+      "arm": "mcp_batch",
+      "trials": 3,
+      "successes": 3,
+      "median": {
+        "input_tokens": 44803,
+        "cached_input_tokens": 42112,
+        "uncached_input_tokens": 2691,
+        "output_tokens": 402,
+        "reasoning_output_tokens": 117,
+        "total_tokens": 45205,
+        "tool_calls": 1,
+        "wall_ms": 6870
+      },
+      "runs": [
+        {
+          "arm": "mcp_batch",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 5700,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call"
+          ],
+          "tool_calls": 1,
+          "usage": {
+            "input_tokens": 44770,
+            "cached_input_tokens": 42112,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 340,
+            "reasoning_output_tokens": 117
+          },
+          "total_tokens": 45110,
+          "uncached_input_tokens": 2658
+        },
+        {
+          "arm": "mcp_batch",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 6870,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call"
+          ],
+          "tool_calls": 1,
+          "usage": {
+            "input_tokens": 44808,
+            "cached_input_tokens": 42112,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 429,
+            "reasoning_output_tokens": 137
+          },
+          "total_tokens": 45237,
+          "uncached_input_tokens": 2696
+        },
+        {
+          "arm": "mcp_batch",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 8076,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "mcp_tool_call"
+          ],
+          "tool_calls": 1,
+          "usage": {
+            "input_tokens": 44803,
+            "cached_input_tokens": 42112,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 402,
+            "reasoning_output_tokens": 90
+          },
+          "total_tokens": 45205,
+          "uncached_input_tokens": 2691
+        }
+      ]
+    },
+    "hyperframes": {
+      "arm": "hyperframes",
+      "trials": 3,
+      "successes": 3,
+      "median": {
+        "input_tokens": 98185,
+        "cached_input_tokens": 90112,
+        "uncached_input_tokens": 8073,
+        "output_tokens": 2131,
+        "reasoning_output_tokens": 485,
+        "total_tokens": 100316,
+        "tool_calls": 7,
+        "wall_ms": 20620
+      },
+      "runs": [
+        {
+          "arm": "hyperframes",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 20620,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "file_change",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 12,
+          "usage": {
+            "input_tokens": 98185,
+            "cached_input_tokens": 90112,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 2131,
+            "reasoning_output_tokens": 485
+          },
+          "total_tokens": 100316,
+          "uncached_input_tokens": 8073
+        },
+        {
+          "arm": "hyperframes",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 33862,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 7,
+          "usage": {
+            "input_tokens": 141483,
+            "cached_input_tokens": 133248,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 2207,
+            "reasoning_output_tokens": 670
+          },
+          "total_tokens": 143690,
+          "uncached_input_tokens": 8235
+        },
+        {
+          "arm": "hyperframes",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 13556,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "file_change",
+            "command_execution"
+          ],
+          "tool_calls": 4,
+          "usage": {
+            "input_tokens": 74864,
+            "cached_input_tokens": 72576,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1442,
+            "reasoning_output_tokens": 362
+          },
+          "total_tokens": 76306,
+          "uncached_input_tokens": 2288
+        }
+      ]
+    },
+    "hyperframes_batch": {
+      "arm": "hyperframes_batch",
+      "trials": 3,
+      "successes": 3,
+      "median": {
+        "input_tokens": 92976,
+        "cached_input_tokens": 89472,
+        "uncached_input_tokens": 2992,
+        "output_tokens": 1796,
+        "reasoning_output_tokens": 418,
+        "total_tokens": 95160,
+        "tool_calls": 5,
+        "wall_ms": 13837
+      },
+      "runs": [
+        {
+          "arm": "hyperframes_batch",
+          "repetition": 1,
+          "exit_code": 0,
+          "wall_ms": 12681,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 4,
+          "usage": {
+            "input_tokens": 60138,
+            "cached_input_tokens": 57856,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1345,
+            "reasoning_output_tokens": 430
+          },
+          "total_tokens": 61483,
+          "uncached_input_tokens": 2282
+        },
+        {
+          "arm": "hyperframes_batch",
+          "repetition": 2,
+          "exit_code": 0,
+          "wall_ms": 20776,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "file_change",
+            "command_execution",
+            "command_execution"
+          ],
+          "tool_calls": 5,
+          "usage": {
+            "input_tokens": 92976,
+            "cached_input_tokens": 89984,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 2184,
+            "reasoning_output_tokens": 405
+          },
+          "total_tokens": 95160,
+          "uncached_input_tokens": 2992
+        },
+        {
+          "arm": "hyperframes_batch",
+          "repetition": 3,
+          "exit_code": 0,
+          "wall_ms": 13837,
+          "success": true,
+          "validation_error": null,
+          "tool_items": [
+            "command_execution",
+            "command_execution",
+            "command_execution",
+            "file_change",
+            "command_execution"
+          ],
+          "tool_calls": 5,
+          "usage": {
+            "input_tokens": 98004,
+            "cached_input_tokens": 89472,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1796,
+            "reasoning_output_tokens": 418
+          },
+          "total_tokens": 99800,
+          "uncached_input_tokens": 8532
+        }
+      ]
+    }
+  },
+  "comparisons": {
+    "mcp_batch_vs_hyperframes_batch": {
+      "total_token_reduction_percent": 52.495796553173605,
+      "output_token_reduction_percent": 77.61692650334075
+    }
+  }
+}

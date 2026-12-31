@@ -94,6 +94,9 @@ cargo run --release -q -p renderweave-cli -- render-html \
   成功生成可解码的 160×100 PNG（743 字节），中位 **45,513 总 token / 269 输出 /
   8.62 秒**。实际光栅耗时低于返回值的 1 ms 分辨率；相比只修改场景，模型多花一轮调用
   和约 15.6k token。该结果验证原生预览闭环，MP4 编码与 HyperFrames CLI 全流程仍未测。
+- 跨模型 `deepseek-flash` 三轮四组全部成功：单属性 MCP 总 token 比 HyperFrames 编辑低
+  **55.2%**、墙钟快 **3.17×**；双节点原子 MCP 低 **52.5%**、墙钟快 **2.01×**。两种模型
+  与两类任务均复现了结构化工具的总 token 收益。
 
 **适用边界**
 
@@ -477,6 +480,12 @@ Median usage was **45,513 total / 269 output tokens and 8.62 s**; raster time wa
 the receipt's 1 ms resolution. The preview call added about 15.6k tokens over patch-only.
 This closes the native edit-to-rendered-artifact loop; MP4 encoding and matched
 HyperFrames CLI full-task TCO were unavailable and remain unverified.
+
+The same four tool arms were repeated with `deepseek-flash` (12/12 tasks successful).
+Single-edit MCP used **44,955 total / 318 output tokens**, 55.2% fewer total and 85.1%
+fewer output tokens than HyperFrames editing, with 3.17x lower wall time. Atomic batch MCP
+used **45,205 / 402**, 52.5% fewer total and 77.6% fewer output tokens, with 2.01x lower
+wall time. The total-token benefit therefore reproduced across both models tested.
 
 ### Workspace
 

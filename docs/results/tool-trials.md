@@ -126,6 +126,27 @@ showed large trajectory variance (6–19 tools). One MCP trial chose to call `in
 before `patch_nodes` and used two calls; the other two submitted the atomic patch directly.
 This variance is retained in the raw runs rather than discarded.
 
+## Cross-model check: deepseek-flash
+
+The four tool arms were repeated with the other model exposed by the same endpoint,
+`deepseek-flash`, three trials per arm. All 12 tasks succeeded. Raw usage is in
+[`codex-tool-trials-deepseek-flash.json`](codex-tool-trials-deepseek-flash.json).
+
+| Three-trial median | MCP single | HyperFrames single | MCP batch | HyperFrames batch |
+|---|---:|---:|---:|---:|
+| Total tokens | **44,955** | 100,316 | **45,205** | 95,160 |
+| Output tokens | **318** | 2,131 | **402** | 1,796 |
+| Uncached input | **2,551** | 8,073 | **2,691** | 2,992 |
+| Tool calls | **1** | 7 | **1** | 5 |
+| Wall time | **6,508 ms** | 20,620 ms | **6,870 ms** | 13,837 ms |
+
+On `deepseek-flash`, MCP reduced total tokens by **55.2%** and output tokens by **85.1%**
+for the single edit; wall time fell 68.4% (3.17x). For the atomic two-node/two-property
+edit, MCP reduced total tokens by **52.5%**, output tokens by **77.6%**, and wall time by
+50.4% (2.01x). The absolute MCP token baseline is higher than `deepseek-v4-pro` because
+this model's cached trajectory differs, but the direction and large savings reproduce on
+both models tested.
+
 ## Failed-call recovery
 
 The recovery arm deliberately calls `patch_scene` first with nonexistent node

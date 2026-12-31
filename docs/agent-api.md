@@ -71,6 +71,13 @@ usage was 45,255 total / 357 output tokens and 10.5 s; recovery cost about 15.3k
 and 3.52 s over first-call success, demonstrating safe no-partial-write semantics while
 keeping retry overhead visible.
 
+The single and atomic-batch arms were also repeated on `deepseek-flash`, 12/12 successful.
+MCP single editing was 44,955 total / 318 output tokens versus 100,316 / 2,131 for
+HyperFrames: 55.2% fewer total and 85.1% fewer output tokens, with 3.17x lower wall time.
+Batch MCP was 45,205 / 402 versus 95,160 / 1,796: 52.5% fewer total and 77.6% fewer
+output tokens, with 2.01x lower wall time. Absolute totals depend on model/runtime cache
+behaviour, but savings reproduced on both tested models.
+
 The server additionally exposes `render_preview`, a deterministic Rust PNG render without
 FFmpeg. Five real-model tasks first patched the scene and then rendered frame 5 through
 MCP; all 5/5 produced a decodable 160x100 PNG (743 bytes) with exactly two completed tool
