@@ -487,6 +487,19 @@ class __RWImage {
     dispatchEvent(event) { return __rw_dispatch_local_target(this, this.__listeners, event); }
 }
 
+class __RWDOMPointReadOnly {
+    constructor(x = 0, y = 0, z = 0, w = 1) { this.x = Number(x); this.y = Number(y); this.z = Number(z); this.w = Number(w); }
+    static fromPoint(point) { return new this(Number(point.x ?? 0), Number(point.y ?? 0), Number(point.z ?? 0), Number(point.w ?? 1)); }
+    matrixTransform(matrix) {
+        const [a, b, c, d, e, f] = __readMatrix2D(matrix);
+        if (this.z !== 0 || this.w !== 1) { const error = new Error('3D DOMPoint matrixTransform is not supported'); error.name = 'NotSupportedError'; throw error; }
+        return new __RWDOMPoint(a * this.x + c * this.y + e, b * this.x + d * this.y + f, 0, 1);
+    }
+    toJSON() { return { x: this.x, y: this.y, z: this.z, w: this.w }; }
+}
+
+class __RWDOMPoint extends __RWDOMPointReadOnly {}
+
 class __RWDOMMatrixReadOnly {
     constructor(init = undefined) {
         let values = [1, 0, 0, 1, 0, 0];
@@ -535,7 +548,7 @@ class __RWDOMMatrixReadOnly {
     transformPoint(point) {
         const [a, b, c, d, e, f] = this.__values;
         const x = Number(point.x ?? 0), y = Number(point.y ?? 0);
-        return { x: a * x + c * y + e, y: b * x + d * y + f, z: Number(point.z ?? 0), w: 1 };
+        return new __RWDOMPoint(a * x + c * y + e, b * x + d * y + f, Number(point.z ?? 0), 1);
     }
     toFloat32Array() { return new Float32Array([this.a, this.b, 0, 0, this.c, this.d, 0, 0, 0, 0, 1, 0, this.e, this.f, 0, 1]); }
     toFloat64Array() { return new Float64Array([this.a, this.b, 0, 0, this.c, this.d, 0, 0, 0, 0, 1, 0, this.e, this.f, 0, 1]); }
@@ -2216,6 +2229,8 @@ globalThis.CanvasPattern = __RWCanvasPattern;
 globalThis.Blob = __RWBlob;
 globalThis.DOMMatrixReadOnly = __RWDOMMatrixReadOnly;
 globalThis.DOMMatrix = __RWDOMMatrix;
+globalThis.DOMPointReadOnly = __RWDOMPointReadOnly;
+globalThis.DOMPoint = __RWDOMPoint;
 globalThis.Path2D = __RWPath2D;
 globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;

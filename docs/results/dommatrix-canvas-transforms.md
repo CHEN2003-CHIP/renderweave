@@ -13,6 +13,9 @@ numeric arguments.
 - `DOMMatrixReadOnly` provides immutable `translate`, `scale`, `rotate`, `multiply`,
   `inverse`, `transformPoint`, float array serializers and JSON serialization. Constructors
   and static `fromMatrix`/`fromFloat32Array`/`fromFloat64Array` accept the same forms.
+- `DOMPoint` and `DOMPointReadOnly` provide x/y/z/w defaults, `fromPoint`, `matrixTransform`,
+  `toJSON` and mutable/immutable construction for 2D points. `DOMMatrix.transformPoint`
+  and `DOMPoint.matrixTransform` return standard DOMPoint instances.
 - Mutable `DOMMatrix` implements `translateSelf`, `scaleSelf`, `rotateSelf`,
   `multiplySelf` and `invertSelf`. Scale origins are honored. Singular inverse matrices
   become NaN entries rather than silently returning identity.
@@ -32,8 +35,10 @@ translate/scale composition, inverse point restoration, 90-degree rotation, immu
 versus Self mutation, multiplication and singular behavior. It then applies a composite
 matrix to a Canvas, checks `getTransform()` values, fills a transformed rectangle and
 asserts rendered-frame pixels at `(12,22)` red and `(9,22)` background. It also attaches
-the matrix to a CanvasPattern and resets via `currentTransform = new DOMMatrix()`.
-The complete deterministic WebRuntime headless suite passes **40/40**.
+the matrix to a CanvasPattern and resets via `currentTransform = new DOMMatrix()`. Point
+checks require DOMPoint instances, `DOMPointReadOnly.fromPoint`, z/w defaults and
+`DOMPoint.matrixTransform` results. The complete deterministic WebRuntime headless suite
+currently passes **46/46**.
 
 This stage is browser API interoperability and visual transform coverage; it adds no
 release-performance or token claim. Full perspective/3D matrix methods, string

@@ -2721,7 +2721,10 @@ fn dommatrix_interoperates_with_canvas_transforms_and_patterns() {
             if (!identity.isIdentity || !identity.is2D || identity.m11 !== 1 || identity.m22 !== 1) throw new Error('identity matrix');
             const matrix = new DOMMatrix().translate(10, 20).scale(2, 3);
             const point = matrix.transformPoint({ x: 1, y: 1 });
-            if (point.x !== 12 || point.y !== 23) throw new Error('matrix composition: ' + JSON.stringify(point));
+            if (!(point instanceof DOMPoint) || point.x !== 12 || point.y !== 23) throw new Error('matrix composition: ' + JSON.stringify(point));
+            const sourcePoint = new DOMPoint(1, 2), readPoint = DOMPointReadOnly.fromPoint(sourcePoint);
+            const movedPoint = new DOMPoint(1, 1).matrixTransform(matrix);
+            if (movedPoint.x !== 12 || movedPoint.y !== 23 || readPoint.toJSON().z !== 0 || readPoint.w !== 1) throw new Error('DOMPoint interoperability');
             const restored = matrix.inverse().transformPoint(point);
             if (Math.abs(restored.x - 1) > 1e-9 || Math.abs(restored.y - 1) > 1e-9) throw new Error('inverse matrix');
             const quarter = new DOMMatrix().rotate(90).transformPoint({ x: 1, y: 0 });

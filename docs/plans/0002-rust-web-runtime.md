@@ -761,6 +761,8 @@ device space and verifies pixels; composition, inverse, rotation and immutabilit
 also asserted. The deterministic headless suite passes 40/40. Full projective/3D methods,
 string setMatrixValue and non-Z rotations remain explicit gaps. Evidence is in
 `docs/results/dommatrix-canvas-transforms.md`; no performance or token claim is added.
+DOMPoint and DOMPointReadOnly now accompany the matrix types with 2D matrixTransform,
+fromPoint, JSON fields and DOMPoint instances returned by matrix point transforms.
 
 Canvas roundRect now normalizes scalar/1-4 radii, swaps corners for negative dimensions,
 scales overlapping radii to fit and appends four optional tangent cubic-Bézier arcs into

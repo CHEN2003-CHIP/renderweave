@@ -600,9 +600,10 @@ profiles or unrelated Chromium services:
   [canvas-repeating-pattern.md](docs/results/canvas-repeating-pattern.md).
   `DOMMatrix` and `DOMMatrixReadOnly` now provide the 2D affine constructor, translate,
   scale, rotate, multiply, inverse, point-transform and float serializers used by Canvas
-  libraries. `ctx.getTransform()`, `currentTransform`, matrix-object setTransform/
+  libraries. DOMPoint/DOMPointReadOnly add typed points with matrixTransform/fromPoint.
+  `ctx.getTransform()`, `currentTransform`, matrix-object setTransform/
   transform and pattern.setTransform interoperate with the Rust TinySkia transform. The
-  CPU suite passes **40/40**; evidence is in
+  CPU suite currently passes **46/46**; evidence is in
   [dommatrix-canvas-transforms.md](docs/results/dommatrix-canvas-transforms.md).
   Canvas2D `roundRect` now accepts scalar or 1-4 corner radii, expands shorthand radii,
   scales overlaps to fit and emits tangent cubic-Bézier corners through the shared
