@@ -3094,6 +3094,16 @@ fn collect_glsl_fragments(
     };
     let mut writes = Vec::new();
     let mut fragments = program.fragment_executor(textures)?;
+    let mut inputs: HashMap<String, Vec<f32>> = vertices
+        .first()
+        .map(|vertex| {
+            vertex
+                .varyings
+                .iter()
+                .map(|(name, values)| (name.clone(), vec![0.0; values.len()]))
+                .collect()
+        })
+        .unwrap_or_default();
     let left_i32 = i32::try_from(left).unwrap_or(i32::MAX);
     let top_i32 = i32::try_from(top_row).unwrap_or(i32::MAX);
     for triangle in vertices.chunks_exact(3) {
@@ -3148,28 +3158,27 @@ fn collect_glsl_fragments(
                 }
                 let weights = [p0 / perspective, p1 / perspective, p2 / perspective];
                 let depth = l0 * a.depth + l1 * b.depth + l2 * c.depth;
-                let mut inputs = HashMap::new();
                 for (name, first) in &a.varyings {
                     let second = b.varyings.get(name);
                     let third = c.varyings.get(name);
-                    let values = first
-                        .iter()
-                        .enumerate()
-                        .map(|(component, first)| {
-                            first * weights[0]
-                                + second
-                                    .and_then(|values| values.get(component))
-                                    .copied()
-                                    .unwrap_or(0.0)
-                                    * weights[1]
-                                + third
-                                    .and_then(|values| values.get(component))
-                                    .copied()
-                                    .unwrap_or(0.0)
-                                    * weights[2]
-                        })
-                        .collect();
-                    inputs.insert(name.clone(), values);
+                    let Some(values) = inputs.get_mut(name) else {
+                        return Err(GlslShaderError::Runtime(format!(
+                            "interpolated varying '{name}' was not initialized"
+                        )));
+                    };
+                    for (component, first) in first.iter().enumerate() {
+                        values[component] = first * weights[0]
+                            + second
+                                .and_then(|values| values.get(component))
+                                .copied()
+                                .unwrap_or(0.0)
+                                * weights[1]
+                            + third
+                                .and_then(|values| values.get(component))
+                                .copied()
+                                .unwrap_or(0.0)
+                                * weights[2];
+                    }
                 }
                 if let Some(mut color) = fragments.execute(&inputs, [px, py, 0.0, 1.0])? {
                     for channel in &mut color {

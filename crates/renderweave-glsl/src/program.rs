@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use naga::front::glsl::{Frontend, Options};
 use naga::{AddressSpace, ShaderStage as NagaStage, TypeInner, VectorSize};
+use smallvec::SmallVec;
 use thiserror::Error;
 
 use crate::interpreter::{Runtime, create_runtime, execute_entry, run_entry};
@@ -274,14 +275,14 @@ impl FragmentExecutor<'_> {
         let args = fragment_arguments(&self.program.fragment, inputs)?;
         let output = match &mut self.backend {
             FragmentBackend::Interpreter(runtime) => {
-                run_entry(runtime, &self.program.fragment.module, args)?
+                run_entry(runtime, &self.program.fragment.module, args.into_vec())?
             }
             FragmentBackend::Compiled(executor) => {
                 let module = &self.program.fragment.module;
                 let plan = self.program.fragment_plan.as_ref().ok_or_else(|| {
                     ShaderError::Runtime("fragment plan is unavailable".to_owned())
                 })?;
-                executor.run_entry(module, plan, module.functions.len(), args)?
+                executor.run_entry(module, plan, module.functions.len(), &args)?
             }
         };
         let entry = &self.program.fragment.module.entry_points[0];
@@ -629,16 +630,18 @@ fn zero_components(module: &naga::Module, ty: naga::Handle<naga::Type>) -> Vec<f
 fn fragment_arguments(
     shader: &Shader,
     inputs: &HashMap<String, Vec<f32>>,
-) -> Result<Vec<Value>, ShaderError> {
+) -> Result<SmallVec<[Value; 4]>, ShaderError> {
     let entry = &shader.module.entry_points[0];
-    let mut args = Vec::with_capacity(entry.function.arguments.len());
+    let mut args = SmallVec::with_capacity(entry.function.arguments.len());
     for argument in &entry.function.arguments {
         let name = argument.name.as_deref().unwrap_or_default();
-        let values = inputs
-            .get(name)
-            .cloned()
-            .unwrap_or_else(|| zero_components(&shader.module, argument.ty));
-        args.push(vector_argument(&shader.module, argument.ty, &values)?);
+        let value = if let Some(values) = inputs.get(name) {
+            vector_argument(&shader.module, argument.ty, values)?
+        } else {
+            let values = zero_components(&shader.module, argument.ty);
+            vector_argument(&shader.module, argument.ty, &values)?
+        };
+        args.push(value);
     }
     Ok(args)
 }

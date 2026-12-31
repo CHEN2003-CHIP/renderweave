@@ -83,7 +83,7 @@ frames. The remaining gap is scalar IR dispatch, not allocation of vector storag
 per-draw interpreter state; increasing resolution still increases the gap with covered
 pixels.
 
-## After straight-line fragment plans and invariant caching
+## After straight-line fragment plans and invariant caching (`ca1e33e`)
 
 The fragment stage now has a second execution backend:
 
@@ -109,7 +109,7 @@ Three sequential release trials of the final rebuilt binary produced:
 | 2 | 51.11 ms | 375.31 ms | 426.42 ms | `15bc5f018ee50dee` |
 | 3 | 60.01 ms | 362.95 ms | 422.97 ms | `15bc5f018ee50dee` |
 
-| Median comparison | Before (`eb24e12`) | Current | Result |
+| Median comparison | Before (`eb24e12`) | Intermediate (`ca1e33e`) | Result |
 |---|---:|---:|---|
 | Initialization | 58.08 ms | 54.27 ms | **1.07x faster** |
 | 30 textured frames | 944.68 ms | 375.31 ms | **2.52x faster** |
@@ -131,6 +131,55 @@ Rust now wins end-to-end on this deliberately small fixture because its startup 
 while SwiftShader remains much faster in steady-state textured frames. The Chrome and
 Rust memory boundaries still differ. This changes no claim about larger pages,
 HyperFrames projects, GPU-backed Chrome or token savings.
+
+## After removing per-fragment input and call allocations
+
+Profiling the dynamic fragment path found allocations that occurred before or between
+compiled instructions:
+
+- `fragment_arguments` cloned every varying vector and returned a heap `Vec`. It now reads
+  borrowed input slices and stores up to four scalar/vector arguments inline in a
+  `SmallVec`; the interpreter converts that small container only on its fallback path.
+- Compiled function frames previously replaced their pooled argument vector with a fresh
+  `Vec` on every call. The frame now clears and refills its retained storage, while call
+  sites collect up to four operands inline. The common wrapper and transfer-function calls
+  in this shader therefore avoid per-pixel argument allocation.
+- The rasterizer previously created a varying `HashMap`, names and value vectors for every
+  covered pixel. It now allocates the name buffers once per draw and overwrites the float
+  components in place. A missing initialized varying returns a typed runtime error.
+
+Five sequential release trials of the identical command produced:
+
+| Rust trial | Init | 30 frames | Init + frames | Final pixel hash |
+|---:|---:|---:|---:|---|
+| 1 | 56.34 ms | 353.96 ms | 410.30 ms | `15bc5f018ee50dee` |
+| 2 | 51.25 ms | 359.23 ms | 410.48 ms | `15bc5f018ee50dee` |
+| 3 | 49.79 ms | 344.68 ms | 394.47 ms | `15bc5f018ee50dee` |
+| 4 | 48.32 ms | 350.44 ms | 398.76 ms | `15bc5f018ee50dee` |
+| 5 | 48.96 ms | 351.61 ms | 400.57 ms | `15bc5f018ee50dee` |
+
+| Median comparison | `ca1e33e` | Current | Result |
+|---|---:|---:|---|
+| Initialization | 54.27 ms | 48.96 ms | **1.11x faster** |
+| 30 textured frames | 375.31 ms | 351.61 ms | **1.07x faster** |
+| Init + 30 frames | 426.42 ms | 400.57 ms | **1.06x faster** |
+
+The render loop fell by another **6.3%** and total Rust time by **6.1%** relative to
+`ca1e33e`, with 30 distinct frames and the same final hash in every trial. Against the
+944.68 ms interpreter recorded before `ca1e33e`, 30 textured frames are now **2.69x faster**.
+A held release trial measured 25,927,680 bytes (25.93 MB) `PeakWorkingSet64`, 1.0% below
+the prior 26.19 MB sample.
+
+| Median comparison on this small fixture | Rust | Chrome SwiftShader | Result |
+|---|---:|---:|---|
+| Initialization | 48.96 ms | 401.35 ms | Rust **8.20x faster** |
+| 30 textured frames | 351.61 ms | 86.48 ms | Rust **4.07x slower** |
+| Init + 30 frames | 400.57 ms | 487.57 ms | Rust **1.22x faster** |
+| Peak working set | 25.93 MB | 626.60 MB | **24.17x lower** |
+
+Startup remains the reason for the end-to-end win on this small fixture. Pure dynamic
+frame throughput still favors SwiftShader, and none of these figures include video
+encoding, HyperFrames orchestration or a larger page corpus.
 
 ## Interpretation
 

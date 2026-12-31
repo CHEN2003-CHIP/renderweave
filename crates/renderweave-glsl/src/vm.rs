@@ -838,7 +838,7 @@ impl<'texture> Executor<'texture> {
         module: &Module,
         plan: &CompiledProgram,
         entry: usize,
-        arguments: Vec<Value>,
+        arguments: &[Value],
     ) -> Result<Option<Value>, ShaderError> {
         self.discarded = false;
         let value = self.execute(module, plan, entry, arguments)?;
@@ -850,7 +850,7 @@ impl<'texture> Executor<'texture> {
         module: &Module,
         plan: &CompiledProgram,
         function_index: usize,
-        arguments: Vec<Value>,
+        arguments: &[Value],
     ) -> Result<Option<Value>, ShaderError> {
         let function = plan.functions[function_index]
             .as_ref()
@@ -861,7 +861,8 @@ impl<'texture> Executor<'texture> {
             values: Vec::new(),
             cached: Vec::new(),
         });
-        frame.arguments = arguments;
+        frame.arguments.clear();
+        frame.arguments.extend_from_slice(arguments);
         frame.locals.clear();
         frame.locals.extend(
             function
@@ -1127,11 +1128,11 @@ impl<'texture> Executor<'texture> {
                     function,
                     arguments,
                 } => {
-                    let arguments = arguments
+                    let arguments: smallvec::SmallVec<[Value; 4]> = arguments
                         .iter()
                         .map(|argument| frame.values[*argument as usize].clone())
                         .collect();
-                    let returned = self.execute(module, plan, *function as usize, arguments)?;
+                    let returned = self.execute(module, plan, *function as usize, &arguments)?;
                     if let Some(dst) = dst {
                         frame.values[*dst as usize] = returned.unwrap_or(Value::Opaque);
                     }
