@@ -12,7 +12,10 @@ use base64::Engine as _;
 use blitz_dom::node::ComputedStyles;
 use blitz_dom::{IntrinsicSizes, Widget};
 use fontdue::{Font as FontdueFont, FontSettings};
-use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
+use image::{
+    ExtendedColorType, ImageEncoder,
+    codecs::{jpeg::JpegEncoder, png::PngEncoder, webp::WebPEncoder},
+};
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 use renderweave_glsl::{
@@ -2641,7 +2644,7 @@ impl CanvasSurface {
         (inner.width, inner.height, data)
     }
 
-    pub(crate) fn encode_png(&self) -> Option<Vec<u8>> {
+    fn snapshot_straight_rgba(&self) -> (u32, u32, Vec<u8>) {
         let (width, height, pixels) = self.snapshot();
         let mut straight = Vec::with_capacity(pixels.0.len());
         for pixel in pixels.0.chunks_exact(4) {
@@ -2664,6 +2667,11 @@ impl CanvasSurface {
                 alpha,
             ]);
         }
+        (width, height, straight)
+    }
+
+    pub(crate) fn encode_png(&self) -> Option<Vec<u8>> {
+        let (width, height, straight) = self.snapshot_straight_rgba();
         let mut encoded = Vec::new();
         PngEncoder::new(&mut encoded)
             .write_image(&straight, width, height, ExtendedColorType::Rgba8)
@@ -2671,13 +2679,51 @@ impl CanvasSurface {
         Some(encoded)
     }
 
-    pub(crate) fn png_data_url(&self) -> String {
-        self.encode_png().map_or_else(
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub(crate) fn encode_jpeg(&self, quality: f32) -> Option<Vec<u8>> {
+        let (width, height, pixels) = self.snapshot();
+        let mut rgb = Vec::with_capacity(pixels.0.len() / 4 * 3);
+        for pixel in pixels.0.chunks_exact(4) {
+            rgb.extend_from_slice(&pixel[..3]);
+        }
+        let quality = if quality.is_finite() {
+            quality.clamp(0.0, 1.0)
+        } else {
+            0.92
+        };
+        let quality = (quality * 100.0).round().clamp(1.0, 100.0) as u8;
+        let mut encoded = Vec::new();
+        JpegEncoder::new_with_quality(&mut encoded, quality)
+            .write_image(&rgb, width, height, ExtendedColorType::Rgb8)
+            .ok()?;
+        Some(encoded)
+    }
+
+    pub(crate) fn encode_webp(&self) -> Option<Vec<u8>> {
+        let (width, height, straight) = self.snapshot_straight_rgba();
+        let mut encoded = Vec::new();
+        WebPEncoder::new_lossless(&mut encoded)
+            .write_image(&straight, width, height, ExtendedColorType::Rgba8)
+            .ok()?;
+        Some(encoded)
+    }
+
+    pub(crate) fn encode_export(&self, mime: &str, quality: f32) -> Option<Vec<u8>> {
+        match mime {
+            "image/png" => self.encode_png(),
+            "image/jpeg" => self.encode_jpeg(quality),
+            "image/webp" => self.encode_webp(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn export_data_url(&self, mime: &str, quality: f32) -> String {
+        self.encode_export(mime, quality).map_or_else(
             || "data:,".to_owned(),
-            |png| {
+            |encoded| {
                 format!(
-                    "data:image/png;base64,{}",
-                    base64::engine::general_purpose::STANDARD.encode(png)
+                    "data:{mime};base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(encoded)
                 )
             },
         )

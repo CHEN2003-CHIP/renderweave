@@ -947,24 +947,30 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
-                "__rw_canvas_png",
-                Function::new(context.clone(), move |handle: i64| -> Vec<u8> {
-                    state
-                        .borrow()
-                        .canvas_surface(handle)
-                        .and_then(|surface| surface.encode_png())
-                        .unwrap_or_default()
-                })?,
+                "__rw_canvas_export_bytes",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, mime: String, quality: f32| -> Vec<u8> {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .and_then(|surface| surface.encode_export(&mime, quality))
+                            .unwrap_or_default()
+                    },
+                )?,
             )?;
             let state = Rc::clone(&web);
             globals.set(
-                "__rw_canvas_png_data_url",
-                Function::new(context.clone(), move |handle: i64| -> String {
-                    state
-                        .borrow()
-                        .canvas_surface(handle)
-                        .map_or_else(|| "data:,".to_owned(), |surface| surface.png_data_url())
-                })?,
+                "__rw_canvas_export_data_url",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64, mime: String, quality: f32| -> String {
+                        state.borrow().canvas_surface(handle).map_or_else(
+                            || "data:,".to_owned(),
+                            |surface| surface.export_data_url(&mime, quality),
+                        )
+                    },
+                )?,
             )?;
             let state = Rc::clone(&web);
             globals.set(

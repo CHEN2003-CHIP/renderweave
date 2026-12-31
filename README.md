@@ -568,12 +568,12 @@ profiles or unrelated Chromium services:
   shader. `repeat-x`, `repeat-y` and `no-repeat` use cached synthetic transparent periods
   sized from inverse-transformed visible bounds; evidence is in
   [canvas-repeating-pattern.md](docs/results/canvas-repeating-pattern.md).
-  Canvas backing stores can now be exported through `toDataURL('image/png')` and
-  asynchronous `toBlob(callback,'image/png')`. Premultiplied pixels are converted back to
-  straight RGBA8 before deterministic PNG encoding; data URLs and Blob payloads roundtrip
-  through the runtime's Image loader with semi-transparent color preserved. The CPU
-  WebRuntime headless suite passes **38/38**. JPEG/WebP and full Blob MIME semantics remain
-  explicit gaps; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
+  Canvas backing stores can now be exported through `toDataURL` and asynchronous
+  `toBlob` as PNG, JPEG or lossless WebP. PNG/WebP preserve straight-alpha roundtrips;
+  JPEG composites transparency onto black and maps quality to 1-100. Data URLs and Blob
+  payloads decode through the runtime Image loader with valid PNG/JPEG/RIFF-WEBP
+  signatures. The CPU WebRuntime headless suite passes **39/39**. Lossy WebP remains an
+  explicit gap; evidence is in [canvas-png-export.md](docs/results/canvas-png-export.md).
 
 The runtime now exposes explicit PNG preview and H.264 video through
 `rweave render-web-preview` / `render_web` and MCP `render_web_preview` / `render_web`.

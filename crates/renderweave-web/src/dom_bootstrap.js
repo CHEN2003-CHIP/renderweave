@@ -1794,20 +1794,22 @@ class __RWCanvasElement extends __RWElement {
         // 'webgl2' before falling back to WebGL 1 and treats a null as normal.
         return null;
     }
-    toDataURL(type = 'image/png', _quality = undefined) {
+    toDataURL(type = 'image/png', quality = undefined) {
         const normalized = String(type).toLowerCase();
-        if (normalized !== 'image/png') return 'data:,';
-        return __rw_canvas_png_data_url(this.__handle);
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(normalized)) return 'data:,';
+        const numericQuality = quality === undefined ? 0.92 : Number(quality);
+        return __rw_canvas_export_data_url(this.__handle, normalized, Number.isFinite(numericQuality) ? numericQuality : 0.92);
     }
-    toBlob(callback, type = 'image/png', _quality = undefined) {
+    toBlob(callback, type = 'image/png', quality = undefined) {
         if (typeof callback !== 'function') throw new TypeError('toBlob callback must be a function');
         const normalized = String(type).toLowerCase();
-        if (normalized !== 'image/png') {
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(normalized)) {
             queueMicrotask(() => callback(null));
             return;
         }
-        const bytes = new Uint8Array(__rw_canvas_png(this.__handle));
-        queueMicrotask(() => callback(new __RWBlob([bytes], { type: 'image/png' })));
+        const numericQuality = quality === undefined ? 0.92 : Number(quality);
+        const bytes = new Uint8Array(__rw_canvas_export_bytes(this.__handle, normalized, Number.isFinite(numericQuality) ? numericQuality : 0.92));
+        queueMicrotask(() => callback(new __RWBlob([bytes], { type: normalized })));
     }
 }
 

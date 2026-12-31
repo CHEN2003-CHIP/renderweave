@@ -1,6 +1,6 @@
-# Canvas PNG export: `toDataURL` and `toBlob`
+# Canvas image export: PNG, JPEG and WebP
 
-The Web Canvas element now exports its current backing store as PNG through both
+The Web Canvas element exports its current backing store as PNG, JPEG or WebP through
 `HTMLCanvasElement.toDataURL` and `HTMLCanvasElement.toBlob`.
 
 ## Contract
@@ -19,8 +19,14 @@ The Web Canvas element now exports its current backing store as PNG through both
   It exposes `size`, lower-cased `type`, `arrayBuffer()`, `bytes()` and `slice()` for the
   binary export workflow. This is a compact binary Blob implementation, not a complete
   browser MIME multipart or text-encoding surface.
-- PNG quality arguments are accepted and ignored, as expected for lossless PNG. JPEG and
-  WebP encoders are not silently substituted.
+- PNG quality arguments are accepted and ignored, as expected for lossless PNG. JPEG
+  quality is finite-clamped to `[0,1]`, defaults to 0.92, and maps to encoder quality
+  1-100. Transparent pixels composite onto black by using the stored premultiplied RGB
+  bytes as JPEG RGB without alpha, so half-transparent red becomes approximately
+  `[128,0,0]` at full JPEG alpha.
+- WebP uses the pinned image crate's deterministic lossless VP8L encoder with straight
+  RGBA8 input. It preserves transparency and ignores quality. JPEG/WebP never share a
+  mislabeled container or MIME type.
 
 ## Verification
 
@@ -29,7 +35,7 @@ The Web Canvas element now exports its current backing store as PNG through both
 
 - the data URL prefix and nontrivial base64 payload length;
 - repeated export produces the same string;
-- an unsupported `image/jpeg` data URL yields `data:,`;
+- an unsupported `image/avif` data URL yields `data:,`;
 - creating an Image from the exported URL decodes at 8x8 and drawing it onto a second
   Canvas followed by `getImageData` preserves RGB within two levels and alpha 128 within
   two levels;
@@ -38,6 +44,17 @@ The Web Canvas element now exports its current backing store as PNG through both
 - unsupported `toBlob` MIME types yield `null`, and a non-function callback throws
   `TypeError`.
 
-The complete deterministic WebRuntime headless suite currently passes **38/38**. Export is product
-capability evidence rather than a release-performance or token claim; JPEG/WebP output and
-complete MIME Blob semantics remain separate gaps.
+`canvas_jpeg_and_webp_exports_respect_alpha_and_container_signatures` fills an 8x8 Canvas
+with `rgba(255,64,0,0.5)` and checks:
+
+- deterministic data URLs with `image/jpeg` and `image/webp` prefixes;
+- JPEG decode through the runtime Image loader, drawImage and getImageData produces an
+  opaque pixel near premultiplied-on-black `[128,32,0,255]`;
+- lossless WebP roundtrip restores straight `[255,64,0,128]` within two levels;
+- asynchronous JPEG/WebP Blobs have matching MIME types, substantial sizes and valid
+  `FF D8 FF` / `RIFF....WEBP` signatures.
+
+The complete deterministic WebRuntime headless suite currently passes **39/39**. Export is
+product capability evidence rather than a release-performance or token claim. Lossy WebP
+is not available through the current encoder; complete MIME multipart/text Blob semantics
+remain separate gaps.

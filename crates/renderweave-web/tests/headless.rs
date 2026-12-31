@@ -1151,7 +1151,7 @@ fn canvas_png_data_url_and_blob_preserve_straight_alpha_pixels() {
             const url = canvas.toDataURL('image/png');
             if (!url.startsWith('data:image/png;base64,') || url.length < 100) throw new Error('invalid PNG data URL');
             if (url !== canvas.toDataURL()) throw new Error('PNG export was not deterministic');
-            if (canvas.toDataURL('image/jpeg') !== 'data:,') throw new Error('unsupported export type did not return data:,');
+            if (canvas.toDataURL('image/avif') !== 'data:,') throw new Error('unsupported export type did not return data:,');
             const image = new Image(); image.src = url;
             if (!image.complete || image.naturalWidth !== 8 || image.naturalHeight !== 8) throw new Error('exported PNG did not decode');
             const decoded = document.createElement('canvas'); decoded.width = 8; decoded.height = 8;
@@ -1164,7 +1164,7 @@ fn canvas_png_data_url_and_blob_preserve_straight_alpha_pixels() {
             globalThis.__pngBlob = null;
             globalThis.__unsupportedBlob = 'pending';
             canvas.toBlob(blob => { globalThis.__pngBlob = blob; }, 'image/png');
-            canvas.toBlob(blob => { globalThis.__unsupportedBlob = blob; }, 'image/jpeg');
+            canvas.toBlob(blob => { globalThis.__unsupportedBlob = blob; }, 'image/avif');
             ",
         )
         .unwrap();
@@ -1178,6 +1178,65 @@ fn canvas_png_data_url_and_blob_preserve_straight_alpha_pixels() {
             let invalidCallback = false;
             try { document.getElementById('source').toBlob(null); } catch (error) { invalidCallback = error instanceof TypeError; }
             if (!invalidCallback) throw new Error('non-function toBlob callback was accepted');
+            ",
+        )
+        .unwrap();
+    document.render_at_time(0.0).unwrap();
+}
+
+#[test]
+fn canvas_jpeg_and_webp_exports_respect_alpha_and_container_signatures() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+      canvas { display: block; width: 8px; height: 8px; }
+    </style></head><body><canvas id="source" width="8" height="8"></canvas></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 8,
+            height: 8,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"
+            const canvas = document.getElementById('source');
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'rgba(255, 64, 0, 0.5)'; ctx.fillRect(0, 0, 8, 8);
+            const jpeg = canvas.toDataURL('image/jpeg', 0.9);
+            const webp = canvas.toDataURL('image/webp', 0.1);
+            if (!jpeg.startsWith('data:image/jpeg;base64,') || !webp.startsWith('data:image/webp;base64,')) throw new Error('export MIME prefix');
+            if (jpeg !== canvas.toDataURL('image/jpeg', 0.9) || webp !== canvas.toDataURL('image/webp', 0.9)) throw new Error('non-deterministic export');
+            const jpegImage = new Image(); jpegImage.src = jpeg;
+            const webpImage = new Image(); webpImage.src = webp;
+            if (!jpegImage.complete || !webpImage.complete || jpegImage.naturalWidth !== 8 || webpImage.naturalHeight !== 8) throw new Error('exported image did not decode');
+            const decodedJpeg = document.createElement('canvas'); decodedJpeg.width = 8; decodedJpeg.height = 8;
+            const jpegContext = decodedJpeg.getContext('2d'); jpegContext.drawImage(jpegImage, 0, 0);
+            const jpegPixel = jpegContext.getImageData(4, 4, 1, 1).data;
+            if (Math.abs(jpegPixel[0] - 128) > 20 || Math.abs(jpegPixel[1] - 32) > 20 || jpegPixel[2] > 15 || jpegPixel[3] !== 255) {
+                throw new Error('JPEG alpha-on-black composite mismatch: ' + jpegPixel.join(','));
+            }
+            const decodedWebp = document.createElement('canvas'); decodedWebp.width = 8; decodedWebp.height = 8;
+            const webpContext = decodedWebp.getContext('2d'); webpContext.drawImage(webpImage, 0, 0);
+            const webpPixel = webpContext.getImageData(4, 4, 1, 1).data;
+            if (Math.abs(webpPixel[0] - 255) > 2 || Math.abs(webpPixel[1] - 64) > 2 || webpPixel[2] > 2 || Math.abs(webpPixel[3] - 128) > 2) {
+                throw new Error('lossless WebP changed straight-alpha pixel: ' + webpPixel.join(','));
+            }
+            globalThis.__jpegBlob = null; globalThis.__webpBlob = null;
+            canvas.toBlob(blob => { __jpegBlob = blob; }, 'image/jpeg', 0.8);
+            canvas.toBlob(blob => { __webpBlob = blob; }, 'image/webp');
+            ",
+        )
+        .unwrap();
+    document
+        .execute(
+            r"
+            if (!(__jpegBlob instanceof Blob) || __jpegBlob.type !== 'image/jpeg' || __jpegBlob.size < 100) throw new Error('JPEG Blob was not produced');
+            if (!(__webpBlob instanceof Blob) || __webpBlob.type !== 'image/webp' || __webpBlob.size < 40) throw new Error('WebP Blob was not produced');
+            if (!(__jpegBlob.__bytes[0] === 255 && __jpegBlob.__bytes[1] === 216 && __jpegBlob.__bytes[2] === 255)) throw new Error('JPEG signature');
+            const ascii = (start, end) => String.fromCharCode(...__webpBlob.__bytes.slice(start, end));
+            if (ascii(0, 4) !== 'RIFF' || ascii(8, 12) !== 'WEBP') throw new Error('WebP signature');
             ",
         )
         .unwrap();

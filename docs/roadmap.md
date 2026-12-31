@@ -195,11 +195,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   synthetic periods sized from inverse-transformed visible bounds, including translated
   origin clipping. Evidence is in
   `docs/results/canvas-repeating-pattern.md`; no new performance or token claim.
-- Canvas `toDataURL` and asynchronous `toBlob` now export deterministic PNG payloads,
-  unpremultiplying the internal RGBA8 buffer before encoding. Semi-transparent pixel data
-  roundtrips through the runtime Image loader, and Blob payloads are checked for size,
-  MIME type and PNG signature. Unsupported MIME types return explicit null/`data:,`
-  fallbacks. The deterministic WebRuntime headless suite passes 38/38. Evidence is in
+- Canvas `toDataURL` and asynchronous `toBlob` now export deterministic PNG, JPEG and
+  lossless WebP payloads. PNG/WebP unpremultiply RGBA8 before encoding; JPEG maps quality
+  and composites transparency onto black. Semi-transparent data roundtrips through the
+  Image loader, and Blob payloads are checked for MIME, size and PNG/JPEG/RIFF-WEBP
+  signatures. Unsupported MIME types return explicit null/`data:,` fallbacks. The
+  deterministic WebRuntime headless suite passes 39/39. Evidence is in
   `docs/results/canvas-png-export.md`; no new performance or token claim.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.

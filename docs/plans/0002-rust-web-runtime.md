@@ -716,7 +716,17 @@ image crate PNG encoder. Data URLs are deterministic base64 strings. Blob callba
 queued as microtasks and receive a compact binary Blob with PNG MIME type; unsupported
 formats return `data:,` or null. Tests roundtrip a half-transparent RGBA fill through
 data URL -> Image -> second Canvas -> getImageData, check the PNG signature and callback
-error behavior. The deterministic headless suite passes 38/38. JPEG/WebP encoders and a
-complete multipart/text Blob implementation remain open. Evidence is in
+error behavior. That PNG slice brought the deterministic headless suite to 38/38;
+JPEG/WebP were then added below. A complete multipart/text Blob implementation remains
+open. Evidence is in
 `docs/results/canvas-png-export.md`; this is product capability rather than a new
 performance or token result.
+
+Canvas export now covers JPEG and lossless WebP as well as PNG through a shared
+`encode_export(mime, quality)` boundary. JPEG writes premultiplied RGB as the browser's
+transparent-on-black result, loses alpha and maps clamped `[0,1]` quality to the encoder's
+1-100 range. WebP uses deterministic VP8L lossless RGBA and preserves alpha. The headless
+suite decoded both data URLs through Image and verified JPEG black-composited RGB and
+WebP straight RGBA, plus JPEG SOI and RIFF/WEBP Blob signatures. It now passes 39/39.
+Lossy WebP remains unavailable in the current image encoder. Evidence is in
+`docs/results/canvas-png-export.md`; no release-performance or token claim is added.
