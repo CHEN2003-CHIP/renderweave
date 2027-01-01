@@ -840,6 +840,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   virtual entry paths canonicalize their existing parent to preserve scope selection.
   Script boundary tests pass **9/9** in addition to WebRuntime **65/65**. External
   import-map files, integrity, package maps and remote modules remain open.
+- `v0.1.0-rc.8` is now the current public prerelease. Release run 53147736759 completed
+  Linux x86_64, macOS aarch64, Windows x86_64 and publish jobs successfully with the
+  65-test WebRuntime and 9-test script suites. All downloaded artifacts matched
+  `SHA256SUMS`. The published Windows executable rendered the 1080p import-map/dynamic
+  project to complete-file SHA-256 `c2c7dd…d3cf`, identical to every inline and modular
+  control. RC8 includes scoped/dynamic import maps and the portable Canvas font
+  fallback. External maps, integrity, package maps, remote modules and broader external
+  project acceptance remain open. No model ran and token evidence is unchanged.
 
 ## Next engineering gates
 

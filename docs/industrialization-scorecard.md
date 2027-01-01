@@ -145,10 +145,9 @@ Runtime `import()` and top-level `await import()` use the same exact/prefix/scop
 resolver and settle before DOMContentLoaded. Unmapped bare names and unsupported map
 features fail explicitly. The WebRuntime suite passes **65/65** and script boundary
 tests **9/9**. See [inline import map](results/web-media-importmap-1080-benchmark.md).
-The feature is after `v0.1.0-rc.7` on the feature branch; it does not alter the
-published RC contents.
+The feature is included in the later published `v0.1.0-rc.8` artifact.
 
-The public `v0.1.0-rc.7` prerelease is now produced by a successful four-job GitHub
+The public `v0.1.0-rc.7` prerelease was the first produced by a successful four-job GitHub
 workflow: Linux x86_64, macOS aarch64 and Windows x86_64 each passed the complete
 workspace tests, built both product binaries, packaged and uploaded. All three
 downloaded archives matched the published `SHA256SUMS`; the downloaded Windows binary
@@ -159,6 +158,13 @@ The six failed candidate tags were removed. This public prerelease advances the
 planning estimate to about 99%; stable 1.0 still requires external-project acceptance
 and broader declared-scope evidence. See
 [published prerelease](results/release-v0.1.0-rc.7.md).
+
+`v0.1.0-rc.8` is the current public prerelease. Release run 53147736759 again completed
+all four jobs with the 65-test WebRuntime and 9-test script boundary suites; all three
+downloaded artifacts matched `SHA256SUMS`. The published Windows binary then rendered
+the 1080p import-map/dynamic-import project to complete-file SHA-256
+`c2c7dd…d3cf`, identical to every control. See
+[RC8 release](results/release-v0.1.0-rc.8.md).
 
 The downloaded RC7 Windows executable was then rerun through the 640x360, 1280x720 and
 1920x1080 media-rich corpora. All gates passed and all three JSON files bind the same

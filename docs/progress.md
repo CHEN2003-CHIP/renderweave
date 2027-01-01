@@ -14,18 +14,26 @@
 - 固定语料上已经得到可复查的性能和 token 收益：公开 `v0.1.0-rc.7` Windows 二进制在 640×360、720p、1080p 完整媒体富页面相对 HyperFrames 0.10.81 分别为 **9.72x / 降低 89.71% 墙钟**、**5.84x / 降低 82.87% 墙钟**与 **4.77x / 降低 79.03% 墙钟**；三档全部通过成片质量门槛，跨批耗时仅作观察，优化归因使用受控二进制对照。结构化 Agent 编辑的实测总 token 降幅分布在 **51.25%–90.0%**，具体数值受任务、工具调用方式、模型与数据集约束。
 - 同一 1080p 场景已拆成 HTML、独立 CSS、独立经典 JavaScript 和本地媒体资产目录；Rust 与 HyperFrames 的多文件成片哈希都与各自内联版本完全相同，证明目录化组织没有改变字体、背景、Canvas、视频或音频结果。
 - 同一场景的入口已改为 `type="module"` 并相对 import 独立 `chart.js`；两侧 ES 模块成片哈希再次与内联及经典脚本版本完全相同，覆盖延迟初始化与模块导出函数。
-- `v0.1.0-rc.7` 已成为首个公开 GitHub prerelease：Linux x86_64、macOS aarch64 与 Windows x86_64 的测试、构建、打包和发布 job 全部成功，三个公开归档通过 `SHA256SUMS` 下载校验。
+- `v0.1.0-rc.8` 已公开为第二个 GitHub prerelease，包含 inline/scoped/dynamic import maps 与字体回退修复；三平台测试、构建、打包和发布 job 全部成功，公开归档通过下载后的 `SHA256SUMS` 校验。
 - 模块加载现支持 inline import map 的本地精确映射与最长 `/` 前缀映射；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
 - “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把 98% 解读成“任意项目直接替换”。
 - 剩余重点是兼容性覆盖、生产运维和更大范围的外部验证，而不是重写渲染主链。
 
-## 最新阶段：Inline import map 模块解析
+## 最新阶段：RC8 三平台预发布
+
+`v0.1.0-rc.8` 由 [Release 工作流 53147736759](https://github.com/CHEN2003-CHIP/renderweave/actions/runs/53147736759) 成功发布。Linux x86_64、macOS aarch64、Windows x86_64 三个 package job 都先通过完整 workspace 测试（WebRuntime 65/65、脚本边界 9/9），再构建两个 release 二进制、打包并上传；publish job 在三者成功后汇总 `SHA256SUMS` 并创建 prerelease。
+
+三份公开归档重新下载后全部通过 `SHA256SUMS`。下载解压的 RC8 Windows 二进制实际渲染 1080p import-map 项目：36 帧、582,328 B、单次暖机 2,638 ms，成片 SHA-256 为 `c2c7dd…d3cf`，与内联、经典多文件、相对 ES 模块控制成片完全相同，证明公开发布的可执行文件确实包含新模块解析能力。
+
+公开资产大小、完整 SHA-256、工作流与边界见 [RC8 发布报告](results/release-v0.1.0-rc.8.md)。本阶段没有调用模型，不新增 token 百分比；管理指数保持 **约 99%**。
+
+## 上一阶段：Inline import map 模块解析
 
 模块加载器现解析模块执行前的 inline `<script type="importmap">`，将本地 `imports` 与 `scopes` 地址规范化后传入 QuickJS Resolver，支持精确裸说明符、最长尾斜杠前缀映射和按导入方路径选择最具体作用域。相对 import 仍以当前模块文件为基准，未映射裸模块继续显式失败；外部 import map 返回明确不支持错误。
 
 新增真实 1080p `media-rich-importmap` 夹具，`assets/app.js` 使用 `@app/chart.js`，通过 `@app/ → ./assets/` 映射加载独立 Canvas 模块。三轮两侧 3/3 完整成片，RenderWeave 中位 **2,052 ms** 对 HyperFrames **9,336 ms**，即 **4.5497x / 降低 78.02%**；双方模块化输出 SHA-256 再次与各自内联控制完全相同，SSIM **0.982101**、PSNR **29.4738 dB**、音频与所有门槛保持一致。
 
-作用域回归让同一 `@app/value` 在匹配目录解析为 scoped 模块、在兄弟目录解析为全局模块。运行期 `import()` 复用同一 Resolver 与模块缓存，top-level `await import()` 在 `DOMContentLoaded` 前完成；虚拟入口通过 canonicalize 已存在父目录保留 scope 身份。脚本边界 **9/9**、WebRuntime **65/65**、严格 Clippy 全部通过。该能力位于 `v0.1.0-rc.7` 之后的特性分支，未倒填为已发布 RC 功能。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md) 与[原始数据](results/web-media-importmap-1080-benchmark.json)。本阶段无模型调用，不新增 token 百分比；管理指数保持 **约 99%**。
+作用域回归让同一 `@app/value` 在匹配目录解析为 scoped 模块、在兄弟目录解析为全局模块。运行期 `import()` 复用同一 Resolver 与模块缓存，top-level `await import()` 在 `DOMContentLoaded` 前完成；虚拟入口通过 canonicalize 已存在父目录保留 scope 身份。脚本边界 **9/9**、WebRuntime **65/65**、严格 Clippy 全部通过。这些能力随后经 `v0.1.0-rc.8` 的三平台测试并公开发布。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md) 与[原始数据](results/web-media-importmap-1080-benchmark.json)。本阶段无模型调用，不新增 token 百分比；管理指数保持 **约 99%**。
 
 ## 上一阶段：三平台公开预发布
 
@@ -169,12 +177,12 @@ WebAudio 逐帧探测只需要收集音频状态，但此前仍会执行时间�
 
 | 时间 | 目标出口 |
 |---|---|
-| 未来 0–2 周 | 基于已发布的 `v0.1.0-rc.7` 收集安装与真实项目问题，补充复杂布局、字体和视频语料，把图像门槛接入标签发布流程 |
+| 未来 0–2 周 | 基于已发布的 `v0.1.0-rc.8` 收集安装与真实项目问题，补充复杂布局、字体和视频语料，把图像门槛接入标签发布流程 |
 | 未来 2–6 周 | 把已验证的静态 ES 模块项目扩展到嵌套组件 schema、动态 import/媒体事件与远程生产资产；把分段恢复、取消和进度扩展到通用编码器，并补持久遥测和 VRAM 统计 |
 | 未来 4–8 周 | 用 RC 发行包完成外部项目验收、升级/迁移和稳定安装验证，扩大真实模型 token/TCO 试验并补齐模板推广示例 |
 | 未来 8–12 周 | 冻结受支持能力清单与质量阈值，完成稳定 1.0、升级/迁移说明和外部项目验收 |
 
-在上述投入持续的前提下，**受支持范围的工业 RC 现已通过 `v0.1.0-rc.7` 公开展示；再经过约 4–8 周的真实项目验收与发布稳定期，可形成受支持范围的稳定 1.0**。这些周期包含验证与修复，不把“能下载”当作兼容性完成。
+在上述投入持续的前提下，**受支持范围的工业 RC 现已通过 `v0.1.0-rc.8` 公开展示；再经过约 4–8 周的真实项目验收与发布稳定期，可形成受支持范围的稳定 1.0**。这些周期包含验证与修复，不把“能下载”当作兼容性完成。
 
 任意网页与完整 Chrome 渲染等价属于开放范围，当前证据不足以给出可信的固定完工日期。项目会继续缩短受支持范围与通用浏览器之间的差距，并用每阶段的新语料和回归结果调整上述估计。
 
