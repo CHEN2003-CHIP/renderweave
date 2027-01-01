@@ -15,6 +15,16 @@ function argument(name, fallback) {
   return index >= 0 && index + 1 < process.argv.length ? process.argv[index + 1] : fallback;
 }
 
+function numericArgument(name) {
+  const index = process.argv.indexOf(name);
+  if (index < 0) return null;
+  const raw = process.argv[index + 1];
+  if (raw === undefined || raw.startsWith("--")) throw new Error(`${name} requires a numeric value`);
+  const value = Number(raw);
+  if (!Number.isFinite(value)) throw new Error(`${name} must be a finite number`);
+  return value;
+}
+
 const fixture = path.resolve(root, argument("--fixture", "fixtures/web/media-rich"));
 const width = Number.parseInt(argument("--width", "640"), 10);
 const height = Number.parseInt(argument("--height", "360"), 10);
@@ -35,6 +45,13 @@ const ffmpeg = path.resolve(root, argument(
 const ffprobe = path.resolve(root, argument("--ffprobe", path.join(path.dirname(ffmpeg), "ffprobe.exe")));
 const gsap = path.resolve(root, argument("--gsap", "target/e2e/gsap.min.js"));
 const arms = argument("--arms", "renderweave,hyperframes").split(",").filter(Boolean);
+const gateThresholds = {
+  minSsim: numericArgument("--min-ssim"),
+  minPsnrDb: numericArgument("--min-psnr-db"),
+  minSpeedup: numericArgument("--min-speedup"),
+  minSizeReductionPercent: numericArgument("--min-size-reduction-percent"),
+};
+const requireDeterministic = process.argv.includes("--require-deterministic");
 
 function installedHyperframesModules() {
   const npxRoot = path.join(root, "target/tools/npm-cache/_npx");
@@ -83,9 +100,22 @@ for (const [name, value] of Object.entries({ width, height, fps, frames, crf }))
 }
 if (crf > 51) throw new Error("--crf must be within 0..=51");
 if (!Number.isFinite(duration) || duration <= 0) throw new Error("--duration must be positive");
+if (gateThresholds.minSsim !== null && (gateThresholds.minSsim < 0 || gateThresholds.minSsim > 1)) {
+  throw new Error("--min-ssim must be within 0..=1");
+}
+if (gateThresholds.minPsnrDb !== null && gateThresholds.minPsnrDb < 0) {
+  throw new Error("--min-psnr-db must not be negative");
+}
+if (gateThresholds.minSpeedup !== null && gateThresholds.minSpeedup < 0) {
+  throw new Error("--min-speedup must not be negative");
+}
+if (gateThresholds.minSizeReductionPercent !== null && gateThresholds.minSizeReductionPercent < 0) {
+  throw new Error("--min-size-reduction-percent must not be negative");
+}
 if (!arms.length || arms.some((arm) => !["renderweave", "hyperframes"].includes(arm))) {
   throw new Error("--arms may contain renderweave and hyperframes");
 }
+if (new Set(arms).size !== arms.length) throw new Error("--arms must not contain duplicates");
 if (arms.includes("hyperframes") && !fs.existsSync(hyperframesMain)) {
   throw new Error(`pinned HyperFrames 0.10.81 CLI is missing: ${hyperframesMain}`);
 }
@@ -464,6 +494,67 @@ if (pairedComplete) {
   };
 }
 
+const selectedArms = arms.map((arm) => ({
+  arm,
+  completed: summaries[arm].completed,
+  attempted: summaries[arm].attempted,
+  hashes: [...new Set(byArm[arm].filter((record) => record.success).map((record) => record.media.sha256))],
+}));
+const gateRequested = requireDeterministic || Object.values(gateThresholds).some((value) => value !== null);
+let releaseGate = null;
+if (gateRequested) {
+  const checks = [];
+  const addCheck = (name, actual, required, passed) => checks.push({ name, actual, required, passed });
+  for (const selected of selectedArms) {
+    addCheck(
+      `${selected.arm}.complete`,
+      `${selected.completed}/${selected.attempted}`,
+      `${repetitions}/${repetitions}`,
+      selected.attempted === repetitions && selected.completed === repetitions,
+    );
+  }
+  if (requireDeterministic) {
+    for (const selected of selectedArms) {
+      addCheck(
+        `${selected.arm}.deterministic_output`,
+        selected.hashes.length,
+        1,
+        selected.completed === repetitions && selected.hashes.length === 1,
+      );
+    }
+  }
+  const comparisons = [
+    ["min_ssim", gateThresholds.minSsim, (value) => value.ssim, (actual, required) => actual >= required],
+    ["min_psnr_db", gateThresholds.minPsnrDb, (value) => value.psnr_db, (actual, required) => actual >= required],
+    ["min_speedup", gateThresholds.minSpeedup, (value) => value.wall_time_speedup, (actual, required) => actual >= required],
+    [
+      "min_size_reduction_percent",
+      gateThresholds.minSizeReductionPercent,
+      (value) => value.output_size_reduction_percent,
+      (actual, required) => actual >= required,
+    ],
+  ];
+  for (const [name, required, selectActual, passes] of comparisons) {
+    if (required === null) continue;
+    const actual = comparison ? selectActual(comparison) : null;
+    addCheck(name, actual, required, actual !== null && passes(actual, required));
+  }
+  if (checks.some((check) => check.passed === false) && arms.length !== 2) {
+    checks.push({
+      name: "paired_comparison_available",
+      actual: arms,
+      required: ["renderweave", "hyperframes"],
+      passed: false,
+    });
+  }
+  releaseGate = {
+    passed: checks.every((check) => check.passed),
+    require_deterministic: requireDeterministic,
+    thresholds: gateThresholds,
+    checks,
+  };
+}
+
 function version(command, args) {
   const result = execute(command, args, { timeoutMs: 10000 });
   return result.child.status === 0 ? String(result.child.stdout).split(/\r?\n/)[0] : null;
@@ -498,6 +589,8 @@ const report = {
     total_memory_bytes: totalmem(), node: process.version,
     ffmpeg: version(ffmpeg, ["-version"]), ffprobe: version(ffprobe, ["-version"]),
     renderweave: version(renderweave, ["--version"]),
+    renderweave_executable_sha256: sha256(fs.readFileSync(renderweave)),
+    ffmpeg_executable_sha256: sha256(fs.readFileSync(ffmpeg)),
     hyperframes_version: "0.10.81", browser: relative(browser),
     browser_executable_sha256: sha256(fs.readFileSync(browser)),
   },
@@ -511,9 +604,12 @@ const report = {
   },
   summaries,
   comparison,
+  release_gate: releaseGate,
   runs: records,
 };
 fs.mkdirSync(path.dirname(resultPath), { recursive: true });
 fs.writeFileSync(resultPath, `${JSON.stringify(report, null, 2)}\n`);
-process.stdout.write(`${JSON.stringify({ result: relative(resultPath), summaries, comparison }, null, 2)}\n`);
-if (records.some((record) => !record.success) || (paired && !comparison)) process.exitCode = 1;
+process.stdout.write(`${JSON.stringify({ result: relative(resultPath), summaries, comparison, release_gate: releaseGate }, null, 2)}\n`);
+if (records.some((record) => !record.success) || (paired && !comparison) || (releaseGate && !releaseGate.passed)) {
+  process.exitCode = 1;
+}

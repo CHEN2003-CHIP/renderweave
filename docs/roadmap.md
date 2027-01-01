@@ -727,6 +727,15 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   `docs/results/web-media-rich-720-benchmark.md`; no model ran, token percentages are
   unchanged and the management planning estimate advances from about 93% to **about
   94%**.
+- The 1920x1080 media-rich corpus completed 3/3 per arm with median **2,289 ms** versus
+  HyperFrames **12,864 ms** (**5.6199x**, 82.21% lower), 15.77% smaller output, SSIM
+  **0.973217** and RGB PSNR **26.9335 dB**. The benchmark runner now accepts minimum
+  SSIM, PSNR, speedup and output-size thresholds plus deterministic-output enforcement;
+  incomplete or failed comparisons return a non-zero exit code. A negative smoke run
+  returned exit 1. Evidence is in
+  `docs/results/web-media-rich-1080-benchmark.md`; no model ran, token results are
+  unchanged and the management planning estimate advances from about 94% to **about
+  95%**.
 
 ## Next engineering gates
 

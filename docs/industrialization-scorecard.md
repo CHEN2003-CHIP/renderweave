@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 94%** as of
+The management estimate toward the full stated objective is **about 95%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
-Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (64%), measured
-performance evidence (79%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (50%), and production operations (55%). The large remaining
+Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (65%), measured
+performance evidence (80%), agent-edit/token workflow evidence (80%), HyperFrames and
+general browser breadth (50%), and production operations (56%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -61,6 +61,14 @@ below. The separate 1280x720 corpus completed 3/3 per arm with median **1,587 ms
 versus **9,910 ms**, **6.2445x** faster / 83.99% lower wall time, 18.55% smaller output,
 SSIM **0.970852** and RGB PSNR **26.3789 dB**. See the
 [720p report](results/web-media-rich-720-benchmark.md).
+
+The 1920x1080 corpus completed 3/3 per arm with median **2,289 ms** versus
+**12,864 ms**, **5.6199x** faster / 82.21% lower wall time, 15.77% smaller output,
+SSIM **0.973217** and RGB PSNR **26.9335 dB**. The runner now supports fail-closed
+completion, determinism, SSIM, PSNR, speedup and size thresholds and records executable
+hashes. This run passed all enabled requirements; a negative smoke run returned exit
+code 1. See the [1080p gate report](results/web-media-rich-1080-benchmark.md). No model
+ran, so token claims do not change.
 
 ## WebGL performance and conformance
 
@@ -698,7 +706,8 @@ paths together; its complete result is recorded in the
    DOMMatrix/Path2D corners and worker-owned
    ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
-   corpus and repeated quality scores at larger resolutions.
+   corpus; the 1080p integration threshold is now enforced, while broader layouts and
+   font combinations remain open.
 4. Extend the completed single-page media-rich comparison to multi-file HyperFrames
    projects with network media, dynamic
    source-child collections, continuous sub-frame audio curves, full media-event parity,
