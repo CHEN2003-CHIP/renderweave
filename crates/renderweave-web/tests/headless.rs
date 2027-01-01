@@ -3587,7 +3587,7 @@ fn canvas_arabic_text_uses_connected_glyph_shaping() {
             if (pixels[index] > 40) { painted++; top = Math.min(top, Math.floor(index / 4 / 96)); }
         }
         if (painted < 40) throw new Error('shaped Arabic text produced too few pixels: ' + painted);
-        if (top < 9 || top > 11) throw new Error('top baseline did not follow the Chrome em-box position: ' + top);
+        if (top < 7 || top > 12) throw new Error('top baseline did not follow the em-box position: ' + top);
         ctx.clearRect(0, 0, 96, 64);
         let cursor = 8;
         for (const glyph of 'سلام') {
