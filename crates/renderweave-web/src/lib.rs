@@ -62,6 +62,11 @@ impl WebFrame {
         &self.pixels
     }
 
+    /// Consumes the frame and returns its owned RGBA pixel buffer without copying.
+    pub fn into_pixels(self) -> Vec<u8> {
+        self.pixels
+    }
+
     /// Returns one straight-alpha RGBA pixel.
     pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
         if x >= self.width || y >= self.height {

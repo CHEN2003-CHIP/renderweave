@@ -497,6 +497,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   exact measurements are in `docs/results/encode-pipeline-optimization.md`; injected
   source-error cleanup is integration-tested. Future work should profile remaining
   per-frame DOM/Canvas/LUT capture rather than micro-optimize the smaller audio share.
+- WebFrame now transfers its owned RGBA buffer directly into the encoder channel instead
+  of cloning921,600 bytes per640x360 frame. Ten AB/BA pairs measured receipt median
+  2,867.5→2,832.5ms, paired median saving28.5ms,9/10 receipt wins, wall paired median
+  saving26.5ms and identical hashes across20 outputs. A cached direct QuickJS time-hook
+  experiment failed a20-pair validation—candidate standalone median2,779.5ms versus
+  baseline2,777ms with a+108ms outlier—and was fully reverted. Evidence is in
+  `docs/results/web-frame-copy-optimization.md`; further gains require reducing actual
+  Canvas/DOM paint and encoder work rather than ownership overhead.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks

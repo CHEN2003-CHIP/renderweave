@@ -457,6 +457,16 @@ normal H.264/AAC and injected source failure cleanup. See
 latency improvement moves the management planning estimate from about89% to
 **about90%**, without a token claim or hidden CRF/preset downgrade.
 
+WebFrame ownership now transfers its existing RGBA Vec to the encoder instead of cloning
+it in video::render_frame, removing about66.4MB of redundant pixel copying per72-frame
+640x360 job. Ten AB/BA pairs measured receipt median2,867.5→2,832.5ms, paired median
+−28.5ms, candidate faster in9/10 receipt pairs; wall paired median−26.5ms and all20
+output hashes matched. A direct QuickJS time-hook candidate failed20-pair validation
+(candidate receipt median2,779.5ms versus baseline2,777ms plus a+108ms outlier) and was
+fully reverted. See [WebFrame ownership optimization](results/web-frame-copy-optimization.md).
+The planning estimate stays about90% because this is an incremental latency improvement
+rather than a new capability and no model token result changes.
+
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local
 440Hz WAV, applied Gain 0.5 then 1.0, inserted a 0.1s Delay and passed 9/9 checks.

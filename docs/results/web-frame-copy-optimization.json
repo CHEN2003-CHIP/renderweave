@@ -1,0 +1,355 @@
+{
+  "schema": "renderweave.web-frame-copy-ab.v1",
+  "generated_at": "2027-01-01T08:13:35.928Z",
+  "pairs": 10,
+  "controls": {
+    "same_fixture": true,
+    "workers": 1,
+    "preset": "medium",
+    "crf": 18,
+    "frames": 72,
+    "order": "alternating AB/BA fresh processes"
+  },
+  "baseline": {
+    "binary": "target/bench/ab-binaries/rweave-before-frame-move.exe",
+    "sha256": "7b2860d2d8e09cabf619ef4c58adcd3f2ea16946230635c51163dd86fe3372c2",
+    "receipt_ms": {
+      "median": 2867.5,
+      "minimum": 2834,
+      "maximum": 3132
+    },
+    "wall_ms": {
+      "median": 2971,
+      "minimum": 2946,
+      "maximum": 3420
+    }
+  },
+  "pipelined": {
+    "binary": "target/bench/ab-binaries/rweave-frame-move.exe",
+    "sha256": "4f8ddf8e41df32e68f11ce9dc8093d337a1a341d0d8d4eeeb7d55a3eb4296fe9",
+    "receipt_ms": {
+      "median": 2832.5,
+      "minimum": 2798,
+      "maximum": 2868
+    },
+    "wall_ms": {
+      "median": 2948,
+      "minimum": 2900,
+      "maximum": 3106
+    }
+  },
+  "paired_delta": {
+    "candidate_minus_baseline_receipt_ms": {
+      "median": -28.5,
+      "minimum": -323,
+      "maximum": 21,
+      "values": [
+        -323,
+        -47,
+        -13,
+        21,
+        -5,
+        -73,
+        -14,
+        -35,
+        -40,
+        -22
+      ]
+    },
+    "candidate_minus_baseline_wall_ms": {
+      "median": -26.5,
+      "minimum": -314,
+      "maximum": 17,
+      "values": [
+        -314,
+        -57,
+        -11,
+        17,
+        6,
+        -74,
+        -26,
+        -27,
+        -27,
+        -21
+      ]
+    }
+  },
+  "outputs": {
+    "all_sha256_identical": true,
+    "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+  },
+  "records": [
+    {
+      "pair": 1,
+      "arm": "baseline",
+      "order": "baseline then pipelined",
+      "wall_ms": 3420,
+      "receipt_elapsed_ms": 3132,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 1,
+      "arm": "pipelined",
+      "order": "baseline then pipelined",
+      "wall_ms": 3106,
+      "receipt_elapsed_ms": 2809,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 2,
+      "arm": "pipelined",
+      "order": "pipelined then baseline",
+      "wall_ms": 2950,
+      "receipt_elapsed_ms": 2843,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 2,
+      "arm": "baseline",
+      "order": "pipelined then baseline",
+      "wall_ms": 3007,
+      "receipt_elapsed_ms": 2890,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 3,
+      "arm": "baseline",
+      "order": "baseline then pipelined",
+      "wall_ms": 2994,
+      "receipt_elapsed_ms": 2881,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 3,
+      "arm": "pipelined",
+      "order": "baseline then pipelined",
+      "wall_ms": 2983,
+      "receipt_elapsed_ms": 2868,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 4,
+      "arm": "pipelined",
+      "order": "pipelined then baseline",
+      "wall_ms": 2963,
+      "receipt_elapsed_ms": 2855,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 4,
+      "arm": "baseline",
+      "order": "pipelined then baseline",
+      "wall_ms": 2946,
+      "receipt_elapsed_ms": 2834,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 5,
+      "arm": "baseline",
+      "order": "baseline then pipelined",
+      "wall_ms": 2950,
+      "receipt_elapsed_ms": 2847,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 5,
+      "arm": "pipelined",
+      "order": "baseline then pipelined",
+      "wall_ms": 2956,
+      "receipt_elapsed_ms": 2842,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 6,
+      "arm": "pipelined",
+      "order": "pipelined then baseline",
+      "wall_ms": 2900,
+      "receipt_elapsed_ms": 2798,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 6,
+      "arm": "baseline",
+      "order": "pipelined then baseline",
+      "wall_ms": 2974,
+      "receipt_elapsed_ms": 2871,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 7,
+      "arm": "baseline",
+      "order": "baseline then pipelined",
+      "wall_ms": 2969,
+      "receipt_elapsed_ms": 2845,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 7,
+      "arm": "pipelined",
+      "order": "baseline then pipelined",
+      "wall_ms": 2943,
+      "receipt_elapsed_ms": 2831,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 8,
+      "arm": "pipelined",
+      "order": "pipelined then baseline",
+      "wall_ms": 2937,
+      "receipt_elapsed_ms": 2829,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 8,
+      "arm": "baseline",
+      "order": "pipelined then baseline",
+      "wall_ms": 2964,
+      "receipt_elapsed_ms": 2864,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 9,
+      "arm": "baseline",
+      "order": "baseline then pipelined",
+      "wall_ms": 2973,
+      "receipt_elapsed_ms": 2874,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 9,
+      "arm": "pipelined",
+      "order": "baseline then pipelined",
+      "wall_ms": 2946,
+      "receipt_elapsed_ms": 2834,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 10,
+      "arm": "pipelined",
+      "order": "pipelined then baseline",
+      "wall_ms": 2932,
+      "receipt_elapsed_ms": 2829,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    {
+      "pair": 10,
+      "arm": "baseline",
+      "order": "pipelined then baseline",
+      "wall_ms": 2953,
+      "receipt_elapsed_ms": 2851,
+      "bytes": 246783,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    }
+  ],
+  "followup_rejected_direct_hook": {
+    "pairs": 20,
+    "baseline": {
+      "binary": "target/bench/ab-binaries/rweave-frame-move.exe",
+      "sha256": "4f8ddf8e41df32e68f11ce9dc8093d337a1a341d0d8d4eeeb7d55a3eb4296fe9",
+      "receipt_ms": {
+        "median": 2777,
+        "minimum": 2758,
+        "maximum": 2807
+      },
+      "wall_ms": {
+        "median": 2886,
+        "minimum": 2858,
+        "maximum": 2920
+      }
+    },
+    "candidate": {
+      "binary": "target/bench/ab-binaries/rweave-direct-hook.exe",
+      "sha256": "20e9ddceab416b411b6aeeb65689d5b9110e926dd938b75d6e363b919d6ecd7e",
+      "receipt_ms": {
+        "median": 2779.5,
+        "minimum": 2732,
+        "maximum": 2896
+      },
+      "wall_ms": {
+        "median": 2884,
+        "minimum": 2845,
+        "maximum": 2997
+      }
+    },
+    "paired_delta": {
+      "candidate_minus_baseline_receipt_ms": {
+        "median": -5,
+        "minimum": -36,
+        "maximum": 108,
+        "values": [
+          -15,
+          -3,
+          59,
+          -12,
+          30,
+          1,
+          23,
+          -32,
+          7,
+          21,
+          -3,
+          16,
+          -36,
+          108,
+          -7,
+          -34,
+          -10,
+          -16,
+          -26,
+          -11
+        ]
+      },
+      "candidate_minus_baseline_wall_ms": {
+        "median": -2.5,
+        "minimum": -52,
+        "maximum": 95,
+        "values": [
+          -10,
+          -3,
+          68,
+          -18,
+          26,
+          2,
+          8,
+          -36,
+          -2,
+          20,
+          2,
+          24,
+          -52,
+          95,
+          1,
+          -40,
+          -15,
+          -17,
+          -13,
+          -23
+        ]
+      }
+    },
+    "outputs": {
+      "all_sha256_identical": true,
+      "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+    },
+    "decision": "Rejected: candidate standalone receipt median was 2.5 ms slower and the paired distribution contained a +108 ms outlier."
+  }
+}

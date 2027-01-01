@@ -16,7 +16,7 @@ use renderweave_encode::{EncodeError, EncodeOptions, EncodeReport, encode_rgba_f
 use scraper::{Html, Selector};
 use sha2::{Digest, Sha256};
 
-use crate::{ScriptedWebDocument, WebRenderOptions};
+use crate::{ScriptedWebDocument, WebFrame, WebRenderOptions};
 
 /// Frame sampling request for a scripted Web/Three.js video.
 #[derive(Clone, Copy, Debug)]
@@ -963,7 +963,7 @@ fn render_frame(
     let seconds = f64::from(index) / f64::from(fps);
     document
         .sample_at_time(seconds)
-        .map(|frame| frame.pixels().to_vec())
+        .map(WebFrame::into_pixels)
         .map_err(|error| EncodeError::FrameSource(error.to_string()))
 }
 
