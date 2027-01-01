@@ -3632,6 +3632,10 @@ fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
         if (convolver.normalize !== false || convolver.buffer !== impulse) throw new Error('Convolver normalization state drifted');
         convolver.buffer = null;
         if (convolver.buffer !== null) throw new Error('Convolver buffer clear drifted');
+        const trueStereoImpulse = context.createBuffer(4, 128, 48000);
+        convolver.buffer = trueStereoImpulse;
+        if (convolver.buffer !== trueStereoImpulse || trueStereoImpulse.numberOfChannels !== 4) throw new Error('four-channel Convolver IR drifted');
+        convolver.buffer = null;
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         oscillator.type = 'triangle';

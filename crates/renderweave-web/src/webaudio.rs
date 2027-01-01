@@ -918,7 +918,7 @@ impl WebAudioGraph {
         sample_rate: f64,
         normalize: bool,
     ) -> bool {
-        if !(1..=2).contains(&channels)
+        if !matches!(channels, 1 | 2 | 4)
             || length == 0
             || length > SAMPLE_RATE * 30
             || !sample_rate.is_finite()
@@ -1004,7 +1004,7 @@ impl WebAudioGraph {
         length: u32,
         sample_rate: f64,
     ) -> bool {
-        if !(1..=2).contains(&channels)
+        if !(1..=u8::try_from(MAX_CHANNELS).unwrap_or(u8::MAX)).contains(&channels)
             || length == 0
             || length > 48_000 * 600
             || !sample_rate.is_finite()
@@ -1644,7 +1644,7 @@ impl WebAudioGraph {
                 continue;
             };
             *slot = match &node.kind {
-                NodeKind::BufferSource { channels, .. } => channels.len().clamp(1, 2),
+                NodeKind::BufferSource { channels, .. } => channels.len().clamp(1, MAX_CHANNELS),
                 NodeKind::StereoPanner { .. }
                 | NodeKind::MediaElementSource { .. }
                 | NodeKind::Destination => 2,
@@ -2567,13 +2567,19 @@ impl FftTables {
 const CONVOLVER_BLOCK_SIZE: usize = 128;
 const CONVOLVER_FFT_SIZE: usize = 256;
 
+#[derive(Clone, Copy, Debug)]
+struct ConvolverPath {
+    input: usize,
+    impulse: usize,
+    output: usize,
+}
+
 #[derive(Clone, Debug)]
 struct ConvolverState {
     impulse: Vec<Vec<f64>>,
     input_channels: usize,
     output_channels: usize,
-    output_input: Vec<usize>,
-    output_impulse: Vec<usize>,
+    paths: Vec<ConvolverPath>,
     input_history: Vec<Vec<f64>>,
     input_blocks: Vec<Vec<FftSample>>,
     tail_spectra: Vec<Vec<Vec<FftSample>>>,
@@ -2583,7 +2589,7 @@ struct ConvolverState {
 }
 
 impl ConvolverState {
-    #[allow(clippy::cast_precision_loss)]
+    #[allow(clippy::cast_precision_loss, clippy::too_many_lines)]
     fn new(
         impulse: &[Vec<f64>],
         normalize: bool,
@@ -2595,8 +2601,7 @@ impl ConvolverState {
                 impulse: Vec::new(),
                 input_channels,
                 output_channels: 0,
-                output_input: Vec::new(),
-                output_impulse: Vec::new(),
+                paths: Vec::new(),
                 input_history: Vec::new(),
                 input_blocks: Vec::new(),
                 tail_spectra: Vec::new(),
@@ -2617,7 +2622,10 @@ impl ConvolverState {
             if !power.is_finite() || power < 0.000_125 {
                 power = 0.000_125;
             }
-            let scale = (1.0 / power) * 0.001_25 * (44_100.0 / f64::from(SAMPLE_RATE));
+            let mut scale = (1.0 / power) * 0.001_25 * (44_100.0 / f64::from(SAMPLE_RATE));
+            if impulse.len() == 4 {
+                scale *= 0.5;
+            }
             for channel in &mut impulse {
                 for sample in channel {
                     *sample *= scale;
@@ -2631,14 +2639,65 @@ impl ConvolverState {
         } else {
             2
         };
-        let output_input: Vec<usize> = if input_channels == 1 {
-            vec![0; output_channels]
-        } else {
-            (0..output_channels).collect()
+        let paths = match impulse_channels {
+            1 => (0..input_channels)
+                .map(|channel| ConvolverPath {
+                    input: channel,
+                    impulse: 0,
+                    output: channel,
+                })
+                .collect(),
+            2 if input_channels == 1 => vec![
+                ConvolverPath {
+                    input: 0,
+                    impulse: 0,
+                    output: 0,
+                },
+                ConvolverPath {
+                    input: 0,
+                    impulse: 1,
+                    output: 1,
+                },
+            ],
+            2 => vec![
+                ConvolverPath {
+                    input: 0,
+                    impulse: 0,
+                    output: 0,
+                },
+                ConvolverPath {
+                    input: 1,
+                    impulse: 1,
+                    output: 1,
+                },
+            ],
+            4 => {
+                let right_input = usize::from(input_channels != 1);
+                vec![
+                    ConvolverPath {
+                        input: 0,
+                        impulse: 0,
+                        output: 0,
+                    },
+                    ConvolverPath {
+                        input: 0,
+                        impulse: 1,
+                        output: 1,
+                    },
+                    ConvolverPath {
+                        input: right_input,
+                        impulse: 2,
+                        output: 0,
+                    },
+                    ConvolverPath {
+                        input: right_input,
+                        impulse: 3,
+                        output: 1,
+                    },
+                ]
+            }
+            _ => Vec::new(),
         };
-        let output_impulse: Vec<usize> = (0..output_channels)
-            .map(|channel| channel.min(impulse_channels - 1))
-            .collect();
         let partitions = impulse[0].len().div_ceil(CONVOLVER_BLOCK_SIZE);
         let mut tail_spectra = Vec::with_capacity(impulse_channels);
         for channel in &impulse {
@@ -2669,8 +2728,7 @@ impl ConvolverState {
             impulse,
             input_channels,
             output_channels,
-            output_input,
-            output_impulse,
+            paths,
             input_history: vec![vec![0.0; CONVOLVER_BLOCK_SIZE]; input_channels],
             input_blocks: vec![vec![FftSample::default(); CONVOLVER_FFT_SIZE]; input_channels],
             tail_spectra,
@@ -2719,13 +2777,9 @@ impl ConvolverState {
             };
         }
         let mut output = [0.0_f64; MAX_CHANNELS];
-        for (output_channel, output_sample) in
-            output.iter_mut().enumerate().take(self.output_channels)
-        {
-            let input_channel = self.output_input[output_channel];
-            let impulse_channel = self.output_impulse[output_channel];
-            let impulse = &self.impulse[impulse_channel];
-            let history = &self.input_history[input_channel];
+        for path in &self.paths {
+            let impulse = &self.impulse[path.impulse];
+            let history = &self.input_history[path.input];
             let mut direct = 0.0_f64;
             for (coefficient, coefficient_value) in
                 impulse.iter().take(CONVOLVER_BLOCK_SIZE).enumerate()
@@ -2734,7 +2788,10 @@ impl ConvolverState {
                     (offset + CONVOLVER_BLOCK_SIZE - coefficient) % CONVOLVER_BLOCK_SIZE;
                 direct += history[history_index] * coefficient_value;
             }
-            *output_sample = direct + self.block_output[output_channel][offset];
+            output[path.output] += direct;
+        }
+        for (output_channel, sample) in output.iter_mut().enumerate().take(self.output_channels) {
+            *sample += self.block_output[output_channel][offset];
         }
         if offset == CONVOLVER_BLOCK_SIZE - 1 {
             for spectrum in &mut self.input_blocks {
@@ -2743,11 +2800,10 @@ impl ConvolverState {
             let partitions = self.impulse[0].len().div_ceil(CONVOLVER_BLOCK_SIZE);
             for partition in 1..partitions {
                 let queue_index = (block_index + partition) % queue_length;
-                for output_channel in 0..self.output_channels {
-                    let input_spectrum = &self.input_blocks[self.output_input[output_channel]];
-                    let impulse_spectrum =
-                        &self.tail_spectra[self.output_impulse[output_channel]][partition - 1];
-                    let target = &mut self.spectrum_queue[queue_index][output_channel];
+                for path in &self.paths {
+                    let input_spectrum = &self.input_blocks[path.input];
+                    let impulse_spectrum = &self.tail_spectra[path.impulse][partition - 1];
+                    let target = &mut self.spectrum_queue[queue_index][path.output];
                     for bin in 0..CONVOLVER_FFT_SIZE {
                         target[bin].add_assign(input_spectrum[bin].multiply(impulse_spectrum[bin]));
                     }
@@ -3282,6 +3338,14 @@ mod tests {
         let normalized = ConvolverState::new(&[vec![1.0, 0.0, 0.0, 0.0]], true, 1, &tables);
         let expected_scale = 2.0 * 0.001_25 * 44_100.0 / 48_000.0;
         assert!((normalized.impulse[0][0] - expected_scale).abs() < 1e-12);
+        let four_channel = ConvolverState::new(
+            &[vec![1.0], vec![1.0], vec![1.0], vec![1.0]],
+            true,
+            2,
+            &tables,
+        );
+        let expected_true_stereo_scale = 0.5 * 0.001_25 * 44_100.0 / 48_000.0;
+        assert!((four_channel.impulse[0][0] - expected_true_stereo_scale).abs() < 1e-12);
 
         let stereo_impulse = [vec![1.0], vec![2.0]];
         let mut mono_to_stereo = ConvolverState::new(&stereo_impulse, false, 1, &tables);
@@ -3303,6 +3367,21 @@ mod tests {
         let output = stereo_to_mono_ir.process(stereo, 0, &tables);
         assert!((output[0] - 3.0).abs() < 1e-12);
         assert!((output[1] - 4.0).abs() < 1e-12);
+
+        let true_stereo_impulse = [vec![1.0], vec![2.0], vec![3.0], vec![4.0]];
+        let mut true_stereo = ConvolverState::new(&true_stereo_impulse, false, 2, &tables);
+        let mut input = [0.0; MAX_CHANNELS];
+        input[0] = 5.0;
+        input[1] = 7.0;
+        let output = true_stereo.process(input, 0, &tables);
+        assert!((output[0] - 26.0).abs() < 1e-12);
+        assert!((output[1] - 38.0).abs() < 1e-12);
+        let mut mono_true_stereo = ConvolverState::new(&true_stereo_impulse, false, 1, &tables);
+        let mut mono_input = [0.0; MAX_CHANNELS];
+        mono_input[0] = 5.0;
+        let output = mono_true_stereo.process(mono_input, 0, &tables);
+        assert!((output[0] - 20.0).abs() < 1e-12);
+        assert!((output[1] - 30.0).abs() < 1e-12);
     }
 
     #[test]
@@ -3338,6 +3417,22 @@ mod tests {
         );
         assert!((rendered[200 * 2] - 1.0).abs() < 1e-9);
         assert!((rendered[200 * 2 + 1] - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn four_channel_audio_buffer_source_uses_quad_speaker_downmix() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(source, 4, 1, f64::from(SAMPLE_RATE)));
+        for (channel, value) in [0.1, 0.2, 0.3, 0.4].into_iter().enumerate() {
+            assert!(graph.set_buffer_channel(source, u32::try_from(channel).unwrap(), &[value]));
+        }
+        assert!(graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        assert!(graph.connect(source, 0));
+        let rendered = graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert!((f64::from(rendered[0]) - 0.2).abs() < 1e-7);
+        assert!((f64::from(rendered[1]) - 0.3).abs() < 1e-7);
     }
 
     #[test]

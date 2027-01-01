@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 86%** as of
+The management estimate toward the full stated objective is **about 87%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -392,8 +392,21 @@ and the specification RMS normalization formula are implemented. A release
 IR partitions, including the direct/FFT boundary at coefficient130. See
 [ConvolverNode](results/webaudio-convolver.md). This moves the management planning
 estimate from about 85% to **about 86%**, without a new speed or token claim.
-Four-channel true-stereo IR, graph-wide convolution memory budgets and exact browser
-floating-point parity remain open.
+Graph-wide convolution memory budgets and exact browser floating-point parity remain
+open.
+
+AudioBuffer now supports one through six channels, AudioBufferSource preserves those
+layouts and ConvolverNode accepts four-channel true-stereo IRs. Four partitioned paths
+map L-to-L/R and R-to-L/R and are accumulated before each output IFFT. A release
+160x90/6-frame fixture passed **12/12** checks: IR0 left-to-left measured 0.199821, IR1
+left-to-right 0.100102, IR2 right-to-left 0.149989 and IR3 right-to-right 0.200357;
+opposite-tone residuals were below 0.0001. Exact PCM cases verify the four-path matrix,
+mono input across both virtual sources, four-channel normalization compensation and a
+quad BufferSource downmix to 0.2/0.3. Single/two-worker hashes matched. See
+[true-stereo convolution](results/webaudio-true-stereo.md). This moves the management
+planning estimate from about 86% to **about 87%**, without a new speed or token claim.
+Arrays above six channels, a graph-wide convolution memory budget and configurable
+multichannel destination remain open.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

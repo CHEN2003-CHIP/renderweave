@@ -447,9 +447,19 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   left660/right1320Hz measured 0.199300/0.200435 with cross-talk near 0.00277. Exact
   PCM matches independent time-domain convolution below 1e-9 across multiple partitions,
   including coefficient130 across the direct/FFT boundary; one/two-worker hashes matched.
-  Evidence is in `docs/results/webaudio-convolver.md`; four-channel true-stereo IR,
-  graph-wide convolution memory budgets and browser-identical floating-point parity
-  remain open.
+  Evidence is in `docs/results/webaudio-convolver.md`; graph-wide convolution memory
+  budgets and browser-identical floating-point parity remain open.
+- AudioBuffer and AudioBufferSource now support one through six channels, and
+  ConvolverNode accepts four-channel true-stereo IRs. Four partitioned FFT paths map
+  left/right inputs through IR0..3 and accumulate before output IFFTs; mono input uses
+  both virtual buses and receives the specification's extra 0.5 normalization. A release
+  160x90/6-frame fixture passed **12/12** checks: L-to-L 0.199821, L-to-R 0.100102,
+  R-to-L 0.149989 and R-to-R 0.200357, with opposite-tone residuals below 0.0001.
+  Exact PCM verifies `[5,7]` through delta IR `[1,2,3,4]` produces 26/38, mono input
+  produces 20/30 from all four buses, and quad BufferSource downmixes 0.1/0.2/0.3/0.4 to
+  0.2/0.3. One/two-worker hashes matched. Evidence is in
+  `docs/results/webaudio-true-stereo.md`; arrays above six channels, graph-wide
+  convolution memory budgets and configurable multichannel destination remain open.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
@@ -528,7 +538,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 86% after verified partitioned FFT convolution.
+  now about 87% after verified true-stereo convolution.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

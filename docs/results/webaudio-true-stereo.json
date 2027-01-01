@@ -1,0 +1,89 @@
+{
+  "generated_at": "2027-01-01T06:39:22Z",
+  "schema": "renderweave.webaudio-true-stereo-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "0.600000",
+    "nb_frames": "6"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "0.600000",
+    "nb_frames": "30"
+  },
+  "format": {
+    "duration": "0.600000",
+    "size": "6767"
+  },
+  "decoded_sample_frames": 28800,
+  "metrics": {
+    "left_660hz_from_ir0": 0.1998209163472677,
+    "left_1320hz_during_ir0_residual": 1.7536483189536362e-05,
+    "right_660hz_from_ir1": 0.10010207695233829,
+    "right_1320hz_during_ir1_residual": 1.8981051213118832e-05,
+    "left_1320hz_from_ir2": 0.14998890812679583,
+    "left_660hz_during_ir2_residual": 3.2114362015309214e-05,
+    "right_1320hz_from_ir3": 0.20035691185398033,
+    "right_660hz_during_ir3_residual": 9.981109237729904e-05
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "left_input_to_left_output": true,
+    "left_to_left_rejects_right_input": true,
+    "left_input_to_right_output": true,
+    "left_to_right_rejects_right_input": true,
+    "right_input_to_left_output": true,
+    "right_to_left_rejects_left_input": true,
+    "right_input_to_right_output": true,
+    "right_to_right_rejects_left_input": true,
+    "multi_worker_byte_identical": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 6767,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 356,
+    "fps": 10,
+    "frames": 6,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-true-stereo\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-true-stereo\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 6767,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 194,
+      "fps": 10,
+      "frames": 6,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-true-stereo\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-true-stereo\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "3539cf9c2b6ade887b2e4f75f8da3ff95e881cd116c940537cb64c04b215c005",
+    "byte_identical_to_single_worker": true
+  },
+  "external_wall_ms_including_process_start": 447.84139999999996,
+  "boundary": "Four-channel AudioBuffer used as a true-stereo impulse response: IR0 L-to-L, IR1 L-to-R, IR2 R-to-L and IR3 R-to-R with 30/60/90/120 ms taps. Quad AudioBufferSource downmix and normalization scale are unit-tested; browser-identical floating point is not claimed."
+}

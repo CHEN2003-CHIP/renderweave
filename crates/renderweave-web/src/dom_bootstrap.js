@@ -2529,7 +2529,7 @@ class __RWAudioBuffer {
         channels = Number(channels);
         length = Number(length);
         sampleRate = Number(sampleRate);
-        if (!Number.isInteger(channels) || channels < 1 || channels > 2) throw new RangeError('only one or two AudioBuffer channels are supported');
+        if (!Number.isInteger(channels) || channels < 1 || channels > 6) throw new RangeError('AudioBuffer supports one through six channels');
         if (!Number.isInteger(length) || length < 1) throw new RangeError('AudioBuffer length must be positive');
         if (!Number.isFinite(sampleRate) || sampleRate < 1000 || sampleRate > 384000) throw new RangeError('AudioBuffer sampleRate is unsupported');
         this.context = contextOrOptions;
@@ -2643,8 +2643,8 @@ class __RWConvolverNode extends __RWAudioNode {
             return;
         }
         if (!(value instanceof __RWAudioBuffer)) throw new TypeError('ConvolverNode buffer requires an AudioBuffer or null');
-        if (value.numberOfChannels < 1 || value.numberOfChannels > 2 || value.sampleRate !== this.context.sampleRate) {
-            const error = new Error('ConvolverNode supports one or two impulse channels at the context sample rate'); error.name = 'NotSupportedError'; throw error;
+        if (![1, 2, 4].includes(value.numberOfChannels) || value.sampleRate !== this.context.sampleRate) {
+            const error = new Error('ConvolverNode supports one, two or four impulse channels at the context sample rate'); error.name = 'NotSupportedError'; throw error;
         }
         if (!__rw_webaudio_convolver_configure(this.__nodeId, value.numberOfChannels, value.length, value.sampleRate, this.__normalize)) throw new Error('ConvolverNode buffer configuration failed');
         for (let channel = 0; channel < value.numberOfChannels; channel++) {

@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积混响、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **86%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **87%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -845,8 +845,16 @@ mono and 5,761-sample stereo IRs: 80/240 ms taps decoded at 0.321684/0.160828 ag
 cross-talk near 0.00277. The direct/FFT boundary at coefficient 130 is sample exact;
 300-coefficient multi-partition PCM matches a time-domain reference below 1e-9.
 Normalization uses the specification RMS formula. Single/two-worker hashes match.
-Four-channel true-stereo IR, graph-wide convolution memory budgets and list-valued
-connect remain open; see [FFT convolution](docs/results/webaudio-convolver.md).
+Graph-wide convolution memory budgets and list-valued connect remain open; see
+[FFT convolution](docs/results/webaudio-convolver.md).
+AudioBuffer now supports one through six channels, and ConvolverNode accepts four-channel
+true-stereo IRs with the full left/right cross matrix. A release 160x90/6-frame fixture
+passed **12/12** checks: IR0 left→left measured 0.199821, IR1 left→right 0.100102, IR2
+right→left 0.149989 and IR3 right→right 0.200357, with opposite-tone residuals below
+0.0001. Exact PCM cases verify the `5*IR0 + 7*IR2`-style matrix sums, mono input across
+all four virtual buses, true-stereo normalization compensation and quad BufferSource
+downmix to 0.2/0.3. Single/two-worker hashes match; see
+[true-stereo convolution](docs/results/webaudio-true-stereo.md).
 AudioContext.createMediaElementSource can now route a real local HTML audio element
 through the Rust graph and remove it from the direct mix. A release 1.7-second fixture
 with a 440 Hz WAV passed 9/9 checks: the 0.1 s graph Delay produced
