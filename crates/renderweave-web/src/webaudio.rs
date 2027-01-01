@@ -380,6 +380,14 @@ struct NodeLayout {
     interpretation: ChannelInterpretation,
 }
 
+fn layout_channel_count(layout: NodeLayout, maximum_input: usize) -> usize {
+    match layout.mode {
+        ChannelCountMode::Max => maximum_input,
+        ChannelCountMode::ClampedMax => maximum_input.min(usize::from(layout.channel_count)),
+        ChannelCountMode::Explicit => usize::from(layout.channel_count),
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum BiquadType {
     Lowpass,
@@ -583,6 +591,11 @@ enum NodeKind {
         attack: AudioParam,
         release: AudioParam,
     },
+    Convolver {
+        impulse: Vec<Vec<f64>>,
+        impulse_sample_rate: f64,
+        normalize: bool,
+    },
     MediaElementSource {
         element: i64,
     },
@@ -605,7 +618,9 @@ impl Node {
                 mode: ChannelCountMode::Explicit,
                 interpretation: ChannelInterpretation::Speakers,
             },
-            NodeKind::StereoPanner { .. } | NodeKind::DynamicsCompressor { .. } => NodeLayout {
+            NodeKind::StereoPanner { .. }
+            | NodeKind::DynamicsCompressor { .. }
+            | NodeKind::Convolver { .. } => NodeLayout {
                 channel_count: 2,
                 mode: ChannelCountMode::ClampedMax,
                 interpretation: ChannelInterpretation::Speakers,
@@ -710,6 +725,11 @@ impl WebAudioGraph {
                 ratio: AudioParam::new(12.0),
                 attack: AudioParam::new(0.003),
                 release: AudioParam::new(0.250),
+            },
+            7 => NodeKind::Convolver {
+                impulse: Vec::new(),
+                impulse_sample_rate: 0.0,
+                normalize: true,
             },
             _ => return None,
         };
@@ -837,7 +857,9 @@ impl WebAudioGraph {
             NodeKind::Destination
             | NodeKind::ChannelSplitter { .. }
             | NodeKind::ChannelMerger { .. } => node.layout.channel_count == count,
-            NodeKind::StereoPanner { .. } | NodeKind::DynamicsCompressor { .. } => count <= 2,
+            NodeKind::StereoPanner { .. }
+            | NodeKind::DynamicsCompressor { .. }
+            | NodeKind::Convolver { .. } => count <= 2,
             _ => true,
         };
         if allowed {
@@ -860,9 +882,9 @@ impl WebAudioGraph {
             NodeKind::Destination
             | NodeKind::ChannelSplitter { .. }
             | NodeKind::ChannelMerger { .. } => mode == node.layout.mode,
-            NodeKind::StereoPanner { .. } | NodeKind::DynamicsCompressor { .. } => {
-                mode != ChannelCountMode::Max
-            }
+            NodeKind::StereoPanner { .. }
+            | NodeKind::DynamicsCompressor { .. }
+            | NodeKind::Convolver { .. } => mode != ChannelCountMode::Max,
             _ => true,
         };
         if allowed {
@@ -886,6 +908,76 @@ impl WebAudioGraph {
             node.layout.interpretation = interpretation;
         }
         allowed
+    }
+
+    pub(crate) fn configure_convolver(
+        &mut self,
+        id: u64,
+        channels: u8,
+        length: u32,
+        sample_rate: f64,
+        normalize: bool,
+    ) -> bool {
+        if !(1..=2).contains(&channels)
+            || length == 0
+            || length > SAMPLE_RATE * 30
+            || !sample_rate.is_finite()
+            || (sample_rate - f64::from(SAMPLE_RATE)).abs() > f64::EPSILON
+        {
+            return false;
+        }
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let NodeKind::Convolver {
+            impulse,
+            impulse_sample_rate,
+            normalize: target_normalize,
+        } = &mut node.kind
+        else {
+            return false;
+        };
+        *impulse = vec![vec![0.0; length as usize]; usize::from(channels)];
+        *impulse_sample_rate = sample_rate;
+        *target_normalize = normalize;
+        true
+    }
+
+    pub(crate) fn set_convolver_channel(&mut self, id: u64, channel: u32, samples: &[f64]) -> bool {
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let NodeKind::Convolver { impulse, .. } = &mut node.kind else {
+            return false;
+        };
+        let Some(target) = usize::try_from(channel)
+            .ok()
+            .and_then(|channel| impulse.get_mut(channel))
+        else {
+            return false;
+        };
+        if target.len() != samples.len() || samples.iter().any(|sample| !sample.is_finite()) {
+            return false;
+        }
+        target.copy_from_slice(samples);
+        true
+    }
+
+    pub(crate) fn clear_convolver(&mut self, id: u64) -> bool {
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let NodeKind::Convolver {
+            impulse,
+            impulse_sample_rate,
+            ..
+        } = &mut node.kind
+        else {
+            return false;
+        };
+        impulse.clear();
+        *impulse_sample_rate = 0.0;
+        true
     }
 
     pub(crate) fn set_wave(&mut self, id: u64, wave: &str) -> bool {
@@ -1563,13 +1655,15 @@ impl WebAudioGraph {
         loop {
             let mut changed = false;
             for (id, node) in &self.nodes {
-                if !matches!(
+                let preserving = matches!(
                     node.kind,
                     NodeKind::Gain { .. }
                         | NodeKind::Delay { .. }
                         | NodeKind::Biquad { .. }
                         | NodeKind::DynamicsCompressor { .. }
-                ) {
+                );
+                let convolver = matches!(node.kind, NodeKind::Convolver { .. });
+                if !preserving && !convolver {
                     continue;
                 }
                 let mut maximum_input = 1_usize;
@@ -1585,12 +1679,15 @@ impl WebAudioGraph {
                         ));
                     }
                 }
-                let wanted = match node.layout.mode {
-                    ChannelCountMode::Max => maximum_input,
-                    ChannelCountMode::ClampedMax => {
-                        maximum_input.min(usize::from(node.layout.channel_count))
+                let computed = layout_channel_count(node.layout, maximum_input);
+                let wanted = if let NodeKind::Convolver { impulse, .. } = &node.kind {
+                    if impulse.is_empty() || (impulse.len() == 1 && computed == 1) {
+                        1
+                    } else {
+                        2
                     }
-                    ChannelCountMode::Explicit => usize::from(node.layout.channel_count),
+                } else {
+                    computed
                 };
                 let slot = usize::try_from(*id).unwrap_or(max_id);
                 if slot < counts.len() && counts[slot] < wanted {
@@ -1742,6 +1839,7 @@ impl WebAudioGraph {
             | NodeKind::ChannelSplitter { .. }
             | NodeKind::ChannelMerger { .. }
             | NodeKind::DynamicsCompressor { .. }
+            | NodeKind::Convolver { .. }
             | NodeKind::Destination => false,
             NodeKind::MediaElementSource { .. } => true,
         });
@@ -1809,9 +1907,32 @@ impl WebAudioGraph {
         }
         let mut biquad_states = HashMap::<u64, [[f64; 2]; MAX_CHANNELS]>::new();
         let mut compressor_states = HashMap::<u64, CompressorState>::new();
+        let fft_tables = FftTables::new(CONVOLVER_FFT_SIZE);
+        let mut convolver_states = HashMap::<u64, ConvolverState>::new();
         for (id, node) in &self.nodes {
             if matches!(node.kind, NodeKind::DynamicsCompressor { .. }) {
                 compressor_states.insert(*id, CompressorState::new());
+            }
+            if let NodeKind::Convolver {
+                impulse, normalize, ..
+            } = &node.kind
+            {
+                let maximum_input = incoming[id]
+                    .iter()
+                    .map(|connection| {
+                        self.source_output_channels(
+                            connection.source,
+                            connection.output,
+                            &channel_counts,
+                        )
+                    })
+                    .max()
+                    .unwrap_or(1);
+                let input_channels = layout_channel_count(node.layout, maximum_input);
+                convolver_states.insert(
+                    *id,
+                    ConvolverState::new(impulse, *normalize, input_channels, &fft_tables),
+                );
             }
         }
         let mut values = vec![[0.0_f64; MAX_CHANNELS]; max_id];
@@ -2167,6 +2288,23 @@ impl WebAudioGraph {
                         ordered_node.reduction.set(reduction);
                         output
                     }
+                    NodeKind::Convolver { .. } => {
+                        let state = convolver_states
+                            .get_mut(&id)
+                            .expect("initialized convolver");
+                        let input_channels = state.input_channels;
+                        let input = self.mixed_input(
+                            id,
+                            None,
+                            input_channels,
+                            layout.interpretation,
+                            &incoming,
+                            &values,
+                            &splitter_values,
+                            &channel_counts,
+                        );
+                        state.process(input, index, &fft_tables)
+                    }
                     NodeKind::StereoPanner { pan } => {
                         let maximum_input = incoming[&id]
                             .iter()
@@ -2323,6 +2461,306 @@ impl WebAudioGraph {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+struct FftSample {
+    real: f64,
+    imag: f64,
+}
+
+impl FftSample {
+    fn multiply(self, other: Self) -> Self {
+        Self {
+            real: self.real * other.real - self.imag * other.imag,
+            imag: self.real * other.imag + self.imag * other.real,
+        }
+    }
+
+    fn add_assign(&mut self, other: Self) {
+        self.real += other.real;
+        self.imag += other.imag;
+    }
+}
+
+struct FftTables {
+    forward_twiddles: Vec<Vec<FftSample>>,
+    size: usize,
+}
+
+impl FftTables {
+    #[allow(clippy::cast_precision_loss)]
+    fn new(size: usize) -> Self {
+        let mut forward_twiddles = Vec::new();
+        let mut length = 2_usize;
+        while length <= size {
+            let angle = -std::f64::consts::TAU / length as f64;
+            forward_twiddles.push(
+                (0..length / 2)
+                    .map(|index| {
+                        let phase = angle * index as f64;
+                        FftSample {
+                            real: phase.cos(),
+                            imag: phase.sin(),
+                        }
+                    })
+                    .collect(),
+            );
+            length *= 2;
+        }
+        Self {
+            forward_twiddles,
+            size,
+        }
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn transform(&self, samples: &mut [FftSample], inverse: bool) {
+        debug_assert_eq!(samples.len(), self.size);
+        let mut destination = 0_usize;
+        for source in 1..self.size {
+            let mut bit = self.size >> 1;
+            while destination & bit != 0 {
+                destination ^= bit;
+                bit >>= 1;
+            }
+            destination ^= bit;
+            if source < destination {
+                samples.swap(source, destination);
+            }
+        }
+        for (stage, twiddles) in self.forward_twiddles.iter().enumerate() {
+            let length = 2_usize << stage;
+            let half = length / 2;
+            for start in (0..self.size).step_by(length) {
+                for index in 0..half {
+                    let twiddle = twiddles[index];
+                    let twiddle = if inverse {
+                        FftSample {
+                            real: twiddle.real,
+                            imag: -twiddle.imag,
+                        }
+                    } else {
+                        twiddle
+                    };
+                    let even = samples[start + index];
+                    let odd = samples[start + index + half].multiply(twiddle);
+                    samples[start + index] = FftSample {
+                        real: even.real + odd.real,
+                        imag: even.imag + odd.imag,
+                    };
+                    samples[start + index + half] = FftSample {
+                        real: even.real - odd.real,
+                        imag: even.imag - odd.imag,
+                    };
+                }
+            }
+        }
+        if inverse {
+            let scale = 1.0 / self.size as f64;
+            for sample in samples {
+                sample.real *= scale;
+                sample.imag *= scale;
+            }
+        }
+    }
+}
+
+const CONVOLVER_BLOCK_SIZE: usize = 128;
+const CONVOLVER_FFT_SIZE: usize = 256;
+
+#[derive(Clone, Debug)]
+struct ConvolverState {
+    impulse: Vec<Vec<f64>>,
+    input_channels: usize,
+    output_channels: usize,
+    output_input: Vec<usize>,
+    output_impulse: Vec<usize>,
+    input_history: Vec<Vec<f64>>,
+    input_blocks: Vec<Vec<FftSample>>,
+    tail_spectra: Vec<Vec<Vec<FftSample>>>,
+    spectrum_queue: Vec<Vec<Vec<FftSample>>>,
+    block_output: Vec<Vec<f64>>,
+    overlap: Vec<Vec<f64>>,
+}
+
+impl ConvolverState {
+    #[allow(clippy::cast_precision_loss)]
+    fn new(
+        impulse: &[Vec<f64>],
+        normalize: bool,
+        input_channels: usize,
+        tables: &FftTables,
+    ) -> Self {
+        if impulse.is_empty() {
+            return Self {
+                impulse: Vec::new(),
+                input_channels,
+                output_channels: 0,
+                output_input: Vec::new(),
+                output_impulse: Vec::new(),
+                input_history: Vec::new(),
+                input_blocks: Vec::new(),
+                tail_spectra: Vec::new(),
+                spectrum_queue: Vec::new(),
+                block_output: Vec::new(),
+                overlap: Vec::new(),
+            };
+        }
+        let mut impulse = impulse.to_vec();
+        if normalize {
+            let length = impulse[0].len();
+            let power: f64 = impulse
+                .iter()
+                .flat_map(|channel| channel.iter())
+                .map(|sample| sample * sample)
+                .sum();
+            let mut power = (power / (impulse.len() * length) as f64).sqrt();
+            if !power.is_finite() || power < 0.000_125 {
+                power = 0.000_125;
+            }
+            let scale = (1.0 / power) * 0.001_25 * (44_100.0 / f64::from(SAMPLE_RATE));
+            for channel in &mut impulse {
+                for sample in channel {
+                    *sample *= scale;
+                }
+            }
+        }
+        let input_channels = input_channels.clamp(1, 2);
+        let impulse_channels = impulse.len();
+        let output_channels = if input_channels == 1 && impulse_channels == 1 {
+            1
+        } else {
+            2
+        };
+        let output_input: Vec<usize> = if input_channels == 1 {
+            vec![0; output_channels]
+        } else {
+            (0..output_channels).collect()
+        };
+        let output_impulse: Vec<usize> = (0..output_channels)
+            .map(|channel| channel.min(impulse_channels - 1))
+            .collect();
+        let partitions = impulse[0].len().div_ceil(CONVOLVER_BLOCK_SIZE);
+        let mut tail_spectra = Vec::with_capacity(impulse_channels);
+        for channel in &impulse {
+            let mut channel_partitions = Vec::with_capacity(partitions.saturating_sub(1));
+            for partition in 1..partitions {
+                let mut spectrum = vec![FftSample::default(); CONVOLVER_FFT_SIZE];
+                let start = partition * CONVOLVER_BLOCK_SIZE;
+                for (coefficient, sample) in channel
+                    .iter()
+                    .skip(start)
+                    .take(CONVOLVER_BLOCK_SIZE)
+                    .enumerate()
+                {
+                    spectrum[coefficient].real = *sample;
+                }
+                tables.transform(&mut spectrum, false);
+                channel_partitions.push(spectrum);
+            }
+            tail_spectra.push(channel_partitions);
+        }
+        let queue_length = partitions + 1;
+        let spectrum_queue =
+            vec![
+                vec![vec![FftSample::default(); CONVOLVER_FFT_SIZE]; output_channels];
+                queue_length
+            ];
+        Self {
+            impulse,
+            input_channels,
+            output_channels,
+            output_input,
+            output_impulse,
+            input_history: vec![vec![0.0; CONVOLVER_BLOCK_SIZE]; input_channels],
+            input_blocks: vec![vec![FftSample::default(); CONVOLVER_FFT_SIZE]; input_channels],
+            tail_spectra,
+            spectrum_queue,
+            block_output: vec![vec![0.0; CONVOLVER_BLOCK_SIZE]; output_channels],
+            overlap: vec![vec![0.0; CONVOLVER_BLOCK_SIZE]; output_channels],
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn process(
+        &mut self,
+        input: AudioFrame,
+        sample_index: usize,
+        tables: &FftTables,
+    ) -> AudioFrame {
+        if self.output_channels == 0 {
+            return [0.0; MAX_CHANNELS];
+        }
+        let block_index = sample_index / CONVOLVER_BLOCK_SIZE;
+        let offset = sample_index % CONVOLVER_BLOCK_SIZE;
+        let queue_length = self.spectrum_queue.len();
+        if offset == 0 {
+            let queue_index = block_index % queue_length;
+            for output in 0..self.output_channels {
+                let spectrum = &mut self.spectrum_queue[queue_index][output];
+                tables.transform(spectrum, true);
+                for sample in 0..CONVOLVER_BLOCK_SIZE {
+                    self.block_output[output][sample] =
+                        spectrum[sample].real + self.overlap[output][sample];
+                    self.overlap[output][sample] = spectrum[sample + CONVOLVER_BLOCK_SIZE].real;
+                }
+                spectrum.fill(FftSample::default());
+            }
+        }
+        for (input_channel, (history, block)) in self
+            .input_history
+            .iter_mut()
+            .zip(self.input_blocks.iter_mut())
+            .enumerate()
+        {
+            history[offset] = input[input_channel];
+            block[offset] = FftSample {
+                real: input[input_channel],
+                imag: 0.0,
+            };
+        }
+        let mut output = [0.0_f64; MAX_CHANNELS];
+        for (output_channel, output_sample) in
+            output.iter_mut().enumerate().take(self.output_channels)
+        {
+            let input_channel = self.output_input[output_channel];
+            let impulse_channel = self.output_impulse[output_channel];
+            let impulse = &self.impulse[impulse_channel];
+            let history = &self.input_history[input_channel];
+            let mut direct = 0.0_f64;
+            for (coefficient, coefficient_value) in
+                impulse.iter().take(CONVOLVER_BLOCK_SIZE).enumerate()
+            {
+                let history_index =
+                    (offset + CONVOLVER_BLOCK_SIZE - coefficient) % CONVOLVER_BLOCK_SIZE;
+                direct += history[history_index] * coefficient_value;
+            }
+            *output_sample = direct + self.block_output[output_channel][offset];
+        }
+        if offset == CONVOLVER_BLOCK_SIZE - 1 {
+            for spectrum in &mut self.input_blocks {
+                tables.transform(spectrum, false);
+            }
+            let partitions = self.impulse[0].len().div_ceil(CONVOLVER_BLOCK_SIZE);
+            for partition in 1..partitions {
+                let queue_index = (block_index + partition) % queue_length;
+                for output_channel in 0..self.output_channels {
+                    let input_spectrum = &self.input_blocks[self.output_input[output_channel]];
+                    let impulse_spectrum =
+                        &self.tail_spectra[self.output_impulse[output_channel]][partition - 1];
+                    let target = &mut self.spectrum_queue[queue_index][output_channel];
+                    for bin in 0..CONVOLVER_FFT_SIZE {
+                        target[bin].add_assign(input_spectrum[bin].multiply(impulse_spectrum[bin]));
+                    }
+                }
+            }
+            for spectrum in &mut self.input_blocks {
+                spectrum.fill(FftSample::default());
+            }
+        }
+        output
+    }
+}
+
 fn mix_into(
     target: &mut AudioFrame,
     source: &AudioFrame,
@@ -2449,9 +2887,10 @@ fn biquad_coefficients(filter_type: BiquadType, frequency: f64, q: f64, detune: 
 #[cfg(test)]
 mod tests {
     use super::{
-        BiquadType, CompressorCoefficients, CompressorState, FREQUENCY_PARAM, GAIN_PARAM,
-        MAX_CHANNELS, PAN_PARAM, SAMPLE_RATE, THRESHOLD_PARAM, WebAudioGraph, biquad_coefficients,
-        compressor_db_to_linear, compressor_linear_to_db,
+        BiquadType, CONVOLVER_FFT_SIZE, CompressorCoefficients, CompressorState, ConvolverState,
+        FREQUENCY_PARAM, FftTables, GAIN_PARAM, MAX_CHANNELS, PAN_PARAM, SAMPLE_RATE,
+        THRESHOLD_PARAM, WebAudioGraph, biquad_coefficients, compressor_db_to_linear,
+        compressor_linear_to_db,
     };
 
     #[test]
@@ -2784,6 +3223,121 @@ mod tests {
         assert!(baseline < -1.0, "baseline {baseline}");
         assert!(modulated > baseline + 1.0, "{modulated} versus {baseline}");
         assert!(modulated <= 0.0, "modulated {modulated}");
+    }
+
+    #[test]
+    fn fft_convolver_crosses_partition_boundary_without_block_latency() {
+        let tables = FftTables::new(CONVOLVER_FFT_SIZE);
+        let mut impulse = vec![0.0; 131];
+        impulse[130] = 1.0;
+        let mut state = ConvolverState::new(&[impulse], false, 1, &tables);
+        let mut outputs = Vec::new();
+        for sample in 0..132 {
+            let mut input = [0.0; MAX_CHANNELS];
+            if sample == 0 {
+                input[0] = 1.0;
+            }
+            outputs.push(state.process(input, sample, &tables)[0]);
+        }
+        for (sample, value) in outputs.iter().enumerate() {
+            let expected = if sample == 130 { 1.0 } else { 0.0 };
+            assert!(
+                (*value - expected).abs() < 1e-10,
+                "sample {sample}: {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn convolver_matches_time_domain_reference_for_multi_partition_ir() {
+        let tables = FftTables::new(CONVOLVER_FFT_SIZE);
+        let impulse: Vec<f64> = (0..300)
+            .map(|index| {
+                0.02 * (f64::from(index) * 0.173).sin() * (-f64::from(index) / 140.0).exp()
+            })
+            .collect();
+        let input: Vec<f64> = (0..700)
+            .map(|index| {
+                0.4 * (f64::from(index) * 0.071).sin() + 0.1 * (f64::from(index) * 0.31).cos()
+            })
+            .collect();
+        let mut state = ConvolverState::new(std::slice::from_ref(&impulse), false, 1, &tables);
+        for (sample, value) in input.iter().enumerate() {
+            let mut frame = [0.0; MAX_CHANNELS];
+            frame[0] = *value;
+            let output = state.process(frame, sample, &tables)[0];
+            let expected: f64 = (0..=sample.min(impulse.len() - 1))
+                .map(|coefficient| input[sample - coefficient] * impulse[coefficient])
+                .sum();
+            assert!(
+                (output - expected).abs() < 1e-9,
+                "sample {sample}: {output} vs {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn convolver_normalization_and_all_mono_stereo_mappings_follow_spec() {
+        let tables = FftTables::new(CONVOLVER_FFT_SIZE);
+        let normalized = ConvolverState::new(&[vec![1.0, 0.0, 0.0, 0.0]], true, 1, &tables);
+        let expected_scale = 2.0 * 0.001_25 * 44_100.0 / 48_000.0;
+        assert!((normalized.impulse[0][0] - expected_scale).abs() < 1e-12);
+
+        let stereo_impulse = [vec![1.0], vec![2.0]];
+        let mut mono_to_stereo = ConvolverState::new(&stereo_impulse, false, 1, &tables);
+        let mut mono = [0.0; MAX_CHANNELS];
+        mono[0] = 1.0;
+        let output = mono_to_stereo.process(mono, 0, &tables);
+        assert!((output[0] - 1.0).abs() < 1e-12);
+        assert!((output[1] - 2.0).abs() < 1e-12);
+
+        let mut stereo_to_stereo = ConvolverState::new(&stereo_impulse, false, 2, &tables);
+        let mut stereo = [0.0; MAX_CHANNELS];
+        stereo[0] = 3.0;
+        stereo[1] = 4.0;
+        let output = stereo_to_stereo.process(stereo, 0, &tables);
+        assert!((output[0] - 3.0).abs() < 1e-12);
+        assert!((output[1] - 8.0).abs() < 1e-12);
+
+        let mut stereo_to_mono_ir = ConvolverState::new(&[vec![1.0]], false, 2, &tables);
+        let output = stereo_to_mono_ir.process(stereo, 0, &tables);
+        assert!((output[0] - 3.0).abs() < 1e-12);
+        assert!((output[1] - 4.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn graph_convolver_renders_tail_after_its_impulse_source_ends() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(source, 1, 1, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(source, 0, &[1.0]));
+        assert!(graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let convolver = graph.create_node(7).unwrap();
+        assert_eq!(
+            (
+                graph.channel_count(convolver),
+                graph.channel_count_mode(convolver)
+            ),
+            (2, "clamped-max")
+        );
+        assert!(!graph.configure_convolver(convolver, 3, 1, 48_000.0, false));
+        assert!(!graph.configure_convolver(convolver, 1, 1, 44_100.0, false));
+        assert!(graph.configure_convolver(convolver, 1, 256, 48_000.0, false));
+        let mut impulse = vec![0.0; 256];
+        impulse[200] = 1.0;
+        assert!(graph.set_convolver_channel(convolver, 0, &impulse));
+        assert!(graph.connect(source, convolver));
+        assert!(graph.connect(convolver, 0));
+        let rendered = graph.render(300.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert_eq!(rendered.len(), 600);
+        assert!(
+            rendered[..200 * 2]
+                .iter()
+                .all(|sample| sample.abs() < 1e-10)
+        );
+        assert!((rendered[200 * 2] - 1.0).abs() < 1e-9);
+        assert!((rendered[200 * 2 + 1] - 1.0).abs() < 1e-9);
     }
 
     #[test]

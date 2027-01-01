@@ -2629,6 +2629,33 @@ class __RWDynamicsCompressorNode extends __RWAudioNode {
     get reduction() { return __rw_webaudio_reduction(this.__nodeId); }
 }
 
+class __RWConvolverNode extends __RWAudioNode {
+    constructor(context, nodeId) {
+        super(context, nodeId);
+        this.__buffer = null;
+        this.__normalize = true;
+    }
+    get buffer() { return this.__buffer; }
+    set buffer(value) {
+        if (value === null) {
+            if (!__rw_webaudio_convolver_clear(this.__nodeId)) throw new Error('cannot clear ConvolverNode buffer');
+            this.__buffer = null;
+            return;
+        }
+        if (!(value instanceof __RWAudioBuffer)) throw new TypeError('ConvolverNode buffer requires an AudioBuffer or null');
+        if (value.numberOfChannels < 1 || value.numberOfChannels > 2 || value.sampleRate !== this.context.sampleRate) {
+            const error = new Error('ConvolverNode supports one or two impulse channels at the context sample rate'); error.name = 'NotSupportedError'; throw error;
+        }
+        if (!__rw_webaudio_convolver_configure(this.__nodeId, value.numberOfChannels, value.length, value.sampleRate, this.__normalize)) throw new Error('ConvolverNode buffer configuration failed');
+        for (let channel = 0; channel < value.numberOfChannels; channel++) {
+            if (!__rw_webaudio_convolver_channel(this.__nodeId, channel, Array.from(value.getChannelData(channel)))) throw new Error('ConvolverNode impulse upload failed');
+        }
+        this.__buffer = value;
+    }
+    get normalize() { return this.__normalize; }
+    set normalize(value) { this.__normalize = !!value; }
+}
+
 class __RWBiquadFilterNode extends __RWAudioNode {
     constructor(context, nodeId) {
         super(context, nodeId);
@@ -2698,6 +2725,11 @@ class __RWAudioContext {
         const id = __rw_webaudio_create_node(6);
         if (id < 0) throw new Error('cannot create DynamicsCompressorNode');
         return new __RWDynamicsCompressorNode(this, id);
+    }
+    createConvolver() {
+        const id = __rw_webaudio_create_node(7);
+        if (id < 0) throw new Error('cannot create ConvolverNode');
+        return new __RWConvolverNode(this, id);
     }
     createChannelSplitter(numberOfOutputs = 6) {
         numberOfOutputs = Number(numberOfOutputs);
@@ -2949,6 +2981,7 @@ globalThis.StereoPannerNode = __RWStereoPannerNode;
 globalThis.ChannelSplitterNode = __RWChannelSplitterNode;
 globalThis.ChannelMergerNode = __RWChannelMergerNode;
 globalThis.DynamicsCompressorNode = __RWDynamicsCompressorNode;
+globalThis.ConvolverNode = __RWConvolverNode;
 globalThis.BiquadFilterNode = __RWBiquadFilterNode;
 globalThis.MediaElementAudioSourceNode = __RWMediaElementAudioSourceNode;
 globalThis.AudioContext = __RWAudioContext;

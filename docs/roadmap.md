@@ -439,6 +439,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   One/two-worker hashes matched. Evidence is in `docs/results/webaudio-param-modulation.md`;
   feedback-Delay parameter modulation, self-modulation and list-valued connect overloads
   remain open.
+- ConvolverNode now implements a zero-added-block-latency hybrid partition engine: a
+  128-coefficient direct FIR head plus 256-point FFT tail partitions with overlap-add.
+  Mono/stereo input/IR mappings and W3C RMS normalization are implemented. A release
+  160x90/14-frame fixture passed **9/9** checks using 12,000-sample mono and 5,761-sample
+  stereo IRs: 80/240ms taps decoded at 0.321684/0.160828 against 0.32/0.16; stereo
+  left660/right1320Hz measured 0.199300/0.200435 with cross-talk near 0.00277. Exact
+  PCM matches independent time-domain convolution below 1e-9 across multiple partitions,
+  including coefficient130 across the direct/FFT boundary; one/two-worker hashes matched.
+  Evidence is in `docs/results/webaudio-convolver.md`; four-channel true-stereo IR,
+  graph-wide convolution memory budgets and browser-identical floating-point parity
+  remain open.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
@@ -517,7 +528,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 85% after verified AudioParam modulation connections.
+  now about 86% after verified partitioned FFT convolution.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

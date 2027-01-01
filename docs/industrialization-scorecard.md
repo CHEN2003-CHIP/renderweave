@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 85%** as of
+The management estimate toward the full stated objective is **about 86%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -380,6 +380,20 @@ rejection. Single/two-worker hashes matched. See
 management planning estimate from about 84% to **about 85%**, without a new speed or
 token claim. Feedback-Delay parameter modulation, self-modulation and list-valued
 connect overloads remain open.
+
+ConvolverNode now provides impulse-response convolution through a hybrid partition
+engine: a 128-coefficient direct head preserves zero added block latency and 256-point
+FFT tail partitions handle longer IRs with overlap-add. Mono/stereo input and IR mappings
+and the specification RMS normalization formula are implemented. A release
+160x90/14-frame fixture passed **9/9** checks using synthesized 12,000-sample mono and
+5,761-sample stereo IRs: delayed 80/240ms taps decoded at 0.321684/0.160828 against
+0.32/0.16; stereo left660Hz/right1320Hz measured 0.199300/0.200435 with cross-talk near
+0.00277. Exact PCM matches independent time-domain convolution below 1e-9 across three
+IR partitions, including the direct/FFT boundary at coefficient130. See
+[ConvolverNode](results/webaudio-convolver.md). This moves the management planning
+estimate from about 85% to **about 86%**, without a new speed or token claim.
+Four-channel true-stereo IR, graph-wide convolution memory budgets and exact browser
+floating-point parity remain open.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

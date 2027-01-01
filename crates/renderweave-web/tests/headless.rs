@@ -3623,6 +3623,15 @@ fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
         const compressor = context.createDynamicsCompressor();
         if (!(compressor instanceof DynamicsCompressorNode) || compressor.threshold.value !== -24 || compressor.knee.value !== 30 || compressor.ratio.value !== 12 || Math.abs(compressor.attack.value - 0.003) > 1e-7 || Math.abs(compressor.release.value - 0.25) > 1e-7 || compressor.reduction !== 0) throw new Error('DynamicsCompressor defaults drifted');
         if (compressor.channelCount !== 2 || compressor.channelCountMode !== 'clamped-max') throw new Error('DynamicsCompressor layout defaults drifted');
+        const convolver = context.createConvolver();
+        if (!(convolver instanceof ConvolverNode) || convolver.buffer !== null || !convolver.normalize || convolver.channelCount !== 2 || convolver.channelCountMode !== 'clamped-max') throw new Error('Convolver defaults drifted');
+        const impulse = context.createBuffer(1, 128, 48000); impulse.getChannelData(0)[0] = 1;
+        convolver.buffer = impulse;
+        if (convolver.buffer !== impulse) throw new Error('Convolver buffer getter drifted');
+        convolver.normalize = false; convolver.buffer = impulse;
+        if (convolver.normalize !== false || convolver.buffer !== impulse) throw new Error('Convolver normalization state drifted');
+        convolver.buffer = null;
+        if (convolver.buffer !== null) throw new Error('Convolver buffer clear drifted');
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         oscillator.type = 'triangle';

@@ -1,0 +1,85 @@
+{
+  "generated_at": "2027-01-01T06:28:14Z",
+  "schema": "renderweave.webaudio-convolver-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "1.400000",
+    "nb_frames": "14"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "1.400000",
+    "nb_frames": "67"
+  },
+  "format": {
+    "duration": "1.400000",
+    "size": "11926"
+  },
+  "decoded_sample_frames": 67200,
+  "metrics": {
+    "mono_before_first_tap_440hz": 0.0,
+    "mono_first_tap_440hz": 0.32168419920325086,
+    "mono_second_tap_440hz": 0.16082828092849263,
+    "stereo_left_660hz": 0.19929962623771885,
+    "stereo_left_1320hz_residual": 0.0027702549588508774,
+    "stereo_right_1320hz": 0.20043474672279554,
+    "stereo_right_660hz_residual": 0.002760250519609538
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "no_early_impulse": true,
+    "first_tap_amplitude": true,
+    "second_tap_amplitude": true,
+    "stereo_left_tap": true,
+    "stereo_right_tap": true,
+    "multi_worker_byte_identical": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 11926,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 431,
+    "fps": 10,
+    "frames": 14,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-convolver\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-convolver\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 11926,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 243,
+      "fps": 10,
+      "frames": 14,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-convolver\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-convolver\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "9db1d491e8bc88addaefeb83060d3e375a421afe09ada2750e550eb6a83fe4dc",
+    "byte_identical_to_single_worker": true
+  },
+  "external_wall_ms_including_process_start": 517.0191,
+  "boundary": "Mono input/mono IR and stereo input/stereo IR with normalization disabled, synthesized 12,000-sample and 5,761-sample impulse responses, FFT partitioned convolution and tails after source stop. Four-channel true-stereo IR, normalization end-to-end AAC and browser-identical floating-point parity are not claimed."
+}

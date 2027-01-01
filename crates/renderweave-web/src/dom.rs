@@ -530,6 +530,57 @@ impl ScriptedWebDocument {
             )?;
             let audio_state = Rc::clone(&webaudio);
             globals.set(
+                "__rw_webaudio_convolver_configure",
+                Function::new(
+                    context.clone(),
+                    move |id: i64,
+                          channels: i64,
+                          length: i64,
+                          sample_rate: f64,
+                          normalize: bool|
+                          -> bool {
+                        if id < 0 || channels < 0 || length < 0 {
+                            return false;
+                        }
+                        let (Ok(channels), Ok(length)) =
+                            (u8::try_from(channels), u32::try_from(length))
+                        else {
+                            return false;
+                        };
+                        audio_state.borrow_mut().configure_convolver(
+                            id.cast_unsigned(),
+                            channels,
+                            length,
+                            sample_rate,
+                            normalize,
+                        )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_convolver_channel",
+                Function::new(
+                    context.clone(),
+                    move |id: i64, channel: u32, samples: Vec<f64>| -> bool {
+                        id >= 0
+                            && audio_state.borrow_mut().set_convolver_channel(
+                                id.cast_unsigned(),
+                                channel,
+                                &samples,
+                            )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_convolver_clear",
+                Function::new(context.clone(), move |id: i64| -> bool {
+                    id >= 0 && audio_state.borrow_mut().clear_convolver(id.cast_unsigned())
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
                 "__rw_webaudio_create_delay",
                 Function::new(context.clone(), move |max_delay: f64| -> i64 {
                     audio_state
