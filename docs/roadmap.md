@@ -860,6 +860,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   rejects with an explicit integrity diagnostic. WebRuntime passes **67/67**, script
   boundary **9/9**, strict Clippy. This security check is after RC8; package maps and
   remote mapped modules/maps remain open.
+- `v0.1.0-rc.9` is the current public prerelease. Release run 53151137158 completed all
+  Linux x86_64, macOS aarch64, Windows x86_64 and publish jobs with WebRuntime **67/67**
+  and script boundary **9/9**. All three downloaded archives matched `SHA256SUMS`; the
+  published Windows binary verified the SHA-384 module-integrity fixture and emitted
+  the expected preview. RC9 contains external import maps and SHA-2 integrity. Package
+  maps, remote mapped modules/maps and broader external-project acceptance remain open.
+  No model ran and token evidence is unchanged.
 
 ## Next engineering gates
 

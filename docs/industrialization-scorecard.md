@@ -148,7 +148,8 @@ source declaration, with strongest supported algorithm selection. Unmapped bare 
 and unsupported features fail explicitly. The WebRuntime suite passes **67/67** and
 script boundary tests **9/9**.
 See [inline/external import maps](results/web-media-importmap-1080-benchmark.md).
-Inline/scoped/dynamic support is in `v0.1.0-rc.8`; external maps are after RC8.
+Inline/scoped/dynamic support entered in `v0.1.0-rc.8`; external maps and integrity are
+included in the current `v0.1.0-rc.9`.
 
 The public `v0.1.0-rc.7` prerelease was the first produced by a successful four-job GitHub
 workflow: Linux x86_64, macOS aarch64 and Windows x86_64 each passed the complete
@@ -162,12 +163,18 @@ planning estimate to about 99%; stable 1.0 still requires external-project accep
 and broader declared-scope evidence. See
 [published prerelease](results/release-v0.1.0-rc.7.md).
 
-`v0.1.0-rc.8` is the current public prerelease. Release run 53147736759 again completed
+`v0.1.0-rc.8` was the prior public prerelease. Release run 53147736759 completed
 all four jobs with the 65-test WebRuntime and 9-test script boundary suites; all three
 downloaded artifacts matched `SHA256SUMS`. The published Windows binary then rendered
 the 1080p import-map/dynamic-import project to complete-file SHA-256
 `c2c7dd…d3cf`, identical to every control. See
 [RC8 release](results/release-v0.1.0-rc.8.md).
+
+`v0.1.0-rc.9` is the current public prerelease. Run 53151137158 completed all three
+platform package jobs and publish with WebRuntime **67/67** and script boundary **9/9**.
+All downloaded archives matched `SHA256SUMS`; the published Windows binary verified a
+SHA-384 module through the integrity Loader and emitted the expected preview. See
+[RC9 release](results/release-v0.1.0-rc.9.md).
 
 The downloaded RC7 Windows executable was then rerun through the 640x360, 1280x720 and
 1920x1080 media-rich corpora. All gates passed and all three JSON files bind the same
