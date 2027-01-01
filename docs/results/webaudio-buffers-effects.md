@@ -59,8 +59,10 @@ canonical encoded-artifact key additionally includes the synthesized mixed audio
 - Biquad implements lowpass, highpass, bandpass, notch and allpass coefficients with
   dynamic frequency/Q/detune. getFrequencyResponse, peaking/shelf filters, oversampling
   and browser-identical coefficient edge cases remain open.
-- Worklets, convolution, panners, channel splitters/mergers, MediaElementAudioSource and
-  band-limited oscillator parity remain open.
+- Worklets, convolution, panners, channel splitters/mergers and band-limited
+  oscillator parity remain open. The later
+  [media-source report](webaudio-media-source.md) adds a verified local HTML audio
+  routing slice.
 
 This stage adds no model call, token percentage or universal performance claim. Raw
 metrics, receipts and commands are in

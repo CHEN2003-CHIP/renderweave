@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 71%** as of
+The management estimate toward the full stated objective is **about 72%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (42%), and production operations (51%). The large remaining
+general browser breadth (43%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -282,7 +282,7 @@ parameter getters, cycle rejection, temporary cleanup and a hook-created source 
 the advanced context clock. One- and two-worker outputs had identical SHA-256. A second
 render mixed the graph with a 990Hz local HTML audio element and measured both
 components in the final AAC. The slice uses naive non-band-limited waveforms and lacks
-convolution, media-element sources and Worklets. See
+convolution and Worklets. See
 [offline Web Audio graph](results/webaudio-graph.md).
 
 The graph now also includes bounded AudioBufferSource, non-feedback Delay and Biquad
@@ -290,9 +290,18 @@ filters. A no-input-audio release fixture passed 14/14 checks: two independent b
 channels resampled at 1.25x to expected tones, 0.2s delay produced silence before
 arrival and the expected 440Hz amplitude afterward, and lowpass/highpass responses at
 400/4000Hz matched second-order theory. One/two-worker SHA-256 matched. Supported
-filters are lowpass/highpass/bandpass/notch/allpass; feedback cycles, convolution,
-worklets and media-element sources remain open. See
+filters are lowpass/highpass/bandpass/notch/allpass; feedback cycles, convolution and
+worklets remain open. See
 [Web Audio buffers and effects](results/webaudio-buffers-effects.md).
+
+AudioContext.createMediaElementSource now routes real HTML audio through the Rust
+graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local
+440Hz WAV, applied Gain 0.5 then 1.0, inserted a 0.1s Delay and passed 9/9 checks.
+Silence before Delay proved the direct path was removed; equal-power stereo amplitudes
+measured 0.070692 before gain change and 0.141433 after it. Single/two-worker SHA-256
+matched. HTMLAudioElement is verified; HTMLVideoElement-embedded audio, remote streams,
+playback-event gating and feedback cycles remain open. See
+[media element source](results/webaudio-media-source.md).
 
 Static local `<video src>` markup now supplies deterministic offline video layers with
 poster, delay, source offset, visible duration, playback rate and loop controls. Release

@@ -2563,6 +2563,13 @@ class __RWBiquadFilterNode extends __RWAudioNode {
     }
 }
 
+class __RWMediaElementAudioSourceNode extends __RWAudioNode {
+    constructor(context, nodeId, element) {
+        super(context, nodeId);
+        this.mediaElement = element;
+    }
+}
+
 class __RWAudioContext {
     constructor() {
         if (!__rw_webaudio_create_context()) throw new Error('only one AudioContext is supported per document');
@@ -2604,6 +2611,14 @@ class __RWAudioContext {
         const id = __rw_webaudio_create_node(5);
         if (id < 0) throw new Error('cannot create BiquadFilterNode');
         return new __RWBiquadFilterNode(this, id);
+    }
+    createMediaElementSource(element) {
+        if (!element || typeof element.__handle !== 'number' || !(element instanceof __RWHTMLAudioElement || element instanceof __RWVideoElement)) throw new TypeError('createMediaElementSource requires an HTMLAudioElement or HTMLVideoElement');
+        if (element.hasAttribute('data-rw-webaudio-node')) throw new Error('media element already has an audio graph source');
+        const id = __rw_webaudio_create_media_source(element.__handle);
+        if (id < 0) throw new Error('cannot create MediaElementAudioSourceNode');
+        element.setAttribute('data-rw-webaudio-node', String(id));
+        return new __RWMediaElementAudioSourceNode(this, id, element);
     }
     resume() { this.state = 'running'; return Promise.resolve(); }
     suspend() { this.state = 'suspended'; return Promise.resolve(); }
@@ -2748,6 +2763,7 @@ globalThis.AudioBuffer = __RWAudioBuffer;
 globalThis.AudioBufferSourceNode = __RWAudioBufferSourceNode;
 globalThis.DelayNode = __RWDelayNode;
 globalThis.BiquadFilterNode = __RWBiquadFilterNode;
+globalThis.MediaElementAudioSourceNode = __RWMediaElementAudioSourceNode;
 globalThis.AudioContext = __RWAudioContext;
 globalThis.webkitAudioContext = __RWAudioContext;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;

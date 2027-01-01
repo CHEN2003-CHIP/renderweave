@@ -1,0 +1,92 @@
+{
+  "generated_at": "2027-01-01T03:11:29Z",
+  "schema": "renderweave.webaudio-media-source-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "1.700000",
+    "nb_frames": "17"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "1.700000",
+    "nb_frames": "81"
+  },
+  "format": {
+    "duration": "1.700000",
+    "size": "27323"
+  },
+  "metrics": {
+    "before_element_start_rms": 0.0,
+    "before_graph_delay_rms": 0.0,
+    "gain_half_440hz": 0.07069246122647102,
+    "gain_one_after_delay_440hz": 0.14143287228525211,
+    "after_element_end_rms": 0.0
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "silent_before_element_start": true,
+    "delay_blocks_direct_path": true,
+    "gain_half_through_graph": true,
+    "gain_one_after_delay": true,
+    "silent_after_visible_end": true,
+    "multi_worker_byte_identical": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 27323,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 264,
+    "fps": 10,
+    "frames": 17,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-media-source\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-media-source\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 27323,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 257,
+      "fps": 10,
+      "frames": 17,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-media-source\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-media-source\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "9b72f72f5c5ef8e79e8985de1bbc504b9a1c83b58f6d12cf07a83e3db46fcb60",
+    "byte_identical_to_single_worker": true
+  },
+  "external_wall_ms_including_process_start": 355.2896,
+  "routing_contract": {
+    "html_source_amplitude": 0.4,
+    "html_data_volume": 0.5,
+    "graph_gain_before_0_8s": 0.5,
+    "graph_gain_after_0_8s": 1.0,
+    "delay_seconds": 0.1,
+    "expected_without_rerouting_full_power_amplitude": 0.3,
+    "expected_with_rerouting_per_channel_amplitude": 0.070711,
+    "expected_with_rerouting_full_power_amplitude": 0.1
+  },
+  "boundary": "Verified HTMLAudioElement with a local WAV through MediaElementSource, Gain automation and Delay. Visual HTMLVideoElement sources, network streams, playback events/buffering, multiple contexts and dynamic graph connection history are not claimed."
+}

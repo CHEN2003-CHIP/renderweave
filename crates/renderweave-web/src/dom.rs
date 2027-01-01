@@ -385,6 +385,17 @@ impl ScriptedWebDocument {
                     },
                 )?,
             )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_create_media_source",
+                Function::new(context.clone(), move |element: i64| -> i64 {
+                    audio_state
+                        .borrow_mut()
+                        .create_media_source(element)
+                        .and_then(|id| i64::try_from(id).ok())
+                        .unwrap_or(-1)
+                })?,
+            )?;
 
             let image_state = Rc::clone(&web);
             let image_diagnostics = Rc::clone(&diagnostics);

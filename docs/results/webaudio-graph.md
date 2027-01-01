@@ -74,6 +74,8 @@ splitters/mergers, OfflineAudioContext, AudioWorklet, connected AudioParams and 
 suspend/close gating remain open. The later
 [buffer/effect report](webaudio-buffers-effects.md) adds bounded AudioBufferSource,
 non-feedback Delay and lowpass/highpass/bandpass/notch/allpass Biquad slices.
+[Media-source routing](webaudio-media-source.md) adds the verified local HTML audio
+source path.
 
 The existing declarative, initialization-time runtime-audio and frame-sampled
 automation probes all pass unchanged. This stage makes no language-model call or new

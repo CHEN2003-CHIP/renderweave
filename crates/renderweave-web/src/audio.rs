@@ -27,6 +27,11 @@ struct AudioTrack {
     looped: bool,
 }
 
+struct RuntimeAudioTrack {
+    handle: i64,
+    track: AudioTrack,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct AudioElementState {
     path: Option<PathBuf>,
@@ -62,6 +67,7 @@ impl Drop for PreparedAudio {
 }
 
 impl PreparedAudio {
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn new(
         request: WebVideoRequest<'_>,
         runtime_frames: &[Vec<(i64, String)>],
@@ -69,12 +75,55 @@ impl PreparedAudio {
         encode: &EncodeOptions,
         destination: &Path,
     ) -> Result<Self, EncodeError> {
-        let html_tracks = compile_runtime_audio(runtime_frames, request.fps, request.base_dir)?;
+        let compiled_tracks =
+            compile_runtime_audio_entries(runtime_frames, request.fps, request.base_dir)?;
         let duration_seconds = f64::from(request.frames) / f64::from(request.fps);
-        let web_audio_samples = web_audio
-            .render(duration_seconds)
-            .map_err(EncodeError::FrameSource)?;
+        let routed_handles = web_audio.media_source_handles();
         let mut temporaries = Vec::new();
+        let dependency_paths = compiled_tracks
+            .iter()
+            .map(|entry| entry.track.path.clone())
+            .collect::<Vec<_>>();
+        let mut graph_inputs = std::collections::HashMap::<i64, Vec<f32>>::new();
+        let mut routed_tracks = BTreeMap::<i64, Vec<AudioTrack>>::new();
+        let mut html_tracks = Vec::new();
+        for entry in compiled_tracks {
+            if routed_handles.contains(&entry.handle) {
+                routed_tracks
+                    .entry(entry.handle)
+                    .or_default()
+                    .push(entry.track);
+            } else {
+                html_tracks.push(entry.track);
+            }
+        }
+        for (handle, tracks) in routed_tracks {
+            let wav = match render_mixed_wav(&tracks, &encode.ffmpeg, destination, duration_seconds)
+            {
+                Ok(path) => path,
+                Err(error) => {
+                    for path in &temporaries {
+                        let _ = fs::remove_file(path);
+                    }
+                    return Err(error);
+                }
+            };
+            let samples = match read_pcm16_stereo_wav(&wav) {
+                Ok(samples) => samples,
+                Err(error) => {
+                    let _ = fs::remove_file(&wav);
+                    for path in &temporaries {
+                        let _ = fs::remove_file(path);
+                    }
+                    return Err(error);
+                }
+            };
+            temporaries.push(wav);
+            graph_inputs.insert(handle, samples);
+        }
+        let web_audio_samples = web_audio
+            .render_with_inputs(duration_seconds, &graph_inputs)
+            .map_err(EncodeError::FrameSource)?;
         let web_audio_track = if web_audio_samples.is_empty() {
             None
         } else {
@@ -100,7 +149,6 @@ impl PreparedAudio {
                 dependency_paths: Vec::new(),
             });
         }
-        let dependency_paths = html_tracks.iter().map(|track| track.path.clone()).collect();
         let mut tracks = html_tracks;
         if let Some(track) = web_audio_track {
             tracks.push(track);
@@ -205,6 +253,49 @@ fn write_webaudio_wav(path: &Path, samples: &[f32]) -> Result<(), EncodeError> {
     })
 }
 
+fn read_pcm16_stereo_wav(path: &Path) -> Result<Vec<f32>, EncodeError> {
+    let bytes = fs::read(path).map_err(|error| {
+        EncodeError::FrameSource(format!("cannot read media source PCM: {error}"))
+    })?;
+    if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err(EncodeError::FrameSource(
+            "media source decoder did not produce RIFF/WAVE PCM".to_owned(),
+        ));
+    }
+    let mut offset = 12_usize;
+    while offset.checked_add(8).is_some_and(|end| end <= bytes.len()) {
+        let length = u32::from_le_bytes([
+            bytes[offset + 4],
+            bytes[offset + 5],
+            bytes[offset + 6],
+            bytes[offset + 7],
+        ]);
+        let length = usize::try_from(length)
+            .map_err(|_| EncodeError::FrameSource("WAV chunk length overflow".to_owned()))?;
+        let start = offset + 8;
+        let end = start
+            .checked_add(length)
+            .filter(|end| *end <= bytes.len())
+            .ok_or_else(|| EncodeError::FrameSource("truncated WAV chunk".to_owned()))?;
+        if &bytes[offset..offset + 4] == b"data" {
+            if !length.is_multiple_of(4) {
+                return Err(EncodeError::FrameSource(
+                    "media source PCM is not stereo 16-bit".to_owned(),
+                ));
+            }
+            let mut samples = Vec::with_capacity(length / 2);
+            for pair in bytes[start..end].chunks_exact(2) {
+                samples.push(f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_768.0);
+            }
+            return Ok(samples);
+        }
+        offset = end + (length & 1);
+    }
+    Err(EncodeError::FrameSource(
+        "media source WAV has no data chunk".to_owned(),
+    ))
+}
+
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
@@ -215,11 +306,11 @@ fn frame_boundary_ms(frame_index: usize, fps: u32) -> u64 {
     u64::try_from(numerator / u128::from(fps)).unwrap_or(u64::MAX)
 }
 
-fn compile_runtime_audio(
+fn compile_runtime_audio_entries(
     frames: &[Vec<(i64, String)>],
     fps: u32,
     base_dir: Option<&Path>,
-) -> Result<Vec<AudioTrack>, EncodeError> {
+) -> Result<Vec<RuntimeAudioTrack>, EncodeError> {
     if frames.is_empty() {
         return Ok(Vec::new());
     }
@@ -246,13 +337,27 @@ fn compile_runtime_audio(
                 .and_then(|states| states.get(&handle).cloned());
             if index == frame_states.len() {
                 if let Some(finished) = run.take() {
-                    append_audio_run(finished, index, frame_states.len(), fps, &mut tracks);
+                    append_audio_run(
+                        handle,
+                        finished,
+                        index,
+                        frame_states.len(),
+                        fps,
+                        &mut tracks,
+                    );
                 }
                 break;
             }
             let Some(state) = current else {
                 if let Some(finished) = run.take() {
-                    append_audio_run(finished, index, frame_states.len(), fps, &mut tracks);
+                    append_audio_run(
+                        handle,
+                        finished,
+                        index,
+                        frame_states.len(),
+                        fps,
+                        &mut tracks,
+                    );
                 }
                 previous = None;
                 continue;
@@ -273,7 +378,14 @@ fn compile_runtime_audio(
             };
             if run.as_ref().is_none_or(|active| active.state != state) {
                 if let Some(finished) = run.take() {
-                    append_audio_run(finished, index, frame_states.len(), fps, &mut tracks);
+                    append_audio_run(
+                        handle,
+                        finished,
+                        index,
+                        frame_states.len(),
+                        fps,
+                        &mut tracks,
+                    );
                 }
                 run = Some(AudioRun {
                     state: state.clone(),
@@ -290,11 +402,12 @@ fn compile_runtime_audio(
 
 #[allow(clippy::cast_precision_loss)]
 fn append_audio_run(
+    handle: i64,
     run: AudioRun,
     end_frame: usize,
     total_frames: usize,
     fps: u32,
-    tracks: &mut Vec<AudioTrack>,
+    tracks: &mut Vec<RuntimeAudioTrack>,
 ) {
     let state = run.state;
     let Some(path) = state.path else {
@@ -322,13 +435,16 @@ fn append_audio_run(
     }
     let playback_origin_ms = run.epoch_ms.max(state.start_ms);
     let elapsed_ms = visible_start_ms.saturating_sub(playback_origin_ms);
-    tracks.push(AudioTrack {
-        path,
-        start_ms: visible_start_ms,
-        offset_ms: run.base_offset_ms.saturating_add(elapsed_ms),
-        duration_ms: Some(visible_end_ms - visible_start_ms),
-        volume: state.volume,
-        looped: state.looped,
+    tracks.push(RuntimeAudioTrack {
+        handle,
+        track: AudioTrack {
+            path,
+            start_ms: visible_start_ms,
+            offset_ms: run.base_offset_ms.saturating_add(elapsed_ms),
+            duration_ms: Some(visible_end_ms - visible_start_ms),
+            volume: state.volume,
+            looped: state.looped,
+        },
     });
 }
 
@@ -611,7 +727,7 @@ fn render_mixed_wav(
 
 #[cfg(test)]
 mod tests {
-    use super::{AudioTrack, compile_runtime_audio, parse_audio_tracks};
+    use super::{AudioTrack, compile_runtime_audio_entries, parse_audio_tracks};
     use std::path::Path;
 
     fn compile(markup: &[&str]) -> Vec<AudioTrack> {
@@ -619,7 +735,11 @@ mod tests {
             .iter()
             .map(|state| vec![(7, (*state).to_owned())])
             .collect::<Vec<_>>();
-        compile_runtime_audio(&frames, 10, Some(Path::new("assets"))).unwrap()
+        compile_runtime_audio_entries(&frames, 10, Some(Path::new("assets")))
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.track)
+            .collect()
     }
 
     #[test]

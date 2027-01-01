@@ -198,6 +198,9 @@ enum NodeKind {
         q: AudioParam,
         detune: AudioParam,
     },
+    MediaElementSource {
+        element: i64,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -310,6 +313,40 @@ impl WebAudioGraph {
             },
         );
         Some(id)
+    }
+
+    pub(crate) fn create_media_source(&mut self, element: i64) -> Option<u64> {
+        if element < 0
+            || !self.nodes.contains_key(&DESTINATION)
+            || self.nodes.values().any(|node| {
+                matches!(
+                    node.kind,
+                    NodeKind::MediaElementSource { element: current } if current == element
+                )
+            })
+        {
+            return None;
+        }
+        let id = self.next_node;
+        self.next_node = self.next_node.checked_add(1)?;
+        self.nodes.insert(
+            id,
+            Node {
+                kind: NodeKind::MediaElementSource { element },
+                outputs: BTreeSet::new(),
+            },
+        );
+        Some(id)
+    }
+
+    pub(crate) fn media_source_handles(&self) -> BTreeSet<i64> {
+        self.nodes
+            .values()
+            .filter_map(|node| match node.kind {
+                NodeKind::MediaElementSource { element } => Some(element),
+                _ => None,
+            })
+            .collect()
     }
 
     pub(crate) fn set_wave(&mut self, id: u64, wave: &str) -> bool {
@@ -721,6 +758,7 @@ impl WebAudioGraph {
 
     /// Renders interleaved stereo PCM at 48 kHz. Empty output means the graph has no
     /// started source and should not be added to the offline mix.
+    #[cfg(test)]
     #[allow(
         clippy::too_many_lines,
         clippy::cast_precision_loss,
@@ -728,6 +766,20 @@ impl WebAudioGraph {
         clippy::cast_sign_loss
     )]
     pub(crate) fn render(&self, seconds: f64) -> Result<Vec<f32>, String> {
+        self.render_with_inputs(seconds, &HashMap::new())
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    pub(crate) fn render_with_inputs(
+        &self,
+        seconds: f64,
+        inputs: &HashMap<i64, Vec<f32>>,
+    ) -> Result<Vec<f32>, String> {
         if !seconds.is_finite() || seconds <= 0.0 {
             return Err("Web Audio duration must be finite and positive".to_owned());
         }
@@ -741,6 +793,7 @@ impl WebAudioGraph {
             | NodeKind::Delay { .. }
             | NodeKind::Biquad { .. }
             | NodeKind::Destination => false,
+            NodeKind::MediaElementSource { .. } => true,
         });
         if !active_source {
             return Ok(Vec::new());
@@ -991,6 +1044,16 @@ impl WebAudioGraph {
                         }
                         filtered
                     }
+                    NodeKind::MediaElementSource { element } => inputs
+                        .get(&element)
+                        .and_then(|samples| {
+                            let offset = index.checked_mul(2)?;
+                            Some([
+                                f64::from(*samples.get(offset)?),
+                                f64::from(*samples.get(offset + 1)?),
+                            ])
+                        })
+                        .unwrap_or([0.0, 0.0]),
                 };
                 values[slot] = sample;
             }
