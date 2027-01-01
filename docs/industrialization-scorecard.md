@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 83%** as of
+The management estimate toward the full stated objective is **about 84%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -352,6 +352,20 @@ hashes matched. See [node layout](results/webaudio-node-layout.md). This moves t
 management planning estimate from about 82% to **about 83%**, without a new speed or
 token claim. Counts 7–32, configurable Destination count and multichannel Delay memory
 budgeting remain open.
+
+DynamicsCompressorNode now implements a safe-Rust version of Chromium's kernel structure:
+288-frame look-ahead, first-derivative-matched exponential knee, ratio-matched dB slope,
+linked stereo detection, 32-sample envelope control, adaptive release, attack/release
+smoothing, automatic makeup and post-warp dB metering. A release 160x90/40-frame fixture
+passed **10/10** checks: bypass 440Hz measured 0.799916, threshold0/ratio20 measured
+0.799980, and threshold-20 on the same 0.8 input measured 0.581821 at ratio2 and
+0.435892 at ratio20, with zero left/right delta. Unit tests verify the exact 288-frame
+predelay, monotonic curve and ratio4 slope0.25, linked gain, envelope convergence and
+different attack/release rates. Single/two-worker hashes matched. See
+[DynamicsCompressorNode](results/webaudio-dynamics-compressor.md). This moves the
+management planning estimate from about 83% to **about 84%**, without a new speed or
+token claim. Manual makeupGain, sidechain input, parameter modulation and exact browser
+sample parity remain open.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

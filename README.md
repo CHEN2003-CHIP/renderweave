@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **83%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **84%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -814,6 +814,17 @@ node-specific constraints, Gain counting modes, StereoPanner branch selection, M
 and Destination interpretation. Single/two-worker hashes match. Counts above 6 and a
 configurable Destination count remain open; see
 [node layout](docs/results/webaudio-node-layout.md).
+DynamicsCompressorNode now uses a Rust port of the Chromium kernel structure: 6 ms
+look-ahead, exponential soft knee with ratio-matched slope, linked stereo detection,
+32-frame envelope control, adaptive release, automatic makeup and dB reduction metering.
+A release 160x90/40-frame fixture passed **10/10** checks: 440 Hz bypass measured
+0.799916; threshold 0 dB / ratio 20 measured 0.799980; threshold -20 dB on the same 0.8
+input measured 0.581821 at ratio 2 and 0.435892 at ratio 20, with zero left/right delta.
+Direct DSP tests verify the 288-frame pre-delay, curve monotonicity and 1/ratio slope,
+linked stereo gain, fast/slow attack and short/long release. Single/two-worker hashes
+match. Manual makeupGain, sidechain, AudioParam modulation and exact browser sample
+parity remain open; see
+[dynamics compressor](docs/results/webaudio-dynamics-compressor.md).
 AudioContext.createMediaElementSource can now route a real local HTML audio element
 through the Rust graph and remove it from the direct mix. A release 1.7-second fixture
 with a 440 Hz WAV passed 9/9 checks: the 0.1 s graph Delay produced

@@ -418,6 +418,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   Merger and Destination interpretation; single/two-worker hashes matched. Evidence is
   in `docs/results/webaudio-node-layout.md`; counts 7–32, configurable Destination count
   and multichannel Delay memory budgeting remain open.
+- DynamicsCompressorNode now implements the Chromium kernel structure in safe Rust:
+  288-frame look-ahead, exponential soft knee and ratio slope, linked stereo detection,
+  32-sample envelope control, adaptive release, attack/release shaping, automatic makeup
+  and dB metering. A release 160x90/40-frame fixture passed **10/10** checks: bypass440Hz
+  measured 0.799916, threshold0/ratio20 measured 0.799980, and threshold-20 on the same
+  0.8 input measured 0.581821 at ratio2 and 0.435892 at ratio20 with zero left/right
+  delta. Exact DSP tests verify predelay, monotonically continuous curve and ratio4
+  slope0.25, linked gain, envelope convergence and fast/slow attack/release. One/two-
+  worker hashes matched. Evidence is in `docs/results/webaudio-dynamics-compressor.md`;
+  manual makeupGain, sidechain, parameter modulation and exact browser sample parity
+  remain open.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
@@ -496,7 +507,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 83% after verified AudioNode layout configuration.
+  now about 84% after verified DynamicsCompressorNode processing.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

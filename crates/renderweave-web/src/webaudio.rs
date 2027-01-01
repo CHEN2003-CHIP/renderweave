@@ -1,5 +1,6 @@
 //! Deterministic offline Web Audio graph construction and rendering.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 pub(crate) const SAMPLE_RATE: u32 = 48_000;
@@ -12,6 +13,11 @@ const Q_PARAM: u8 = 3;
 const DETUNE_PARAM: u8 = 4;
 const PLAYBACK_RATE_PARAM: u8 = 5;
 const PAN_PARAM: u8 = 6;
+const THRESHOLD_PARAM: u8 = 7;
+const KNEE_PARAM: u8 = 8;
+const RATIO_PARAM: u8 = 9;
+const ATTACK_PARAM: u8 = 10;
+const RELEASE_PARAM: u8 = 11;
 
 type AudioFrame = [f64; MAX_CHANNELS];
 
@@ -40,6 +46,324 @@ enum ChannelCountMode {
 enum ChannelInterpretation {
     Speakers,
     Discrete,
+}
+
+const COMPRESSOR_PREDELAY_FRAMES: usize = 288;
+const COMPRESSOR_METER_RELEASE_SECONDS: f64 = 0.325;
+const COMPRESSOR_SAT_RELEASE_SECONDS: f64 = 0.0025;
+const COMPRESSOR_RELEASE_ZONE_1: f64 = 0.09;
+const COMPRESSOR_RELEASE_ZONE_2: f64 = 0.16;
+const COMPRESSOR_RELEASE_ZONE_3: f64 = 0.42;
+const COMPRESSOR_RELEASE_ZONE_4: f64 = 0.98;
+
+fn compressor_db_to_linear(decibels: f64) -> f64 {
+    10.0_f64.powf(decibels / 20.0)
+}
+
+fn compressor_linear_to_db(linear: f64) -> f64 {
+    if linear == 0.0 {
+        -1_000.0
+    } else {
+        20.0 * linear.log10()
+    }
+}
+
+fn compressor_knee_curve(input: f64, k: f64, linear_threshold: f64) -> f64 {
+    if input < linear_threshold {
+        input
+    } else {
+        linear_threshold + (1.0 - (-k * (input - linear_threshold)).exp()) / k
+    }
+}
+
+fn compressor_k_at_slope(
+    desired_slope: f64,
+    db_threshold: f64,
+    db_knee: f64,
+    linear_threshold: f64,
+) -> f64 {
+    let db_x = db_threshold + db_knee;
+    let x = compressor_db_to_linear(db_x);
+    let (neighbor_input, neighbor_input_db) = if x < linear_threshold {
+        (1.0, 0.0)
+    } else {
+        let x2 = x * 1.001;
+        (x2, compressor_linear_to_db(x2))
+    };
+    let mut min_k = 0.1_f64;
+    let mut max_k = 10_000.0_f64;
+    let mut k = 5.0_f64;
+    for _ in 0..15 {
+        let slope = if x < linear_threshold {
+            1.0
+        } else {
+            let db_y = compressor_linear_to_db(compressor_knee_curve(x, k, linear_threshold));
+            let neighbor_output_db =
+                compressor_linear_to_db(compressor_knee_curve(neighbor_input, k, linear_threshold));
+            (neighbor_output_db - db_y) / (neighbor_input_db - db_x)
+        };
+        if slope < desired_slope {
+            max_k = k;
+        } else {
+            min_k = k;
+        }
+        k = (min_k * max_k).sqrt();
+    }
+    k
+}
+
+#[derive(Clone, Copy, Debug)]
+struct CompressorCoefficients {
+    linear_threshold: f64,
+    db_knee_threshold: f64,
+    knee_threshold: f64,
+    db_y_knee_threshold: f64,
+    slope: f64,
+    k: f64,
+    linear_post_gain: f64,
+    attack_frames: f64,
+    release_a: f64,
+    release_b: f64,
+    release_c: f64,
+    release_d: f64,
+    release_e: f64,
+    saturation_release_frames: f64,
+}
+
+impl CompressorCoefficients {
+    fn new(
+        db_threshold: f64,
+        db_knee: f64,
+        ratio: f64,
+        attack_seconds: f64,
+        release_seconds: f64,
+        sample_rate: f64,
+    ) -> Self {
+        let linear_threshold = compressor_db_to_linear(db_threshold);
+        let k = compressor_k_at_slope(1.0 / ratio, db_threshold, db_knee, linear_threshold);
+        let knee_threshold = compressor_db_to_linear(db_threshold + db_knee);
+        let slope = 1.0 / ratio;
+        let db_y_knee_threshold =
+            compressor_linear_to_db(compressor_knee_curve(knee_threshold, k, linear_threshold));
+        let full_range = if 1.0 < knee_threshold {
+            compressor_knee_curve(1.0, k, linear_threshold)
+        } else {
+            compressor_db_to_linear(
+                db_y_knee_threshold
+                    + slope * (compressor_linear_to_db(1.0) - (db_threshold + db_knee)),
+            )
+        };
+        let release_frames = (release_seconds * sample_rate).max(1.0);
+        let a_base = 0.999_999_999_999_999_8 * COMPRESSOR_RELEASE_ZONE_1
+            + 1.843_221_968_432_392_3e-16 * COMPRESSOR_RELEASE_ZONE_2
+            - 1.937_339_435_167_642_3e-16 * COMPRESSOR_RELEASE_ZONE_3
+            + 8.824_516_011_816_245e-18 * COMPRESSOR_RELEASE_ZONE_4;
+        let b_base = -1.578_832_035_284_588_8 * COMPRESSOR_RELEASE_ZONE_1
+            + 2.330_583_703_207_428_6 * COMPRESSOR_RELEASE_ZONE_2
+            - 0.914_119_420_484_042_9 * COMPRESSOR_RELEASE_ZONE_3
+            + 0.162_367_752_561_203_2 * COMPRESSOR_RELEASE_ZONE_4;
+        let c_base = 0.533_414_286_910_642_4 * COMPRESSOR_RELEASE_ZONE_1
+            - 1.272_736_789_213_631 * COMPRESSOR_RELEASE_ZONE_2
+            + 0.925_885_604_220_751_2 * COMPRESSOR_RELEASE_ZONE_3
+            - 0.186_563_101_917_762_26 * COMPRESSOR_RELEASE_ZONE_4;
+        let d_base = 0.087_834_631_382_072_34 * COMPRESSOR_RELEASE_ZONE_1
+            - 0.169_416_296_792_562_2 * COMPRESSOR_RELEASE_ZONE_2
+            + 0.085_880_579_515_952_72 * COMPRESSOR_RELEASE_ZONE_3
+            - 0.004_298_914_105_462_83 * COMPRESSOR_RELEASE_ZONE_4;
+        let e_base = -0.042_416_883_008_123_074 * COMPRESSOR_RELEASE_ZONE_1
+            + 0.111_569_382_798_760_2 * COMPRESSOR_RELEASE_ZONE_2
+            - 0.097_646_763_252_658_72 * COMPRESSOR_RELEASE_ZONE_3
+            + 0.028_494_263_462_021_576 * COMPRESSOR_RELEASE_ZONE_4;
+        Self {
+            linear_threshold,
+            db_knee_threshold: db_threshold + db_knee,
+            knee_threshold,
+            db_y_knee_threshold,
+            slope,
+            k,
+            linear_post_gain: (1.0 / full_range).powf(0.6),
+            attack_frames: attack_seconds.max(0.001) * sample_rate,
+            release_a: release_frames * a_base,
+            release_b: release_frames * b_base,
+            release_c: release_frames * c_base,
+            release_d: release_frames * d_base,
+            release_e: release_frames * e_base,
+            saturation_release_frames: (COMPRESSOR_SAT_RELEASE_SECONDS * sample_rate).max(1.0),
+        }
+    }
+
+    fn saturate(&self, input: f64) -> f64 {
+        if input < self.knee_threshold {
+            compressor_knee_curve(input, self.k, self.linear_threshold)
+        } else {
+            let db_x = compressor_linear_to_db(input);
+            let db_y = self.db_y_knee_threshold + self.slope * (db_x - self.db_knee_threshold);
+            compressor_db_to_linear(db_y)
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct CompressorState {
+    detector_average: f64,
+    compressor_gain: f64,
+    metering_gain: f64,
+    db_max_attack_compression_diff: Option<f64>,
+    delay_line: VecDeque<AudioFrame>,
+    coefficients: Option<CompressorCoefficients>,
+    parameter_block: usize,
+    division_index: usize,
+    scaled_desired_gain: f64,
+    envelope_rate: f64,
+    metering_release_k: f64,
+}
+
+impl CompressorState {
+    fn new() -> Self {
+        Self {
+            detector_average: 0.0,
+            compressor_gain: 1.0,
+            metering_gain: 0.0,
+            db_max_attack_compression_diff: None,
+            delay_line: VecDeque::from(vec![[0.0; MAX_CHANNELS]; COMPRESSOR_PREDELAY_FRAMES]),
+            coefficients: None,
+            parameter_block: usize::MAX,
+            division_index: usize::MAX,
+            scaled_desired_gain: 0.0,
+            envelope_rate: 0.0,
+            metering_release_k: 1.0
+                - (-1.0 / (COMPRESSOR_METER_RELEASE_SECONDS * f64::from(SAMPLE_RATE))).exp(),
+        }
+    }
+
+    fn coefficients(&mut self, block: usize, parameters: [f64; 5]) -> CompressorCoefficients {
+        if self.parameter_block != block || self.coefficients.is_none() {
+            let [threshold, knee, ratio, attack, release] = parameters;
+            self.coefficients = Some(CompressorCoefficients::new(
+                threshold.clamp(-100.0, 0.0),
+                knee.clamp(0.0, 40.0),
+                ratio.clamp(1.0, 20.0),
+                attack.clamp(0.0, 1.0),
+                release.clamp(0.0, 1.0),
+                f64::from(SAMPLE_RATE),
+            ));
+            self.parameter_block = block;
+            self.division_index = usize::MAX;
+        }
+        self.coefficients
+            .expect("compressor coefficients initialized")
+    }
+
+    fn update_envelope_target(&mut self, coefficients: CompressorCoefficients) {
+        if !self.detector_average.is_finite() {
+            self.detector_average = 1.0;
+        }
+        let desired_gain = self.detector_average.clamp(0.0, 1.0);
+        let scaled_desired_gain = desired_gain.asin() / std::f64::consts::FRAC_PI_2;
+        self.scaled_desired_gain = scaled_desired_gain;
+        let releasing = scaled_desired_gain > self.compressor_gain;
+        let compression_difference = if scaled_desired_gain == 0.0 {
+            if releasing { -1.0 } else { 1.0 }
+        } else {
+            compressor_linear_to_db(self.compressor_gain / scaled_desired_gain)
+        };
+        if releasing {
+            self.db_max_attack_compression_diff = None;
+            let difference = if compression_difference.is_finite() {
+                compression_difference
+            } else {
+                -1.0
+            };
+            let x = 0.25 * (difference.clamp(-12.0, 0.0) + 12.0);
+            let x2 = x * x;
+            let release_frames = coefficients.release_a
+                + coefficients.release_b * x
+                + coefficients.release_c * x2
+                + coefficients.release_d * x2 * x
+                + coefficients.release_e * x2 * x2;
+            let db_per_frame = 5.0 / release_frames.max(1.0);
+            self.envelope_rate = compressor_db_to_linear(db_per_frame);
+        } else {
+            let difference = if compression_difference.is_finite() {
+                compression_difference
+            } else {
+                1.0
+            };
+            if self
+                .db_max_attack_compression_diff
+                .is_none_or(|maximum| maximum < difference)
+            {
+                self.db_max_attack_compression_diff = Some(difference);
+            }
+            let effective = self
+                .db_max_attack_compression_diff
+                .unwrap_or(difference)
+                .max(0.5);
+            let x = 0.25 / effective;
+            self.envelope_rate = 1.0 - x.powf(1.0 / coefficients.attack_frames);
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn process(
+        &mut self,
+        input: AudioFrame,
+        channels: usize,
+        sample_index: usize,
+        parameters: [f64; 5],
+    ) -> (AudioFrame, f64) {
+        let coefficients = self.coefficients(sample_index / 128, parameters);
+        if self.division_index != sample_index / 32 {
+            self.division_index = sample_index / 32;
+            self.update_envelope_target(coefficients);
+        }
+        let delayed = self
+            .delay_line
+            .front()
+            .copied()
+            .unwrap_or([0.0; MAX_CHANNELS]);
+        self.delay_line.pop_front();
+        self.delay_line.push_back(input);
+        let compressor_input = input
+            .iter()
+            .take(channels)
+            .fold(0.0_f64, |maximum, sample| maximum.max(sample.abs()));
+        let shaped_input = coefficients.saturate(compressor_input);
+        let attenuation = if compressor_input <= 0.000_1 {
+            1.0
+        } else {
+            shaped_input / compressor_input
+        };
+        let db_attenuation = (-compressor_linear_to_db(attenuation)).max(2.0);
+        let detector_rate =
+            compressor_db_to_linear(db_attenuation / coefficients.saturation_release_frames) - 1.0;
+        let rate = if attenuation > self.detector_average {
+            detector_rate
+        } else {
+            1.0
+        };
+        self.detector_average += (attenuation - self.detector_average) * rate;
+        self.detector_average = self.detector_average.min(1.0);
+        if self.envelope_rate < 1.0 {
+            self.compressor_gain +=
+                (self.scaled_desired_gain - self.compressor_gain) * self.envelope_rate;
+        } else {
+            self.compressor_gain = (self.compressor_gain * self.envelope_rate).min(1.0);
+        }
+        let post_warp_gain = (std::f64::consts::FRAC_PI_2 * self.compressor_gain).sin();
+        let total_gain = coefficients.linear_post_gain * post_warp_gain;
+        let real_gain_db = compressor_linear_to_db(post_warp_gain);
+        if real_gain_db < self.metering_gain {
+            self.metering_gain = real_gain_db;
+        } else {
+            self.metering_gain += (real_gain_db - self.metering_gain) * self.metering_release_k;
+        }
+        let mut output = [0.0_f64; MAX_CHANNELS];
+        for channel in 0..channels {
+            output[channel] = delayed[channel] * total_gain;
+        }
+        (output, self.metering_gain)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -245,6 +569,13 @@ enum NodeKind {
     ChannelMerger {
         inputs: u8,
     },
+    DynamicsCompressor {
+        threshold: AudioParam,
+        knee: AudioParam,
+        ratio: AudioParam,
+        attack: AudioParam,
+        release: AudioParam,
+    },
     MediaElementSource {
         element: i64,
     },
@@ -255,6 +586,7 @@ struct Node {
     kind: NodeKind,
     outputs: BTreeSet<Connection>,
     layout: NodeLayout,
+    reduction: Cell<f64>,
 }
 
 impl Node {
@@ -265,7 +597,7 @@ impl Node {
                 mode: ChannelCountMode::Explicit,
                 interpretation: ChannelInterpretation::Speakers,
             },
-            NodeKind::StereoPanner { .. } => NodeLayout {
+            NodeKind::StereoPanner { .. } | NodeKind::DynamicsCompressor { .. } => NodeLayout {
                 channel_count: 2,
                 mode: ChannelCountMode::ClampedMax,
                 interpretation: ChannelInterpretation::Speakers,
@@ -290,6 +622,7 @@ impl Node {
             kind,
             outputs: BTreeSet::new(),
             layout,
+            reduction: Cell::new(0.0),
         }
     }
 }
@@ -361,6 +694,13 @@ impl WebAudioGraph {
                 frequency: AudioParam::new(350.0),
                 q: AudioParam::new(1.0),
                 detune: AudioParam::new(0.0),
+            },
+            6 => NodeKind::DynamicsCompressor {
+                threshold: AudioParam::new(-24.0),
+                knee: AudioParam::new(30.0),
+                ratio: AudioParam::new(12.0),
+                attack: AudioParam::new(0.003),
+                release: AudioParam::new(0.250),
             },
             _ => return None,
         };
@@ -473,6 +813,10 @@ impl WebAudioGraph {
         }
     }
 
+    pub(crate) fn reduction(&self, id: u64) -> f64 {
+        self.nodes.get(&id).map_or(0.0, |node| node.reduction.get())
+    }
+
     pub(crate) fn set_channel_count(&mut self, id: u64, count: u8) -> bool {
         if !(1..=u8::try_from(MAX_CHANNELS).unwrap_or(u8::MAX)).contains(&count) {
             return false;
@@ -484,7 +828,7 @@ impl WebAudioGraph {
             NodeKind::Destination
             | NodeKind::ChannelSplitter { .. }
             | NodeKind::ChannelMerger { .. } => node.layout.channel_count == count,
-            NodeKind::StereoPanner { .. } => count <= 2,
+            NodeKind::StereoPanner { .. } | NodeKind::DynamicsCompressor { .. } => count <= 2,
             _ => true,
         };
         if allowed {
@@ -507,7 +851,9 @@ impl WebAudioGraph {
             NodeKind::Destination
             | NodeKind::ChannelSplitter { .. }
             | NodeKind::ChannelMerger { .. } => mode == node.layout.mode,
-            NodeKind::StereoPanner { .. } => mode != ChannelCountMode::Max,
+            NodeKind::StereoPanner { .. } | NodeKind::DynamicsCompressor { .. } => {
+                mode != ChannelCountMode::Max
+            }
             _ => true,
         };
         if allowed {
@@ -874,7 +1220,17 @@ impl WebAudioGraph {
             )
             | (NodeKind::Biquad { q: gain, .. }, Q_PARAM)
             | (NodeKind::Biquad { detune: gain, .. }, DETUNE_PARAM)
-            | (NodeKind::StereoPanner { pan: gain }, PAN_PARAM) => Some(gain),
+            | (NodeKind::StereoPanner { pan: gain }, PAN_PARAM)
+            | (
+                NodeKind::DynamicsCompressor {
+                    threshold: gain, ..
+                },
+                THRESHOLD_PARAM,
+            )
+            | (NodeKind::DynamicsCompressor { knee: gain, .. }, KNEE_PARAM)
+            | (NodeKind::DynamicsCompressor { ratio: gain, .. }, RATIO_PARAM)
+            | (NodeKind::DynamicsCompressor { attack: gain, .. }, ATTACK_PARAM)
+            | (NodeKind::DynamicsCompressor { release: gain, .. }, RELEASE_PARAM) => Some(gain),
             _ => None,
         }
     }
@@ -911,7 +1267,17 @@ impl WebAudioGraph {
             )
             | (NodeKind::Biquad { q: gain, .. }, Q_PARAM)
             | (NodeKind::Biquad { detune: gain, .. }, DETUNE_PARAM)
-            | (NodeKind::StereoPanner { pan: gain }, PAN_PARAM) => Some(gain),
+            | (NodeKind::StereoPanner { pan: gain }, PAN_PARAM)
+            | (
+                NodeKind::DynamicsCompressor {
+                    threshold: gain, ..
+                },
+                THRESHOLD_PARAM,
+            )
+            | (NodeKind::DynamicsCompressor { knee: gain, .. }, KNEE_PARAM)
+            | (NodeKind::DynamicsCompressor { ratio: gain, .. }, RATIO_PARAM)
+            | (NodeKind::DynamicsCompressor { attack: gain, .. }, ATTACK_PARAM)
+            | (NodeKind::DynamicsCompressor { release: gain, .. }, RELEASE_PARAM) => Some(gain),
             _ => None,
         }
     }
@@ -1091,7 +1457,10 @@ impl WebAudioGraph {
             for (id, node) in &self.nodes {
                 if !matches!(
                     node.kind,
-                    NodeKind::Gain { .. } | NodeKind::Delay { .. } | NodeKind::Biquad { .. }
+                    NodeKind::Gain { .. }
+                        | NodeKind::Delay { .. }
+                        | NodeKind::Biquad { .. }
+                        | NodeKind::DynamicsCompressor { .. }
                 ) {
                     continue;
                 }
@@ -1239,6 +1608,7 @@ impl WebAudioGraph {
             | NodeKind::StereoPanner { .. }
             | NodeKind::ChannelSplitter { .. }
             | NodeKind::ChannelMerger { .. }
+            | NodeKind::DynamicsCompressor { .. }
             | NodeKind::Destination => false,
             NodeKind::MediaElementSource { .. } => true,
         });
@@ -1287,6 +1657,12 @@ impl WebAudioGraph {
             }
         }
         let mut biquad_states = HashMap::<u64, [[f64; 2]; MAX_CHANNELS]>::new();
+        let mut compressor_states = HashMap::<u64, CompressorState>::new();
+        for (id, node) in &self.nodes {
+            if matches!(node.kind, NodeKind::DynamicsCompressor { .. }) {
+                compressor_states.insert(*id, CompressorState::new());
+            }
+        }
         let mut values = vec![[0.0_f64; MAX_CHANNELS]; max_id];
         let mut splitter_values = HashMap::<u64, AudioFrame>::new();
         for (id, node) in &self.nodes {
@@ -1518,6 +1894,40 @@ impl WebAudioGraph {
                             filtered[channel] = output;
                         }
                         filtered
+                    }
+                    NodeKind::DynamicsCompressor {
+                        threshold,
+                        knee,
+                        ratio,
+                        attack,
+                        release,
+                    } => {
+                        let channels = channel_counts[slot];
+                        let input = self.mixed_input(
+                            id,
+                            None,
+                            channels,
+                            layout.interpretation,
+                            &incoming,
+                            &values,
+                            &splitter_values,
+                            &channel_counts,
+                        );
+                        #[allow(clippy::cast_precision_loss)]
+                        let parameter_time = (index / 128 * 128) as f64 / f64::from(SAMPLE_RATE);
+                        let parameters = [
+                            threshold.value_at(parameter_time),
+                            knee.value_at(parameter_time),
+                            ratio.value_at(parameter_time),
+                            attack.value_at(parameter_time),
+                            release.value_at(parameter_time),
+                        ];
+                        let state = compressor_states
+                            .get_mut(&id)
+                            .expect("initialized compressor");
+                        let (output, reduction) = state.process(input, channels, index, parameters);
+                        ordered_node.reduction.set(reduction);
+                        output
                     }
                     NodeKind::StereoPanner { pan } => {
                         let maximum_input = incoming[&id]
@@ -1792,7 +2202,10 @@ fn biquad_coefficients(filter_type: BiquadType, frequency: f64, q: f64, detune: 
 
 #[cfg(test)]
 mod tests {
-    use super::{BiquadType, SAMPLE_RATE, WebAudioGraph, biquad_coefficients};
+    use super::{
+        BiquadType, CompressorCoefficients, CompressorState, MAX_CHANNELS, SAMPLE_RATE,
+        WebAudioGraph, biquad_coefficients, compressor_db_to_linear, compressor_linear_to_db,
+    };
 
     #[test]
     fn sine_gain_and_linear_automation_render_deterministically() {
@@ -2179,6 +2592,128 @@ mod tests {
             .unwrap();
         assert!((f64::from(discrete[0]) - 0.1).abs() < 1e-7);
         assert!((f64::from(discrete[1]) - 0.2).abs() < 1e-7);
+    }
+
+    #[test]
+    fn dynamics_compressor_defaults_predelay_and_reduction_are_observable() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let compressor = graph.create_node(6).unwrap();
+        assert_eq!(
+            (
+                graph.channel_count(compressor),
+                graph.channel_count_mode(compressor)
+            ),
+            (2, "clamped-max")
+        );
+        assert_eq!(graph.param_value(compressor, 7), Some(-24.0));
+        assert_eq!(graph.param_value(compressor, 8), Some(30.0));
+        assert_eq!(graph.param_value(compressor, 9), Some(12.0));
+        assert_eq!(graph.param_value(compressor, 10), Some(0.003));
+        assert_eq!(graph.param_value(compressor, 11), Some(0.25));
+        assert!(graph.reduction(compressor).abs() < 1e-12);
+        assert!(!graph.set_channel_count(compressor, 3));
+        assert!(!graph.set_channel_count_mode(compressor, "max"));
+        let source = graph.create_node(2).unwrap();
+        assert!(graph.set_param_value(source, 2, 0.8));
+        assert!(graph.start_node(source, Some(0.0)));
+        assert!(graph.connect(source, compressor));
+        assert!(graph.connect(compressor, 0));
+
+        let rendered = graph.render(0.2).unwrap();
+        assert_eq!(rendered.len(), 9600 * 2);
+        assert!(rendered[..288 * 2].iter().all(|sample| *sample == 0.0));
+        assert!(rendered[288 * 2].abs() > 0.0);
+        assert!(graph.reduction(compressor) < -1.0);
+    }
+
+    #[test]
+    fn dynamics_compressor_curve_is_continuous_monotonic_and_ratio_correct() {
+        let coefficients = CompressorCoefficients::new(-24.0, 30.0, 4.0, 0.003, 0.25, 48_000.0);
+        assert!((coefficients.saturate(0.01) - 0.01).abs() < 1e-12);
+        let linear_threshold = compressor_db_to_linear(-24.0);
+        let knee_end = compressor_db_to_linear(6.0);
+        assert!((coefficients.saturate(linear_threshold) - linear_threshold).abs() < 1e-12);
+        assert!(
+            (coefficients.saturate(knee_end * 0.999) - coefficients.saturate(knee_end * 1.001))
+                .abs()
+                < 0.001,
+            "{} {}",
+            coefficients.saturate(knee_end * 0.999),
+            coefficients.saturate(knee_end * 1.001)
+        );
+        let mut previous = 0.0;
+        for step in 0..=80 {
+            let level = -40.0 + f64::from(step);
+            let output = coefficients.saturate(compressor_db_to_linear(level));
+            assert!(output > previous, "dB step {step}");
+            previous = output;
+        }
+        let input_10 = compressor_db_to_linear(10.0);
+        let input_12 = compressor_db_to_linear(12.0);
+        let slope = (compressor_linear_to_db(coefficients.saturate(input_12))
+            - compressor_linear_to_db(coefficients.saturate(input_10)))
+            / 2.0;
+        assert!((slope - 0.25).abs() < 1e-5, "slope {slope}");
+        assert!(coefficients.linear_post_gain > 1.0);
+    }
+
+    #[test]
+    fn dynamics_compressor_state_converges_to_curve_and_links_stereo_gain() {
+        let parameters = [-24.0, 30.0, 12.0, 0.003, 0.25];
+        let coefficients = CompressorCoefficients::new(
+            parameters[0],
+            parameters[1],
+            parameters[2],
+            parameters[3],
+            parameters[4],
+            48_000.0,
+        );
+        let mut state = CompressorState::new();
+        let mut output = [0.0; MAX_CHANNELS];
+        let mut reduction = 0.0;
+        for sample in 0..(5 * 48_000) {
+            let (frame, meter) =
+                state.process([1.0, 0.2, 0.0, 0.0, 0.0, 0.0], 2, sample, parameters);
+            if sample < 288 {
+                assert!(frame.iter().all(|sample| sample.abs() < 1e-12));
+            }
+            output = frame;
+            reduction = meter;
+        }
+        let attenuation = coefficients.saturate(1.0);
+        let steady_gain = coefficients.linear_post_gain * attenuation;
+        assert!((output[0] - steady_gain).abs() < 1e-4);
+        assert!((output[1] - steady_gain * 0.2).abs() < 1e-4);
+        assert!(
+            (reduction - compressor_linear_to_db(attenuation)).abs() < 0.05,
+            "reduction {reduction}, expected {}, gain {}",
+            compressor_linear_to_db(attenuation),
+            state.compressor_gain
+        );
+    }
+
+    #[test]
+    fn dynamics_compressor_attack_and_release_rates_change_envelope_state() {
+        let feed = |attack: f64, release: f64| {
+            let parameters = [-24.0, 0.0, 20.0, attack, release];
+            let mut state = CompressorState::new();
+            for sample in 0..4800 {
+                let _ = state.process([1.0; MAX_CHANNELS], 2, sample, parameters);
+            }
+            (state, parameters)
+        };
+        let (mut fast_attack, fast_parameters) = feed(0.003, 0.01);
+        let (mut slow_attack, slow_parameters) = feed(0.05, 0.5);
+        let fast_during_attack = fast_attack.compressor_gain;
+        let slow_during_attack = slow_attack.compressor_gain;
+        assert!(fast_during_attack < slow_during_attack);
+        for sample in 4800..9600 {
+            let _ = fast_attack.process([0.0; MAX_CHANNELS], 2, sample, fast_parameters);
+            let _ = slow_attack.process([0.0; MAX_CHANNELS], 2, sample, slow_parameters);
+        }
+        assert!(fast_attack.compressor_gain > slow_attack.compressor_gain);
+        assert!(fast_attack.metering_gain > slow_attack.metering_gain);
     }
 
     #[test]

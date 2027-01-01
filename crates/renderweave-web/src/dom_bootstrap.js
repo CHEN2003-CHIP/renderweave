@@ -2607,6 +2607,18 @@ class __RWChannelMergerNode extends __RWAudioNode {
     }
 }
 
+class __RWDynamicsCompressorNode extends __RWAudioNode {
+    constructor(context, nodeId) {
+        super(context, nodeId);
+        this.threshold = new __RWAudioParam(context, nodeId, 7);
+        this.knee = new __RWAudioParam(context, nodeId, 8);
+        this.ratio = new __RWAudioParam(context, nodeId, 9);
+        this.attack = new __RWAudioParam(context, nodeId, 10);
+        this.release = new __RWAudioParam(context, nodeId, 11);
+    }
+    get reduction() { return __rw_webaudio_reduction(this.__nodeId); }
+}
+
 class __RWBiquadFilterNode extends __RWAudioNode {
     constructor(context, nodeId) {
         super(context, nodeId);
@@ -2671,6 +2683,11 @@ class __RWAudioContext {
         const id = __rw_webaudio_create_node(4);
         if (id < 0) throw new Error('cannot create StereoPannerNode');
         return new __RWStereoPannerNode(this, id);
+    }
+    createDynamicsCompressor() {
+        const id = __rw_webaudio_create_node(6);
+        if (id < 0) throw new Error('cannot create DynamicsCompressorNode');
+        return new __RWDynamicsCompressorNode(this, id);
     }
     createChannelSplitter(numberOfOutputs = 6) {
         numberOfOutputs = Number(numberOfOutputs);
@@ -2921,6 +2938,7 @@ globalThis.DelayNode = __RWDelayNode;
 globalThis.StereoPannerNode = __RWStereoPannerNode;
 globalThis.ChannelSplitterNode = __RWChannelSplitterNode;
 globalThis.ChannelMergerNode = __RWChannelMergerNode;
+globalThis.DynamicsCompressorNode = __RWDynamicsCompressorNode;
 globalThis.BiquadFilterNode = __RWBiquadFilterNode;
 globalThis.MediaElementAudioSourceNode = __RWMediaElementAudioSourceNode;
 globalThis.AudioContext = __RWAudioContext;

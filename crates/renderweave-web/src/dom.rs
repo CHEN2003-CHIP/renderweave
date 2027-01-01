@@ -329,6 +329,16 @@ impl ScriptedWebDocument {
             )?;
             let audio_state = Rc::clone(&webaudio);
             globals.set(
+                "__rw_webaudio_reduction",
+                Function::new(context.clone(), move |id: i64| -> f64 {
+                    if id < 0 {
+                        return 0.0;
+                    }
+                    audio_state.borrow().reduction(id.cast_unsigned())
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
                 "__rw_webaudio_param_value",
                 Function::new(context.clone(), move |id: i64, which: u8| -> f64 {
                     if id < 0 {

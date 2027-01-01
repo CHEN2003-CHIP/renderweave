@@ -3620,6 +3620,9 @@ fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
         let constrainedModeRejected = false;
         try { panner.channelCountMode = 'max'; } catch (error) { constrainedModeRejected = error.name === 'InvalidStateError'; }
         if (!constrainedModeRejected) throw new Error('panner channelCountMode constraint was not enforced');
+        const compressor = context.createDynamicsCompressor();
+        if (!(compressor instanceof DynamicsCompressorNode) || compressor.threshold.value !== -24 || compressor.knee.value !== 30 || compressor.ratio.value !== 12 || Math.abs(compressor.attack.value - 0.003) > 1e-7 || Math.abs(compressor.release.value - 0.25) > 1e-7 || compressor.reduction !== 0) throw new Error('DynamicsCompressor defaults drifted');
+        if (compressor.channelCount !== 2 || compressor.channelCountMode !== 'clamped-max') throw new Error('DynamicsCompressor layout defaults drifted');
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         oscillator.type = 'triangle';

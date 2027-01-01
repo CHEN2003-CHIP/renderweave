@@ -1,0 +1,85 @@
+{
+  "generated_at": "2027-01-01T06:01:06Z",
+  "schema": "renderweave.webaudio-dynamics-compressor-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "4.000000",
+    "nb_frames": "40"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "4.000000",
+    "nb_frames": "189"
+  },
+  "format": {
+    "duration": "4.000000",
+    "size": "49292"
+  },
+  "decoded_sample_frames": 192000,
+  "metrics": {
+    "bypass_440hz": 0.7999158151463746,
+    "threshold0_ratio20_440hz": 0.7999797289108314,
+    "threshold_minus20_ratio2_440hz": 0.5818212193116491,
+    "threshold_minus20_ratio20_440hz": 0.4358915669053565,
+    "ratio2_left_right_delta": 0.0,
+    "ratio20_left_right_delta": 0.0
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "bypass_amplitude": true,
+    "zero_threshold_does_not_compress": true,
+    "ratio2_reduces_above_threshold_signal": true,
+    "ratio20_reduces_more_than_ratio2": true,
+    "stereo_linked_gain_ratio2": true,
+    "stereo_linked_gain_ratio20": true,
+    "multi_worker_byte_identical": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 49292,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 509,
+    "fps": 10,
+    "frames": 40,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-dynamics-compressor\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-dynamics-compressor\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 49292,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 339,
+      "fps": 10,
+      "frames": 40,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-dynamics-compressor\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-dynamics-compressor\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "1a264c9ae913a9f23730ff760230f8d7c69390486fcd1242c441f05e9a4cfed4",
+    "byte_identical_to_single_worker": true
+  },
+  "external_wall_ms_including_process_start": 596.8929999999999,
+  "boundary": "DynamicsCompressorNode threshold, hard knee, ratio and attack/release parameters rendered to final AAC against a bypass reference. Chromium's six-millisecond look-ahead and envelope kernel structure are used with automatic makeup gain; manual makeupGain, sidechain input, exact browser sample parity and channel counts above two are not claimed."
+}
