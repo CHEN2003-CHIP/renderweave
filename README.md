@@ -75,6 +75,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 640×360、24 fps、72 帧完整 WebAudio 成片基准把双振荡器、双声道 FFT 卷积、动态压缩、4× 波形整形、LFO 声像/增益调制及 Canvas/GSAP 放入同一链路。5 轮交替实测中，单 Worker 中位 **2,933 ms**，双 Worker **1,493 ms**，即 **1.965× 墙钟收益 / 降低 49.10%**，RenderWeave 内部回执为 **2.033×**，10 份输出 SHA-256 完全一致。HyperFrames 0.10.81 五轮都输出了有效视频但 **0/5 含音频流**；同源墙钟 2.975× 仅是“完整成片对缺失音频的视频”的非等价比较，不计作同质量加速。首对视频 SSIM 0.739913，也未宣称视觉等价。本实验无模型调用，不新增 token 百分比；详见[完整报告](docs/results/webaudio-pipeline-benchmark.md)。
+- 单 Worker 优化审计测得完整 WebAudio 成本约 **418 ms / 14.7%**，卷积约占 135 ms、4×过采样约 73 ms、压缩约 48 ms；其余 **85.3%** 在视频采样与编码路径。256/512、512/1024 卷积分区及两种过采样环形/对称 FIR 候选均未改善五轮单 Worker 主指标，全部回退，未把噪声包装成收益；详见[优化审计](docs/results/webaudio-render-optimization.md)。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
   该数据仅统计序列化载荷，不包含模型隐藏推理、工具包装和重试。
 - `deepseek-v4-pro` 经 Codex CLI 的五次真实单属性编辑试验全部成功：语义 patch 中位

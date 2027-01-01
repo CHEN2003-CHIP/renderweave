@@ -1,0 +1,68 @@
+{
+  "schema": "renderweave.webaudio-render-optimization-audit.v1",
+  "generated_at": "2027-01-01T07:31:49Z",
+  "baseline": {
+    "source": "docs/results/webaudio-pipeline-benchmark.json",
+    "five_run_median_wall_ms": 2933,
+    "five_run_median_renderer_elapsed_ms": 2822,
+    "sha256": "5dd9f72b300482f47fde0d606106335d16b1da8d78bca7a492716b51f23296c2"
+  },
+  "single_run_ablation": {
+    "scope": "Directional attribution only; one fresh single-worker run per source variant.",
+    "full": {
+      "elapsed_ms": 2845,
+      "bytes": 246783
+    },
+    "no_audio_initialization": {
+      "elapsed_ms": 2427,
+      "bytes": 195869
+    },
+    "waveshaper_oversample_none": {
+      "elapsed_ms": 2772,
+      "bytes": 246860
+    },
+    "no_convolver": {
+      "elapsed_ms": 2710,
+      "bytes": 198535
+    },
+    "no_compressor": {
+      "elapsed_ms": 2797,
+      "bytes": 246842
+    },
+    "no_convolver_or_compressor": {
+      "elapsed_ms": 2641,
+      "bytes": 198535
+    }
+  },
+  "rejected_candidates_five_runs": {
+    "convolver_block_256_fft_512": {
+      "elapsed_ms_median": 2898,
+      "wall_ms_median": 3004,
+      "two_worker_elapsed_ms_median": 1385,
+      "two_worker_wall_ms_median": 1487,
+      "sha256_equal_to_baseline": true
+    },
+    "convolver_block_512_fft_1024": {
+      "elapsed_ms_median": 2880,
+      "wall_ms_median": 2996,
+      "two_worker_elapsed_ms_median": 1413,
+      "two_worker_wall_ms_median": 1515,
+      "sha256_equal_to_baseline": true
+    },
+    "waveshaper_ring_history": {
+      "elapsed_ms_median": 2832,
+      "wall_ms_median": 2949,
+      "two_worker_elapsed_ms_median": 1338,
+      "two_worker_wall_ms_median": 1461,
+      "sha256_equal_to_baseline": true
+    },
+    "waveshaper_ring_and_symmetric_downsample_fir": {
+      "elapsed_ms_median": 2829,
+      "wall_ms_median": 2947,
+      "two_worker_elapsed_ms_median": 1346,
+      "two_worker_wall_ms_median": 1459,
+      "sha256_equal_to_baseline": true
+    }
+  },
+  "decision": "No candidate improved the primary single-worker receipt median. Revert all production changes; keep baseline implementation and measured two-worker speedup."
+}

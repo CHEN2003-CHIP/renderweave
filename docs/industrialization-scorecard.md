@@ -434,6 +434,18 @@ claiming Chrome-quality-adjusted or universal speed. See
 management planning estimate from about 88% to **about 89%** through verified performance
 and delivery evidence. No model ran, so no new token percentage is added.
 
+A follow-up single-worker optimization audit attributed about 418ms of a 2,845ms
+directional full render to WebAudio: convolution about135ms, 4x oversampling about73ms
+and compression about48ms; roughly85% remained in video/capture/encode. Release
+candidates using256/512 and512/1024 convolver partitions regressed the five-run receipt
+median from2,822ms to2,898/2,880ms. Circular WaveShaper histories and symmetric FIR
+folding measured2,832/2,829ms, also without primary improvement. All changes were
+reverted; output hashes stayed identical. This negative evidence redirects further
+single-worker work to the measured video/encode bottleneck rather than claiming a
+micro-optimization win. See
+[render optimization audit](results/webaudio-render-optimization.md). The management
+estimate remains about89%; no capability or measured benefit was added by rejected code.
+
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local
 440Hz WAV, applied Gain 0.5 then 1.0, inserted a 0.1s Delay and passed 9/9 checks.

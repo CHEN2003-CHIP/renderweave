@@ -480,6 +480,15 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   `docs/results/webaudio-pipeline-benchmark.md`. No model ran, so measured token results
   are unchanged; worker scaling beyond two and longer arbitrary compositions remain
   open.
+- A single-worker latency audit attributed about418ms of a 2,845ms directional render to
+  WebAudio: convolver135ms, 4x oversampling73ms, compressor48ms; about85% remained in
+  video/capture/encode. Five-run release candidates at convolver256/512 and512/1024
+  partitions regressed receipt median from baseline2,822ms to2,898/2,880ms. Circular
+  oversampling histories and symmetric FIR folding measured2,832/2,829ms without primary
+  benefit. All production experiments were reverted with identical output hash.
+  Evidence is in `docs/results/webaudio-render-optimization.md`; next single-worker work
+  targets the measured video/encode bottleneck, while two workers remain the verified
+  complete-pipeline speed path.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
