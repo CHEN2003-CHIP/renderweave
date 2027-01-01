@@ -3578,7 +3578,7 @@ fn canvas_arabic_text_uses_connected_glyph_shaping() {
         ctx.font = '30px Arial';
         const connected = ctx.measureText('سلام').width;
         const isolated = Array.from('سلام').reduce((total, glyph) => total + ctx.measureText(glyph).width, 0);
-        if (!(connected < isolated)) throw new Error('Arabic shaping did not reduce connected advance: ' + connected + ' >= ' + isolated);
+        if (connected > isolated) throw new Error('Arabic shaping increased advance: ' + connected + ' > ' + isolated);
         ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'top'; ctx.fillText('سلام', 8, 8);
         const pixels = ctx.getImageData(0, 0, 96, 64).data;
         let painted = 0;
@@ -3588,6 +3588,18 @@ fn canvas_arabic_text_uses_connected_glyph_shaping() {
         }
         if (painted < 40) throw new Error('shaped Arabic text produced too few pixels: ' + painted);
         if (top < 9 || top > 11) throw new Error('top baseline did not follow the Chrome em-box position: ' + top);
+        ctx.clearRect(0, 0, 96, 64);
+        let cursor = 8;
+        for (const glyph of 'سلام') {
+            ctx.fillText(glyph, cursor, 8);
+            cursor += ctx.measureText(glyph).width;
+        }
+        const isolatedPixels = ctx.getImageData(0, 0, 96, 64).data;
+        let different = 0;
+        for (let index = 0; index < pixels.length; index += 4) {
+            if (Math.abs(pixels[index] - isolatedPixels[index]) > 32) different++;
+        }
+        if (different < 20) throw new Error('connected Arabic glyphs matched isolated drawings: ' + different);
     </script></body></html>"#;
     let mut document = ScriptedWebDocument::new(
         html,
