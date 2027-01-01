@@ -1,5 +1,11 @@
 # 1920x1080 media-rich Chrome/HyperFrames release gate
 
+> **Published RC7 refresh:** The checked-in JSON now records the downloaded
+> `v0.1.0-rc.7` Windows executable: median **1,966 ms**, SSIM **0.982101**, PSNR
+> **29.4738 dB**, **15.80%** smaller than HyperFrames, all gates passed. The detailed
+> sections below preserve controlled feature attribution; see the
+> [published binary matrix](rc7-public-binary-matrix.md) for the current artifact.
+
 This corpus exercises the complete supported delivery path at three times the
 canonical scene's linear dimensions: DOM and GSAP animation, a local webfont, responsive
 PNG selection, PNG/SVG CSS backgrounds, animated Canvas 2D chart and text, local H.264

@@ -1,6 +1,6 @@
 {
   "schema": "renderweave.web-media-rich-benchmark.v1",
-  "generated_at": "2027-01-01T10:14:43.475Z",
+  "generated_at": "2027-01-01T13:27:29.752Z",
   "scope": "End-to-end software-rendered MP4 with DOM/GSAP, Canvas 2D, local webfont, CSS PNG and SVG backgrounds, responsive picture sources, local H.264 video and local WAV audio.",
   "token_claim": null,
   "token_note": "This render benchmark invokes no language model and makes no new token claim. Existing measured model workflow results remain separate.",
@@ -76,6 +76,8 @@
     "ffmpeg": "ffmpeg version 9.1-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
     "ffprobe": "ffprobe version 9.1-essentials_build-www.gyan.dev Copyright (c) 2007-2026 the FFmpeg developers",
     "renderweave": "rweave 0.1.0",
+    "renderweave_executable_sha256": "739426543b1e77fa7e5ff0203539b3f715fc7fd4801db62dcba3fa6f94f818c8",
+    "ffmpeg_executable_sha256": "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07",
     "hyperframes_version": "0.10.81",
     "browser": "C:/Users/CHENHANG/.cache/hyperframes/chrome/chrome-headless-shell/win64-158.0.8127.107/chrome-headless-shell-win64/chrome-headless-shell.exe",
     "browser_executable_sha256": "aee9722746aeb07693b43bde860e393ef4f1507bc39508676ab24cbdc8b88f9c"
@@ -142,11 +144,11 @@
       "attempted": 3,
       "completed": 3,
       "success_rate": 1,
-      "median_wall_ms": 877,
-      "minimum_wall_ms": 872,
-      "maximum_wall_ms": 899,
-      "median_renderer_elapsed_ms": 766,
-      "median_bytes": 188333,
+      "median_wall_ms": 821,
+      "minimum_wall_ms": 793,
+      "maximum_wall_ms": 1087,
+      "median_renderer_elapsed_ms": 707,
+      "median_bytes": 187179,
       "median_audio_active_rms": 0.01082154738544363,
       "median_audio_440hz_purity": 0.999998739841396
     },
@@ -154,9 +156,9 @@
       "attempted": 3,
       "completed": 3,
       "success_rate": 1,
-      "median_wall_ms": 8158,
-      "minimum_wall_ms": 8016,
-      "maximum_wall_ms": 8419,
+      "median_wall_ms": 7982,
+      "minimum_wall_ms": 7784,
+      "maximum_wall_ms": 16367,
       "median_renderer_elapsed_ms": null,
       "median_bytes": 225156,
       "median_audio_active_rms": 0.010823656755257928,
@@ -164,56 +166,116 @@
     }
   },
   "comparison": {
-    "wall_time_speedup": 9.3022,
-    "wall_time_reduction_percent": 89.25,
-    "output_size_reduction_percent": 16.35,
-    "ssim": 0.964672,
+    "wall_time_speedup": 9.7223,
+    "wall_time_reduction_percent": 89.71,
+    "output_size_reduction_percent": 16.87,
+    "ssim": 0.964495,
     "score_basis": "HyperFrames 0.10.81 decoded RGB is the reference; RenderWeave is the candidate",
-    "psnr_db": 24.821,
-    "mean_absolute_channel_difference": 4.441339,
+    "psnr_db": 25.0877,
+    "mean_absolute_channel_difference": 4.315529,
     "maximum_channel_difference": 255,
-    "channels_above_16_levels": 1070083,
+    "channels_above_16_levels": 1064875,
     "channels_compared": 24883200,
     "per_frame_psnr_db": [
-      26.2408,
-      26.1665,
-      26.0317,
-      25.8736,
-      25.7174,
-      25.5151,
-      25.3189,
-      25.2145,
-      25.0748,
-      24.9775,
-      24.8925,
-      24.8135,
-      24.7268,
-      24.7401,
-      24.6643,
-      24.6718,
-      24.6168,
-      24.6697,
-      24.648,
-      24.7249,
-      24.7199,
-      24.7296,
-      24.7817,
-      24.7391,
-      24.6722,
-      24.5344,
-      24.4037,
-      24.3478,
-      24.3484,
-      24.3183,
-      24.3381,
-      24.291,
-      24.3154,
-      24.2927,
-      24.2887,
-      24.3262
+      26.3214,
+      26.2232,
+      26.086,
+      25.979,
+      25.8303,
+      25.6255,
+      25.4776,
+      25.3786,
+      25.2753,
+      25.1727,
+      25.1109,
+      25.0645,
+      24.9997,
+      24.9826,
+      24.9224,
+      24.9407,
+      24.9181,
+      24.9566,
+      24.8988,
+      24.9022,
+      24.895,
+      24.9358,
+      24.9417,
+      24.9439,
+      24.9138,
+      24.8616,
+      24.7864,
+      24.7534,
+      24.7588,
+      24.7513,
+      24.7426,
+      24.7155,
+      24.7441,
+      24.7271,
+      24.7058,
+      24.7138
     ],
-    "lowest_frame_psnr_db": 24.2887,
-    "highest_frame_psnr_db": 26.2408
+    "lowest_frame_psnr_db": 24.7058,
+    "highest_frame_psnr_db": 26.3214
+  },
+  "release_gate": {
+    "passed": true,
+    "require_deterministic": true,
+    "thresholds": {
+      "minSsim": 0.95,
+      "minPsnrDb": 24,
+      "minSpeedup": 2,
+      "minSizeReductionPercent": 10
+    },
+    "checks": [
+      {
+        "name": "renderweave.complete",
+        "actual": "3/3",
+        "required": "3/3",
+        "passed": true
+      },
+      {
+        "name": "hyperframes.complete",
+        "actual": "3/3",
+        "required": "3/3",
+        "passed": true
+      },
+      {
+        "name": "renderweave.deterministic_output",
+        "actual": 1,
+        "required": 1,
+        "passed": true
+      },
+      {
+        "name": "hyperframes.deterministic_output",
+        "actual": 1,
+        "required": 1,
+        "passed": true
+      },
+      {
+        "name": "min_ssim",
+        "actual": 0.964495,
+        "required": 0.95,
+        "passed": true
+      },
+      {
+        "name": "min_psnr_db",
+        "actual": 25.0877,
+        "required": 24,
+        "passed": true
+      },
+      {
+        "name": "min_speedup",
+        "actual": 9.7223,
+        "required": 2,
+        "passed": true
+      },
+      {
+        "name": "min_size_reduction_percent",
+        "actual": 16.87,
+        "required": 10,
+        "passed": true
+      }
+    ]
   },
   "runs": [
     {
@@ -221,10 +283,10 @@
       "repetition": 1,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 872,
+      "wall_ms": 1087,
       "success": true,
-      "stdout_log": "target/bench/media-rich-640-bt709/renderweave/run-01/stdout.log",
-      "stderr_log": "target/bench/media-rich-640-bt709/renderweave/run-01/stderr.log",
+      "stdout_log": "target/bench/rc7-media-rich-640/renderweave/run-01/stdout.log",
+      "stderr_log": "target/bench/rc7-media-rich-640/renderweave/run-01/stderr.log",
       "media": {
         "codec": "h264",
         "width": 640,
@@ -238,8 +300,8 @@
         "audio_channels": 2,
         "audio_sample_rate": 48000,
         "audio_duration_seconds": 1.5,
-        "bytes": 188333,
-        "sha256": "00d554412d19b5e7ebf49561fe1fb60d1e9cbeb9010f01380381e411ba0ecf52",
+        "bytes": 187179,
+        "sha256": "b169ae536f8d70de6ad36589633da77e6e375f826a8dd731bee02c6c53216e04",
         "decoded": true
       },
       "audio": {
@@ -250,18 +312,18 @@
         "tone_440hz_amplitude": 0.015303959792916579,
         "tone_440hz_purity": 0.999998739841396
       },
-      "renderer_elapsed_ms": 764,
-      "renderer_reported_bytes": 188333
+      "renderer_elapsed_ms": 975,
+      "renderer_reported_bytes": 187179
     },
     {
       "arm": "hyperframes",
       "repetition": 1,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 8158,
+      "wall_ms": 16367,
       "success": true,
-      "stdout_log": "target/bench/media-rich-640-bt709/hyperframes/run-01/stdout.log",
-      "stderr_log": "target/bench/media-rich-640-bt709/hyperframes/run-01/stderr.log",
+      "stdout_log": "target/bench/rc7-media-rich-640/hyperframes/run-01/stdout.log",
+      "stderr_log": "target/bench/rc7-media-rich-640/hyperframes/run-01/stderr.log",
       "media": {
         "codec": "h264",
         "width": 640,
@@ -293,10 +355,10 @@
       "repetition": 2,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 8419,
+      "wall_ms": 7784,
       "success": true,
-      "stdout_log": "target/bench/media-rich-640-bt709/hyperframes/run-02/stdout.log",
-      "stderr_log": "target/bench/media-rich-640-bt709/hyperframes/run-02/stderr.log",
+      "stdout_log": "target/bench/rc7-media-rich-640/hyperframes/run-02/stdout.log",
+      "stderr_log": "target/bench/rc7-media-rich-640/hyperframes/run-02/stderr.log",
       "media": {
         "codec": "h264",
         "width": 640,
@@ -328,10 +390,10 @@
       "repetition": 2,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 877,
+      "wall_ms": 793,
       "success": true,
-      "stdout_log": "target/bench/media-rich-640-bt709/renderweave/run-02/stdout.log",
-      "stderr_log": "target/bench/media-rich-640-bt709/renderweave/run-02/stderr.log",
+      "stdout_log": "target/bench/rc7-media-rich-640/renderweave/run-02/stdout.log",
+      "stderr_log": "target/bench/rc7-media-rich-640/renderweave/run-02/stderr.log",
       "media": {
         "codec": "h264",
         "width": 640,
@@ -345,8 +407,8 @@
         "audio_channels": 2,
         "audio_sample_rate": 48000,
         "audio_duration_seconds": 1.5,
-        "bytes": 188333,
-        "sha256": "00d554412d19b5e7ebf49561fe1fb60d1e9cbeb9010f01380381e411ba0ecf52",
+        "bytes": 187179,
+        "sha256": "b169ae536f8d70de6ad36589633da77e6e375f826a8dd731bee02c6c53216e04",
         "decoded": true
       },
       "audio": {
@@ -357,18 +419,18 @@
         "tone_440hz_amplitude": 0.015303959792916579,
         "tone_440hz_purity": 0.999998739841396
       },
-      "renderer_elapsed_ms": 766,
-      "renderer_reported_bytes": 188333
+      "renderer_elapsed_ms": 683,
+      "renderer_reported_bytes": 187179
     },
     {
       "arm": "renderweave",
       "repetition": 3,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 899,
+      "wall_ms": 821,
       "success": true,
-      "stdout_log": "target/bench/media-rich-640-bt709/renderweave/run-03/stdout.log",
-      "stderr_log": "target/bench/media-rich-640-bt709/renderweave/run-03/stderr.log",
+      "stdout_log": "target/bench/rc7-media-rich-640/renderweave/run-03/stdout.log",
+      "stderr_log": "target/bench/rc7-media-rich-640/renderweave/run-03/stderr.log",
       "media": {
         "codec": "h264",
         "width": 640,
@@ -382,8 +444,8 @@
         "audio_channels": 2,
         "audio_sample_rate": 48000,
         "audio_duration_seconds": 1.5,
-        "bytes": 188333,
-        "sha256": "00d554412d19b5e7ebf49561fe1fb60d1e9cbeb9010f01380381e411ba0ecf52",
+        "bytes": 187179,
+        "sha256": "b169ae536f8d70de6ad36589633da77e6e375f826a8dd731bee02c6c53216e04",
         "decoded": true
       },
       "audio": {
@@ -394,18 +456,18 @@
         "tone_440hz_amplitude": 0.015303959792916579,
         "tone_440hz_purity": 0.999998739841396
       },
-      "renderer_elapsed_ms": 787,
-      "renderer_reported_bytes": 188333
+      "renderer_elapsed_ms": 707,
+      "renderer_reported_bytes": 187179
     },
     {
       "arm": "hyperframes",
       "repetition": 3,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 8016,
+      "wall_ms": 7982,
       "success": true,
-      "stdout_log": "target/bench/media-rich-640-bt709/hyperframes/run-03/stdout.log",
-      "stderr_log": "target/bench/media-rich-640-bt709/hyperframes/run-03/stderr.log",
+      "stdout_log": "target/bench/rc7-media-rich-640/hyperframes/run-03/stdout.log",
+      "stderr_log": "target/bench/rc7-media-rich-640/hyperframes/run-03/stderr.log",
       "media": {
         "codec": "h264",
         "width": 640,

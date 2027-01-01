@@ -816,6 +816,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   install flow and artifact hashes are in
   `docs/results/release-v0.1.0-rc.7.md`. No model ran, token evidence is unchanged and
   the planning estimate advances to **about 99%**.
+- The downloaded public RC7 Windows binary was used unchanged for the 640x360,
+  1280x720 and 1920x1080 complete media-rich corpora. All gates passed with medians
+  **821 / 1,412 / 1,966 ms** versus HyperFrames 7,982 / 8,241 / 9,376 ms, and PSNR
+  **25.0877 / 28.2339 / 29.4738 dB**. The 720p SSIM rose 0.970852 to 0.979192; the
+  640p SSIM moved down 0.000177 to 0.964495 while PSNR rose 0.2667 dB and MAE fell
+  2.83%. All three checked-in JSON files name executable
+  `739426543b1e77fa7e5ff0203539b3f715fc7fd4801db62dcba3fa6f94f818c8` and pass their
+  release gates. No model ran and token evidence is unchanged.
 
 ## Next engineering gates
 

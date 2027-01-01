@@ -148,6 +148,14 @@ planning estimate to about 99%; stable 1.0 still requires external-project accep
 and broader declared-scope evidence. See
 [published prerelease](results/release-v0.1.0-rc.7.md).
 
+The downloaded RC7 Windows executable was then rerun through the 640x360, 1280x720 and
+1920x1080 media-rich corpora. All gates passed and all three JSON files bind the same
+executable hash. Observed medians were **821 / 1,412 / 1,966 ms** versus HyperFrames
+7,982 / 8,241 / 9,376 ms. PSNR was **25.0877 / 28.2339 / 29.4738 dB** and SSIM
+0.964495 / 0.979192 / 0.982101. The 640p SSIM moved down 0.000177 from its earlier
+measurement and is retained alongside the PSNR, MAE and size improvements. See the
+[published binary matrix](results/rc7-public-binary-matrix.md). No token result changes.
+
 ## WebGL performance and conformance
 
 All performance rows below are release-profile, 640x360, three frames, three fresh-process

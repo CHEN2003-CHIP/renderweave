@@ -1,5 +1,11 @@
 # 1280x720 media-rich Chrome/HyperFrames comparison
 
+> **Published RC7 refresh:** The checked-in JSON now records the downloaded
+> `v0.1.0-rc.7` Windows executable: median **1,412 ms**, SSIM **0.979192**, PSNR
+> **28.2339 dB**, **20.29%** smaller than HyperFrames, all gates passed. The sections
+> below preserve the earlier feature-by-feature history; see the
+> [published binary matrix](rc7-public-binary-matrix.md) for the current artifact.
+
 The first media-rich comparison covered one 640x360 page. This corpus adds a second
 resolution while preserving the complete workload: DOM/GSAP animation, web font,
 responsive PNG selection, CSS bitmap and SVG backgrounds, Canvas 2D chart, H.264 video,
