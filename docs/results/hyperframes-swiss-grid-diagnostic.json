@@ -37,6 +37,12 @@
   },
   "outcome": "not_accepted",
   "font_experiments": {
+    "computed_dynamic_caption_style": {
+      "font_weight": "700",
+      "font_family": "Helvetica, Arial, sans-serif",
+      "font_size": "72px",
+      "sample_text": "We asked what you needed."
+    },
     "explicit_arial_family": {
       "rgb_psnr_db": 19.091713238845426,
       "caption_region_mean_absolute_difference": 37.42,
@@ -48,6 +54,6 @@
       "note": "metric-compatible OFL faces did not restore bold caption metrics"
     }
   },
-  "diagnosis": "At the correctly matched 4.9s frame, grid/card/video structure is close, but caption glyph metrics and clipping differ strongly (caption-region mean absolute difference 37.42); video decode color remains a smaller difference",
+  "diagnosis": "At the correctly matched 4.9s frame, grid/card/video structure is close, but caption glyph metrics and clipping differ strongly (caption-region mean absolute difference 37.42). Dynamic caption computed style is correct (700 Helvetica, Arial, sans-serif, 72px), narrowing the gap to Parley family fallback, bold face selection and glyph rasterization",
   "fixed_capability": "Scoped composition scripts now rewrite literal document.getElementById calls along with markup IDs"
 }

@@ -19,8 +19,12 @@ Chrome字体回退不同。卡片区与网格区也有较小的字体/阴影误�
 随后做了两项受控字体实验：把 Helvetica 显式替换为 Arial，指标完全不变；声明 OFL
 授权、度量兼容 Arial 的本地 Arimo Regular/Bold `@font-face` 后 PSNR 为18.70 dB，caption
 区平均差仍为37.40。结果否定了“只是字体名称映射错误”的假设，下一步应直接检查动态
-`.caption-text` 的 computed font-weight/family、字体选面和 Parley 合成粗体路径，而不是
-继续替换字体名称。
+`.caption-text` 的字体选面和 Parley 合成粗体路径，而不是继续替换字体名称。
+
+直接读取动态节点的 `getComputedStyle` 得到 `font-weight:700`、
+`font-family:Helvetica, Arial, sans-serif`、`font-size:72px`，样例文本为
+`We asked what you needed.`。CSS 级联和动态 DOM 样式桥接因此可排除，剩余问题位于
+Parley/Blitz 的字体族实际回退、粗体字面选择和最终文本栅格化。
 
 本阶段保留为负向诊断和通用 `getElementById` 修复。官方通过数仍为 **4/9**，综合完成度
 保持约79%；下一步应固定与 Chrome 一致的无衬线字体度量或改进默认字体选择，并重新
