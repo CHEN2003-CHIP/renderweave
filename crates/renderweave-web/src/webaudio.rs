@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 pub(crate) const SAMPLE_RATE: u32 = 48_000;
+const MAX_CHANNELS: usize = 6;
 const DESTINATION: u64 = 0;
 const GAIN_PARAM: u8 = 0;
 const FREQUENCY_PARAM: u8 = 1;
@@ -11,6 +12,22 @@ const Q_PARAM: u8 = 3;
 const DETUNE_PARAM: u8 = 4;
 const PLAYBACK_RATE_PARAM: u8 = 5;
 const PAN_PARAM: u8 = 6;
+
+type AudioFrame = [f64; MAX_CHANNELS];
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct Connection {
+    output: u8,
+    destination: u64,
+    input: u8,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct IncomingConnection {
+    source: u64,
+    output: u8,
+    input: u8,
+}
 
 #[derive(Clone, Copy, Debug)]
 enum BiquadType {
@@ -202,6 +219,12 @@ enum NodeKind {
     StereoPanner {
         pan: AudioParam,
     },
+    ChannelSplitter {
+        outputs: u8,
+    },
+    ChannelMerger {
+        inputs: u8,
+    },
     MediaElementSource {
         element: i64,
     },
@@ -210,7 +233,7 @@ enum NodeKind {
 #[derive(Clone, Debug)]
 struct Node {
     kind: NodeKind,
-    outputs: BTreeSet<u64>,
+    outputs: BTreeSet<Connection>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -340,6 +363,44 @@ impl WebAudioGraph {
             id,
             Node {
                 kind: NodeKind::MediaElementSource { element },
+                outputs: BTreeSet::new(),
+            },
+        );
+        Some(id)
+    }
+
+    pub(crate) fn create_channel_splitter(&mut self, outputs: u8) -> Option<u64> {
+        if !(1..=u8::try_from(MAX_CHANNELS).ok()?).contains(&outputs)
+            || !self.nodes.contains_key(&DESTINATION)
+            || self.next_node == 0
+        {
+            return None;
+        }
+        let id = self.next_node;
+        self.next_node = self.next_node.checked_add(1)?;
+        self.nodes.insert(
+            id,
+            Node {
+                kind: NodeKind::ChannelSplitter { outputs },
+                outputs: BTreeSet::new(),
+            },
+        );
+        Some(id)
+    }
+
+    pub(crate) fn create_channel_merger(&mut self, inputs: u8) -> Option<u64> {
+        if !(1..=u8::try_from(MAX_CHANNELS).ok()?).contains(&inputs)
+            || !self.nodes.contains_key(&DESTINATION)
+            || self.next_node == 0
+        {
+            return None;
+        }
+        let id = self.next_node;
+        self.next_node = self.next_node.checked_add(1)?;
+        self.nodes.insert(
+            id,
+            Node {
+                kind: NodeKind::ChannelMerger { inputs },
                 outputs: BTreeSet::new(),
             },
         );
@@ -540,15 +601,49 @@ impl WebAudioGraph {
         }
     }
 
+    fn output_count(&self, id: u64) -> usize {
+        match self.nodes.get(&id).map(|node| &node.kind) {
+            Some(NodeKind::ChannelSplitter { outputs }) => usize::from(*outputs),
+            Some(_) => 1,
+            None => 0,
+        }
+    }
+
+    fn input_count(&self, id: u64) -> usize {
+        match self.nodes.get(&id).map(|node| &node.kind) {
+            Some(NodeKind::ChannelMerger { inputs }) => usize::from(*inputs),
+            Some(_) => 1,
+            None => 0,
+        }
+    }
+
+    #[cfg(test)]
     pub(crate) fn connect(&mut self, source: u64, destination: u64) -> bool {
+        self.connect_ports(source, destination, 0, 0)
+    }
+
+    pub(crate) fn connect_ports(
+        &mut self,
+        source: u64,
+        destination: u64,
+        output: u8,
+        input: u8,
+    ) -> bool {
         if source == DESTINATION
             || !self.nodes.contains_key(&source)
             || !self.nodes.contains_key(&destination)
+            || usize::from(output) >= self.output_count(source)
+            || usize::from(input) >= self.input_count(destination)
         {
             return false;
         }
+        let connection = Connection {
+            output,
+            destination,
+            input,
+        };
         let source_node = self.nodes.get(&source).expect("validated source");
-        if source_node.outputs.contains(&destination) {
+        if source_node.outputs.contains(&connection) {
             return true;
         }
         if source == destination {
@@ -567,7 +662,7 @@ impl WebAudioGraph {
             .get_mut(&source)
             .expect("validated source")
             .outputs
-            .insert(destination);
+            .insert(connection);
         true
     }
 
@@ -577,15 +672,30 @@ impl WebAudioGraph {
             .is_some_and(|node| matches!(node.kind, NodeKind::Delay { .. }))
     }
 
-    pub(crate) fn disconnect(&mut self, source: u64, destination: Option<u64>) -> bool {
+    pub(crate) fn disconnect(
+        &mut self,
+        source: u64,
+        destination: Option<u64>,
+        output: Option<u8>,
+        input: Option<u8>,
+    ) -> bool {
+        if output.is_some_and(|output| usize::from(output) >= self.output_count(source))
+            || destination.is_some_and(|destination| {
+                !self.nodes.contains_key(&destination)
+                    || input
+                        .is_some_and(|input| usize::from(input) >= self.input_count(destination))
+            })
+        {
+            return false;
+        }
         let Some(node) = self.nodes.get_mut(&source) else {
             return false;
         };
-        if let Some(destination) = destination {
-            node.outputs.remove(&destination);
-        } else {
-            node.outputs.clear();
-        }
+        node.outputs.retain(|connection| {
+            !(destination.is_none_or(|destination| connection.destination == destination)
+                && output.is_none_or(|output| connection.output == output)
+                && input.is_none_or(|input| connection.input == input))
+        });
         true
     }
 
@@ -599,12 +709,17 @@ impl WebAudioGraph {
             let Some(node) = self.nodes.get(&current) else {
                 continue;
             };
-            if node.outputs.contains(&target) {
+            if node
+                .outputs
+                .iter()
+                .any(|connection| connection.destination == target)
+            {
                 return true;
             }
-            for next in &node.outputs {
-                if !self.is_delay(*next) && visited.insert(*next) {
-                    pending.push(*next);
+            for connection in &node.outputs {
+                if !self.is_delay(connection.destination) && visited.insert(connection.destination)
+                {
+                    pending.push(connection.destination);
                 }
             }
         }
@@ -774,7 +889,7 @@ impl WebAudioGraph {
                 }
                 node.outputs
                     .iter()
-                    .any(|output| self.path_exists(*output, *id))
+                    .any(|connection| self.path_exists(connection.destination, *id))
                     .then_some(*id)
             })
             .collect()
@@ -787,12 +902,17 @@ impl WebAudioGraph {
             let Some(node) = self.nodes.get(&current) else {
                 continue;
             };
-            if current == target || node.outputs.contains(&target) {
+            if current == target
+                || node
+                    .outputs
+                    .iter()
+                    .any(|connection| connection.destination == target)
+            {
                 return true;
             }
-            for next in &node.outputs {
-                if visited.insert(*next) {
-                    pending.push(*next);
+            for connection in &node.outputs {
+                if visited.insert(connection.destination) {
+                    pending.push(connection.destination);
                 }
             }
         }
@@ -803,9 +923,9 @@ impl WebAudioGraph {
         let mut incoming: HashMap<u64, usize> =
             self.nodes.keys().map(|id| (*id, 0_usize)).collect();
         for node in self.nodes.values() {
-            for output in &node.outputs {
-                if !feedback_delays.contains(output) {
-                    *incoming.get_mut(output)? += 1;
+            for connection in &node.outputs {
+                if !feedback_delays.contains(&connection.destination) {
+                    *incoming.get_mut(&connection.destination)? += 1;
                 }
             }
         }
@@ -816,63 +936,145 @@ impl WebAudioGraph {
         let mut ordered = Vec::with_capacity(self.nodes.len());
         while let Some(id) = ready.pop_first() {
             ordered.push(id);
-            for output in &self.nodes.get(&id)?.outputs {
-                if feedback_delays.contains(output) {
+            for connection in &self.nodes.get(&id)?.outputs {
+                if feedback_delays.contains(&connection.destination) {
                     continue;
                 }
-                let count = incoming.get_mut(output)?;
+                let count = incoming.get_mut(&connection.destination)?;
                 *count = count.checked_sub(1)?;
                 if *count == 0 {
-                    ready.insert(*output);
+                    ready.insert(connection.destination);
                 }
             }
         }
         (ordered.len() == self.nodes.len()).then_some(ordered)
     }
 
-    /// Propagates the small set of channel-layout producers through nodes that
-    /// preserve their input layout. Mono paths remain mono until a stereo source,
-    /// media input, or `StereoPanner` produces two channels. This matters because
-    /// the `StereoPanner` equal-power law differs for mono and stereo inputs.
-    fn stereo_outputs(&self) -> BTreeSet<u64> {
-        let mut stereo: BTreeSet<u64> = self
-            .nodes
-            .iter()
-            .filter_map(|(id, node)| {
-                matches!(
-                    node.kind,
-                    NodeKind::BufferSource { ref channels, .. } if channels.len() > 1
-                )
-                .then_some(*id)
-                .or_else(|| matches!(node.kind, NodeKind::StereoPanner { .. }).then_some(*id))
-                // Decoded media inputs currently arrive as interleaved stereo PCM.
-                .or_else(|| matches!(node.kind, NodeKind::MediaElementSource { .. }).then_some(*id))
-            })
-            .collect();
+    /// Computes each node output's channel count. Layout-preserving processors use
+    /// the maximum incoming channel count like Web Audio's "max" mode. The monotone
+    /// fixed point also resolves feedback loops that contain a stereo or multichannel
+    /// producer.
+    fn output_channel_counts(&self) -> Vec<usize> {
+        let max_id = usize::try_from(self.next_node).unwrap_or(self.nodes.len().saturating_add(1));
+        let mut counts = vec![1_usize; max_id];
+        for (id, node) in &self.nodes {
+            let Some(slot) = counts.get_mut(usize::try_from(*id).unwrap_or(max_id)) else {
+                continue;
+            };
+            *slot = match &node.kind {
+                NodeKind::BufferSource { channels, .. } => channels.len().clamp(1, 2),
+                NodeKind::StereoPanner { .. }
+                | NodeKind::MediaElementSource { .. }
+                | NodeKind::Destination => 2,
+                NodeKind::ChannelMerger { inputs } => usize::from(*inputs),
+                _ => 1,
+            };
+        }
         loop {
-            let previous = stereo.len();
-            let current = stereo.clone();
-            for source in current {
-                let Some(node) = self.nodes.get(&source) else {
+            let mut changed = false;
+            for (id, node) in &self.nodes {
+                if !matches!(
+                    node.kind,
+                    NodeKind::Gain { .. } | NodeKind::Delay { .. } | NodeKind::Biquad { .. }
+                ) {
                     continue;
-                };
-                for output in &node.outputs {
-                    if self.nodes.get(output).is_some_and(|node| {
-                        matches!(
-                            node.kind,
-                            NodeKind::Gain { .. }
-                                | NodeKind::Delay { .. }
-                                | NodeKind::Biquad { .. }
-                        )
-                    }) {
-                        stereo.insert(*output);
+                }
+                let mut wanted = 1_usize;
+                for (source, source_node) in &self.nodes {
+                    for connection in &source_node.outputs {
+                        if connection.destination != *id {
+                            continue;
+                        }
+                        wanted = wanted.max(self.source_output_channels(
+                            *source,
+                            connection.output,
+                            &counts,
+                        ));
                     }
                 }
+                let slot = usize::try_from(*id).unwrap_or(max_id);
+                if slot < counts.len() && counts[slot] < wanted {
+                    counts[slot] = wanted;
+                    changed = true;
+                }
             }
-            if stereo.len() == previous {
-                return stereo;
+            if !changed {
+                return counts;
             }
         }
+    }
+
+    fn source_output_channels(&self, source: u64, _output: u8, counts: &[usize]) -> usize {
+        if self
+            .nodes
+            .get(&source)
+            .is_some_and(|node| matches!(node.kind, NodeKind::ChannelSplitter { .. }))
+        {
+            1
+        } else {
+            usize::try_from(source)
+                .ok()
+                .and_then(|slot| counts.get(slot).copied())
+                .unwrap_or(1)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn connection_frame(
+        &self,
+        connection: IncomingConnection,
+        values: &[AudioFrame],
+        splitter_values: &HashMap<u64, AudioFrame>,
+        channel_counts: &[usize],
+    ) -> (AudioFrame, usize) {
+        let slot = usize::try_from(connection.source).unwrap_or(usize::MAX);
+        if self
+            .nodes
+            .get(&connection.source)
+            .is_some_and(|node| matches!(node.kind, NodeKind::ChannelSplitter { .. }))
+        {
+            let mut frame = [0.0_f64; MAX_CHANNELS];
+            frame[0] = splitter_values
+                .get(&connection.source)
+                .and_then(|ports| ports.get(usize::from(connection.output)))
+                .copied()
+                .unwrap_or(0.0);
+            return (frame, 1);
+        }
+        (
+            values.get(slot).copied().unwrap_or([0.0; MAX_CHANNELS]),
+            channel_counts.get(slot).copied().unwrap_or(1),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mixed_input(
+        &self,
+        node: u64,
+        input: Option<u8>,
+        target_channels: usize,
+        interpretation: ChannelInterpretation,
+        incoming: &HashMap<u64, Vec<IncomingConnection>>,
+        values: &[AudioFrame],
+        splitter_values: &HashMap<u64, AudioFrame>,
+        channel_counts: &[usize],
+    ) -> AudioFrame {
+        let mut mixed = [0.0_f64; MAX_CHANNELS];
+        for connection in incoming.get(&node).into_iter().flatten() {
+            if input.is_some_and(|input| connection.input != input) {
+                continue;
+            }
+            let (source, source_channels) =
+                self.connection_frame(*connection, values, splitter_values, channel_counts);
+            mix_into(
+                &mut mixed,
+                &source,
+                source_channels,
+                target_channels,
+                interpretation,
+            );
+        }
+        mixed
     }
 
     /// Renders interleaved stereo PCM at 48 kHz. Empty output means the graph has no
@@ -912,6 +1114,8 @@ impl WebAudioGraph {
             | NodeKind::Delay { .. }
             | NodeKind::Biquad { .. }
             | NodeKind::StereoPanner { .. }
+            | NodeKind::ChannelSplitter { .. }
+            | NodeKind::ChannelMerger { .. }
             | NodeKind::Destination => false,
             NodeKind::MediaElementSource { .. } => true,
         });
@@ -922,17 +1126,21 @@ impl WebAudioGraph {
         let ordered = self
             .topological_order(&feedback_delays)
             .ok_or_else(|| "Web Audio graph contains a cycle".to_owned())?;
-        let mut incoming: HashMap<u64, Vec<u64>> =
+        let mut incoming: HashMap<u64, Vec<IncomingConnection>> =
             self.nodes.keys().map(|id| (*id, Vec::new())).collect();
         for (source, node) in &self.nodes {
-            for output in &node.outputs {
+            for connection in &node.outputs {
                 incoming
-                    .get_mut(output)
+                    .get_mut(&connection.destination)
                     .ok_or_else(|| "Web Audio connection has no destination".to_owned())?
-                    .push(*source);
+                    .push(IncomingConnection {
+                        source: *source,
+                        output: connection.output,
+                        input: connection.input,
+                    });
             }
         }
-        let stereo_outputs = self.stereo_outputs();
+        let channel_counts = self.output_channel_counts();
         let max_id = usize::try_from(self.next_node).map_err(|_| "Web Audio node id overflow")?;
         let samples = (seconds * f64::from(SAMPLE_RATE)).round();
         if !samples.is_finite() || samples <= 0.0 || samples > 2_147_483_648.0 {
@@ -944,7 +1152,7 @@ impl WebAudioGraph {
         let mut buffer_positions = vec![0.0_f64; max_id];
         let mut buffer_consumed = vec![0.0_f64; max_id];
         let mut buffer_started = vec![false; max_id];
-        let mut delay_lines = HashMap::<u64, VecDeque<[f64; 2]>>::new();
+        let mut delay_lines = HashMap::<u64, VecDeque<AudioFrame>>::new();
         for (id, node) in &self.nodes {
             if let NodeKind::Delay {
                 max_delay_seconds, ..
@@ -952,11 +1160,17 @@ impl WebAudioGraph {
             {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let capacity = (max_delay_seconds * f64::from(SAMPLE_RATE)).ceil() as usize + 2;
-                delay_lines.insert(*id, VecDeque::from(vec![[0.0; 2]; capacity]));
+                delay_lines.insert(*id, VecDeque::from(vec![[0.0; MAX_CHANNELS]; capacity]));
             }
         }
-        let mut biquad_states = HashMap::<u64, [[f64; 2]; 2]>::new();
-        let mut values = vec![[0.0_f64; 2]; max_id];
+        let mut biquad_states = HashMap::<u64, [[f64; 2]; MAX_CHANNELS]>::new();
+        let mut values = vec![[0.0_f64; MAX_CHANNELS]; max_id];
+        let mut splitter_values = HashMap::<u64, AudioFrame>::new();
+        for (id, node) in &self.nodes {
+            if matches!(node.kind, NodeKind::ChannelSplitter { .. }) {
+                splitter_values.insert(*id, [0.0; MAX_CHANNELS]);
+            }
+        }
         let mut output = Vec::with_capacity(sample_count.saturating_mul(2));
         for index in 0..sample_count {
             #[allow(clippy::cast_precision_loss)]
@@ -985,50 +1199,57 @@ impl WebAudioGraph {
                 }
                 #[allow(clippy::cast_possible_truncation)]
                 let slot = id as usize;
-                let sample = match self.nodes.get(&id).expect("ordered node").kind {
-                    NodeKind::Destination => {
-                        let mut sum = [0.0_f64; 2];
-                        for source in &incoming[&id] {
-                            #[allow(clippy::cast_possible_truncation)]
-                            let source = *source as usize;
-                            sum[0] += values[source][0];
-                            sum[1] += values[source][1];
-                        }
-                        sum
-                    }
-                    NodeKind::Gain { ref gain } => {
-                        let mut sum = [0.0_f64; 2];
-                        for source in &incoming[&id] {
-                            #[allow(clippy::cast_possible_truncation)]
-                            let source = *source as usize;
-                            sum[0] += values[source][0];
-                            sum[1] += values[source][1];
-                        }
+                let sample = match &self.nodes.get(&id).expect("ordered node").kind {
+                    NodeKind::Destination => self.mixed_input(
+                        id,
+                        None,
+                        2,
+                        ChannelInterpretation::Speakers,
+                        &incoming,
+                        &values,
+                        &splitter_values,
+                        &channel_counts,
+                    ),
+                    NodeKind::Gain { gain } => {
+                        let channels = channel_counts[slot];
+                        let mut frame = self.mixed_input(
+                            id,
+                            None,
+                            channels,
+                            ChannelInterpretation::Speakers,
+                            &incoming,
+                            &values,
+                            &splitter_values,
+                            &channel_counts,
+                        );
                         let gain = gain.value_at(time);
-                        [sum[0] * gain, sum[1] * gain]
+                        for sample in frame.iter_mut().take(channels) {
+                            *sample *= gain;
+                        }
+                        frame
                     }
                     NodeKind::ConstantSource {
-                        ref offset,
+                        offset,
                         start,
                         stop,
                     } => {
-                        if start.is_some_and(|start| time >= start && time < stop) {
-                            let value = offset.value_at(time);
-                            [value, value]
-                        } else {
-                            [0.0, 0.0]
+                        let mut frame = [0.0_f64; MAX_CHANNELS];
+                        if start.is_some_and(|start| time >= start && time < *stop) {
+                            frame[0] = offset.value_at(time);
                         }
+                        frame
                     }
                     NodeKind::Oscillator {
                         wave,
-                        ref frequency,
+                        frequency,
                         start,
                         stop,
                     } => {
-                        if start.is_some_and(|start| time >= start && time < stop) {
+                        let mut frame = [0.0_f64; MAX_CHANNELS];
+                        if start.is_some_and(|start| time >= start && time < *stop) {
                             let phase = phases[slot];
                             let normalized = phase / std::f64::consts::TAU;
-                            let value = match wave {
+                            frame[0] = match wave {
                                 Wave::Sine => phase.sin(),
                                 Wave::Square => {
                                     if phase.sin() >= 0.0 {
@@ -1046,15 +1267,13 @@ impl WebAudioGraph {
                                 + std::f64::consts::TAU * frequency.value_at(time)
                                     / f64::from(SAMPLE_RATE))
                                 % std::f64::consts::TAU;
-                            [value, value]
-                        } else {
-                            [0.0, 0.0]
                         }
+                        frame
                     }
                     NodeKind::BufferSource {
-                        ref channels,
+                        channels,
                         sample_rate,
-                        ref playback_rate,
+                        playback_rate,
                         start,
                         stop,
                         offset_seconds,
@@ -1063,10 +1282,11 @@ impl WebAudioGraph {
                         loop_start_seconds,
                         loop_end_seconds,
                     } => {
-                        let active = start.is_some_and(|start| time >= start && time < stop)
+                        let active = start.is_some_and(|start| time >= start && time < *stop)
                             && duration_seconds
                                 .is_none_or(|duration| buffer_consumed[slot] < duration)
                             && !channels.is_empty();
+                        let mut frame = [0.0_f64; MAX_CHANNELS];
                         if active {
                             if !buffer_started[slot] {
                                 buffer_positions[slot] = offset_seconds * sample_rate;
@@ -1077,7 +1297,7 @@ impl WebAudioGraph {
                             let mut start_frame =
                                 loop_start_seconds.clamp(0.0, length_seconds) * sample_rate;
                             let mut end_frame = if loop_end_seconds > loop_start_seconds
-                                && loop_end_seconds <= length_seconds
+                                && *loop_end_seconds <= length_seconds
                             {
                                 loop_end_seconds * sample_rate
                             } else {
@@ -1088,86 +1308,83 @@ impl WebAudioGraph {
                                 end_frame = length as f64;
                             }
                             let mut position = buffer_positions[slot];
-                            if looped && position >= end_frame {
+                            if *looped && position >= end_frame {
                                 position = start_frame
                                     + (position - end_frame) % (end_frame - start_frame);
                             }
-                            let result = if (0.0..length as f64).contains(&position) {
+                            if (0.0..length as f64).contains(&position) {
                                 let base = position.floor();
                                 let fraction = position - base;
-                                let next = if looped && base + 1.0 >= end_frame {
+                                let next = if *looped && base + 1.0 >= end_frame {
                                     start_frame.floor()
                                 } else {
                                     base + 1.0
                                 };
-                                let sample_channel = |channel: usize| {
+                                for (channel, samples) in channels.iter().enumerate() {
                                     let read = |frame: f64| {
                                         usize::try_from(frame as u64)
                                             .ok()
-                                            .and_then(|index| channels[channel].get(index))
+                                            .and_then(|index| samples.get(index))
                                             .copied()
                                             .unwrap_or(0.0)
                                     };
                                     let first = read(base);
-                                    first + (read(next) - first) * fraction
-                                };
-                                let left = sample_channel(0);
-                                let right = if channels.len() == 1 {
-                                    left
-                                } else {
-                                    sample_channel(1)
-                                };
-                                [left, right]
-                            } else {
-                                [0.0, 0.0]
-                            };
+                                    frame[channel] = first + (read(next) - first) * fraction;
+                                }
+                            }
                             buffer_positions[slot] = position
                                 + playback_rate.value_at(time) * sample_rate
                                     / f64::from(SAMPLE_RATE);
                             buffer_consumed[slot] += 1.0 / f64::from(SAMPLE_RATE);
-                            result
-                        } else {
-                            [0.0, 0.0]
                         }
+                        frame
                     }
                     NodeKind::Delay {
-                        ref delay_time,
+                        delay_time,
                         max_delay_seconds,
                     } => {
-                        let mut input = [0.0_f64; 2];
-                        for source in &incoming[&id] {
-                            #[allow(clippy::cast_possible_truncation)]
-                            let source = *source as usize;
-                            input[0] += values[source][0];
-                            input[1] += values[source][1];
-                        }
+                        let channels = channel_counts[slot];
+                        let input = self.mixed_input(
+                            id,
+                            None,
+                            channels,
+                            ChannelInterpretation::Speakers,
+                            &incoming,
+                            &values,
+                            &splitter_values,
+                            &channel_counts,
+                        );
                         let history = delay_lines.get_mut(&id).expect("initialized delay");
                         history.push_front(input);
                         history.pop_back();
-                        delayed_sample(history, delay_time, max_delay_seconds, time, false)
+                        delayed_sample(history, delay_time, *max_delay_seconds, time, false)
                     }
                     NodeKind::Biquad {
                         filter_type,
-                        ref frequency,
-                        ref q,
-                        ref detune,
+                        frequency,
+                        q,
+                        detune,
                     } => {
-                        let mut input = [0.0_f64; 2];
-                        for source in &incoming[&id] {
-                            #[allow(clippy::cast_possible_truncation)]
-                            let source = *source as usize;
-                            input[0] += values[source][0];
-                            input[1] += values[source][1];
-                        }
+                        let channels = channel_counts[slot];
+                        let input = self.mixed_input(
+                            id,
+                            None,
+                            channels,
+                            ChannelInterpretation::Speakers,
+                            &incoming,
+                            &values,
+                            &splitter_values,
+                            &channel_counts,
+                        );
                         let coefficients = biquad_coefficients(
-                            filter_type,
+                            *filter_type,
                             frequency.value_at(time),
                             q.value_at(time),
                             detune.value_at(time),
                         );
-                        let states = biquad_states.entry(id).or_insert([[0.0; 2]; 2]);
-                        let mut filtered = [0.0_f64; 2];
-                        for channel in 0..2 {
+                        let states = biquad_states.entry(id).or_insert([[0.0; 2]; MAX_CHANNELS]);
+                        let mut filtered = [0.0_f64; MAX_CHANNELS];
+                        for channel in 0..channels {
                             let state = &mut states[channel];
                             let output = coefficients[0] * input[channel] + state[0];
                             state[0] = coefficients[1] * input[channel] - coefficients[3] * output
@@ -1177,54 +1394,132 @@ impl WebAudioGraph {
                         }
                         filtered
                     }
-                    NodeKind::StereoPanner { ref pan } => {
-                        let mut input = [0.0_f64; 2];
-                        for source in &incoming[&id] {
-                            #[allow(clippy::cast_possible_truncation)]
-                            let source = *source as usize;
-                            input[0] += values[source][0];
-                            input[1] += values[source][1];
-                        }
-                        let pan = pan.value_at(time).clamp(-1.0, 1.0);
-                        let stereo_input = incoming[&id]
+                    NodeKind::StereoPanner { pan } => {
+                        let input_channels = incoming[&id]
                             .iter()
-                            .any(|source| stereo_outputs.contains(source));
-                        if stereo_input {
+                            .map(|connection| {
+                                self.connection_frame(
+                                    *connection,
+                                    &values,
+                                    &splitter_values,
+                                    &channel_counts,
+                                )
+                                .1
+                            })
+                            .max()
+                            .unwrap_or(1)
+                            .min(2);
+                        let input = self.mixed_input(
+                            id,
+                            None,
+                            input_channels,
+                            ChannelInterpretation::Speakers,
+                            &incoming,
+                            &values,
+                            &splitter_values,
+                            &channel_counts,
+                        );
+                        let pan = pan.value_at(time).clamp(-1.0, 1.0);
+                        if input_channels == 2 {
                             let x = if pan <= 0.0 { pan + 1.0 } else { pan };
                             let angle = x * std::f64::consts::FRAC_PI_2;
                             let gain_left = angle.cos();
                             let gain_right = angle.sin();
                             if pan <= 0.0 {
-                                [input[0] + input[1] * gain_left, input[1] * gain_right]
+                                [
+                                    input[0] + input[1] * gain_left,
+                                    input[1] * gain_right,
+                                    0.0,
+                                    0.0,
+                                    0.0,
+                                    0.0,
+                                ]
                             } else {
-                                [input[0] * gain_left, input[1] + input[0] * gain_right]
+                                [
+                                    input[0] * gain_left,
+                                    input[1] + input[0] * gain_right,
+                                    0.0,
+                                    0.0,
+                                    0.0,
+                                    0.0,
+                                ]
                             }
                         } else {
                             let angle = (pan + 1.0) * std::f64::consts::FRAC_PI_4;
-                            [input[0] * angle.cos(), input[0] * angle.sin()]
+                            [
+                                input[0] * angle.cos(),
+                                input[0] * angle.sin(),
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ]
                         }
                     }
+                    NodeKind::ChannelSplitter { outputs } => {
+                        let input = self.mixed_input(
+                            id,
+                            None,
+                            usize::from(*outputs),
+                            ChannelInterpretation::Discrete,
+                            &incoming,
+                            &values,
+                            &splitter_values,
+                            &channel_counts,
+                        );
+                        splitter_values.insert(id, input);
+                        [0.0; MAX_CHANNELS]
+                    }
+                    NodeKind::ChannelMerger { inputs } => {
+                        let mut merged = [0.0_f64; MAX_CHANNELS];
+                        for (input, merged_channel) in
+                            merged.iter_mut().take(usize::from(*inputs)).enumerate()
+                        {
+                            #[allow(clippy::cast_possible_truncation)]
+                            let mono = self.mixed_input(
+                                id,
+                                Some(input as u8),
+                                1,
+                                ChannelInterpretation::Speakers,
+                                &incoming,
+                                &values,
+                                &splitter_values,
+                                &channel_counts,
+                            );
+                            *merged_channel = mono[0];
+                        }
+                        merged
+                    }
                     NodeKind::MediaElementSource { element } => inputs
-                        .get(&element)
+                        .get(element)
                         .and_then(|samples| {
                             let offset = index.checked_mul(2)?;
                             Some([
                                 f64::from(*samples.get(offset)?),
                                 f64::from(*samples.get(offset + 1)?),
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
                             ])
                         })
-                        .unwrap_or([0.0, 0.0]),
+                        .unwrap_or([0.0; MAX_CHANNELS]),
                 };
                 values[slot] = sample;
             }
             for &id in &feedback_delays {
-                let mut input = [0.0_f64; 2];
-                for source in &incoming[&id] {
-                    #[allow(clippy::cast_possible_truncation)]
-                    let source = *source as usize;
-                    input[0] += values[source][0];
-                    input[1] += values[source][1];
-                }
+                #[allow(clippy::cast_possible_truncation)]
+                let slot = id as usize;
+                let input = self.mixed_input(
+                    id,
+                    None,
+                    channel_counts[slot],
+                    ChannelInterpretation::Speakers,
+                    &incoming,
+                    &values,
+                    &splitter_values,
+                    &channel_counts,
+                );
                 let history = delay_lines.get_mut(&id).expect("initialized delay");
                 history.push_front(input);
                 history.pop_back();
@@ -1239,17 +1534,82 @@ impl WebAudioGraph {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+enum ChannelInterpretation {
+    Speakers,
+    Discrete,
+}
+
+fn mix_into(
+    target: &mut AudioFrame,
+    source: &AudioFrame,
+    source_channels: usize,
+    target_channels: usize,
+    interpretation: ChannelInterpretation,
+) {
+    let direct = |target: &mut AudioFrame| {
+        for channel in 0..source_channels.min(target_channels) {
+            target[channel] += source[channel];
+        }
+    };
+    if source_channels == target_channels
+        || matches!(interpretation, ChannelInterpretation::Discrete)
+    {
+        direct(target);
+        return;
+    }
+    let root_half = std::f64::consts::FRAC_1_SQRT_2;
+    match (source_channels, target_channels) {
+        (1, 2 | 4) => {
+            target[0] += source[0];
+            target[1] += source[0];
+        }
+        (1, 6) => target[2] += source[0],
+        (2, 4 | 6) => {
+            target[0] += source[0];
+            target[1] += source[1];
+        }
+        (4, 6) => {
+            target[0] += source[0];
+            target[1] += source[1];
+            target[4] += source[2];
+            target[5] += source[3];
+        }
+        (2, 1) => target[0] += 0.5 * (source[0] + source[1]),
+        (4, 1) => target[0] += 0.25 * (source[0] + source[1] + source[2] + source[3]),
+        (6, 1) => {
+            target[0] +=
+                root_half * (source[0] + source[1]) + source[2] + 0.5 * (source[4] + source[5]);
+        }
+        (4, 2) => {
+            target[0] += 0.5 * (source[0] + source[2]);
+            target[1] += 0.5 * (source[1] + source[3]);
+        }
+        (6, 2) => {
+            target[0] += source[0] + root_half * (source[2] + source[4]);
+            target[1] += source[1] + root_half * (source[2] + source[5]);
+        }
+        (6, 4) => {
+            target[0] += source[0] + root_half * source[2];
+            target[1] += source[1] + root_half * source[2];
+            target[2] += source[4];
+            target[3] += source[5];
+        }
+        _ => direct(target),
+    }
+}
+
 /// Reads a fractional delay line. A recurrence boundary is read before its
 /// current input is stored and has a minimum latency of one sample; this is what
 /// makes `DelayNode` feedback defined while a zero-delay feedback cycle remains
 /// an algebraic loop.
 fn delayed_sample(
-    history: &VecDeque<[f64; 2]>,
+    history: &VecDeque<AudioFrame>,
     delay_time: &AudioParam,
     max_delay_seconds: f64,
     time: f64,
     recurrence_boundary: bool,
-) -> [f64; 2] {
+) -> AudioFrame {
     let delay_seconds = delay_time.value_at(time).clamp(0.0, max_delay_seconds);
     let minimum_frames = if recurrence_boundary { 1.0 } else { 0.0 };
     let frames = (delay_seconds * f64::from(SAMPLE_RATE)).max(minimum_frames);
@@ -1261,12 +1621,12 @@ fn delayed_sample(
     } else {
         (base, base + 1)
     };
-    let first = history.get(first_index).copied().unwrap_or([0.0; 2]);
+    let first = history
+        .get(first_index)
+        .copied()
+        .unwrap_or([0.0; MAX_CHANNELS]);
     let next = history.get(next_index).copied().unwrap_or(first);
-    [
-        first[0] + (next[0] - first[0]) * fraction,
-        first[1] + (next[1] - first[1]) * fraction,
-    ]
+    std::array::from_fn(|channel| first[channel] + (next[channel] - first[channel]) * fraction)
 }
 
 fn biquad_coefficients(filter_type: BiquadType, frequency: f64, q: f64, detune: f64) -> [f64; 5] {
@@ -1439,6 +1799,103 @@ mod tests {
             assert!((right - angle.sin()).abs() < 1e-7, "frame {frame}");
             assert!((left * left + right * right - 1.0).abs() < 1e-7);
         }
+    }
+
+    #[test]
+    fn channel_splitter_exposes_independent_discrete_output_ports() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(source, 2, 1, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(source, 0, &[0.8]));
+        assert!(graph.set_buffer_channel(source, 1, &[0.4]));
+        assert!(graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let splitter = graph.create_channel_splitter(4).unwrap();
+        let merger = graph.create_channel_merger(2).unwrap();
+        let left_gain = graph.create_node(1).unwrap();
+        let right_gain = graph.create_node(1).unwrap();
+        assert!(graph.set_param_value(left_gain, 0, 0.5));
+        assert!(graph.set_param_value(right_gain, 0, 2.0));
+        assert!(graph.connect(source, splitter));
+        assert!(graph.connect_ports(splitter, left_gain, 0, 0));
+        assert!(graph.connect_ports(splitter, right_gain, 1, 0));
+        assert!(graph.connect_ports(left_gain, merger, 0, 0));
+        assert!(graph.connect_ports(right_gain, merger, 0, 1));
+        assert!(graph.connect(merger, 0));
+
+        let rendered = graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert!((f64::from(rendered[0]) - 0.4).abs() < 1e-7);
+        assert!((f64::from(rendered[1]) - 0.8).abs() < 1e-7);
+    }
+
+    #[test]
+    fn channel_merger_routes_input_ports_and_downmixes_each_to_mono() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let merger = graph.create_channel_merger(4).unwrap();
+        for (port, amplitude) in [(2, 0.8), (0, 0.4), (1, 0.2)] {
+            let source = graph.create_node(2).unwrap();
+            assert!(graph.set_param_value(source, 2, amplitude));
+            assert!(graph.start_node(source, Some(0.0)));
+            assert!(graph.connect_ports(source, merger, 0, port));
+        }
+        let stereo = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(stereo, 2, 1, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(stereo, 0, &[0.6]));
+        assert!(graph.set_buffer_channel(stereo, 1, &[0.2]));
+        assert!(graph.start_buffer(stereo, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        assert!(graph.connect_ports(stereo, merger, 0, 3));
+        assert!(graph.connect(merger, 0));
+
+        let rendered = graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert!((f64::from(rendered[0]) - 0.6).abs() < 1e-7);
+        assert!((f64::from(rendered[1]) - 0.3).abs() < 1e-7);
+    }
+
+    #[test]
+    fn six_channel_audio_survives_gain_and_delay_then_downmixes_to_stereo() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let merger = graph.create_channel_merger(6).unwrap();
+        for port in 0..6 {
+            let source = graph.create_node(2).unwrap();
+            assert!(graph.set_param_value(source, 2, 0.1 * f64::from(port + 1)));
+            assert!(graph.start_node(source, Some(0.0)));
+            assert!(graph.connect_ports(source, merger, 0, u8::try_from(port).unwrap()));
+        }
+        let mono = graph.create_node(2).unwrap();
+        assert!(graph.set_param_value(mono, 2, 0.2));
+        assert!(graph.start_node(mono, Some(0.0)));
+        let gain = graph.create_node(1).unwrap();
+        let delay = graph.create_delay(0.01).unwrap();
+        assert!(graph.set_param_value(gain, 0, 0.5));
+        assert!(graph.connect(merger, gain));
+        assert!(graph.connect(mono, gain));
+        assert!(graph.connect(gain, delay));
+        assert!(graph.connect(delay, 0));
+
+        let rendered = graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        let root_half = std::f64::consts::FRAC_1_SQRT_2;
+        let expected_left = 0.05 + root_half * (0.25 + 0.25);
+        let expected_right = 0.1 + root_half * (0.25 + 0.3);
+        assert!((f64::from(rendered[0]) - expected_left).abs() < 1e-7);
+        assert!((f64::from(rendered[1]) - expected_right).abs() < 1e-7);
+    }
+
+    #[test]
+    fn channel_routing_rejects_out_of_range_ports_and_filters_disconnect() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let splitter = graph.create_channel_splitter(3).unwrap();
+        let merger = graph.create_channel_merger(2).unwrap();
+        assert!(graph.create_channel_splitter(0).is_none());
+        assert!(graph.create_channel_merger(7).is_none());
+        assert!(!graph.connect_ports(splitter, merger, 3, 0));
+        assert!(!graph.connect_ports(splitter, merger, 1, 2));
+        assert!(graph.connect_ports(splitter, merger, 1, 1));
+        assert!(graph.connect_ports(splitter, merger, 1, 1));
+        assert!(graph.disconnect(splitter, Some(merger), Some(1), Some(1)));
+        assert!(!graph.disconnect(splitter, Some(merger), Some(3), None));
     }
 
     #[test]

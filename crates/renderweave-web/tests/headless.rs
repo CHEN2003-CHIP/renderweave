@@ -3597,6 +3597,20 @@ fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
         if (!(panner instanceof StereoPannerNode) || panner.pan.value !== 0) throw new Error('StereoPannerNode creation drifted');
         panner.pan.value = -0.25;
         if (Math.abs(panner.pan.value + 0.25) > 1e-7) throw new Error('StereoPanner pan AudioParam drifted');
+        const splitter = context.createChannelSplitter(), merger = context.createChannelMerger();
+        if (!(splitter instanceof ChannelSplitterNode) || splitter.numberOfInputs !== 1 || splitter.numberOfOutputs !== 6) throw new Error('ChannelSplitterNode defaults drifted');
+        if (!(merger instanceof ChannelMergerNode) || merger.numberOfInputs !== 6 || merger.numberOfOutputs !== 1) throw new Error('ChannelMergerNode defaults drifted');
+        const portGain = context.createGain();
+        splitter.connect(portGain, 2, 0);
+        portGain.connect(merger, 0, 5);
+        let invalidPortRejected = false;
+        try { splitter.connect(portGain, 6, 0); } catch (error) { invalidPortRejected = true; }
+        if (!invalidPortRejected) throw new Error('out-of-range Web Audio output port was accepted');
+        splitter.disconnect(portGain, 2, 0);
+        splitter.connect(portGain, 2, 0);
+        let invalidDisconnectRejected = false;
+        try { splitter.disconnect(portGain, 7, 0); } catch (error) { invalidDisconnectRejected = true; }
+        if (!invalidDisconnectRejected) throw new Error('out-of-range Web Audio disconnect port was accepted');
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         oscillator.type = 'triangle';

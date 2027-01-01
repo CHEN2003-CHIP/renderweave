@@ -2416,13 +2416,26 @@ class __RWAudioNode {
         this.context = context;
         this.__nodeId = nodeId;
     }
-    connect(destination) {
-        if (!destination || typeof destination.__nodeId !== 'number' || !__rw_webaudio_connect(this.__nodeId, destination.__nodeId)) throw new TypeError('cannot connect Web Audio nodes');
+    connect(destination, output = 0, input = 0) {
+        output = Number(output); input = Number(input);
+        if (!Number.isInteger(output) || output < 0 || !Number.isInteger(input) || input < 0) throw new RangeError('Web Audio port index is invalid');
+        if (!destination || typeof destination.__nodeId !== 'number' || !__rw_webaudio_connect(this.__nodeId, destination.__nodeId, output, input)) throw new TypeError('cannot connect Web Audio nodes');
         return destination;
     }
-    disconnect(destination) {
-        const id = destination && typeof destination.__nodeId === 'number' ? destination.__nodeId : -1;
-        if (!__rw_webaudio_disconnect(this.__nodeId, id)) throw new TypeError('cannot disconnect Web Audio node');
+    disconnect(destination, output, input) {
+        let id = -1, outputIndex = -1, inputIndex = -1;
+        if (typeof destination === 'number') {
+            outputIndex = Number(destination);
+        } else if (destination !== undefined) {
+            if (!destination || typeof destination.__nodeId !== 'number') throw new TypeError('disconnect destination is invalid');
+            id = destination.__nodeId;
+            if (output !== undefined) outputIndex = Number(output);
+            if (input !== undefined) inputIndex = Number(input);
+        } else if (output !== undefined || input !== undefined) {
+            throw new TypeError('disconnect port requires a node or output index');
+        }
+        if (!Number.isInteger(outputIndex) || outputIndex < -1 || !Number.isInteger(inputIndex) || inputIndex < -1) throw new RangeError('Web Audio port index is invalid');
+        if (!__rw_webaudio_disconnect(this.__nodeId, id, outputIndex, inputIndex)) throw new TypeError('cannot disconnect Web Audio node');
     }
 }
 
@@ -2554,6 +2567,22 @@ class __RWStereoPannerNode extends __RWAudioNode {
     }
 }
 
+class __RWChannelSplitterNode extends __RWAudioNode {
+    constructor(context, nodeId, numberOfOutputs) {
+        super(context, nodeId);
+        this.numberOfInputs = 1;
+        this.numberOfOutputs = numberOfOutputs;
+    }
+}
+
+class __RWChannelMergerNode extends __RWAudioNode {
+    constructor(context, nodeId, numberOfInputs) {
+        super(context, nodeId);
+        this.numberOfInputs = numberOfInputs;
+        this.numberOfOutputs = 1;
+    }
+}
+
 class __RWBiquadFilterNode extends __RWAudioNode {
     constructor(context, nodeId) {
         super(context, nodeId);
@@ -2618,6 +2647,20 @@ class __RWAudioContext {
         const id = __rw_webaudio_create_node(4);
         if (id < 0) throw new Error('cannot create StereoPannerNode');
         return new __RWStereoPannerNode(this, id);
+    }
+    createChannelSplitter(numberOfOutputs = 6) {
+        numberOfOutputs = Number(numberOfOutputs);
+        if (!Number.isInteger(numberOfOutputs) || numberOfOutputs < 1 || numberOfOutputs > 6) throw new RangeError('ChannelSplitterNode supports 1..6 outputs');
+        const id = __rw_webaudio_create_channel_splitter(numberOfOutputs);
+        if (id < 0) throw new Error('cannot create ChannelSplitterNode');
+        return new __RWChannelSplitterNode(this, id, numberOfOutputs);
+    }
+    createChannelMerger(numberOfInputs = 6) {
+        numberOfInputs = Number(numberOfInputs);
+        if (!Number.isInteger(numberOfInputs) || numberOfInputs < 1 || numberOfInputs > 6) throw new RangeError('ChannelMergerNode supports 1..6 inputs');
+        const id = __rw_webaudio_create_channel_merger(numberOfInputs);
+        if (id < 0) throw new Error('cannot create ChannelMergerNode');
+        return new __RWChannelMergerNode(this, id, numberOfInputs);
     }
     createBiquadFilter() {
         const id = __rw_webaudio_create_node(5);
@@ -2852,6 +2895,8 @@ globalThis.AudioBuffer = __RWAudioBuffer;
 globalThis.AudioBufferSourceNode = __RWAudioBufferSourceNode;
 globalThis.DelayNode = __RWDelayNode;
 globalThis.StereoPannerNode = __RWStereoPannerNode;
+globalThis.ChannelSplitterNode = __RWChannelSplitterNode;
+globalThis.ChannelMergerNode = __RWChannelMergerNode;
 globalThis.BiquadFilterNode = __RWBiquadFilterNode;
 globalThis.MediaElementAudioSourceNode = __RWMediaElementAudioSourceNode;
 globalThis.AudioContext = __RWAudioContext;

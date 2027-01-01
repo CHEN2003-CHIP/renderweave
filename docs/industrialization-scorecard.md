@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 81%** as of
+The management estimate toward the full stated objective is **about 82%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -319,7 +319,24 @@ power measured 0.079944 versus 0.080007. Exact PCM tests cover all five stereo b
 mono pan positions and out-of-range clamping; single/two-worker hashes matched. See
 [StereoPannerNode](results/webaudio-stereo-panner.md). This moves the management
 planning estimate from about 80% to **about 81%**, without making a new speed or token
-claim. Splitters/mergers, PannerNode/HRTF and layouts above two channels remain open.
+claim. That stage left multichannel routing open.
+
+Web Audio connections now carry input/output port indices, and the Rust renderer uses
+six-slot frames with topology-derived channel counts. ChannelSplitter and ChannelMerger
+support 1–6 ports; Gain, Delay and Biquad preserve standard layouts, while destination
+and StereoPanner apply W3C mono/stereo/quad/5.1 speaker matrices. A release
+160x90/24-frame fixture passed **20/20** checks. Swapping two stereo buffer tones through
+a default six-output splitter and two gains produced left 1320Hz at 0.159990 against
+0.16 and right 660Hz at 0.199948 against 0.2, with cross-channel residuals below
+0.0000005. Its six-input 5.1 merger downmix measured expected front, center and surround
+amplitudes within tolerance; LFE 550Hz and excluded-channel residuals were at most
+0.000015. Exact PCM cases cover port validation/disconnect, stereo-to-mono merger
+inputs, mono-to-5.1 center upmix, six-channel Gain/Delay preservation and all standard
+downmix matrices. Single/two-worker hashes matched. See
+[channel routing](results/webaudio-channel-routing.md). This moves the management
+planning estimate from about 81% to **about 82%**, without a new speed or token claim.
+Counts above six, configurable channel-layout properties and multi-channel delay memory
+budgeting remain open.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

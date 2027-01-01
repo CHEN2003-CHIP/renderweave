@@ -202,12 +202,20 @@ impl ScriptedWebDocument {
                 "__rw_webaudio_connect",
                 Function::new(
                     context.clone(),
-                    move |source: i64, destination: i64| -> bool {
-                        source >= 0
-                            && destination >= 0
-                            && audio_state
-                                .borrow_mut()
-                                .connect(source.cast_unsigned(), destination.cast_unsigned())
+                    move |source: i64, destination: i64, output: i64, input: i64| -> bool {
+                        if source < 0 || destination < 0 || output < 0 || input < 0 {
+                            return false;
+                        }
+                        let (Ok(output), Ok(input)) = (u8::try_from(output), u8::try_from(input))
+                        else {
+                            return false;
+                        };
+                        audio_state.borrow_mut().connect_ports(
+                            source.cast_unsigned(),
+                            destination.cast_unsigned(),
+                            output,
+                            input,
+                        )
                     },
                 )?,
             )?;
@@ -216,12 +224,32 @@ impl ScriptedWebDocument {
                 "__rw_webaudio_disconnect",
                 Function::new(
                     context.clone(),
-                    move |source: i64, destination: i64| -> bool {
-                        source >= 0
-                            && audio_state.borrow_mut().disconnect(
-                                source.cast_unsigned(),
-                                (destination >= 0).then_some(destination.cast_unsigned()),
-                            )
+                    move |source: i64, destination: i64, output: i64, input: i64| -> bool {
+                        if source < 0 || output < -1 || input < -1 {
+                            return false;
+                        }
+                        let output = if output < 0 {
+                            None
+                        } else {
+                            let Ok(output) = u8::try_from(output) else {
+                                return false;
+                            };
+                            Some(output)
+                        };
+                        let input = if input < 0 {
+                            None
+                        } else {
+                            let Ok(input) = u8::try_from(input) else {
+                                return false;
+                            };
+                            Some(input)
+                        };
+                        audio_state.borrow_mut().disconnect(
+                            source.cast_unsigned(),
+                            (destination >= 0).then_some(destination.cast_unsigned()),
+                            output,
+                            input,
+                        )
                     },
                 )?,
             )?;
@@ -371,6 +399,34 @@ impl ScriptedWebDocument {
                     audio_state
                         .borrow_mut()
                         .create_delay(max_delay)
+                        .and_then(|id| i64::try_from(id).ok())
+                        .unwrap_or(-1)
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_create_channel_splitter",
+                Function::new(context.clone(), move |outputs: i64| -> i64 {
+                    let Ok(outputs) = u8::try_from(outputs) else {
+                        return -1;
+                    };
+                    audio_state
+                        .borrow_mut()
+                        .create_channel_splitter(outputs)
+                        .and_then(|id| i64::try_from(id).ok())
+                        .unwrap_or(-1)
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_create_channel_merger",
+                Function::new(context.clone(), move |inputs: i64| -> i64 {
+                    let Ok(inputs) = u8::try_from(inputs) else {
+                        return -1;
+                    };
+                    audio_state
+                        .borrow_mut()
+                        .create_channel_merger(inputs)
                         .and_then(|id| i64::try_from(id).ok())
                         .unwrap_or(-1)
                 })?,
