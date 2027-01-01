@@ -313,6 +313,8 @@ impl FrameCheckpoints {
             hasher.update(base_dir.to_string_lossy().as_bytes());
         }
         let dependencies = hash_page_dependencies(request.source, request.base_dir, &mut hasher);
+        crate::assets::pin_network_dependencies(request.source, &mut hasher)
+            .map_err(EncodeError::FrameSource)?;
         hasher.update(request.width.to_le_bytes());
         hasher.update(request.height.to_le_bytes());
         hasher.update(request.fps.to_le_bytes());

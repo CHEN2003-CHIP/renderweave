@@ -1,0 +1,144 @@
+{
+  "generated_at": "2027-01-01T03:24:20Z",
+  "schema": "renderweave.network-asset-cache-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "server": {
+    "authority": "127.0.0.1:62740",
+    "requests": 4
+  },
+  "checks": {
+    "cold_fetched_remote_css_and_relative_png": true,
+    "cold_pixel_is_version_one_red": true,
+    "warm_offline_succeeds": true,
+    "warm_offline_artifact_hit": true,
+    "warm_offline_bytes_identical": true,
+    "refresh_pixel_changes_to_green": true,
+    "refresh_invalidates_artifact": true,
+    "refresh_changes_output_hash": true,
+    "refreshed_cache_reusable_offline": true,
+    "offline_v2_artifact_hit": true,
+    "offline_v2_hash_matches_refresh": true,
+    "disallowed_host_rejected": true,
+    "tampered_body_rejected": true
+  },
+  "asset_cache_files": [
+    "4540e55da631bf5a90f71c0b90908001e801c762c2f0a020b8521e725dd5d670.bin",
+    "4540e55da631bf5a90f71c0b90908001e801c762c2f0a020b8521e725dd5d670.sha256",
+    "5469edc2b43076881578ef6065e3fcaab978aca1068c711cdf308d20602aa3f1.bin",
+    "5469edc2b43076881578ef6065e3fcaab978aca1068c711cdf308d20602aa3f1.sha256"
+  ],
+  "runs": {
+    "cold_v1": {
+      "receipt": {
+        "artifact_cache_hit": false,
+        "bytes": 1569,
+        "cache_hits": 0,
+        "cache_misses": 1,
+        "elapsed_ms": 109,
+        "fps": 1,
+        "frames": 1,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-assets\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-assets\\cold-v1.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "d9fb8612ef7272e826a9407d7c463c85b524f89c87ae30cc2b9a3e27808d9f5f",
+      "pixel": [
+        220,
+        39,
+        39
+      ],
+      "external_wall_ms": 203.18349999999998
+    },
+    "warm_v1_offline": {
+      "receipt": {
+        "artifact_cache_hit": true,
+        "bytes": 1569,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "elapsed_ms": 5,
+        "fps": 1,
+        "frames": 1,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-assets\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-assets\\warm-v1-offline.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "d9fb8612ef7272e826a9407d7c463c85b524f89c87ae30cc2b9a3e27808d9f5f",
+      "pixel": [
+        220,
+        39,
+        39
+      ],
+      "external_wall_ms": 84.75959999999999
+    },
+    "refresh_v2": {
+      "receipt": {
+        "artifact_cache_hit": false,
+        "bytes": 1569,
+        "cache_hits": 0,
+        "cache_misses": 1,
+        "elapsed_ms": 89,
+        "fps": 1,
+        "frames": 1,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-assets\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-assets\\refresh-v2.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "b1247f5deec5e5964fbbde8b152122f58fd2992bafeb413fe59e5491534853b0",
+      "pixel": [
+        39,
+        199,
+        79
+      ],
+      "external_wall_ms": 183.15390000000008
+    },
+    "warm_v2_offline": {
+      "receipt": {
+        "artifact_cache_hit": true,
+        "bytes": 1569,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "elapsed_ms": 4,
+        "fps": 1,
+        "frames": 1,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-assets\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-assets\\warm-v2-offline.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "b1247f5deec5e5964fbbde8b152122f58fd2992bafeb413fe59e5491534853b0",
+      "pixel": [
+        39,
+        199,
+        79
+      ],
+      "external_wall_ms": 87.77099999999993
+    }
+  },
+  "denied_error": "error: frame source failed: network resource host is not allowlisted: http://127.0.0.1:62740/theme.css",
+  "tampered_error": "error: frame source failed: cached network resource failed SHA-256 verification: http://127.0.0.1:62740/theme.css",
+  "controls": {
+    "default_policy": "network disabled",
+    "RW_NETWORK_ALLOW": "exact host:port allowlist used by probe",
+    "RW_ASSET_CACHE_DIR": "required pinned body cache",
+    "RW_NETWORK_REFRESH": "explicit per-process refresh; default reuses verified bytes",
+    "redirects": "disabled",
+    "timeout_seconds": 10,
+    "size_limit_bytes": 67108864
+  },
+  "boundary": "Verified remote CSS and a CSS-relative PNG through Blitz NetProvider plus render frame/artifact dependency hashing. Remote scripts, fonts beyond existing provider behavior, HTML media, data/streaming protocols and browser redirects are not claimed."
+}

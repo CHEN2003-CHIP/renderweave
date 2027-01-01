@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 72%** as of
+The management estimate toward the full stated objective is **about 73%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (43%), and production operations (51%). The large remaining
+general browser breadth (44%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -359,6 +359,16 @@ file-directory base URL, base64/percent data decoding, GET-only enforcement and 
 limit. Remote HTTP/HTTPS is rejected. A 208x72 Chrome comparison with an RGBA PNG tile,
 local gradient SVG and percent-encoded data SVG measured 46.620 dB PSNR and 0.188657 mean
 absolute channel difference. See [local CSS assets](results/css-local-assets.md).
+
+Network resources are now available through an explicit pinning policy while remaining
+disabled by default. RW_NETWORK_ALLOW plus RW_ASSET_CACHE_DIR authorize exact/wildcard
+hosts and require SHA-256-verified body storage; RW_NETWORK_REFRESH is the only refresh
+path. Redirects are disabled and bodies are bounded. A release probe fetched remote CSS
+and its relative PNG, reproduced red pixels and artifact hash with the server returning
+503, then refreshed to green pixels and invalidated the old artifact key. All 13/13
+checks passed, including disallowed-host rejection and corrupted-cache rejection.
+Remote scripts, media streams and runtime fetch remain open. See
+[network assets](results/network-asset-cache.md).
 
 Blitz DOM `@font-face` now consumes TTF/OTF, WOFF and WOFF2 from the same local
 provider; enabling `wuff` adds WOFF1/WOFF2 decompression before Parley registration. TTF,

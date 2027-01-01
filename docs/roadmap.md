@@ -449,17 +449,25 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 72% after Web Audio media-element routing.
+  now about 73% after pinned network asset support.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes
   and 33.361 dB with Arial text; data-URL pixels equal the local-file render. Evidence is
   in `docs/results/svg-image.md`; scripted/SMIL SVG animation remains open.
 - Blitz CSS background-image loading is connected to a deterministic local NetProvider.
-  Relative file assets, base64 and percent-encoded data URLs load; HTTP/HTTPS, non-files
-  and files over 64 MiB fail. A release 208x72 page with a translucent PNG tile, local
+  Relative file assets, base64 and percent-encoded data URLs load; HTTP/HTTPS remain
+  disabled by default, non-files fail and local files over 64 MiB fail. A release 208x72 page with a translucent PNG tile, local
   gradient SVG and inline data SVG measured 46.620 dB PSNR versus Chrome, mean absolute
   channel difference 0.188657. Evidence is in `docs/results/css-local-assets.md`.
+- Explicit network assets now use an allowlist plus mandatory pinned cache. Bodies are
+  SHA-256 verified, normal renders never contact the server, refresh is separately
+  gated and redirects are disabled. A release fixture fetched remote CSS plus its
+  relative PNG and passed **13/13** checks: offline server-503 reuse reproduced v1
+  red output and artifact hash; refresh produced green output and invalidated keys;
+  unauthorized hosts and one-byte cache corruption were rejected. Remote scripts,
+  streaming media and runtime fetch remain open. Evidence is in
+  `docs/results/network-asset-cache.md`.
 - Blitz DOM webfonts now load local TTF/OTF, WOFF and WOFF2 and data URLs through the
   same local provider; bundled wuff handles WOFF decompression and CSS descriptors map
   into Parley. TTF, WOFF, WOFF2 and data-URL WOFF2 of one face produced identical Rust
