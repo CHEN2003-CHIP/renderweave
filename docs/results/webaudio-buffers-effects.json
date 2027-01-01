@@ -1,0 +1,93 @@
+{
+  "generated_at": "2027-01-01T02:58:32Z",
+  "schema": "renderweave.webaudio-buffers-effects-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "2.600000",
+    "nb_frames": "26"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "2.600000",
+    "nb_frames": "123"
+  },
+  "format": {
+    "duration": "2.600000",
+    "size": "40097"
+  },
+  "decoded_sample_frames": 124800,
+  "metrics": {
+    "buffer_left_660hz": 0.19992088700532729,
+    "buffer_left_source_528hz": 0.002554091397259682,
+    "buffer_right_1000hz": 0.0998347645994447,
+    "buffer_right_source_800hz": 4.398198133286113e-06,
+    "delay_before_arrival_rms": 0.0,
+    "delay_arrived_440hz": 0.19997904803870356,
+    "lowpass_pass_400hz": 0.1975067897680858,
+    "lowpass_block_4000hz": 0.011951021483242105,
+    "highpass_block_400hz": 0.031517158759626275,
+    "highpass_pass_4000hz": 0.19941746964365872
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "buffer_left_rate_resampled": true,
+    "buffer_left_old_frequency_absent": true,
+    "buffer_right_rate_resampled": true,
+    "buffer_channels_independent": true,
+    "delay_not_early": true,
+    "delay_arrived_with_gain": true,
+    "lowpass_passes_cutoff_below": true,
+    "lowpass_blocks_four_times_cutoff": true,
+    "highpass_attenuates_cutoff_below": true,
+    "highpass_passes_four_times_cutoff": true,
+    "multi_worker_byte_identical": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 40097,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 271,
+    "fps": 10,
+    "frames": 26,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-buffers-effects\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-buffers-effects\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 40097,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 276,
+      "fps": 10,
+      "frames": 26,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-buffers-effects\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-buffers-effects\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "813b9086a691289d3cb5060a44dae6602fc7a2f189b06ebe19cae4d7530ca947",
+    "byte_identical_to_single_worker": true
+  },
+  "external_wall_ms_including_process_start": 360.8619,
+  "boundary": "Stereo AudioBufferSource with linear fractional-rate interpolation and upload at start; non-feedback DelayNode with automated fractional delay; lowpass/highpass BiquadFilterNode with AudioParam cutoff/Q/detune. Feedback cycles, AudioWorklet, panning, convolution and higher-order channel layouts are not claimed."
+}

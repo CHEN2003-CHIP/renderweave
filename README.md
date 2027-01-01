@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音与离线 Web Audio 图后，管理完成度估计达到约 **70%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图及缓冲/延迟/滤波节点后，管理完成度估计达到约 **71%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -761,9 +761,17 @@ PCM into the same mix as HTML audio. A pure-script release fixture with no audio
 passed **17/17** checks, including 440 Hz gain ramps, waveform harmonics, DC output from
 a source created at the 1.9 s hook and single/two-worker identical SHA-256. A second
 render measured both synthesized oscillators and a local 990 Hz HTML track in final AAC.
-Waveforms are not band-limited yet, and AudioBufferSource, filters/delay/convolution,
-media-element sources and Worklets remain open; see
+Waveforms are not band-limited yet, and convolution, media-element sources and
+Worklets remain open; see
 [Web Audio graph](docs/results/webaudio-graph.md).
+The graph now includes bounded stereo AudioBufferSource with fractional playbackRate,
+non-feedback DelayNode and lowpass/highpass/bandpass/notch/allpass Biquad filters.
+Another no-input-audio release fixture passed **14/14** checks: two buffer channels
+resampled independently to 660/1000 Hz, a 0.2 s delay stayed silent until arrival and
+then measured 0.199979, and lowpass/highpass responses at 400/4000 Hz followed
+second-order theory. Single/two-worker SHA-256 matched. Feedback cycles, convolution,
+worklets and media-element sources remain open; see
+[buffers and effects](docs/results/webaudio-buffers-effects.md).
 Static local `<video src>` elements now render as deterministic offline video layers
 with `poster`, delayed start, source offset, duration, playback-rate and loop controls.
 Rust probes the container with FFprobe, decodes changed timestamps through FFmpeg into

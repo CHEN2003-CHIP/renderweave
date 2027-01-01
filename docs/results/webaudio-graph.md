@@ -69,9 +69,11 @@ The oscillator generators are intentionally simple non-band-limited waveforms; h
 fundamental frequencies can alias and are not claimed to match Chromium's WAVetable
 anti-aliasing. Only one context per document is supported. The graph is snapshot after
 preflight, so scheduling and sources created inside hooks work, but disconnect/reconnect
-history, AudioBufferSourceNode, MediaElementAudioSourceNode, biquad/delay/convolution,
-compression, panners, channel splitters/mergers, OfflineAudioContext, AudioWorklet,
-connected AudioParams and full suspend/close gating remain open.
+history, MediaElementAudioSourceNode, convolution, compression, panners, channel
+splitters/mergers, OfflineAudioContext, AudioWorklet, connected AudioParams and full
+suspend/close gating remain open. The later
+[buffer/effect report](webaudio-buffers-effects.md) adds bounded AudioBufferSource,
+non-feedback Delay and lowpass/highpass/bandpass/notch/allpass Biquad slices.
 
 The existing declarative, initialization-time runtime-audio and frame-sampled
 automation probes all pass unchanged. This stage makes no language-model call or new

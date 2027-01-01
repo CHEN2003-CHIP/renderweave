@@ -2470,6 +2470,99 @@ class __RWGainNode extends __RWAudioNode {
     }
 }
 
+class __RWAudioBuffer {
+    constructor(contextOrOptions, channels, length, sampleRate) {
+        if (contextOrOptions && typeof contextOrOptions === 'object' && 'length' in contextOrOptions && typeof contextOrOptions.createGain !== 'function') {
+            const options = contextOrOptions;
+            contextOrOptions = null;
+            channels = options.numberOfChannels === undefined ? 1 : options.numberOfChannels;
+            length = options.length;
+            sampleRate = options.sampleRate;
+        }
+        channels = Number(channels);
+        length = Number(length);
+        sampleRate = Number(sampleRate);
+        if (!Number.isInteger(channels) || channels < 1 || channels > 2) throw new RangeError('only one or two AudioBuffer channels are supported');
+        if (!Number.isInteger(length) || length < 1) throw new RangeError('AudioBuffer length must be positive');
+        if (!Number.isFinite(sampleRate) || sampleRate < 1000 || sampleRate > 384000) throw new RangeError('AudioBuffer sampleRate is unsupported');
+        this.context = contextOrOptions;
+        this.numberOfChannels = channels;
+        this.length = length;
+        this.sampleRate = sampleRate;
+        this.duration = length / sampleRate;
+        this.__channels = Array.from({ length: channels }, () => new Float32Array(length));
+    }
+    getChannelData(channel) {
+        const index = Number(channel);
+        const data = this.__channels[index];
+        if (!data) throw new RangeError('AudioBuffer channel is out of range');
+        return data;
+    }
+    copyFromChannel(destination, channelNumber, bufferOffset = 0) {
+        const source = this.getChannelData(channelNumber);
+        const offset = Math.max(0, Math.trunc(Number(bufferOffset) || 0));
+        const count = Math.min(destination.length, source.length - offset);
+        for (let index = 0; index < count; index++) destination[index] = source[offset + index];
+    }
+    copyToChannel(source, channelNumber, bufferOffset = 0) {
+        const destination = this.getChannelData(channelNumber);
+        const offset = Math.max(0, Math.trunc(Number(bufferOffset) || 0));
+        const count = Math.min(source.length, destination.length - offset);
+        for (let index = 0; index < count; index++) destination[offset + index] = source[index];
+    }
+}
+
+class __RWAudioBufferSourceNode extends __RWAudioNode {
+    constructor(context, nodeId) {
+        super(context, nodeId);
+        this.buffer = null;
+        this.loop = false;
+        this.loopStart = 0;
+        this.loopEnd = 0;
+        this.playbackRate = new __RWAudioParam(context, nodeId, 5);
+        this.onended = null;
+    }
+    start(when = this.context.currentTime, offset = 0, duration) {
+        const buffer = this.buffer;
+        if (!(buffer instanceof __RWAudioBuffer)) throw new TypeError('AudioBufferSourceNode requires an AudioBuffer');
+        when = Number(when);
+        offset = Number(offset);
+        if (!__rw_webaudio_buffer_configure(this.__nodeId, buffer.numberOfChannels, buffer.length, buffer.sampleRate)) throw new Error('AudioBuffer configuration is invalid');
+        for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+            if (!__rw_webaudio_buffer_channel(this.__nodeId, channel, Array.from(buffer.getChannelData(channel)))) throw new Error('AudioBuffer channel upload failed');
+        }
+        const durationValue = arguments.length >= 3 ? Number(duration) : -1;
+        if (!__rw_webaudio_start_buffer(this.__nodeId, when, offset, durationValue, !!this.loop, Number(this.loopStart), Number(this.loopEnd))) throw new Error('AudioBufferSourceNode start is invalid or already called');
+    }
+    stop(when = this.context.currentTime) {
+        if (!__rw_webaudio_stop(this.__nodeId, Number(when))) throw new Error('AudioBufferSourceNode stop is invalid');
+    }
+}
+
+class __RWDelayNode extends __RWAudioNode {
+    constructor(context, nodeId, maxDelayTime) {
+        super(context, nodeId);
+        this.delayTime = new __RWAudioParam(context, nodeId, 0);
+        this.__maxDelayTime = maxDelayTime;
+    }
+}
+
+class __RWBiquadFilterNode extends __RWAudioNode {
+    constructor(context, nodeId) {
+        super(context, nodeId);
+        this.__type = 'lowpass';
+        this.frequency = new __RWAudioParam(context, nodeId, 1);
+        this.Q = new __RWAudioParam(context, nodeId, 3);
+        this.detune = new __RWAudioParam(context, nodeId, 4);
+    }
+    get type() { return this.__type; }
+    set type(value) {
+        value = String(value);
+        if (!__rw_webaudio_set_biquad_type(this.__nodeId, value)) throw new TypeError('unsupported BiquadFilter type');
+        this.__type = value;
+    }
+}
+
 class __RWAudioContext {
     constructor() {
         if (!__rw_webaudio_create_context()) throw new Error('only one AudioContext is supported per document');
@@ -2492,6 +2585,25 @@ class __RWAudioContext {
         const id = __rw_webaudio_create_node(2);
         if (id < 0) throw new Error('cannot create ConstantSourceNode');
         return new __RWConstantSourceNode(this, id);
+    }
+    createBuffer(numberOfChannels, length, sampleRate) {
+        return new __RWAudioBuffer(this, numberOfChannels, length, sampleRate);
+    }
+    createBufferSource() {
+        const id = __rw_webaudio_create_node(3);
+        if (id < 0) throw new Error('cannot create AudioBufferSourceNode');
+        return new __RWAudioBufferSourceNode(this, id);
+    }
+    createDelay(maxDelayTime = 1) {
+        maxDelayTime = Number(maxDelayTime);
+        const id = __rw_webaudio_create_delay(maxDelayTime);
+        if (id < 0) throw new RangeError('unsupported DelayNode maxDelayTime');
+        return new __RWDelayNode(this, id, maxDelayTime);
+    }
+    createBiquadFilter() {
+        const id = __rw_webaudio_create_node(5);
+        if (id < 0) throw new Error('cannot create BiquadFilterNode');
+        return new __RWBiquadFilterNode(this, id);
     }
     resume() { this.state = 'running'; return Promise.resolve(); }
     suspend() { this.state = 'suspended'; return Promise.resolve(); }
@@ -2632,6 +2744,10 @@ globalThis.AudioDestinationNode = __RWAudioDestinationNode;
 globalThis.OscillatorNode = __RWOscillatorNode;
 globalThis.GainNode = __RWGainNode;
 globalThis.ConstantSourceNode = __RWConstantSourceNode;
+globalThis.AudioBuffer = __RWAudioBuffer;
+globalThis.AudioBufferSourceNode = __RWAudioBufferSourceNode;
+globalThis.DelayNode = __RWDelayNode;
+globalThis.BiquadFilterNode = __RWBiquadFilterNode;
 globalThis.AudioContext = __RWAudioContext;
 globalThis.webkitAudioContext = __RWAudioContext;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;

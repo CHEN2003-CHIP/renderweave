@@ -362,7 +362,15 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   constant source and temp cleanup; one/two-worker SHA-256 matched. A second render
   measured both synthesized tones and a 990 Hz HTML audio track in final AAC. Evidence
   is in `docs/results/webaudio-graph.md`. Naive waveforms are not band-limited;
-  AudioBufferSource, filters, delay/convolution, media-element sources and Worklets
+  convolution, media-element sources and Worklets remain open.
+- Web Audio now includes stereo AudioBufferSource with fractional playbackRate
+  interpolation, non-feedback DelayNode history and lowpass/highpass/bandpass/notch/
+  allpass Biquad filters with dynamic parameters. A no-input-audio release fixture
+  passed **14/14** checks: independent channels resampled to 660/1000 Hz, a 0.2s delay
+  arrived at the expected time with 0.199979 amplitude, and 1 kHz lowpass/highpass
+  responses matched second-order theory at 400/4000 Hz. One/two-worker SHA-256 matched.
+  Evidence is in `docs/results/webaudio-buffers-effects.md`; feedback cycles,
+  convolution, media-element sources, worklets and band-limited oscillator parity
   remain open.
 - Static local `<video src>` elements now render as offline video layers with poster,
   delayed start, source offset, duration, rate and loop controls; unmuted container audio
@@ -435,7 +443,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 70% after the offline Web Audio graph stage.
+  now about 71% after the Web Audio buffer/effect stage.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

@@ -1,12 +1,24 @@
 //! Deterministic offline Web Audio graph construction and rendering.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 pub(crate) const SAMPLE_RATE: u32 = 48_000;
 const DESTINATION: u64 = 0;
 const GAIN_PARAM: u8 = 0;
 const FREQUENCY_PARAM: u8 = 1;
 const OFFSET_PARAM: u8 = 2;
+const Q_PARAM: u8 = 3;
+const DETUNE_PARAM: u8 = 4;
+const PLAYBACK_RATE_PARAM: u8 = 5;
+
+#[derive(Clone, Copy, Debug)]
+enum BiquadType {
+    Lowpass,
+    Highpass,
+    Bandpass,
+    Notch,
+    Allpass,
+}
 
 #[derive(Clone, Copy, Debug)]
 enum Wave {
@@ -164,6 +176,28 @@ enum NodeKind {
         start: Option<f64>,
         stop: f64,
     },
+    BufferSource {
+        channels: Vec<Vec<f64>>,
+        sample_rate: f64,
+        playback_rate: AudioParam,
+        start: Option<f64>,
+        stop: f64,
+        offset_seconds: f64,
+        duration_seconds: Option<f64>,
+        looped: bool,
+        loop_start_seconds: f64,
+        loop_end_seconds: f64,
+    },
+    Delay {
+        delay_time: AudioParam,
+        max_delay_seconds: f64,
+    },
+    Biquad {
+        filter_type: BiquadType,
+        frequency: AudioParam,
+        q: AudioParam,
+        detune: AudioParam,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -224,6 +258,24 @@ impl WebAudioGraph {
                 start: None,
                 stop: f64::INFINITY,
             },
+            3 => NodeKind::BufferSource {
+                channels: Vec::new(),
+                sample_rate: 0.0,
+                playback_rate: AudioParam::new(1.0),
+                start: None,
+                stop: f64::INFINITY,
+                offset_seconds: 0.0,
+                duration_seconds: None,
+                looped: false,
+                loop_start_seconds: 0.0,
+                loop_end_seconds: 0.0,
+            },
+            5 => NodeKind::Biquad {
+                filter_type: BiquadType::Lowpass,
+                frequency: AudioParam::new(350.0),
+                q: AudioParam::new(1.0),
+                detune: AudioParam::new(0.0),
+            },
             _ => return None,
         };
         let id = self.next_node;
@@ -232,6 +284,28 @@ impl WebAudioGraph {
             id,
             Node {
                 kind,
+                outputs: BTreeSet::new(),
+            },
+        );
+        Some(id)
+    }
+
+    pub(crate) fn create_delay(&mut self, max_delay_seconds: f64) -> Option<u64> {
+        if !max_delay_seconds.is_finite() || max_delay_seconds <= 0.0 || max_delay_seconds > 60.0 {
+            return None;
+        }
+        if !self.nodes.contains_key(&DESTINATION) || self.next_node == 0 {
+            return None;
+        }
+        let id = self.next_node;
+        self.next_node = self.next_node.checked_add(1)?;
+        self.nodes.insert(
+            id,
+            Node {
+                kind: NodeKind::Delay {
+                    delay_time: AudioParam::new(0.0),
+                    max_delay_seconds,
+                },
                 outputs: BTreeSet::new(),
             },
         );
@@ -250,6 +324,134 @@ impl WebAudioGraph {
             "square" => Wave::Square,
             "sawtooth" => Wave::Sawtooth,
             "triangle" => Wave::Triangle,
+            _ => return false,
+        };
+        true
+    }
+
+    pub(crate) fn configure_buffer(
+        &mut self,
+        id: u64,
+        channels: u8,
+        length: u32,
+        sample_rate: f64,
+    ) -> bool {
+        if !(1..=2).contains(&channels)
+            || length == 0
+            || length > 48_000 * 600
+            || !sample_rate.is_finite()
+            || !(1_000.0..=384_000.0).contains(&sample_rate)
+        {
+            return false;
+        }
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let NodeKind::BufferSource {
+            channels: target,
+            sample_rate: target_rate,
+            ..
+        } = &mut node.kind
+        else {
+            return false;
+        };
+        *target = vec![vec![0.0; length as usize]; usize::from(channels)];
+        *target_rate = sample_rate;
+        true
+    }
+
+    pub(crate) fn set_buffer_channel(&mut self, id: u64, channel: u32, samples: &[f64]) -> bool {
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let NodeKind::BufferSource {
+            channels: target, ..
+        } = &mut node.kind
+        else {
+            return false;
+        };
+        let Some(target) = usize::try_from(channel)
+            .ok()
+            .and_then(|index| target.get_mut(index))
+        else {
+            return false;
+        };
+        if target.len() != samples.len() || samples.iter().any(|sample| !sample.is_finite()) {
+            return false;
+        }
+        target.copy_from_slice(samples);
+        true
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn start_buffer(
+        &mut self,
+        id: u64,
+        when: Option<f64>,
+        offset: f64,
+        duration: Option<f64>,
+        looped: bool,
+        loop_start: f64,
+        loop_end: f64,
+    ) -> bool {
+        let when = when.unwrap_or(self.current_time);
+        if !when.is_finite()
+            || when < 0.0
+            || !offset.is_finite()
+            || offset < 0.0
+            || duration.is_some_and(|duration| !duration.is_finite() || duration < 0.0)
+            || !loop_start.is_finite()
+            || !loop_end.is_finite()
+            || loop_start < 0.0
+            || loop_end < 0.0
+        {
+            return false;
+        }
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let NodeKind::BufferSource {
+            channels,
+            start,
+            offset_seconds,
+            duration_seconds,
+            looped: looped_target,
+            loop_start_seconds,
+            loop_end_seconds,
+            ..
+        } = &mut node.kind
+        else {
+            return false;
+        };
+        if channels.is_empty() || start.is_some() {
+            return false;
+        }
+        *start = Some(when);
+        *offset_seconds = offset;
+        *duration_seconds = duration;
+        *looped_target = looped;
+        *loop_start_seconds = loop_start;
+        *loop_end_seconds = loop_end;
+        true
+    }
+
+    pub(crate) fn set_biquad_type(&mut self, id: u64, filter_type: &str) -> bool {
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let NodeKind::Biquad {
+            filter_type: target,
+            ..
+        } = &mut node.kind
+        else {
+            return false;
+        };
+        *target = match filter_type {
+            "lowpass" => BiquadType::Lowpass,
+            "highpass" => BiquadType::Highpass,
+            "bandpass" => BiquadType::Bandpass,
+            "notch" => BiquadType::Notch,
+            "allpass" => BiquadType::Allpass,
             _ => return false,
         };
         true
@@ -284,7 +486,9 @@ impl WebAudioGraph {
             return false;
         };
         match &mut node.kind {
-            NodeKind::Oscillator { stop, .. } | NodeKind::ConstantSource { stop, .. } => {
+            NodeKind::Oscillator { stop, .. }
+            | NodeKind::ConstantSource { stop, .. }
+            | NodeKind::BufferSource { stop, .. } => {
                 *stop = (*stop).min(when);
                 true
             }
@@ -340,6 +544,7 @@ impl WebAudioGraph {
         false
     }
 
+    #[allow(clippy::unnested_or_patterns)]
     fn parameter(&self, id: u64, which: u8) -> Option<&AudioParam> {
         match (&self.nodes.get(&id)?.kind, which) {
             (NodeKind::Gain { gain }, GAIN_PARAM)
@@ -349,11 +554,33 @@ impl WebAudioGraph {
                 },
                 FREQUENCY_PARAM,
             )
-            | (NodeKind::ConstantSource { offset: gain, .. }, OFFSET_PARAM) => Some(gain),
+            | (NodeKind::ConstantSource { offset: gain, .. }, OFFSET_PARAM)
+            | (
+                NodeKind::BufferSource {
+                    playback_rate: gain,
+                    ..
+                },
+                PLAYBACK_RATE_PARAM,
+            )
+            | (
+                NodeKind::Delay {
+                    delay_time: gain, ..
+                },
+                GAIN_PARAM,
+            )
+            | (
+                NodeKind::Biquad {
+                    frequency: gain, ..
+                },
+                FREQUENCY_PARAM,
+            )
+            | (NodeKind::Biquad { q: gain, .. }, Q_PARAM)
+            | (NodeKind::Biquad { detune: gain, .. }, DETUNE_PARAM) => Some(gain),
             _ => None,
         }
     }
 
+    #[allow(clippy::unnested_or_patterns)]
     fn parameter_mut(&mut self, id: u64, which: u8) -> Option<&mut AudioParam> {
         match (&mut self.nodes.get_mut(&id)?.kind, which) {
             (NodeKind::Gain { gain }, GAIN_PARAM)
@@ -363,7 +590,28 @@ impl WebAudioGraph {
                 },
                 FREQUENCY_PARAM,
             )
-            | (NodeKind::ConstantSource { offset: gain, .. }, OFFSET_PARAM) => Some(gain),
+            | (NodeKind::ConstantSource { offset: gain, .. }, OFFSET_PARAM)
+            | (
+                NodeKind::BufferSource {
+                    playback_rate: gain,
+                    ..
+                },
+                PLAYBACK_RATE_PARAM,
+            )
+            | (
+                NodeKind::Delay {
+                    delay_time: gain, ..
+                },
+                GAIN_PARAM,
+            )
+            | (
+                NodeKind::Biquad {
+                    frequency: gain, ..
+                },
+                FREQUENCY_PARAM,
+            )
+            | (NodeKind::Biquad { q: gain, .. }, Q_PARAM)
+            | (NodeKind::Biquad { detune: gain, .. }, DETUNE_PARAM) => Some(gain),
             _ => None,
         }
     }
@@ -473,17 +721,26 @@ impl WebAudioGraph {
 
     /// Renders interleaved stereo PCM at 48 kHz. Empty output means the graph has no
     /// started source and should not be added to the offline mix.
-    #[allow(clippy::too_many_lines)]
+    #[allow(
+        clippy::too_many_lines,
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
     pub(crate) fn render(&self, seconds: f64) -> Result<Vec<f32>, String> {
         if !seconds.is_finite() || seconds <= 0.0 {
             return Err("Web Audio duration must be finite and positive".to_owned());
         }
         let active_source = self.nodes.values().any(|node| match node.kind {
             NodeKind::Oscillator { start, stop, .. }
-            | NodeKind::ConstantSource { start, stop, .. } => {
+            | NodeKind::ConstantSource { start, stop, .. }
+            | NodeKind::BufferSource { start, stop, .. } => {
                 start.is_some_and(|start| start < stop && start < seconds)
             }
-            NodeKind::Gain { .. } | NodeKind::Destination => false,
+            NodeKind::Gain { .. }
+            | NodeKind::Delay { .. }
+            | NodeKind::Biquad { .. }
+            | NodeKind::Destination => false,
         });
         if !active_source {
             return Ok(Vec::new());
@@ -509,6 +766,21 @@ impl WebAudioGraph {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let sample_count = samples as usize;
         let mut phases = vec![0.0_f64; max_id];
+        let mut buffer_positions = vec![0.0_f64; max_id];
+        let mut buffer_consumed = vec![0.0_f64; max_id];
+        let mut buffer_started = vec![false; max_id];
+        let mut delay_lines = HashMap::<u64, VecDeque<[f64; 2]>>::new();
+        for (id, node) in &self.nodes {
+            if let NodeKind::Delay {
+                max_delay_seconds, ..
+            } = node.kind
+            {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let capacity = (max_delay_seconds * f64::from(SAMPLE_RATE)).ceil() as usize + 2;
+                delay_lines.insert(*id, VecDeque::from(vec![[0.0; 2]; capacity]));
+            }
+        }
+        let mut biquad_states = HashMap::<u64, [[f64; 2]; 2]>::new();
         let mut values = vec![[0.0_f64; 2]; max_id];
         let mut output = Vec::with_capacity(sample_count.saturating_mul(2));
         for index in 0..sample_count {
@@ -583,6 +855,142 @@ impl WebAudioGraph {
                             [0.0, 0.0]
                         }
                     }
+                    NodeKind::BufferSource {
+                        ref channels,
+                        sample_rate,
+                        ref playback_rate,
+                        start,
+                        stop,
+                        offset_seconds,
+                        duration_seconds,
+                        looped,
+                        loop_start_seconds,
+                        loop_end_seconds,
+                    } => {
+                        let active = start.is_some_and(|start| time >= start && time < stop)
+                            && duration_seconds
+                                .is_none_or(|duration| buffer_consumed[slot] < duration)
+                            && !channels.is_empty();
+                        if active {
+                            if !buffer_started[slot] {
+                                buffer_positions[slot] = offset_seconds * sample_rate;
+                                buffer_started[slot] = true;
+                            }
+                            let length = channels[0].len();
+                            let length_seconds = length as f64 / sample_rate;
+                            let mut start_frame =
+                                loop_start_seconds.clamp(0.0, length_seconds) * sample_rate;
+                            let mut end_frame = if loop_end_seconds > loop_start_seconds
+                                && loop_end_seconds <= length_seconds
+                            {
+                                loop_end_seconds * sample_rate
+                            } else {
+                                length as f64
+                            };
+                            if end_frame <= start_frame + 1.0 {
+                                start_frame = 0.0;
+                                end_frame = length as f64;
+                            }
+                            let mut position = buffer_positions[slot];
+                            if looped && position >= end_frame {
+                                position = start_frame
+                                    + (position - end_frame) % (end_frame - start_frame);
+                            }
+                            let result = if (0.0..length as f64).contains(&position) {
+                                let base = position.floor();
+                                let fraction = position - base;
+                                let next = if looped && base + 1.0 >= end_frame {
+                                    start_frame.floor()
+                                } else {
+                                    base + 1.0
+                                };
+                                let sample_channel = |channel: usize| {
+                                    let read = |frame: f64| {
+                                        usize::try_from(frame as u64)
+                                            .ok()
+                                            .and_then(|index| channels[channel].get(index))
+                                            .copied()
+                                            .unwrap_or(0.0)
+                                    };
+                                    let first = read(base);
+                                    first + (read(next) - first) * fraction
+                                };
+                                let left = sample_channel(0);
+                                let right = if channels.len() == 1 {
+                                    left
+                                } else {
+                                    sample_channel(1)
+                                };
+                                [left, right]
+                            } else {
+                                [0.0, 0.0]
+                            };
+                            buffer_positions[slot] = position
+                                + playback_rate.value_at(time) * sample_rate
+                                    / f64::from(SAMPLE_RATE);
+                            buffer_consumed[slot] += 1.0 / f64::from(SAMPLE_RATE);
+                            result
+                        } else {
+                            [0.0, 0.0]
+                        }
+                    }
+                    NodeKind::Delay {
+                        ref delay_time,
+                        max_delay_seconds,
+                    } => {
+                        let mut input = [0.0_f64; 2];
+                        for source in &incoming[&id] {
+                            #[allow(clippy::cast_possible_truncation)]
+                            let source = *source as usize;
+                            input[0] += values[source][0];
+                            input[1] += values[source][1];
+                        }
+                        let history = delay_lines.get_mut(&id).expect("initialized delay");
+                        history.push_front(input);
+                        history.pop_back();
+                        let delay_seconds = delay_time.value_at(time).clamp(0.0, max_delay_seconds);
+                        let frames = delay_seconds * f64::from(SAMPLE_RATE);
+                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        let base = frames.floor() as usize;
+                        let fraction = frames - base as f64;
+                        let first = history.get(base).copied().unwrap_or([0.0; 2]);
+                        let next = history.get(base + 1).copied().unwrap_or(first);
+                        [
+                            first[0] + (next[0] - first[0]) * fraction,
+                            first[1] + (next[1] - first[1]) * fraction,
+                        ]
+                    }
+                    NodeKind::Biquad {
+                        filter_type,
+                        ref frequency,
+                        ref q,
+                        ref detune,
+                    } => {
+                        let mut input = [0.0_f64; 2];
+                        for source in &incoming[&id] {
+                            #[allow(clippy::cast_possible_truncation)]
+                            let source = *source as usize;
+                            input[0] += values[source][0];
+                            input[1] += values[source][1];
+                        }
+                        let coefficients = biquad_coefficients(
+                            filter_type,
+                            frequency.value_at(time),
+                            q.value_at(time),
+                            detune.value_at(time),
+                        );
+                        let states = biquad_states.entry(id).or_insert([[0.0; 2]; 2]);
+                        let mut filtered = [0.0_f64; 2];
+                        for channel in 0..2 {
+                            let state = &mut states[channel];
+                            let output = coefficients[0] * input[channel] + state[0];
+                            state[0] = coefficients[1] * input[channel] - coefficients[3] * output
+                                + state[1];
+                            state[1] = coefficients[2] * input[channel] - coefficients[4] * output;
+                            filtered[channel] = output;
+                        }
+                        filtered
+                    }
                 };
                 values[slot] = sample;
             }
@@ -596,9 +1004,44 @@ impl WebAudioGraph {
     }
 }
 
+fn biquad_coefficients(filter_type: BiquadType, frequency: f64, q: f64, detune: f64) -> [f64; 5] {
+    let effective = frequency * 2.0_f64.powf(detune / 1_200.0);
+    let frequency = effective.clamp(1.0, f64::from(SAMPLE_RATE) * 0.49);
+    let q = q.abs().clamp(0.000_1, 1_000.0);
+    let omega = std::f64::consts::TAU * frequency / f64::from(SAMPLE_RATE);
+    let cosine = omega.cos();
+    let sine = omega.sin();
+    let alpha = sine / (2.0 * q);
+    let (b0, b1, b2) = match filter_type {
+        BiquadType::Lowpass => {
+            let one_minus_cosine = 1.0 - cosine;
+            (
+                one_minus_cosine / 2.0,
+                one_minus_cosine,
+                one_minus_cosine / 2.0,
+            )
+        }
+        BiquadType::Highpass => {
+            let one_plus_cosine = 1.0 + cosine;
+            (
+                one_plus_cosine / 2.0,
+                -one_plus_cosine,
+                one_plus_cosine / 2.0,
+            )
+        }
+        BiquadType::Bandpass => (alpha, 0.0, -alpha),
+        BiquadType::Notch => (1.0, -2.0 * cosine, 1.0),
+        BiquadType::Allpass => (1.0 - alpha, -2.0 * cosine, 1.0 + alpha),
+    };
+    let a0 = 1.0 + alpha;
+    let a1 = -2.0 * cosine;
+    let a2 = 1.0 - alpha;
+    [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0]
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{SAMPLE_RATE, WebAudioGraph};
+    use super::{BiquadType, SAMPLE_RATE, WebAudioGraph, biquad_coefficients};
 
     #[test]
     fn sine_gain_and_linear_automation_render_deterministically() {
@@ -634,5 +1077,46 @@ mod tests {
         assert!(graph.connect(first_gain, second_gain));
         assert!(!graph.connect(second_gain, first_gain));
         assert!(graph.connect(second_gain, 0));
+    }
+
+    #[test]
+    fn buffer_source_interpolates_stereo_at_fractional_playback_rate() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(source, 2, 4, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(source, 0, &[0.2, 0.0, -0.2, 0.0]));
+        assert!(graph.set_buffer_channel(source, 1, &[0.1, 0.0, -0.1, 0.0]));
+        assert!(graph.set_param_value(source, 5, 0.5));
+        assert!(graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        assert!(graph.connect(source, 0));
+        let rendered = graph.render(4.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert_eq!(rendered.len(), 8);
+        let expected_left = [0.2, 0.1, 0.0, -0.1];
+        for (frame, expected) in expected_left.into_iter().enumerate() {
+            assert!((f64::from(rendered[frame * 2]) - expected).abs() < 1e-6);
+        }
+        assert!((rendered[1] - 0.1).abs() < 1e-6);
+        assert!((rendered[3] - 0.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn delay_shifts_constant_source_and_biquad_dc_gains_match_theory() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(2).unwrap();
+        let delay = graph.create_delay(0.1).unwrap();
+        assert!(graph.start_node(source, Some(0.0)));
+        assert!(graph.set_param_value(delay, 0, 0.001));
+        assert!(graph.connect(source, delay));
+        assert!(graph.connect(delay, 0));
+        let rendered = graph.render(0.002).unwrap();
+        assert!(rendered[0].abs() < 1e-9);
+        assert!(rendered[94].abs() < 1e-9);
+        assert!((rendered[96] - 1.0).abs() < 1e-6);
+        let lowpass = biquad_coefficients(BiquadType::Lowpass, 1_000.0, 0.707, 0.0);
+        let highpass = biquad_coefficients(BiquadType::Highpass, 1_000.0, 0.707, 0.0);
+        assert!((lowpass[0] + lowpass[1] + lowpass[2]) / (1.0 + lowpass[3] + lowpass[4]) > 0.999);
+        assert!((highpass[0] + highpass[1] + highpass[2]).abs() < 1e-12);
     }
 }

@@ -304,6 +304,87 @@ impl ScriptedWebDocument {
                     },
                 )?,
             )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_buffer_configure",
+                Function::new(
+                    context.clone(),
+                    move |id: i64, channels: u8, length: u32, sample_rate: f64| -> bool {
+                        id >= 0
+                            && audio_state.borrow_mut().configure_buffer(
+                                id.cast_unsigned(),
+                                channels,
+                                length,
+                                sample_rate,
+                            )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_buffer_channel",
+                Function::new(
+                    context.clone(),
+                    move |id: i64, channel: u32, samples: Vec<f64>| -> bool {
+                        id >= 0
+                            && audio_state.borrow_mut().set_buffer_channel(
+                                id.cast_unsigned(),
+                                channel,
+                                &samples,
+                            )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_start_buffer",
+                Function::new(
+                    context.clone(),
+                    move |id: i64,
+                          when: f64,
+                          offset: f64,
+                          duration: f64,
+                          looped: bool,
+                          loop_start: f64,
+                          loop_end: f64|
+                          -> bool {
+                        id >= 0
+                            && audio_state.borrow_mut().start_buffer(
+                                id.cast_unsigned(),
+                                Some(when),
+                                offset,
+                                (duration >= 0.0).then_some(duration),
+                                looped,
+                                loop_start,
+                                loop_end,
+                            )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_create_delay",
+                Function::new(context.clone(), move |max_delay: f64| -> i64 {
+                    audio_state
+                        .borrow_mut()
+                        .create_delay(max_delay)
+                        .and_then(|id| i64::try_from(id).ok())
+                        .unwrap_or(-1)
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_set_biquad_type",
+                Function::new(
+                    context.clone(),
+                    move |id: i64, filter_type: String| -> bool {
+                        id >= 0
+                            && audio_state
+                                .borrow_mut()
+                                .set_biquad_type(id.cast_unsigned(), &filter_type)
+                    },
+                )?,
+            )?;
 
             let image_state = Rc::clone(&web);
             let image_diagnostics = Rc::clone(&diagnostics);
