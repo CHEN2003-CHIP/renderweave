@@ -1,0 +1,110 @@
+<!doctype html>
+<!-- 1280x720 corpus variant: the canonical 640x360 scene uses a 2x root transform. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>RenderWeave media-rich integration benchmark</title>
+  <script src="assets/gsap.min.js"></script>
+  <style>
+    @font-face {
+      font-family: BenchSans;
+      src: url(assets/fonts/DejaVuSans.ttf) format("truetype");
+      font-weight: 400;
+      font-style: normal;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #08111f; }
+    #main { position: relative; width: 640px; height: 360px; overflow: hidden; background: #08111f; transform: scale(2); transform-origin: left top; }
+    .clip { position: absolute; }
+    #backdrop {
+      left: 0; top: 0; width: 640px; height: 360px;
+      background-color: #0b1729; background-image: url(assets/pattern.png);
+      background-repeat: repeat; background-size: 64px 64px;
+    }
+    #orbit {
+      left: 0; top: 0; width: 640px; height: 360px;
+      background-image: url(assets/orbit.svg); background-position: center;
+      background-repeat: no-repeat; background-size: cover;
+    }
+    #brand { left: 34px; top: 26px; color: #58d9ff; font: 12px BenchSans; letter-spacing: 2px; }
+    #title { left: 34px; top: 44px; width: 360px; color: #f4f8ff; font: 34px BenchSans; line-height: 40px; }
+    #subtitle { left: 36px; top: 126px; width: 360px; color: #a9bdd6; font: 11px BenchSans; }
+    #photo-card { left: 404px; top: 31px; width: 202px; height: 112px; border-radius: 12px; overflow: hidden; border: 2px solid #4b6b8e; background: #101e32; }
+    #photo-card picture { display: block; width: 100%; height: 100%; }
+    #photo { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+    #chart { left: 34px; top: 154px; width: 300px; height: 124px; border-radius: 10px; }
+    #video { left: 404px; top: 218px; width: 202px; height: 114px; border-radius: 10px; object-fit: cover; object-position: center; display: block; border: 1px solid #35516f; }
+    #badge { left: 348px; top: 156px; width: 48px; height: 32px; border-radius: 16px; background: #ffc24a; color: #172033; font: 12px BenchSans; text-align: center; line-height: 32px; }
+    #footer-line { left: 34px; top: 315px; width: 300px; height: 3px; background: #2b5676; }
+    #footer-fill { left: 34px; top: 315px; width: 300px; height: 3px; background: #58d9ff; transform-origin: left center; }
+    #caption { left: 34px; top: 327px; color: #d7e3f4; font: 11px BenchSans; }
+  </style>
+</head>
+<body>
+  <div id="main" data-composition-id="main" data-start="0" data-duration="1.5" data-fps="24" data-width="1280" data-height="720">
+    <div id="backdrop" class="clip" data-start="0" data-duration="1.5" data-track-index="0"></div>
+    <div id="orbit" class="clip" data-start="0" data-duration="1.5" data-track-index="1"></div>
+    <div id="brand" class="clip" data-start="0" data-duration="1.5" data-track-index="2">RENDERWEAVE / MEDIA LAB</div>
+    <div id="title" class="clip" data-start="0" data-duration="1.5" data-track-index="3">Rust rendering<br>in motion</div>
+    <div id="subtitle" class="clip" data-start="0" data-duration="1.5" data-track-index="4">One deterministic pipeline for DOM, canvas, fonts and media.</div>
+    <div id="photo-card" class="clip" data-start="0" data-duration="1.5" data-track-index="5">
+      <picture><source media="(min-width: 500px)" srcset="assets/hero-wide.png"><img id="photo" src="assets/hero.png" srcset="assets/hero.png 1x, assets/hero@2x.png 2x" alt="Abstract product artwork"></picture>
+    </div>
+    <canvas id="chart" class="clip" width="300" height="124" data-start="0" data-duration="1.5" data-track-index="6"></canvas>
+    <video id="video" class="clip" muted playsinline preload="auto" src="assets/clip.mp4" data-start="0" data-duration="1.5" data-track-index="7"></video>
+    <div id="badge" class="clip" data-start="0" data-duration="1.5" data-track-index="8">24</div>
+    <div id="footer-line" class="clip" data-start="0" data-duration="1.5" data-track-index="9"></div>
+    <div id="footer-fill" class="clip" data-start="0" data-duration="1.5" data-track-index="10"></div>
+    <div id="caption" class="clip" data-start="0" data-duration="1.5" data-track-index="11">CANVAS + FONT + VIDEO + AUDIO / 1280x720 / 24 FPS</div>
+    <audio id="bed" src="assets/bed.wav" data-start="0.1" data-duration="1.3" data-volume="0.35" data-track-index="12"></audio>
+  </div>
+  <script>
+    const canvas = document.getElementById('chart');
+    const chart = canvas.getContext('2d');
+    function drawChart(time) {
+      const p = Math.max(0, Math.min(1, time / 1.5));
+      chart.fillStyle = '#0b1a2d';
+      chart.fillRect(0, 0, canvas.width, canvas.height);
+      chart.strokeStyle = '#1e3a56';
+      chart.lineWidth = 1;
+      for (let x = 22; x < 292; x += 38) {
+        chart.beginPath(); chart.moveTo(x + .5, 14); chart.lineTo(x + .5, 104); chart.stroke();
+      }
+      for (let y = 24; y < 108; y += 24) {
+        chart.beginPath(); chart.moveTo(14, y + .5); chart.lineTo(286, y + .5); chart.stroke();
+      }
+      chart.fillStyle = '#244e70';
+      for (let i = 0; i < 8; i += 1) {
+        const wave = .5 + .5 * Math.sin(i * .78 + p * 5.5);
+        const height = 10 + 42 * wave;
+        chart.fillRect(24 + i * 33, 104 - height, 16, height);
+      }
+      chart.strokeStyle = '#ffc24a';
+      chart.lineWidth = 3;
+      chart.beginPath();
+      for (let i = 0; i < 9; i += 1) {
+        const x = 18 + i * 33;
+        const y = 65 + 27 * Math.sin(i * .72 + p * 6.4) * (.36 + .64 * p);
+        if (i === 0) chart.moveTo(x, y); else chart.lineTo(x, y);
+      }
+      chart.stroke();
+      chart.fillStyle = '#f4f8ff';
+      chart.font = '12px BenchSans';
+      chart.fillText('FRAME ' + String(Math.round(p * 35)).padStart(2, '0'), 15, 18);
+      chart.fillStyle = '#58d9ff';
+      chart.fillRect(221, 10, Math.max(2, 64 * p), 5);
+    }
+    const tl = gsap.timeline({ paused: true, onUpdate: () => drawChart(tl.time()) });
+    tl.fromTo('#title', { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: .65, ease: 'power2.out' }, 0);
+    tl.fromTo('#subtitle', { y: 8, opacity: 0 }, { y: 0, opacity: 1, duration: .5, ease: 'power2.out' }, .18);
+    tl.fromTo('#photo-card', { scale: 1.08, opacity: .2 }, { scale: 1, opacity: 1, duration: .8, ease: 'power2.out' }, 0);
+    tl.to('#badge', { rotation: 360, duration: 1.5, ease: 'none' }, 0);
+    tl.fromTo('#footer-fill', { scaleX: 0 }, { scaleX: 1, duration: 1.5, ease: 'none' }, 0);
+    window.__timelines = window.__timelines || {};
+    window.__timelines.main = tl;
+    tl.seek(0);
+    drawChart(tl.time());
+    globalThis.__rw_set_time = seconds => { tl.seek(seconds); drawChart(tl.time()); };
+  </script>
+</body>
+</html>

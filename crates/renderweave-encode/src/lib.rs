@@ -227,12 +227,28 @@ pub fn encode_scene(
         command.arg("-an");
     }
     command
+        .args([
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-color_range",
+            "tv",
+        ])
         .args(["-c:v", "libx264"])
         .args([
             "-preset",
             options.preset.as_str(),
             "-crf",
             &options.crf.to_string(),
+        ])
+        .args([
+            "-x264-params",
+            "colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv",
         ])
         .args([
             "-pix_fmt",
@@ -412,12 +428,28 @@ where
         command.arg("-an");
     }
     command
+        .args([
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-color_range",
+            "tv",
+        ])
         .args(["-c:v", "libx264"])
         .args([
             "-preset",
             options.preset.as_str(),
             "-crf",
             &options.crf.to_string(),
+        ])
+        .args([
+            "-x264-params",
+            "colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv",
         ])
         .args([
             "-pix_fmt",

@@ -9,18 +9,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const fixture = path.join(root, "fixtures/web/media-rich");
-const width = 640;
-const height = 360;
-const fps = 24;
-const frames = 36;
-const duration = 1.5;
-const crf = 18;
 
 function argument(name, fallback) {
   const index = process.argv.indexOf(name);
   return index >= 0 && index + 1 < process.argv.length ? process.argv[index + 1] : fallback;
 }
+
+const fixture = path.resolve(root, argument("--fixture", "fixtures/web/media-rich"));
+const width = Number.parseInt(argument("--width", "640"), 10);
+const height = Number.parseInt(argument("--height", "360"), 10);
+const fps = Number.parseInt(argument("--fps", "24"), 10);
+const frames = Number.parseInt(argument("--frames", "36"), 10);
+const duration = Number(argument("--duration", "1.5"));
+const crf = Number.parseInt(argument("--crf", "18"), 10);
 
 const repetitions = Number.parseInt(argument("--repetitions", "3"), 10);
 const timeoutMs = Number.parseInt(argument("--timeout-ms", "300000"), 10);
@@ -77,6 +78,11 @@ const browser = path.resolve(argument(
 
 if (!Number.isSafeInteger(repetitions) || repetitions < 1) throw new Error("--repetitions must be positive");
 if (!Number.isFinite(timeoutMs) || timeoutMs < 1000) throw new Error("--timeout-ms must be at least 1000");
+for (const [name, value] of Object.entries({ width, height, fps, frames, crf })) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`--${name} must be a positive integer`);
+}
+if (crf > 51) throw new Error("--crf must be within 0..=51");
+if (!Number.isFinite(duration) || duration <= 0) throw new Error("--duration must be positive");
 if (!arms.length || arms.some((arm) => !["renderweave", "hyperframes"].includes(arm))) {
   throw new Error("--arms may contain renderweave and hyperframes");
 }
@@ -500,8 +506,8 @@ const report = {
     workers: 1, video_codec: "h264", encoder: "libx264", crf, renderweave_preset: "medium",
     hyperframes_quality: "looks", browser_gpu: false, renderweave_cache_dir: null,
     audio: { codec: "aac", channels: 2, sample_rate_hz: 48000 },
-    renderweave_command: ["rweave", "render-web", "--input", "$RUN/index.html", "--output", "$RUN/output.mp4", "--width", "640", "--height", "360", "--fps", "24", "--frames", "36", "--workers", "1", "--ffmpeg", "$FFMPEG", "--preset", "medium", "--crf", "18"],
-    hyperframes_command: ["node", "$HYPERFRAMES_0_10_81/hyperframes.mjs", "render", "--quality", "looks", "--crf", "18", "--workers", "1", "--no-browser-gpu", "--no-wait", "--output", "$RUN/output.mp4", "$RUN"],
+    renderweave_command: ["rweave", "render-web", "--input", "$RUN/index.html", "--output", "$RUN/output.mp4", "--width", String(width), "--height", String(height), "--fps", String(fps), "--frames", String(frames), "--workers", "1", "--ffmpeg", "$FFMPEG", "--preset", "medium", "--crf", String(crf)],
+    hyperframes_command: ["node", "$HYPERFRAMES_0_10_81/hyperframes.mjs", "render", "--quality", "looks", "--crf", String(crf), "--workers", "1", "--no-browser-gpu", "--no-wait", "--output", "$RUN/output.mp4", "$RUN"],
   },
   summaries,
   comparison,

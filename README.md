@@ -66,19 +66,19 @@ cargo run --release -q -p renderweave-cli -- render-html \
   HyperFrames 为 **6,196 ms**；该比例受启动成本影响明显，不代表通用网页性能。
 - 新的 640×360、24 fps、36 帧媒体富页面把 GSAP/DOM、Canvas、Web 字体、PNG/SVG
   背景、响应式图片、视频和 440 Hz 音频放入同一条成片流程。三轮交替新进程对照中，
-  RenderWeave 中位 **917 ms**，HyperFrames 0.10.81 为 **7,689 ms**，即 **8.39× /
-  降低 88.07% 墙钟**；两侧 3/3 完整解码，各自三轮输出哈希一致，文件小 **17.65%**。
-  Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
-  字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
+  RenderWeave 中位 **877 ms**，HyperFrames 0.10.81 为 **8,158 ms**，即 **9.30× /
+  降低 89.25% 墙钟**；两侧 3/3 完整解码，各自三轮输出哈希一致，文件小 **16.35%**。
+  Chrome 参考画质为 **SSIM 0.964672 / PSNR 24.8210 dB**，属于可用成片但尚未任意页面视觉等价；
+  Windows 字体灰度和视频缩放仍是主要误差。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、非线性波形整形与过采样、编码帧流水线重叠、WebAudio 预检/混音与页面帧生产重叠、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace、固定网络媒体、音频探测绘制抑制以及可观测/可取消/可恢复的运行控制后，管理完成度估计达到约 **93%**。当前按持续迭代估算约 **8–12 周进入受支持范围的工业 RC，3–5 个月形成可推广的受支持范围 1.0**；任意 Chrome 全量等价属于开放范围，不虚构固定完工日期。详见[进度与预计交付](docs/progress.md)。
-  917 ms 已包含
-  动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
+继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、非线性波形整形与过采样、编码帧流水线重叠、WebAudio 预检/混音与页面帧生产重叠、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace、固定网络媒体、音频探测绘制抑制、可观测/可取消/可恢复的运行控制、BT.709 编码契约、替换元素圆角裁剪与 720p Chrome/全 HyperFrames 对照后，管理完成度估计达到约 **94%**。当前按持续迭代估算约 **8–12 周进入受支持范围的工业 RC，3–5 个月形成可推广的受支持范围 1.0**；任意 Chrome 全量等价属于开放范围，不虚构固定完工日期。详见[进度与预计交付](docs/progress.md)。
+  877 ms 已包含动态音频预检成本；不同批次的环境速度不可直接当作配对性能结论。
 - 640×360、24 fps、72 帧完整 WebAudio 成片基准把双振荡器、双声道 FFT 卷积、动态压缩、4× 波形整形、LFO 声像/增益调制及 Canvas/GSAP 放入同一链路。5 轮交替实测中，单 Worker 中位 **2,933 ms**，双 Worker **1,493 ms**，即 **1.965× 墙钟收益 / 降低 49.10%**，RenderWeave 内部回执为 **2.033×**，10 份输出 SHA-256 完全一致。HyperFrames 0.10.81 五轮都输出了有效视频但 **0/5 含音频流**；同源墙钟 2.975× 仅是“完整成片对缺失音频的视频”的非等价比较，不计作同质量加速。首对视频 SSIM 0.739913，也未宣称视觉等价。本实验无模型调用，不新增 token 百分比；详见[完整报告](docs/results/webaudio-pipeline-benchmark.md)。
 - 单 Worker 优化审计测得完整 WebAudio 成本约 **418 ms / 14.7%**，卷积约占 135 ms、4×过采样约 73 ms、压缩约 48 ms；其余 **85.3%** 在视频采样与编码路径。256/512、512/1024 卷积分区及两种过采样环形/对称 FIR 候选均未改善五轮单 Worker 主指标，全部回退，未把噪声包装成收益；详见[优化审计](docs/results/webaudio-render-optimization.md)。
 - 无缓存 WebAudio 成片现在先启动页面帧生产，再与离线音频图计算/混音并行，音频和顺序帧就绪后才启动编码器；额外帧读前受约 32 MiB 有界预算约束。两个独立 release 二进制各做 10 组 AB/BA：单 Worker receipt 中位 **2,790.5 → 2,364 ms**、配对中位省 **421.5 ms（独立中位降15.28%）**，双 Worker **1,343 → 1,097.5 ms**、配对中位省 **260.5 ms（独立中位降18.28%）**；两组共40份输出哈希全同，20组receipt配对全部更快。缓存/检查点路径和逐帧探测顺序保持不变，详见[预检重叠报告](docs/results/webaudio-preflight-overlap.md)。
 - WebAudio 逐帧探测现在跳过脚本不会读取的 Canvas 像素绘制；若静态来源无法排除或运行时动态读取 Canvas，则丢弃试探文档并完整重放。固定 640×360、72 帧完整音频夹具各做 10 组双二进制配对：单 Worker receipt 中位 **2,376 → 2,256 ms（-5.05%）**，双 Worker **1,121 → 1,009 ms（-9.99%）**，两个配置的回执和墙钟配对均为 10/10 更快，40份成片哈希全同。本阶段未调用模型，不新增 token 百分比；管理完成度推进至约 **92%**，详见[探测绘制抑制报告](docs/results/webaudio-probe-paint-suppression.md)。
 - `render-web` 新增 `--progress-file` 与 `--cancel-file`；配合 `--cache-dir` 和 `--chunk-frames`，长任务可持续观测、协作式终止并从已完成且校验通过的分段恢复。完整 640×360、72 帧 WebAudio 任务被强杀后，重启复用 3/9 个分段和 36 个 RGBA 检查点、只新建剩余 6 段，最终 MP4 与不中断基线逐字节相同；独立运行中任务收到取消标记后以 `cancelled` 收尾、不发布半成品。该阶段不声称新增 token 收益，管理完成度推进至约 **93%**，详见[运行控制与崩溃恢复报告](docs/results/render-control-plane.md)。
+- 编码器现统一输出 limited-range BT.709，并将替换图片/视频 Widget 裁剪到四角 CSS 圆角；真实 FFprobe 与 RGBA PNG 回归分别守卫色彩标签和裁剪。刷新后的 640×360 媒体富页面 SSIM **0.962336 → 0.964672**、RGB PSNR **24.7445 → 24.8210 dB**；新 1280×720 语料三轮全部成片，RenderWeave 中位 **1,587 ms** 对 HyperFrames 0.10.81 **9,910 ms**，即 **6.24× / 降低 83.99% 墙钟**，文件小 **18.55%**、SSIM **0.970852**。绝对通道差上升等负向指标已保留，详见[640×360](docs/results/web-media-rich-benchmark.md)和[720p](docs/results/web-media-rich-720-benchmark.md)报告；本阶段无新增 token 百分比，完成度约 **94%**。
 - 单 Worker 编码路径改为最多缓存 2 帧的有界写入流水线，让下一帧采样与 FFmpeg stdin/编码背压重叠；不改变 preset、CRF、像素或帧顺序。同一时段 10 组 AB/BA 双二进制配对中，流水线在 **8/10** 组更快，receipt 中位 **2,888 → 2,864.5 ms**、配对中位节省 **31.5 ms（约1.1%）**，墙钟中位 **3,002 → 2,979.5 ms**，20份输出 SHA-256 全部一致；最坏单组回退也已披露，详见[编码流水线报告](docs/results/encode-pipeline-optimization.md)。
 - WebFrame 到编码线程改为所有权转移，消除每帧 921,600 字节、72帧共约66.4 MB 的二次复制与分配。10组双二进制配对中 receipt 中位 **2,867.5 → 2,832.5 ms**、配对中位节省 **28.5 ms（约1%）**，9/10组更快；墙钟配对中位节省26.5 ms，20份输出哈希完全一致。直调时间钩子的后续实验因独立中位无改善且尾部离群而回退，详见[WebFrame 优化](docs/results/web-frame-copy-optimization.md)。
 - Canvas 2D 消融把约355 ms可移除成本定位到真实路径构造/stroke与文字绘制；10组配对否定了“把287个moveTo/lineTo合并成一次native调用”的候选，候选receipt中位反而慢 **27.5 ms**、墙钟慢33 ms，已全部回退。该负结果说明瓶颈是矢量构建/栅格化而非跨语言调用次数，详见[Canvas绘制审计](docs/results/canvas2d-paint-audit.md)。
@@ -1176,14 +1176,17 @@ CPU rendering and CRF 18 completed 6/6 and fully decoded both video and stereo A
 
 | Metric | RenderWeave | HyperFrames 0.10.81 | Difference |
 |---|---:|---:|---|
-| Median external wall time | **917 ms** | 7,689 ms | **8.39x faster / 88.07% less** |
-| Output size, every run | **185,422 B** | 225,156 B | **17.65% smaller** |
-| Chrome-reference visual agreement | SSIM **0.962336**, PSNR **24.7445 dB** | reference | usable, below visual parity |
+| Median external wall time | **877 ms** | 8,158 ms | **9.30x faster / 89.25% less** |
+| Output size, every run | **188,333 B** | 225,156 B | **16.35% smaller** |
+| Chrome-reference visual agreement | SSIM **0.964672**, PSNR **24.8210 dB** | reference | usable, below arbitrary-page parity |
 
 Each arm produced one stable output hash across its three runs. Remaining visual error
-is concentrated in Windows text masks, rounded clipping and video resampling. This run
+is concentrated in Windows text masks and video resampling. The separate 1280x720
+variant measured RenderWeave **1,587 ms** versus HyperFrames **9,910 ms** (6.2445x),
+18.55% smaller output and SSIM **0.970852** in 3/3 complete runs. This run
 does not invoke a model and adds no token percentage. Raw data and controls are in the
-[media-rich report](docs/results/web-media-rich-benchmark.md).
+[640x360 report](docs/results/web-media-rich-benchmark.md) and
+[720p report](docs/results/web-media-rich-720-benchmark.md).
 
 #### Agent payload reduction
 

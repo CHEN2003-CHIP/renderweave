@@ -716,6 +716,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   output and recorded terminal `cancelled` status. Evidence is in
   `docs/results/render-control-plane.md`; the management planning estimate advances from
   about 92% to **about 93%**. No model or token result changes.
+- Native and RGBA-frame encoding now emit limited-range BT.709 across matrix, range,
+  transfer and primaries. Replaced image/video Widgets clip to four computed elliptical
+  CSS radii with proportional overlap correction; FFprobe and RGBA PNG regressions guard
+  both contracts. The refreshed 640x360 complete render measured SSIM 0.964672 and PSNR
+  24.8210 dB, up from 0.962336 and 24.7445 dB while mean absolute error rose and remains
+  reported. A new 1280x720 corpus completed 3/3 per arm: median wall 1,587 ms versus
+  HyperFrames 9,910 ms (**6.2445x**, 83.99% lower), 18.55% smaller output, SSIM
+  0.970852 and PSNR 26.3789 dB. Evidence is in
+  `docs/results/web-media-rich-720-benchmark.md`; no model ran, token percentages are
+  unchanged and the management planning estimate advances from about 93% to **about
+  94%**.
 
 ## Next engineering gates
 

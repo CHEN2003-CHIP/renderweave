@@ -17,7 +17,7 @@ use image::{
     codecs::{jpeg::JpegEncoder, png::PngEncoder},
     imageops::{FilterType, resize},
 };
-use kurbo::{Affine, Rect as KurboRect};
+use kurbo::{Affine, BezPath};
 use peniko::{Blob, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality};
 use renderweave_glsl::{
     FragmentExecutor, Program as GlslProgram, Shader as GlslShader, ShaderError as GlslShaderError,
@@ -4273,12 +4273,169 @@ impl Widget for DecodedImageWidget {
         let brush = ImageBrush::new(image).with_quality(ImageQuality::High);
         let transform =
             media_object_transform(styles, width, height, image_width, image_height, scale);
-        let clip = KurboRect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        let clip = media_clip_path(styles, width, height, scale);
         scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
         scene.draw_image(brush.as_ref(), transform);
         scene.pop_layer();
         scene
     }
+}
+
+#[derive(Clone, Copy, Default)]
+struct MediaClipRadii {
+    top_left: [f64; 2],
+    top_right: [f64; 2],
+    bottom_right: [f64; 2],
+    bottom_left: [f64; 2],
+}
+
+impl MediaClipRadii {
+    fn is_sharp(self) -> bool {
+        [
+            self.top_left,
+            self.top_right,
+            self.bottom_right,
+            self.bottom_left,
+        ]
+        .iter()
+        .all(|radius| radius[0] <= 0.0 || radius[1] <= 0.0)
+    }
+
+    fn scale(&mut self, factor: f64) {
+        for radius in [
+            &mut self.top_left,
+            &mut self.top_right,
+            &mut self.bottom_right,
+            &mut self.bottom_left,
+        ] {
+            radius[0] *= factor;
+            radius[1] *= factor;
+        }
+    }
+
+    fn fit_to(self, width: f64, height: f64) -> Self {
+        if self.is_sharp() {
+            return self;
+        }
+        let factor = [
+            width / (self.top_left[0] + self.top_right[0]),
+            width / (self.bottom_left[0] + self.bottom_right[0]),
+            height / (self.top_left[1] + self.bottom_left[1]),
+            height / (self.top_right[1] + self.bottom_right[1]),
+        ]
+        .into_iter()
+        .fold(1.0, f64::min);
+        if factor >= 1.0 {
+            self
+        } else {
+            let mut fitted = self;
+            fitted.scale(factor);
+            fitted
+        }
+    }
+}
+
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+fn media_clip_path(styles: &ComputedStyles, width: u32, height: u32, scale: f64) -> BezPath {
+    let width = f64::from(width);
+    let height = f64::from(height);
+    let border = styles.get_border();
+    let resolve = |radius: &style::values::computed::BorderCornerRadius| {
+        [
+            f64::from(
+                radius
+                    .0
+                    .width
+                    .0
+                    .resolve(CSSPixelLength::new(width as f32))
+                    .px(),
+            ) * scale,
+            f64::from(
+                radius
+                    .0
+                    .height
+                    .0
+                    .resolve(CSSPixelLength::new(height as f32))
+                    .px(),
+            ) * scale,
+        ]
+    };
+    let radii = MediaClipRadii {
+        top_left: resolve(&border.border_top_left_radius),
+        top_right: resolve(&border.border_top_right_radius),
+        bottom_right: resolve(&border.border_bottom_right_radius),
+        bottom_left: resolve(&border.border_bottom_left_radius),
+    }
+    .fit_to(width, height);
+    let mut path = BezPath::new();
+    path.move_to((radii.top_left[0], 0.0));
+    path.line_to((width - radii.top_right[0], 0.0));
+    add_media_corner(
+        &mut path,
+        [width - radii.top_right[0], 0.0],
+        [width, radii.top_right[1]],
+        [width, 0.0],
+        radii.top_right,
+    );
+    path.line_to((width, height - radii.bottom_right[1]));
+    add_media_corner(
+        &mut path,
+        [width, height - radii.bottom_right[1]],
+        [width - radii.bottom_right[0], height],
+        [width, height],
+        radii.bottom_right,
+    );
+    path.line_to((radii.bottom_left[0], height));
+    add_media_corner(
+        &mut path,
+        [radii.bottom_left[0], height],
+        [0.0, height - radii.bottom_left[1]],
+        [0.0, height],
+        radii.bottom_left,
+    );
+    path.line_to((0.0, radii.top_left[1]));
+    add_media_corner(
+        &mut path,
+        [0.0, radii.top_left[1]],
+        [radii.top_left[0], 0.0],
+        [0.0, 0.0],
+        radii.top_left,
+    );
+    path.close_path();
+    path
+}
+
+fn add_media_corner(
+    path: &mut BezPath,
+    start: [f64; 2],
+    end: [f64; 2],
+    control: [f64; 2],
+    radius: [f64; 2],
+) {
+    const CIRCLE_KAPPA: f64 = 0.552_284_749_830_793_6;
+    if radius[0] <= 0.0 || radius[1] <= 0.0 {
+        path.line_to((end[0], end[1]));
+        return;
+    }
+    let on_horizontal = (start[1] - control[1]).abs() < f64::EPSILON;
+    let first_control = if on_horizontal {
+        [start[0] + (control[0] - start[0]) * CIRCLE_KAPPA, start[1]]
+    } else {
+        [
+            control[0],
+            start[1] + (control[1] - start[1]) * CIRCLE_KAPPA,
+        ]
+    };
+    let second_control = if on_horizontal {
+        [end[0], end[1] + (control[1] - end[1]) * CIRCLE_KAPPA]
+    } else {
+        [end[0] + (control[0] - end[0]) * CIRCLE_KAPPA, end[1]]
+    };
+    path.curve_to(
+        (first_control[0], first_control[1]),
+        (second_control[0], second_control[1]),
+        (end[0], end[1]),
+    );
 }
 
 impl DecodedImageWidget {

@@ -24,10 +24,10 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 93%** as of
+The management estimate toward the full stated objective is **about 94%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
-Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
-performance evidence (78%), agent-edit/token workflow evidence (80%), HyperFrames and
+Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (64%), measured
+performance evidence (79%), agent-edit/token workflow evidence (80%), HyperFrames and
 general browser breadth (50%), and production operations (55%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
@@ -38,17 +38,18 @@ A 640x360, 24 fps, 36-frame page now executes through both complete delivery pat
 the same GSAP/DOM motion, Canvas 2D chart and text, local webfont, CSS PNG/SVG
 backgrounds, responsive `<picture>`/`srcset`, local H.264 video and delayed 440 Hz WAV
 mixed to stereo AAC. Three alternating fresh-process pairs at CRF 18, one worker and CPU
-rendering completed 6/6 with valid full video+audio decode. RenderWeave's median wall
-time was **917 ms** versus HyperFrames 0.10.81 at **7,689 ms**: **8.39x faster** and
-**88.07% lower wall time**. Every output was deterministic per arm; median size was
-**185,422 B** versus **225,156 B**, **17.65% fewer bytes**. Both preserved the requested
+rendering completed 6/6 with valid full video+audio decode. RenderWeave's refreshed median wall
+time was **877 ms** versus HyperFrames 0.10.81 at **8,158 ms**: **9.30x faster** and
+**89.25% lower wall time**. Every output was deterministic per arm; median size was
+**188,333 B** versus **225,156 B**, **16.35% fewer bytes**. Both preserved the requested
 440 Hz tone and silent edges; RenderWeave purity was 0.99999874 and active RMS
 0.01082155.
 
-The Chrome-reference comparison measured **SSIM 0.962336**, **PSNR 24.7445 dB**, mean
-absolute channel difference 4.315489 and 4.31% of RGB channels above sixteen levels.
-This is usable full-pipeline evidence and a real performance result, but it is below
-visual parity: Windows font masks, rounded clipping and video resampling remain visible.
+The Chrome-reference comparison measured **SSIM 0.964672**, **PSNR 24.8210 dB**, mean
+absolute channel difference 4.441339 and 4.30% of RGB channels above sixteen levels.
+BT.709 metadata and replaced-element rounded clipping improved the structural and PSNR
+scores; mean absolute difference rose and remains disclosed. Windows font masks and
+video resampling remain visible, so this is below arbitrary-page parity.
 The checked-in fixture declares a block content box for `<picture>`; default inline
 layout for that wrapper and arbitrary media queries remain open. The benchmark invokes
 no model and makes no new token claim. See the
@@ -56,8 +57,10 @@ no model and makes no new token claim. See the
 [analysis](results/web-media-rich-benchmark.md).
 
 The refreshed number includes the frame-sampled dynamic-audio preflight described
-below. RenderWeave rose 769 to 917 ms (+148 ms / 19.2%) on this audible page. This is a
-measured correctness tradeoff, not omitted overhead.
+below. The separate 1280x720 corpus completed 3/3 per arm with median **1,587 ms**
+versus **9,910 ms**, **6.2445x** faster / 83.99% lower wall time, 18.55% smaller output,
+SSIM **0.970852** and RGB PSNR **26.3789 dB**. See the
+[720p report](results/web-media-rich-720-benchmark.md).
 
 ## WebGL performance and conformance
 
@@ -520,6 +523,21 @@ stopped at a segment boundary, removed its unpublished output and wrote terminal
 `cancelled` status. See [render control](results/render-control-plane.md). This adds no
 model or token result; the verified operational controls and recovery move the management
 planning estimate from about 92% to **about 93%**.
+
+The encoder now writes limited-range BT.709 across matrix, range, transfer and
+primaries for both native and RGBA-frame entry points. Replaced image/video Widgets
+apply all four CSS border radii with proportional overlap correction, removing square
+video corners inside rounded cards. A real RGBA PNG regression guards clipping and a
+real FFmpeg/FFprobe regression guards the color tags. The refreshed 640x360
+HyperFrames/Chrome comparison improved SSIM 0.962336 to **0.964672** and PSNR 24.7445
+to **24.8210 dB** while reducing output 16.35% versus HyperFrames; mean absolute channel
+difference rose and remains disclosed. The new 1280x720 corpus completed 3/3 per arm:
+RenderWeave median **1,587 ms** versus HyperFrames **9,910 ms** (**6.2445x**, 83.99% lower
+wall time), 18.55% smaller output, SSIM **0.970852** and RGB PSNR **26.3789 dB**. See
+[640x360](results/web-media-rich-benchmark.md) and
+[1280x720](results/web-media-rich-720-benchmark.md). No model ran; token percentages do
+not change. The verified visual fixes and second corpus move the management planning
+estimate from about 93% to **about 94%**.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

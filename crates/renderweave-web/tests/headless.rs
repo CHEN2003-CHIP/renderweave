@@ -50,6 +50,34 @@ fn ordinary_classes_variables_and_flex_render_without_a_window() {
 }
 
 #[test]
+fn replaced_image_widget_clips_to_css_border_radius() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 64px; height: 64px; overflow: hidden; background: #0000ff; }
+      img {
+        display: block; width: 40px; height: 40px; margin: 12px;
+        border-radius: 20px; background: #0000ff;
+      }
+    </style></head><body>
+      <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAYAAACM/rhtAAAARUlEQVR4nO3OMQGAMBAAsQf/nh8JDDe0Q6Igz87sXOw9HfgjWAlWgpVgJVgJVoKVYCVYCVaClWAlWAlWgpVgJVgJVoLVByNHAk7K4G19AAAAAElFTkSuQmCC">
+    </body></html>"#;
+    let frame = render_static_html(
+        html,
+        WebRenderOptions {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        frame.pixel(15, 15),
+        Some([0, 0, 255, 255]),
+        "the replaced image must not paint into a rounded corner"
+    );
+    assert_eq!(frame.pixel(32, 32), Some([255, 0, 0, 255]));
+    assert_eq!(frame.pixel(20, 20), Some([255, 0, 0, 255]));
+}
+
+#[test]
 fn invalid_surface_is_rejected() {
     assert!(
         render_static_html(

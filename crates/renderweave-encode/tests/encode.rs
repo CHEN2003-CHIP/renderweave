@@ -181,3 +181,64 @@ fn pipelined_frame_source_error_closes_ffmpeg_and_removes_temporary_output() {
     assert!(matches!(error, EncodeError::FrameSource(_)));
     assert!(!destination.exists());
 }
+
+#[test]
+fn encoded_h264_declares_bt709_limited_color_contract() {
+    let repository_ffmpeg = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/tools/ffmpeg/extracted/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe");
+    let (ffmpeg, ffprobe) = if repository_ffmpeg.exists() {
+        (
+            repository_ffmpeg.clone(),
+            repository_ffmpeg.with_file_name("ffprobe.exe"),
+        )
+    } else {
+        (PathBuf::from("ffmpeg"), PathBuf::from("ffprobe"))
+    };
+    if Command::new(&ffprobe).arg("-version").output().is_err() {
+        eprintln!("ffprobe is not installed; color metadata assertion skipped");
+        return;
+    }
+    let options = EncodeOptions {
+        ffmpeg,
+        ..EncodeOptions::default()
+    };
+    let scene_output = output("color-scene");
+    encode_scene(&scene(), &scene_output, &options).unwrap();
+    let frame_output = output("color-frames");
+    encode_rgba_frames(16, 16, 10, 1, 3, &frame_output, &options, |index| {
+        Ok(vec![u8::try_from(40 + index * 30).unwrap(); 16 * 16 * 4])
+    })
+    .unwrap();
+    for destination in [&scene_output, &frame_output] {
+        let probe = Command::new(&ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=color_range,color_space,color_transfer,color_primaries",
+                "-of",
+                "default=noprint_wrappers=1",
+            ])
+            .arg(destination)
+            .output()
+            .unwrap();
+        assert!(
+            probe.status.success(),
+            "{}",
+            String::from_utf8_lossy(&probe.stderr)
+        );
+        let metadata = String::from_utf8_lossy(&probe.stdout);
+        for field in [
+            "color_range=tv",
+            "color_space=bt709",
+            "color_transfer=bt709",
+            "color_primaries=bt709",
+        ] {
+            assert!(metadata.contains(field), "missing {field} in {metadata}");
+        }
+    }
+    let _ = fs::remove_file(scene_output);
+    let _ = fs::remove_file(frame_output);
+}
