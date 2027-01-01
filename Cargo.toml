@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-exclude = ["vendor/blitz-dom"]
+exclude = ["vendor/blitz-dom", "vendor/blitz-paint"]
 members = [
   "crates/renderweave-ir",
   "crates/renderweave-render",
@@ -54,3 +54,4 @@ strip = "symbols"
 
 [patch.crates-io]
 blitz-dom = { path = "vendor/blitz-dom" }
+blitz-paint = { path = "vendor/blitz-paint" }

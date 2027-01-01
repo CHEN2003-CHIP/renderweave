@@ -14,6 +14,9 @@
 > also reports `svg_stylesheet_presentation_properties=true` after the official NYT frame
 > reached 33.8524 dB against HyperFrames; see the
 > [official project acceptance](hyperframes-nyt-graph-acceptance.md).
+> `tiled_gradient_backgrounds=true` was added after the official decision-tree project
+> exercised 5,184 repeating radial-gradient tiles; see the
+> [decision-tree acceptance](hyperframes-decision-tree-acceptance.md).
 
 Date: 2027-01-01. Scope: source branch `feat/highres-chrome-conformance`, after
 `v0.1.0-rc.11`; this report is not a claim that RC11 contains the change.

@@ -1898,6 +1898,33 @@ fn svg_external_stylesheet_text_anchor_enters_the_normal_cascade() {
 }
 
 #[test]
+fn repeating_radial_gradient_above_legacy_tile_cap_renders_as_discrete_dots() {
+    let html = r"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #fff; }
+      body {
+        background-image: radial-gradient(#e5e5e5 1px, transparent 1px);
+        background-size: 16px 16px;
+      }
+    </style></head><body></body></html>";
+    let frame = render_static_html(
+        html,
+        WebRenderOptions {
+            width: 480,
+            height: 300,
+        },
+    )
+    .unwrap();
+    let painted = (0..480)
+        .flat_map(|x| (0..300).map(move |y| (x, y)))
+        .filter(|&(x, y)| frame.pixel(x, y) != Some([255, 255, 255, 255]))
+        .count();
+    assert!(
+        (500..8_000).contains(&painted),
+        "expected hundreds of discrete radial-gradient dots, painted {painted} pixels"
+    );
+}
+
+#[test]
 fn import_map_scopes_override_matching_modules_but_not_global_siblings() {
     let fixture =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-scopes.html");

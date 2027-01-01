@@ -157,8 +157,12 @@ including fill, stroke, SVG font properties, opacity and display. This applies t
 elements and elements created or changed by scripts. The current Stylo lacks
 `text-anchor`, so authored declarations in `<style>` blocks, external `.css` responses and
 `style=` attributes are preserved through a custom property and restored to the standard
-SVG property at the serialization boundary. Local `@font-face` TTF/WOFF assets can carry pinned project fonts;
-the official NYT acceptance also records the SIL OFL license files.
+SVG property at the serialization boundary. Local `@font-face` TTF/WOFF assets can carry
+pinned project fonts; the official NYT acceptance also records the SIL OFL license files.
+
+CSS background gradients follow the ordinary background-size/repeat cascade. Regular
+two-axis repeat grids above the legacy per-tile ceiling are recorded once as an anyrender
+Pattern and cached by the CPU backend; irregular tiling uses a bounded fill fallback.
 
 Generated composition time drivers call GSAP `seek(seconds, false)` for both the root and
 each active scene. This runs `onUpdate` callbacks at every sampled timestamp so text or

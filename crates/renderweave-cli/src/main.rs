@@ -285,6 +285,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         "deterministic_frame_sampling": true,
                         "svg_geometry_total_length": true,
                         "svg_stylesheet_presentation_properties": true,
+                        "tiled_gradient_backgrounds": true,
                     },
                     "media": {
                         "offline_web_audio": true,

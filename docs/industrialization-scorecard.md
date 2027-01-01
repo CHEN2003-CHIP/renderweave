@@ -27,9 +27,9 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 76% (credible range 73%–79%)** under the four equally
-weighted dimensions requested for this project: capability coverage 73%, output quality
-72%, measured performance/token benefit 80%, and engineering maturity 80%. The old
+The current estimate is **about 77% (credible range 74%–80%)** under the four equally
+weighted dimensions requested for this project: capability coverage 74%, output quality
+74%, measured performance/token benefit 80%, and engineering maturity 81%. The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -43,6 +43,16 @@ PSNR** against HyperFrames 0.10.81, mean absolute channel difference **0.2958**,
 project rather than a registry-wide pass rate, but it replaces the prior negative quality
 evidence with a positive, reproducible result. See the
 [official-project acceptance report](results/hyperframes-nyt-graph-acceptance.md).
+
+The official `decision-tree` at the same commit is the second external case. With pinned
+Inter fonts it covers CSS absolute positioning, GSAP callbacks and `innerHTML`, SVG
+connector animation, and a full-screen repeating radial-gradient dot grid. Four sampled
+frames from 1s through 9s score **33.0689–52.0316 dB PSNR** against HyperFrames 0.10.81.
+A minimal vendored paint patch replaces 5,184 per-tile fills with one cached pattern brush
+(observed debug frame 15.07s to 2.26s with identical pixels) and retains a bounded fallback
+for irregular tiling. Official coverage is now two of nine projects; the
+[decision-tree acceptance](results/hyperframes-decision-tree-acceptance.md) records all
+time points and resource hashes.
 
 ## End-to-end media-rich HyperFrames comparison
 

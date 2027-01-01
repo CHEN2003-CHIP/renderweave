@@ -654,6 +654,10 @@ fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
         true
     );
     assert_eq!(
+        report["capabilities"]["rendering"]["tiled_gradient_backgrounds"],
+        true
+    );
+    assert_eq!(
         report["capabilities"]["network"]["allowlisted_https_assets"],
         true
     );
