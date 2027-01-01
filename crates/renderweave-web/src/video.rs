@@ -763,6 +763,16 @@ pub fn encode_scripted_web(
         drop(probe_document);
         None
     };
+    if checkpoints.cache.is_none() && timeline_audio_possible {
+        return encode_uncached_with_audio_overlap(
+            request,
+            destination,
+            encode,
+            &checkpoints,
+            &runtime_audio_frames,
+            &web_audio_graph,
+        );
+    }
     let prepared_audio = crate::audio::PreparedAudio::new(
         request,
         &runtime_audio_frames,
@@ -896,6 +906,89 @@ pub fn encode_scripted_web(
             artifact_cache_hit: false,
             segments_reused,
             segments_created,
+        })
+    })
+}
+
+/// Starts page workers before audio rendering so independent video sampling and
+/// Web Audio graph evaluation occupy the same pre-encode interval. Producers block on a
+/// bounded channel until `FFmpeg` is ready, so read-ahead memory stays bounded.
+#[allow(clippy::too_many_arguments)]
+fn encode_uncached_with_audio_overlap(
+    request: WebVideoRequest<'_>,
+    destination: &Path,
+    encode: &EncodeOptions,
+    checkpoints: &Arc<FrameCheckpoints>,
+    runtime_audio_frames: &[Vec<(i64, String)>],
+    web_audio: &crate::webaudio::WebAudioGraph,
+) -> Result<WebVideoReport, EncodeError> {
+    let worker_count = usize::try_from(request.workers)
+        .map_err(|_| EncodeError::FrameSource("worker count is too large".to_owned()))?;
+    let frame_bytes = usize::try_from(request.width)
+        .ok()
+        .and_then(|width| {
+            usize::try_from(request.height)
+                .ok()
+                .and_then(|height| width.checked_mul(height))
+        })
+        .and_then(|pixels| pixels.checked_mul(4))
+        .unwrap_or(usize::MAX);
+    // At most 32 MiB of additional frame read-ahead is retained. The existing two-frame
+    // per-worker allowance remains the lower bound for large canvases.
+    let budget_frames = (32 * 1024 * 1024_usize)
+        .checked_div(frame_bytes.max(1))
+        .unwrap_or(1)
+        .clamp(1, 64);
+    let capacity = worker_count.saturating_mul(2).max(budget_frames).max(1);
+
+    std::thread::scope(|scope| {
+        let (sender, receiver) = mpsc::sync_channel(capacity);
+        let ffmpeg = encode.ffmpeg.clone();
+        for worker in 0..worker_count {
+            let sender = sender.clone();
+            let source = request.source;
+            let checkpoints = Arc::clone(checkpoints);
+            let ffmpeg = ffmpeg.clone();
+            scope.spawn(move || {
+                let mut document = None;
+                let request = WebVideoRequest { source, ..request };
+                for index in
+                    (worker..usize::try_from(request.frames).unwrap_or(0)).step_by(worker_count)
+                {
+                    let Ok(index) = u32::try_from(index) else {
+                        return;
+                    };
+                    match render_or_load(&mut document, index, request, &checkpoints, &ffmpeg) {
+                        Ok(frame) => {
+                            if sender.send(WorkerEvent::Frame(index, frame)).is_err() {
+                                return;
+                            }
+                        }
+                        Err(error) => {
+                            let _ = sender.send(WorkerEvent::Error(error.to_string()));
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+        drop(sender);
+        let prepared = crate::audio::PreparedAudio::new(
+            request,
+            runtime_audio_frames,
+            web_audio,
+            encode,
+            destination,
+        )?;
+        let (encoded, _, _) =
+            encode_ordered_frames(request, destination, &prepared.options, &receiver, None)?;
+        Ok(WebVideoReport {
+            encode: encoded,
+            cache_hits: 0,
+            cache_misses: 0,
+            artifact_cache_hit: false,
+            segments_reused: 0,
+            segments_created: 0,
         })
     })
 }

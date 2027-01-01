@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 90%** as of
+The management estimate toward the full stated objective is **about 91%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
-performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (50%), and production operations (51%). The large remaining
+performance evidence (77%), agent-edit/token workflow evidence (80%), HyperFrames and
+general browser breadth (50%), and production operations (52%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -483,6 +483,18 @@ saving15ms and7/10 receipt wins, with wall paired median saving18ms and identica
 across20 outputs. Raw evidence is in
 [Canvas text path cache](results/canvas-text-path-cache.md). This is a repeat-text-specific
 latency improvement, and the estimate remains about90%.
+
+Uncached WebAudio compositions now begin page frame production while the offline audio
+graph is evaluated and mixed. Audio preparation and ordered video frames still converge
+before the encoder starts; the additional channel read-ahead is bounded to about 32 MiB.
+Ten AB/BA pairs at one worker measured receipt median 2,790.5→2,364 ms with a paired
+median saving of 421.5 ms, and ten at two workers measured 1,343→1,097.5 ms with a
+paired median saving of 260.5 ms. Every receipt and wall pair in both experiments was
+faster, and all 40 encoded outputs had one identical SHA-256. Cached/checkpointed paths
+remain unchanged. See
+[WebAudio preflight overlap](results/webaudio-preflight-overlap.md). This is a material
+bounded-concurrency and latency result, so the management estimate advances from about
+90% to **about 91%**. No model ran and no new token percentage is claimed.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

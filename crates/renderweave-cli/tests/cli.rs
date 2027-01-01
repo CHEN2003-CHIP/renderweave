@@ -245,6 +245,85 @@ fn render_web_streams_scripted_frames_to_mp4() {
 }
 
 #[test]
+fn render_web_overlaps_uncached_webaudio_with_frame_producers() {
+    let ffmpeg = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/tools/ffmpeg/extracted/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe");
+    if !ffmpeg.exists() {
+        eprintln!("ffmpeg is not installed; overlapping render-web assertion skipped");
+        return;
+    }
+    let input = output_path("web-audio-overlap-input").with_extension("html");
+    fs::write(
+        &input,
+        r#"<!doctype html><html><body style="margin:0"><canvas id="stage" width="64" height="64"></canvas><script>
+        const canvas = document.getElementById('stage'), paint = canvas.getContext('2d');
+        const audio = new AudioContext({sampleRate:48000}), oscillator = audio.createOscillator(), gain = audio.createGain();
+        oscillator.frequency.value = 440; gain.gain.value = .1; oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(0);
+        globalThis.__rw_set_time = seconds => { paint.fillStyle = '#07111f'; paint.fillRect(0, 0, 64, 64); paint.fillStyle = '#6ee7f9'; paint.fillRect(8 + seconds * 30, 20, 16, 24); };
+        </script></body></html>"#,
+    )
+    .unwrap();
+    let run = |workers: u32, label: &str| {
+        let destination = output_path(label).with_extension("mp4");
+        let output = Command::new(binary())
+            .args([
+                "render-web",
+                "--input",
+                input.to_str().unwrap(),
+                "--output",
+                destination.to_str().unwrap(),
+                "--width",
+                "64",
+                "--height",
+                "64",
+                "--fps",
+                "12",
+                "--frames",
+                "4",
+                "--workers",
+                &workers.to_string(),
+                "--preset",
+                "ultrafast",
+                "--ffmpeg",
+                ffmpeg.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(receipt["workers"], workers);
+        assert_eq!(receipt["cache_hits"], 0);
+        assert_eq!(receipt["artifact_cache_hit"], false);
+        let bytes = fs::read(&destination).unwrap();
+        (destination, bytes)
+    };
+    let (single, single_bytes) = run(1, "web-audio-overlap-single");
+    let (dual, dual_bytes) = run(2, "web-audio-overlap-dual");
+    assert_eq!(&single_bytes[4..8], b"ftyp");
+    assert_eq!(single_bytes, dual_bytes);
+    for output in [&single, &dual] {
+        let decoded = Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(output)
+            .args(["-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"])
+            .output()
+            .unwrap();
+        assert!(
+            decoded.status.success(),
+            "{}",
+            String::from_utf8_lossy(&decoded.stderr)
+        );
+    }
+    let _ = fs::remove_file(input);
+    let _ = fs::remove_file(single);
+    let _ = fs::remove_file(dual);
+}
+
+#[test]
 fn render_cached_reports_cold_misses_then_complete_hits() {
     let cache = output_path("cache-dir");
     let run = || {

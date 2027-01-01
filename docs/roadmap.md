@@ -518,6 +518,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   wall paired median saving18ms and identical hashes across20 outputs. Evidence is in
   `docs/results/canvas-text-path-cache.md`; this only benefits repeated text, while the
   changing waveform path still requires vector rasterization work.
+- Uncached WebAudio renders now start bounded page-frame producers before offline audio
+  preparation finishes, then join both in the existing ordered encoder input. Two sets of
+  ten AB/BA pairs measured one-worker receipt median2,790.5→2,364ms and two-worker
+  1,343→1,097.5ms, with paired median savings421.5ms and260.5ms. All20 receipt pairs were
+  faster and all40 outputs shared one SHA-256. Evidence is in
+  `docs/results/webaudio-preflight-overlap.md`; cached runs keep the prior order and the
+  time-hook audio probe remains serial. The management estimate is now about91%.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
