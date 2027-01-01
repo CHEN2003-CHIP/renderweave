@@ -1,0 +1,318 @@
+{
+  "schema": "renderweave.hyperframes-vignelli-acceptance.v1",
+  "generated_at": "2027-01-01T19:38:55Z",
+  "upstream": {
+    "repository": "https://github.com/heygen-com/hyperframes",
+    "commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
+    "path": "registry/examples/vignelli",
+    "files_sha256": {
+      "compositions/captions.html": "68de369030aa5263b889ffb0dbde2718fce72a5cf935d814e116b503290a384a",
+      "compositions/overlays.html": "7bfb74d342978493e25001c76db8adf12fd8d3dfbf489542667db39351a8d21e",
+      "index.html": "52b2441166b82290664d2d66a5301704b56a43b8588a2d5b1567f9353913cb9c",
+      "registry-item.json": "9bb3c2780349dc63226f5c6a18d6c43ab5bc99780d9fc61014c790a26ce5d6f1"
+    }
+  },
+  "migration": {
+    "changes": [
+      "remote GSAP replaced by vendored gsap@3.14.2; duplicate nested loads removed",
+      "remote A-roll replaced by locally pinned MP4 with matching URL digest",
+      "__VIDEO_SRC__ and __VIDEO_DURATION__ filled with assets/a-roll.mp4 and 14.72",
+      "HyperFrames Helvetica/Helvetica Neue family aliases use embedded Inter faces"
+    ],
+    "nested_changes": {
+      "compositions/overlays.html": [
+        "duplicate nested GSAP removed",
+        "video duration placeholders filled with 14.72"
+      ],
+      "compositions/captions.html": [
+        "duplicate nested GSAP removed",
+        "video duration placeholders filled with 14.72"
+      ]
+    },
+    "gsap_sha256": "c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280",
+    "video_sha256": "7a1943dcffd08baa22e117e05868097f9cb1a6a0c9e55de3a6bc681644dd7819",
+    "video_bytes": 9671596,
+    "network_disabled": true
+  },
+  "renderweave": {
+    "binary_sha256": "786308426cc358edddc7f1d8e934e48753c34a1256f33525073521e3abeb188a",
+    "renders": [
+      {
+        "time": 0.7,
+        "wall_seconds": 11.1441,
+        "receipt": {
+          "bytes": 1909137,
+          "elapsed_ms": 10841,
+          "height": 1920,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\renderweave-time0.7.png",
+          "pixel_hash_fnv64": "54f42e4dd867483f",
+          "time": 0.7,
+          "width": 1080
+        },
+        "image_sha256": "4e2b8d066e62d32d5a8754572a91f64e1f21e1e9986b07c68f0de89218ac7f88"
+      },
+      {
+        "time": 2.5,
+        "wall_seconds": 10.8341,
+        "receipt": {
+          "bytes": 1924415,
+          "elapsed_ms": 10634,
+          "height": 1920,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\renderweave-time2.5.png",
+          "pixel_hash_fnv64": "073e874597d72608",
+          "time": 2.5,
+          "width": 1080
+        },
+        "image_sha256": "5a2c1438eba3bb03b35666a2cf967e7621116a626dbcde29367be1019bff2619"
+      },
+      {
+        "time": 4.2,
+        "wall_seconds": 7.5644,
+        "receipt": {
+          "bytes": 91205,
+          "elapsed_ms": 7381,
+          "height": 1920,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\renderweave-time4.2.png",
+          "pixel_hash_fnv64": "ded4e755a19a4c6b",
+          "time": 4.2,
+          "width": 1080
+        },
+        "image_sha256": "53a34a8cbc0db6709a8e478495c6f30ea71bd26e790425711eb9e6bf149ca02d"
+      },
+      {
+        "time": 5.5,
+        "wall_seconds": 7.9452,
+        "receipt": {
+          "bytes": 91969,
+          "elapsed_ms": 7773,
+          "height": 1920,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\renderweave-time5.5.png",
+          "pixel_hash_fnv64": "6777279168e53d8d",
+          "time": 5.5,
+          "width": 1080
+        },
+        "image_sha256": "31aae7835e48be8a86ad91aa15cb50942dd2f7271c5c3f9999f820f01ad97847"
+      },
+      {
+        "time": 8.5,
+        "wall_seconds": 11.7688,
+        "receipt": {
+          "bytes": 2126939,
+          "elapsed_ms": 11573,
+          "height": 1920,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\renderweave-time8.5.png",
+          "pixel_hash_fnv64": "1998bcd5106d1a62",
+          "time": 8.5,
+          "width": 1080
+        },
+        "image_sha256": "6cfc7a7ece9112b13e5c0da90866dd5c1c4fab5961332c618de6f58c6f63337c"
+      },
+      {
+        "time": 10.0,
+        "wall_seconds": 11.9212,
+        "receipt": {
+          "bytes": 1824261,
+          "elapsed_ms": 11748,
+          "height": 1920,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\renderweave-time10.0.png",
+          "pixel_hash_fnv64": "12d5bb30db28cf9f",
+          "time": 10.0,
+          "width": 1080
+        },
+        "image_sha256": "b4cc6fae6e0cb0e23aea6b40b4ea42717a020b7e18b1cdc1a8df524551db0e00"
+      },
+      {
+        "time": 13.2,
+        "wall_seconds": 12.6023,
+        "receipt": {
+          "bytes": 2150781,
+          "elapsed_ms": 12421,
+          "height": 1920,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\vignelli\\renderweave-time13.2.png",
+          "pixel_hash_fnv64": "758a24e6fc653b37",
+          "time": 13.2,
+          "width": 1080
+        },
+        "image_sha256": "f729a8e8f321ec91791ba5dc821b26c40e81b3cb4c91b1a233afa6eb90e35f22"
+      }
+    ]
+  },
+  "hyperframes_reference": {
+    "version": "0.10.81",
+    "command": "render --format png-sequence --start T-0.1 --end T+0.1 --fps 10 --workers 1 --no-browser-gpu --no-wait",
+    "end_exclusive": true,
+    "frames": {
+      "0.7": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "ce5422906e3a9f8d73ca8d274dca13bfde88cd9cca6890a6546bff5772e27dce"
+      },
+      "2.5": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "3b5db45b7ea93e059b1d6910c259e70cfad504d796a5d07729ef6ad14bd913cd"
+      },
+      "4.2": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "40ac8ff04dc60f4ea979a4191dcf9617b1444e454a012408e189d37db3ae4c52"
+      },
+      "5.5": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "42b532c7bc6cb39924ecf2650985657989243fdab8045359b0d6374bc7822440"
+      },
+      "8.5": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "33c80c28390d23586ad3e84732509f60d81da95cad5e49f1f8d280f70e2a392c"
+      },
+      "10.0": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "b4ec15d2d60c5e95626d47be074337b27431dc18878a7e9aceed9629aa861368"
+      },
+      "13.2": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "1658aab932fee47857bf40d698a1988725ec2327dce358761cbeea65c5791f22"
+      }
+    }
+  },
+  "comparisons": {
+    "0.7": {
+      "mean_absolute_channel_difference": 3.166149369855967,
+      "maximum_channel_difference": 134,
+      "rgb_psnr_db": 27.385137732002093,
+      "fraction_channels_over_16_levels": 0.011259645061728395,
+      "regions": {
+        "captions": {
+          "mean_absolute_channel_difference": 21.79178902116402,
+          "rgb_psnr_db": 14.541152691595475
+        },
+        "overlay_stage": {
+          "mean_absolute_channel_difference": 4.1234975308641975,
+          "rgb_psnr_db": 24.68022530017105
+        }
+      }
+    },
+    "2.5": {
+      "mean_absolute_channel_difference": 2.12454202031893,
+      "maximum_channel_difference": 117,
+      "rgb_psnr_db": 37.88221537214352,
+      "fraction_channels_over_16_levels": 0.0018918788580246913,
+      "regions": {
+        "captions": {
+          "mean_absolute_channel_difference": 1.584702380952381,
+          "rgb_psnr_db": 31.65545520853832
+        },
+        "overlay_stage": {
+          "mean_absolute_channel_difference": 2.279879938271605,
+          "rgb_psnr_db": 37.17009152710941
+        }
+      }
+    },
+    "4.2": {
+      "mean_absolute_channel_difference": 0.08666859567901235,
+      "maximum_channel_difference": 255,
+      "rgb_psnr_db": 39.30599414941956,
+      "fraction_channels_over_16_levels": 0.0012919560185185185,
+      "regions": {
+        "captions": {
+          "mean_absolute_channel_difference": 1.2265575396825397,
+          "rgb_psnr_db": 26.436820427703633
+        },
+        "overlay_stage": {
+          "mean_absolute_channel_difference": 0.1641320987654321,
+          "rgb_psnr_db": 36.47416064012675
+        }
+      }
+    },
+    "5.5": {
+      "mean_absolute_channel_difference": 0.18443978266460906,
+      "maximum_channel_difference": 116,
+      "rgb_psnr_db": 40.37166994930899,
+      "fraction_channels_over_16_levels": 0.0021648341049382716,
+      "regions": {
+        "captions": {
+          "mean_absolute_channel_difference": 1.428065476190476,
+          "rgb_psnr_db": 40.7247098322054
+        },
+        "overlay_stage": {
+          "mean_absolute_channel_difference": 0.3541243827160494,
+          "rgb_psnr_db": 37.53865766227349
+        }
+      }
+    },
+    "8.5": {
+      "mean_absolute_channel_difference": 2.5988890496399177,
+      "maximum_channel_difference": 143,
+      "rgb_psnr_db": 32.885922807158536,
+      "fraction_channels_over_16_levels": 0.009150270061728395,
+      "regions": {
+        "captions": {
+          "mean_absolute_channel_difference": 9.979391534391535,
+          "rgb_psnr_db": 21.548599350231274
+        },
+        "overlay_stage": {
+          "mean_absolute_channel_difference": 2.9874453703703705,
+          "rgb_psnr_db": 30.546709453111873
+        }
+      }
+    },
+    "10.0": {
+      "mean_absolute_channel_difference": 2.2223148148148146,
+      "maximum_channel_difference": 143,
+      "rgb_psnr_db": 35.98169412112647,
+      "fraction_channels_over_16_levels": 0.002878568672839506,
+      "regions": {
+        "captions": {
+          "mean_absolute_channel_difference": 3.02984126984127,
+          "rgb_psnr_db": 27.8759636713022
+        },
+        "overlay_stage": {
+          "mean_absolute_channel_difference": 2.3093018518518518,
+          "rgb_psnr_db": 34.19745177163835
+        }
+      }
+    },
+    "13.2": {
+      "mean_absolute_channel_difference": 2.269269547325103,
+      "maximum_channel_difference": 110,
+      "rgb_psnr_db": 38.17396426639323,
+      "fraction_channels_over_16_levels": 0.0008349408436213991,
+      "regions": {
+        "captions": {
+          "mean_absolute_channel_difference": 1.840132275132275,
+          "rgb_psnr_db": 40.90046782558551
+        },
+        "overlay_stage": {
+          "mean_absolute_channel_difference": 2.316625925925926,
+          "rgb_psnr_db": 38.63633337612566
+        }
+      }
+    }
+  },
+  "minimum_rgb_psnr_db": 27.385137732002093,
+  "acceptance_threshold_db": 24.0,
+  "outcome": "accepted",
+  "verified": [
+    "portrait 1080x1920 layout, nested overlays and dynamic captions",
+    "percentage transform measurement preserves target DOM sibling position",
+    "47%, 62% and 3-out-of-4 cards with black/red curtain transitions",
+    "weight 900/700 typography, uppercase labels, negative letter spacing and tail branding",
+    "fixed A-roll opacity and nested GSAP timelines at seven target times"
+  ],
+  "open_gaps": [
+    "three official registry projects remain",
+    "this acceptance renders exact-time PNG previews and does not mux the A-roll audio into an MP4",
+    "the template's hard-coded overlays duration of 16.88 seconds is preserved while video-driven durations use the pinned 14.72-second asset"
+  ]
+}

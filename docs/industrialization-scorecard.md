@@ -27,10 +27,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 80% (credible range 77%–83%)** under the four equally
-weighted dimensions requested for this project: capability coverage 79%, output quality
-79%, measured performance/token benefit 80%, and engineering maturity 83% (unrounded
-average 80.25%). The old
+The current estimate is **about 81% (credible range 78%–84%)** under the four equally
+weighted dimensions requested for this project: capability coverage 80%, output quality
+80%, measured performance/token benefit 80%, and engineering maturity 84% (weighted
+average 81.0%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -82,6 +82,17 @@ trace with `RW_FONT_DIAGNOSTICS=1`. The 4.9s caption-region mean channel differe
 from 37.42 to 2.67. Weight 300 still resolves to the 400 face and remains the main
 typographic gap. See the [swiss-grid acceptance](results/hyperframes-swiss-grid-acceptance.md).
 Official coverage is five of nine projects.
+
+The official `vignelli` is the sixth external project. Seven exact-time portrait frames
+from 0.7s through 13.2s measure **27.3851–40.3717 dB PSNR** after applying the same
+hashed GSAP/video migration and filling the video placeholders with the pinned 14.72-second
+asset. The run exposed a missing DOM contract: GSAP temporarily reparents a target to
+measure percentage transforms, reads `nextElementSibling`, then restores it with
+`insertBefore`. RenderWeave now implements both text and element sibling navigation; the
+62% full-canvas frame rose from 11.36 to 40.37 dB while the other phases stayed above
+24 dB. Caption fade-in, video color and the preview-only audio boundary remain disclosed.
+See the [vignelli acceptance](results/hyperframes-vignelli-acceptance.md). Official
+coverage is six of nine projects.
 
 ## End-to-end media-rich HyperFrames comparison
 

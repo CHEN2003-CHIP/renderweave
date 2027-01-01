@@ -240,6 +240,20 @@ class __RWNode {
     get firstElementChild() { return this.children[0] || null; }
     get lastElementChild() { const nodes = this.children; return nodes[nodes.length - 1] || null; }
     get childElementCount() { return this.children.length; }
+    __rwSibling(offset, elementOnly) {
+        const parent = __rw_parent(this.__handle);
+        if (parent < 0) return null;
+        const siblings = __rw_child_handles(parent).map(__rw_node);
+        const index = siblings.findIndex(node => node && node.__handle === this.__handle);
+        for (let cursor = index + offset; cursor >= 0 && cursor < siblings.length; cursor += offset) {
+            if (!elementOnly || (siblings[cursor] && siblings[cursor].nodeType === 1)) return siblings[cursor] || null;
+        }
+        return null;
+    }
+    get previousSibling() { return this.__rwSibling(-1, false); }
+    get nextSibling() { return this.__rwSibling(1, false); }
+    get previousElementSibling() { return this.__rwSibling(-1, true); }
+    get nextElementSibling() { return this.__rwSibling(1, true); }
     get isConnected() { let node = this; while (node && node.nodeType !== 9) node = node.parentNode; return !!node; }
     get textContent() { return __rw_text_content(this.__handle) || ''; }
     set textContent(value) { __rw_set_text_content(this.__handle, value == null ? '' : String(value)); }

@@ -50,6 +50,36 @@ fn ordinary_classes_variables_and_flex_render_without_a_window() {
 }
 
 #[test]
+fn element_siblings_preserve_gsap_reparent_position() {
+    let html = r#"<!doctype html><html><body><div id="parent">text<span id="first"></span>middle<b id="second"></b>tail</div></body></html>"#;
+    let document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 20,
+            height: 20,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r#"
+            const parent = document.getElementById('parent');
+            const first = document.getElementById('first');
+            const second = document.getElementById('second');
+            if (first.previousSibling.nodeType !== 3 || first.nextSibling.nodeType !== 3) throw new Error('text sibling traversal drifted');
+            if (first.previousElementSibling !== null || first.nextElementSibling !== second || second.previousElementSibling !== first) throw new Error('element sibling traversal drifted');
+            // GSAP temporarily reparents a target for percentage measurement,
+            // records its nextElementSibling, then restores it with insertBefore.
+            const anchor = first.nextElementSibling;
+            document.documentElement.appendChild(first);
+            parent.insertBefore(first, anchor);
+            if (parent.children[0] !== first || parent.children[1] !== second) throw new Error('temporary reparenting changed element order');
+            "#,
+        )
+        .unwrap();
+}
+
+#[test]
 fn replaced_image_widget_clips_to_css_border_radius() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 64px; height: 64px; overflow: hidden; background: #0000ff; }
