@@ -199,6 +199,14 @@ impl ScriptRuntime {
             normalize_path(&base_dir.join(name))
         };
         let entry = entry.to_string_lossy().into_owned();
+        if let Some(expected) = import_map.integrity.get(&module_integrity_key(&entry))
+            && !module_integrity_matches(source.as_bytes(), expected)
+        {
+            return Err(ScriptError::Module {
+                module: entry,
+                message: "module integrity check failed".to_owned(),
+            });
+        }
         let result = self.context.with(|context| {
             let module = match Module::declare(context.clone(), entry.as_str(), source) {
                 Ok(module) => module,
@@ -477,10 +485,7 @@ impl Loader for LocalModuleLoader {
             return Err(rquickjs::Error::new_loading(name));
         }
         let source = fs::read(name).map_err(|_| rquickjs::Error::new_loading(name))?;
-        let key = fs::canonicalize(name)
-            .unwrap_or_else(|_| PathBuf::from(name))
-            .to_string_lossy()
-            .into_owned();
+        let key = module_integrity_key(name);
         if let Some(expected) = self.integrity.get(&key)
             && !module_integrity_matches(&source, expected)
         {
@@ -491,6 +496,13 @@ impl Loader for LocalModuleLoader {
         }
         Module::declare(context.clone(), name, source)
     }
+}
+
+fn module_integrity_key(name: &str) -> String {
+    fs::canonicalize(name)
+        .unwrap_or_else(|_| PathBuf::from(name))
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn module_integrity_matches(source: &[u8], metadata: &str) -> bool {

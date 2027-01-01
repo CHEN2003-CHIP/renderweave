@@ -31,7 +31,7 @@
 
 `<script type="importmap" src="…">` 现可读取本地 map 文件，并将其中 `imports` 与 `scopes` 的相对目标按 map 文件所在目录解析，而不是按 HTML 文档目录。新增 `maps/external.map.json` 实际通过 `../module-packages/...` 导入 scoped 模块，定向回归通过。
 
-顶层本地 `integrity` 映射现由模块 Loader 在源码声明前校验，支持 `sha256/sha384/sha512` SRI；多个强度并存时以最强算法决定结果。正确 SHA-384 映射通过，篡改摘要字符会以 `module integrity check failed` 阻止加载。完整 WebRuntime 现为 **67/67**、脚本边界 **9/9**，严格 Clippy 通过。外部 map 与完整性支持位于 `v0.1.0-rc.8` 之后；package maps 和远程 mapped modules/maps 仍开放。本阶段无模型调用，不新增 token 百分比，管理指数保持 **约 99%**。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md)。
+顶层本地 `integrity` 映射现由模块 Loader 在源码声明前校验，支持 `sha256/sha384/sha512` SRI；多个强度并存时以最强算法决定结果。正确 SHA-384 映射通过，篡改摘要字符会以 `module integrity check failed` 阻止加载；入口模块源码同样在 `Module::declare` 前验证，不能绕过 Loader。完整 WebRuntime 现为 **67/67**、脚本边界 **10/10**，严格 Clippy 通过。外部 map 与依赖 integrity 已进入 `v0.1.0-rc.9`，入口模块校验补丁位于 RC9 之后；package maps 和远程 mapped modules/maps 仍开放。本阶段无模型调用，不新增 token 百分比，管理指数保持 **约 99%**。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md)。
 
 ## 上一阶段：RC8 三平台预发布
 

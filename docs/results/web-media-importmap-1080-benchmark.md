@@ -38,7 +38,9 @@ declaration. `sha256`, `sha384` and `sha512` SRI tokens are supported; when mult
 supported strengths are present, the strongest algorithm determines the result.
 The integrity-map address resolves like other local map URLs. A correct SHA-384 digest
 loads the module, while changing the digest rejects loading with an explicit
-`module integrity check failed` diagnostic.
+`module integrity check failed` diagnostic. Both imported modules and the entry module
+itself are verified before declaration; tampering with entry source cannot bypass the
+check.
 
 The checked-in regressions also cover an exact mapped helper, a prefix-mapped module
 that imports a relative child, and conflicting global/scoped mappings of the same bare
@@ -82,7 +84,7 @@ inline controls are [module project](web-media-modules-1080-benchmark.md) and
 This maps inline and local external `imports`, `scopes` and `integrity`, including exact
 and trailing-slash prefix forms with most-specific scope selection. Package maps and
 remote mapped modules/maps remain outside this gate. The complete WebRuntime headless
-suite passes **67 / 67**, the script boundary passes **9 / 9**, and
+suite passes **67 / 67**, the script boundary passes **10 / 10**, and
 strict Clippy passes. The change is on
 the feature branch after `v0.1.0-rc.7` and is not claimed to be in that published
 prerelease. No language model ran, so token evidence does not change.

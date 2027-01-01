@@ -218,3 +218,40 @@ fn dynamic_import_uses_global_and_scoped_mappings_and_drains_its_promise() {
         "global"
     );
 }
+
+#[test]
+fn entry_module_integrity_is_checked_before_declaration() {
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/web/module-packages/scoped");
+    let path = directory.join("value.mjs");
+    let source = std::fs::read_to_string(&path).unwrap();
+    let key = std::fs::canonicalize(&path)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let mut integrity = std::collections::HashMap::new();
+    integrity.insert(
+        key,
+        "sha384-sxle/ccafbyOniVxdhyh4P4Yk/cdWDQaMcaEZxeDbFZpu4ErPWgrc+xpPzm9xZrQ".to_owned(),
+    );
+    let import_map = ModuleImportMap {
+        integrity,
+        ..ModuleImportMap::default()
+    };
+
+    let runtime = ScriptRuntime::new().unwrap();
+    runtime
+        .evaluate_module_with_import_map("value.mjs", &source, &directory, &import_map)
+        .unwrap();
+
+    let tampered = source.replace("scoped", "changed");
+    let error = ScriptRuntime::new()
+        .unwrap()
+        .evaluate_module_with_import_map("value.mjs", &tampered, &directory, &import_map)
+        .unwrap_err();
+    assert!(matches!(error, ScriptError::Module { .. }));
+    assert!(
+        error.to_string().contains("integrity check failed"),
+        "{error}"
+    );
+}

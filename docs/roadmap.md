@@ -857,9 +857,10 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 - Import-map integrity metadata now verifies local module bytes in the Loader before
   source declaration. SHA-256/384/512 SRI tokens are supported and the strongest
   algorithm wins when multiple are listed; valid metadata loads and a changed digest
-  rejects with an explicit integrity diagnostic. WebRuntime passes **67/67**, script
-  boundary **9/9**, strict Clippy. This security check is after RC8; package maps and
-  remote mapped modules/maps remain open.
+  rejects with an explicit integrity diagnostic. Entry modules are verified before
+  declaration as well as imported modules. WebRuntime passes **67/67**, script
+  boundary **10/10**, strict Clippy. Dependency integrity is in RC9; entry validation is
+  after RC9. Package maps and remote mapped modules/maps remain open.
 - `v0.1.0-rc.9` is the current public prerelease. Release run 53151137158 completed all
   Linux x86_64, macOS aarch64, Windows x86_64 and publish jobs with WebRuntime **67/67**
   and script boundary **9/9**. All three downloaded archives matched `SHA256SUMS`; the

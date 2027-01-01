@@ -146,7 +146,7 @@ resolver and settle before DOMContentLoaded. Local external maps resolve address
 relative to the map file itself. SHA-256/384/512 integrity metadata is enforced before
 source declaration, with strongest supported algorithm selection. Unmapped bare names
 and unsupported features fail explicitly. The WebRuntime suite passes **67/67** and
-script boundary tests **9/9**.
+script boundary tests **10/10**; entry-module source is verified before declaration.
 See [inline/external import maps](results/web-media-importmap-1080-benchmark.md).
 Inline/scoped/dynamic support entered in `v0.1.0-rc.8`; external maps and integrity are
 included in the current `v0.1.0-rc.9`.
