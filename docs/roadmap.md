@@ -460,6 +460,15 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   0.2/0.3. One/two-worker hashes matched. Evidence is in
   `docs/results/webaudio-true-stereo.md`; arrays above six channels, graph-wide
   convolution memory budgets and configurable multichannel destination remain open.
+- WaveShaperNode now implements copied and locked Float32Array curves, null pass-through,
+  specification linear interpolation/clamping for odd/even lengths, DC tails and fixed
+  deterministic 2x/4x Blackman-windowed sinc oversampling. A release 160x90/29-frame
+  fixture passed **11/11** checks: `tanh(4*x)` produced fundamental 1.215966 plus third
+  0.297117 and fifth 0.107357 harmonics; 10kHz drive decoded 2kHz alias at 0.093753
+  without oversampling, 0.033266 at2x and 0.032627 at4x with fundamental within8.4%.
+  Direct PCM analysis requires2x alias below25% and4x below10%. One/two-worker hashes
+  matched. Evidence is in `docs/results/webaudio-waveshaper.md`; browser-identical
+  oversampling filters and AudioWorklets remain open.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
@@ -538,7 +547,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 87% after verified true-stereo convolution.
+  now about 88% after verified nonlinear wave shaping and oversampling.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

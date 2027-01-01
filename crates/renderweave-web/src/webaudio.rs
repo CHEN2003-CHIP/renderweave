@@ -596,6 +596,11 @@ enum NodeKind {
         impulse_sample_rate: f64,
         normalize: bool,
     },
+    WaveShaper {
+        curve: Vec<f64>,
+        curve_set: bool,
+        oversample: u8,
+    },
     MediaElementSource {
         element: i64,
     },
@@ -730,6 +735,11 @@ impl WebAudioGraph {
                 impulse: Vec::new(),
                 impulse_sample_rate: 0.0,
                 normalize: true,
+            },
+            8 => NodeKind::WaveShaper {
+                curve: Vec::new(),
+                curve_set: false,
+                oversample: 0,
             },
             _ => return None,
         };
@@ -977,6 +987,50 @@ impl WebAudioGraph {
         };
         impulse.clear();
         *impulse_sample_rate = 0.0;
+        true
+    }
+
+    pub(crate) fn set_waveshaper_curve(&mut self, id: u64, curve: &[f64]) -> bool {
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let NodeKind::WaveShaper {
+            curve: target,
+            curve_set,
+            ..
+        } = &mut node.kind
+        else {
+            return false;
+        };
+        if curve.is_empty() {
+            target.clear();
+            return true;
+        }
+        if *curve_set || curve.len() < 2 || curve.iter().any(|sample| !sample.is_finite()) {
+            return false;
+        }
+        *target = curve.to_vec();
+        *curve_set = true;
+        true
+    }
+
+    pub(crate) fn set_waveshaper_oversample(&mut self, id: u64, oversample: &str) -> bool {
+        let oversample = match oversample {
+            "none" => 0,
+            "2x" => 1,
+            "4x" => 2,
+            _ => return false,
+        };
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let NodeKind::WaveShaper {
+            oversample: target, ..
+        } = &mut node.kind
+        else {
+            return false;
+        };
+        *target = oversample;
         true
     }
 
@@ -1661,6 +1715,7 @@ impl WebAudioGraph {
                         | NodeKind::Delay { .. }
                         | NodeKind::Biquad { .. }
                         | NodeKind::DynamicsCompressor { .. }
+                        | NodeKind::WaveShaper { .. }
                 );
                 let convolver = matches!(node.kind, NodeKind::Convolver { .. });
                 if !preserving && !convolver {
@@ -1841,6 +1896,9 @@ impl WebAudioGraph {
             | NodeKind::DynamicsCompressor { .. }
             | NodeKind::Convolver { .. }
             | NodeKind::Destination => false,
+            NodeKind::WaveShaper { ref curve, .. } => {
+                !curve.is_empty() && waveshaper_curve_value(0.0, curve).abs() > 0.0
+            }
             NodeKind::MediaElementSource { .. } => true,
         });
         if !active_source {
@@ -1909,6 +1967,7 @@ impl WebAudioGraph {
         let mut compressor_states = HashMap::<u64, CompressorState>::new();
         let fft_tables = FftTables::new(CONVOLVER_FFT_SIZE);
         let mut convolver_states = HashMap::<u64, ConvolverState>::new();
+        let mut waveshaper_states = HashMap::<u64, Vec<WaveShaperChannelState>>::new();
         for (id, node) in &self.nodes {
             if matches!(node.kind, NodeKind::DynamicsCompressor { .. }) {
                 compressor_states.insert(*id, CompressorState::new());
@@ -1932,6 +1991,16 @@ impl WebAudioGraph {
                 convolver_states.insert(
                     *id,
                     ConvolverState::new(impulse, *normalize, input_channels, &fft_tables),
+                );
+            }
+            if let NodeKind::WaveShaper { oversample, .. } = &node.kind {
+                let slot = usize::try_from(*id).unwrap_or(usize::MAX);
+                let channels = channel_counts.get(slot).copied().unwrap_or(1);
+                waveshaper_states.insert(
+                    *id,
+                    (0..channels)
+                        .map(|_| WaveShaperChannelState::new(*oversample))
+                        .collect(),
                 );
             }
         }
@@ -2304,6 +2373,27 @@ impl WebAudioGraph {
                             &channel_counts,
                         );
                         state.process(input, index, &fft_tables)
+                    }
+                    NodeKind::WaveShaper { curve, .. } => {
+                        let channels = channel_counts[slot];
+                        let input = self.mixed_input(
+                            id,
+                            None,
+                            channels,
+                            layout.interpretation,
+                            &incoming,
+                            &values,
+                            &splitter_values,
+                            &channel_counts,
+                        );
+                        let states = waveshaper_states
+                            .get_mut(&id)
+                            .expect("initialized wave shaper");
+                        let mut output = [0.0_f64; MAX_CHANNELS];
+                        for channel in 0..channels {
+                            output[channel] = states[channel].process(input[channel], curve);
+                        }
+                        output
                     }
                     NodeKind::StereoPanner { pan } => {
                         let maximum_input = incoming[&id]
@@ -2817,6 +2907,118 @@ impl ConvolverState {
     }
 }
 
+#[allow(clippy::cast_precision_loss)]
+fn waveshaper_curve_value(input: f64, curve: &[f64]) -> f64 {
+    if curve.is_empty() {
+        return input;
+    }
+    let virtual_index = 0.5 * (input + 1.0) * (curve.len() - 1) as f64;
+    if virtual_index < 0.0 {
+        curve[0]
+    } else if virtual_index >= (curve.len() - 1) as f64 {
+        curve[curve.len() - 1]
+    } else {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let lower = virtual_index.floor() as usize;
+        let fraction = virtual_index - lower as f64;
+        curve[lower] * (1.0 - fraction) + curve[lower + 1] * fraction
+    }
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn design_oversampling_filter(taps: usize, cutoff: f64, gain: f64) -> Vec<f64> {
+    let center = (taps - 1) as f64 / 2.0;
+    let mut filter = Vec::with_capacity(taps);
+    for index in 0..taps {
+        let position = index as f64 - center;
+        let sinc = if position.abs() < f64::EPSILON {
+            2.0 * cutoff
+        } else {
+            (std::f64::consts::TAU * cutoff * position).sin() / (std::f64::consts::PI * position)
+        };
+        let phase = std::f64::consts::TAU * index as f64 / (taps - 1) as f64;
+        let window = 0.42 - 0.5 * phase.cos() + 0.08 * (2.0 * phase).cos();
+        filter.push(sinc * window);
+    }
+    let sum: f64 = filter.iter().sum();
+    if sum != 0.0 {
+        for coefficient in &mut filter {
+            *coefficient *= gain / sum;
+        }
+    }
+    filter
+}
+
+#[derive(Clone, Debug)]
+struct WaveShaperChannelState {
+    factor: usize,
+    up_filter: Vec<f64>,
+    down_filter: Vec<f64>,
+    up_history: Vec<f64>,
+    down_history: Vec<f64>,
+}
+
+impl WaveShaperChannelState {
+    #[allow(clippy::cast_precision_loss)]
+    fn new(oversample: u8) -> Self {
+        let factor = match oversample {
+            1 => 2,
+            2 => 4,
+            _ => 1,
+        };
+        if factor == 1 {
+            return Self {
+                factor,
+                up_filter: Vec::new(),
+                down_filter: Vec::new(),
+                up_history: Vec::new(),
+                down_history: Vec::new(),
+            };
+        }
+        let taps = if factor == 2 { 33 } else { 65 };
+        let cutoff = 1.0 / (2.0 * factor as f64);
+        let up_filter = design_oversampling_filter(taps, cutoff, factor as f64);
+        let down_filter = design_oversampling_filter(taps, cutoff, 1.0);
+        Self {
+            factor,
+            up_history: vec![0.0; taps.div_ceil(factor)],
+            down_history: vec![0.0; taps],
+            up_filter,
+            down_filter,
+        }
+    }
+
+    fn process(&mut self, input: f64, curve: &[f64]) -> f64 {
+        if self.factor == 1 {
+            return waveshaper_curve_value(input, curve);
+        }
+        self.up_history.rotate_right(1);
+        self.up_history[0] = input;
+        let mut output = 0.0;
+        for phase in 0..self.factor {
+            let mut upsampled = 0.0_f64;
+            for (history_index, history_sample) in self.up_history.iter().enumerate() {
+                let coefficient = phase + history_index * self.factor;
+                if let Some(tap) = self.up_filter.get(coefficient) {
+                    upsampled += history_sample * tap;
+                }
+            }
+            let shaped = waveshaper_curve_value(upsampled, curve);
+            self.down_history.rotate_right(1);
+            self.down_history[0] = shaped;
+            if phase + 1 == self.factor {
+                output = self
+                    .down_history
+                    .iter()
+                    .zip(&self.down_filter)
+                    .map(|(sample, coefficient)| sample * coefficient)
+                    .sum();
+            }
+        }
+        output
+    }
+}
+
 fn mix_into(
     target: &mut AudioFrame,
     source: &AudioFrame,
@@ -2945,8 +3147,8 @@ mod tests {
     use super::{
         BiquadType, CONVOLVER_FFT_SIZE, CompressorCoefficients, CompressorState, ConvolverState,
         FREQUENCY_PARAM, FftTables, GAIN_PARAM, MAX_CHANNELS, PAN_PARAM, SAMPLE_RATE,
-        THRESHOLD_PARAM, WebAudioGraph, biquad_coefficients, compressor_db_to_linear,
-        compressor_linear_to_db,
+        THRESHOLD_PARAM, WaveShaperChannelState, WebAudioGraph, biquad_coefficients,
+        compressor_db_to_linear, compressor_linear_to_db, waveshaper_curve_value,
     };
 
     #[test]
@@ -3417,6 +3619,106 @@ mod tests {
         );
         assert!((rendered[200 * 2] - 1.0).abs() < 1e-9);
         assert!((rendered[200 * 2 + 1] - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn waveshaper_curve_interpolates_clamps_and_handles_even_lengths() {
+        let odd = [-1.0, -0.5, 0.0, 0.25, 1.0];
+        assert!((waveshaper_curve_value(-2.0, &odd) + 1.0).abs() < 1e-12);
+        assert!((waveshaper_curve_value(0.0, &odd)).abs() < 1e-12);
+        assert!((waveshaper_curve_value(0.25, &odd) - 0.125).abs() < 1e-12);
+        assert!((waveshaper_curve_value(0.5, &odd) - 0.25).abs() < 1e-12);
+        assert!((waveshaper_curve_value(2.0, &odd) - 1.0).abs() < 1e-12);
+        let even = [0.0, 1.0];
+        assert!((waveshaper_curve_value(0.0, &even) - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn waveshaper_graph_passes_through_locks_curve_and_generates_dc() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(2).unwrap();
+        assert!(graph.set_param_value(source, 2, 0.3));
+        assert!(graph.start_node(source, Some(0.0)));
+        let shaper = graph.create_node(8).unwrap();
+        assert_eq!(
+            (
+                graph.channel_count(shaper),
+                graph.channel_count_mode(shaper)
+            ),
+            (2, "max")
+        );
+        assert!(graph.connect(source, shaper));
+        assert!(graph.connect(shaper, 0));
+        let frame = 1.0 / f64::from(SAMPLE_RATE);
+        let bypass = graph.render(frame).unwrap();
+        assert!((f64::from(bypass[0]) - 0.3).abs() < 1e-7);
+        assert!(graph.set_waveshaper_curve(shaper, &[0.0, 1.0]));
+        let curved = graph.render(frame).unwrap();
+        assert!((f64::from(curved[0]) - 0.65).abs() < 1e-7);
+        assert!(graph.set_waveshaper_curve(shaper, &[]));
+        let cleared = graph.render(frame).unwrap();
+        assert!((f64::from(cleared[0]) - 0.3).abs() < 1e-7);
+        assert!(!graph.set_waveshaper_curve(shaper, &[1.0, 0.0]));
+
+        let mut dc_graph = WebAudioGraph::default();
+        assert!(dc_graph.create_context());
+        let dc_shaper = dc_graph.create_node(8).unwrap();
+        assert!(dc_graph.set_waveshaper_curve(dc_shaper, &[-1.0, 0.25, 1.0]));
+        assert!(dc_graph.connect(dc_shaper, 0));
+        let dc = dc_graph.render(frame).unwrap();
+        assert!((f64::from(dc[0]) - 0.25).abs() < 1e-7);
+        assert!((f64::from(dc[1]) - 0.25).abs() < 1e-7);
+    }
+
+    #[test]
+    fn waveshaper_oversampling_reduces_high_frequency_alias() {
+        let curve: Vec<f64> = (0..=100)
+            .map(|index| {
+                let x = -1.0 + f64::from(index) / 50.0;
+                (4.0 * x).tanh()
+            })
+            .collect();
+        let total = 20_000;
+        let measure = |oversample| {
+            let mut state = WaveShaperChannelState::new(oversample);
+            let output: Vec<f64> = (0..total)
+                .map(|sample| {
+                    #[allow(clippy::cast_precision_loss)]
+                    let input = 0.8
+                        * (std::f64::consts::TAU * 10_000.0 * f64::from(sample) / 48_000.0).sin();
+                    state.process(input, &curve)
+                })
+                .collect();
+            let start = 4096;
+            let length = 12_000;
+            let amplitude = |frequency: f64| {
+                let (mut real, mut imag) = (0.0_f64, 0.0_f64);
+                for (offset, sample) in output[start..start + length].iter().enumerate() {
+                    #[allow(clippy::cast_precision_loss)]
+                    let phase = std::f64::consts::TAU * frequency * offset as f64 / 48_000.0;
+                    real += sample * phase.cos();
+                    imag -= sample * phase.sin();
+                }
+                2.0 * (real * real + imag * imag).sqrt()
+                    / f64::from(u32::try_from(length).expect("test window fits u32"))
+            };
+            (amplitude(10_000.0), amplitude(2_000.0), amplitude(18_000.0))
+        };
+        let none = measure(0);
+        let twice = measure(1);
+        let four_times = measure(2);
+        assert!(none.1 > 0.005, "{none:?}");
+        assert!(twice.1 < none.1 * 0.25, "{twice:?} vs {none:?}");
+        assert!(four_times.1 < none.1 * 0.1, "{four_times:?} vs {none:?}");
+        assert!(
+            (twice.0 - none.0).abs() < none.0 * 0.1,
+            "{twice:?} vs {none:?}"
+        );
+        assert!(
+            (four_times.0 - none.0).abs() < none.0 * 0.1,
+            "{four_times:?} vs {none:?}"
+        );
     }
 
     #[test]

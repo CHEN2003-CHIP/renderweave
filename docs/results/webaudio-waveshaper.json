@@ -1,0 +1,90 @@
+{
+  "generated_at": "2027-01-01T06:53:52Z",
+  "schema": "renderweave.webaudio-waveshaper-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "2.900000",
+    "nb_frames": "29"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "2.900000",
+    "nb_frames": "137"
+  },
+  "format": {
+    "duration": "2.900000",
+    "size": "40603"
+  },
+  "decoded_sample_frames": 139200,
+  "metrics": {
+    "soft_clip_440hz": 1.215965903729313,
+    "soft_clip_1320hz_third": 0.29711688946400583,
+    "soft_clip_2200hz_fifth": 0.10735732489530633,
+    "none_10khz": 1.06139445916914,
+    "none_alias_2khz": 0.09375264679304532,
+    "twice_10khz": 0.9737622447239445,
+    "twice_alias_2khz": 0.03326551372972086,
+    "four_10khz": 0.9726143625422109,
+    "four_alias_2khz": 0.03262673977270721
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "soft_clip_fundamental": true,
+    "soft_clip_third_harmonic": true,
+    "soft_clip_fifth_harmonic": true,
+    "alias_exists_without_oversampling": true,
+    "two_times_reduces_alias": true,
+    "four_times_reduces_alias": true,
+    "two_times_preserves_fundamental": true,
+    "four_times_preserves_fundamental": true,
+    "multi_worker_byte_identical": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 40603,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 317,
+    "fps": 10,
+    "frames": 29,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-waveshaper\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-waveshaper\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 40603,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 344,
+      "fps": 10,
+      "frames": 29,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-waveshaper\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-waveshaper\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "50f3713a71b6499cb30b21064933b2bc28384d55eba659ef03664d539358c9d7",
+    "byte_identical_to_single_worker": true
+  },
+  "external_wall_ms_including_process_start": 400.0264,
+  "boundary": "tanh-shaped 101-point curves with none, 2x and 4x Blackman-windowed sinc FIR oversampling. Low-frequency odd harmonics and high-frequency 10 kHz alias suppression are measured in final AAC; exact browser filter parity is not claimed."
+}

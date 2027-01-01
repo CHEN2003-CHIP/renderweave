@@ -2656,6 +2656,38 @@ class __RWConvolverNode extends __RWAudioNode {
     set normalize(value) { this.__normalize = !!value; }
 }
 
+class __RWWaveShaperNode extends __RWAudioNode {
+    constructor(context, nodeId) {
+        super(context, nodeId);
+        this.__curve = null;
+        this.__curveSet = false;
+        this.__oversample = 'none';
+    }
+    get curve() { return this.__curve === null ? null : new Float32Array(this.__curve); }
+    set curve(value) {
+        if (value === null) {
+            if (!__rw_webaudio_waveshaper_curve(this.__nodeId, [])) throw new Error('cannot clear WaveShaper curve');
+            this.__curve = null;
+            return;
+        }
+        if (!(value instanceof Float32Array)) throw new TypeError('WaveShaper curve requires a Float32Array or null');
+        if (this.__curveSet) { const error = new Error('WaveShaper curve can only be set once'); error.name = 'InvalidStateError'; throw error; }
+        if (value.length < 2) { const error = new Error('WaveShaper curve requires at least two values'); error.name = 'InvalidStateError'; throw error; }
+        const values = Array.from(value);
+        if (values.some(sample => !Number.isFinite(sample))) throw new TypeError('WaveShaper curve values must be finite');
+        if (!__rw_webaudio_waveshaper_curve(this.__nodeId, values)) throw new Error('WaveShaper curve upload failed');
+        this.__curve = new Float32Array(values);
+        this.__curveSet = true;
+    }
+    get oversample() { return this.__oversample; }
+    set oversample(value) {
+        value = String(value);
+        if (value !== 'none' && value !== '2x' && value !== '4x') throw new TypeError('unsupported WaveShaper oversample mode');
+        if (!__rw_webaudio_waveshaper_oversample(this.__nodeId, value)) throw new Error('WaveShaper oversample update failed');
+        this.__oversample = value;
+    }
+}
+
 class __RWBiquadFilterNode extends __RWAudioNode {
     constructor(context, nodeId) {
         super(context, nodeId);
@@ -2730,6 +2762,11 @@ class __RWAudioContext {
         const id = __rw_webaudio_create_node(7);
         if (id < 0) throw new Error('cannot create ConvolverNode');
         return new __RWConvolverNode(this, id);
+    }
+    createWaveShaper() {
+        const id = __rw_webaudio_create_node(8);
+        if (id < 0) throw new Error('cannot create WaveShaperNode');
+        return new __RWWaveShaperNode(this, id);
     }
     createChannelSplitter(numberOfOutputs = 6) {
         numberOfOutputs = Number(numberOfOutputs);
@@ -2982,6 +3019,7 @@ globalThis.ChannelSplitterNode = __RWChannelSplitterNode;
 globalThis.ChannelMergerNode = __RWChannelMergerNode;
 globalThis.DynamicsCompressorNode = __RWDynamicsCompressorNode;
 globalThis.ConvolverNode = __RWConvolverNode;
+globalThis.WaveShaperNode = __RWWaveShaperNode;
 globalThis.BiquadFilterNode = __RWBiquadFilterNode;
 globalThis.MediaElementAudioSourceNode = __RWMediaElementAudioSourceNode;
 globalThis.AudioContext = __RWAudioContext;

@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 87%** as of
+The management estimate toward the full stated objective is **about 88%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -407,6 +407,18 @@ quad BufferSource downmix to 0.2/0.3. Single/two-worker hashes matched. See
 planning estimate from about 86% to **about 87%**, without a new speed or token claim.
 Arrays above six channels, a graph-wide convolution memory budget and configurable
 multichannel destination remain open.
+
+WaveShaperNode now implements finite Float32Array curve snapshot/lock, null passthrough,
+exact linear interpolation and boundary clamping for odd/even curves, DC-producing
+curves without input, and deterministic 2x/4x Blackman-windowed sinc oversampling. A
+release 160x90/29-frame fixture passed **11/11** checks: `tanh(4*x)` shaping produced a
+1.215966 fundamental with 0.297117 third and 0.107357 fifth harmonics; on a 10 kHz drive,
+decoded 2 kHz aliasing fell from 0.093753 with no oversampling to 0.033266 at2x and
+0.032627 at4x, with fundamental within8.4%. Direct PCM analysis requires2x alias below
+25% and4x below10% of unsampled output. Single/two-worker hashes matched. See
+[WaveShaperNode](results/webaudio-waveshaper.md). This moves the management planning
+estimate from about 87% to **about 88%**, without a new speed or token claim.
+Browser-identical oversampling filters and AudioWorklets remain open.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

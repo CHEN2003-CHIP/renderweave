@@ -581,6 +581,29 @@ impl ScriptedWebDocument {
             )?;
             let audio_state = Rc::clone(&webaudio);
             globals.set(
+                "__rw_webaudio_waveshaper_curve",
+                Function::new(context.clone(), move |id: i64, curve: Vec<f64>| -> bool {
+                    id >= 0
+                        && audio_state
+                            .borrow_mut()
+                            .set_waveshaper_curve(id.cast_unsigned(), &curve)
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_waveshaper_oversample",
+                Function::new(
+                    context.clone(),
+                    move |id: i64, oversample: String| -> bool {
+                        id >= 0
+                            && audio_state
+                                .borrow_mut()
+                                .set_waveshaper_oversample(id.cast_unsigned(), &oversample)
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
                 "__rw_webaudio_create_delay",
                 Function::new(context.clone(), move |max_delay: f64| -> i64 {
                     audio_state

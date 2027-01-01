@@ -3589,6 +3589,7 @@ fn runtime_audio_elements_materialize_offline_mix_properties() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
     let html = r"<!doctype html><html><body><script>
         const context = new AudioContext();
@@ -3636,6 +3637,16 @@ fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
         convolver.buffer = trueStereoImpulse;
         if (convolver.buffer !== trueStereoImpulse || trueStereoImpulse.numberOfChannels !== 4) throw new Error('four-channel Convolver IR drifted');
         convolver.buffer = null;
+        const shaper = context.createWaveShaper();
+        if (!(shaper instanceof WaveShaperNode) || shaper.curve !== null || shaper.oversample !== 'none') throw new Error('WaveShaper defaults drifted');
+        const shapingCurve = new Float32Array([-1, 0, 1]); shaper.curve = shapingCurve; shapingCurve[0] = 9;
+        if (shaper.curve[0] !== -1) throw new Error('WaveShaper did not snapshot curve');
+        shaper.oversample = '2x'; if (shaper.oversample !== '2x') throw new Error('WaveShaper oversample getter drifted');
+        shaper.oversample = '4x'; shaper.curve = null;
+        if (shaper.curve !== null) throw new Error('WaveShaper curve clear drifted');
+        let curveLockRejected = false;
+        try { shaper.curve = new Float32Array([-1, 1]); } catch (error) { curveLockRejected = error.name === 'InvalidStateError'; }
+        if (!curveLockRejected) throw new Error('WaveShaper curve lock was not enforced');
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         oscillator.type = 'triangle';
