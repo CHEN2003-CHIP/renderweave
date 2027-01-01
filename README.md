@@ -19,7 +19,7 @@
 
 [简体中文](#简体中文) · [English](#english)
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [Benchmarks](#measured-results) · [Industrialization scorecard](docs/industrialization-scorecard.md) · [Progress and ETA](docs/progress.md) · [MCP](docs/mcp.md) · [Roadmap](docs/roadmap.md)
+[Quick start](#quick-start) · [Architecture](#architecture) · [Benchmarks](#measured-results) · [Industrialization scorecard](docs/industrialization-scorecard.md) · [Progress and ETA](docs/progress.md) · [Release policy](docs/release-policy.md) · [MCP](docs/mcp.md) · [Roadmap](docs/roadmap.md)
 
 </div>
 
@@ -40,7 +40,7 @@ HTML/CSS 动画或原生 Scene JSON 编译成不可变场景图，由 Rust 直�
 - **增量渲染**：帧指纹、LZ4 校验缓存、损坏修复和有界内存缓存。
 - **Agent 编辑协议**：单节点或批量原子补丁，只修改属性并返回受影响帧，不必重写整个场景。
 - **直接编码**：复用 RGBA 缓冲直通 FFmpeg，支持 H.264 MP4 和可选 AAC 音轨。
-- **工程接口**：Rust workspace、`rweave` CLI、stdio MCP、JSON Schema 和跨平台 CI。
+- **工程接口**：Rust workspace、`rweave` CLI、stdio MCP、JSON Schema、能力/依赖自检和跨平台 CI。
 
 **快速开始**
 
@@ -91,7 +91,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
 - 动画入口进一步改为原生 `type="module"` 并相对 import 独立 `chart.js`。RenderWeave 与 HyperFrames 的模块版成片哈希再次分别等于内联与经典脚本控制成片；三轮 RenderWeave 中位 **2,017 ms** 对 **9,403 ms**，SSIM **0.982101 / PSNR 29.4738 dB**。详见 [ES 模块项目报告](docs/results/web-media-modules-1080-benchmark.md)。
 - 模块加载支持 inline 与本地外部 import map 的精确、前缀、最具体作用域映射，运行期 `import()`/top-level `await` 复用同一解析器；外部 map 地址按 map 文件目录解析，`integrity` 以 SHA-256/384/512 在源码声明前校验依赖与入口模块。1080p 项目三轮 RenderWeave 中位 **2,052 ms** 对 HyperFrames **9,336 ms**；双方成片哈希与内联控制完全相同。详见 [import map 报告](docs/results/web-media-importmap-1080-benchmark.md)；上述能力均已进入公开 `v0.1.0-rc.11`。
 - 首个公开预发布 **`v0.1.0-rc.7`** 已由四 job GitHub 工作流成功发布，提供 Linux x86_64、macOS aarch64、Windows x86_64 包。三份公开归档重新下载后全部通过 `SHA256SUMS`；公开 Windows 包解压后的 `rweave 0.1.0` 与 `doctor` 正常运行。详见[发布报告](docs/results/release-v0.1.0-rc.7.md)和 [GitHub prerelease](https://github.com/CHEN2003-CHIP/renderweave/releases/tag/v0.1.0-rc.7)；管理完成度约 **99%**。
-- 当前公开预发布 **`v0.1.0-rc.11`** 的 Linux/Windows 首轮、macOS 重跑和 publish 全部成功，三份归档通过公开 `SHA256SUMS`；解压的 Windows 包实际包含并渲染 `examples/web-importmap/` 为 24 帧 H.264。详见 [RC11 发布报告](docs/results/release-v0.1.0-rc.11.md)和 [GitHub prerelease](https://github.com/CHEN2003-CHIP/renderweave/releases/tag/v0.1.0-rc.11)。
+- 当前公开预发布 **`v0.1.0-rc.12`** 在 attempt 1 完成 Linux、Windows、macOS 测试/构建/打包与 publish，三份归档通过公开 `SHA256SUMS`；解压的 Windows 二进制实际运行 `renderweave.doctor.v1` 报告，并在真实 FFmpeg 上确认 FFmpeg、`libx264` 与 AAC 就绪。详见 [RC12 发布报告](docs/results/release-v0.1.0-rc.12.md)和 [GitHub prerelease](https://github.com/CHEN2003-CHIP/renderweave/releases/tag/v0.1.0-rc.12)。
 - 下一发行包将附带零依赖 `examples/web-importmap/`：inline import map 将 `@demo/draw` 映射到相对 Canvas 模块。公开 RC10 二进制已实测它输出 24 帧、640×360 H.264；打包 dry run 含 10 个归档条目与 9 项 manifest。详见[模块快速开始示例](docs/results/rc10-quickstart-importmap-example.md)。
 - 640×360、24 fps、72 帧完整 WebAudio 成片基准把双振荡器、双声道 FFT 卷积、动态压缩、4× 波形整形、LFO 声像/增益调制及 Canvas/GSAP 放入同一链路。5 轮交替实测中，单 Worker 中位 **2,933 ms**，双 Worker **1,493 ms**，即 **1.965× 墙钟收益 / 降低 49.10%**，RenderWeave 内部回执为 **2.033×**，10 份输出 SHA-256 完全一致。HyperFrames 0.10.81 五轮都输出了有效视频但 **0/5 含音频流**；同源墙钟 2.975× 仅是“完整成片对缺失音频的视频”的非等价比较，不计作同质量加速。首对视频 SSIM 0.739913，也未宣称视觉等价。本实验无模型调用，不新增 token 百分比；详见[完整报告](docs/results/webaudio-pipeline-benchmark.md)。
 - 单 Worker 优化审计测得完整 WebAudio 成本约 **418 ms / 14.7%**，卷积约占 135 ms、4×过采样约 73 ms、压缩约 48 ms；其余 **85.3%** 在视频采样与编码路径。256/512、512/1024 卷积分区及两种过采样环形/对称 FIR 候选均未改善五轮单 Worker 主指标，全部回退，未把噪声包装成收益；详见[优化审计](docs/results/webaudio-render-optimization.md)。

@@ -1,0 +1,60 @@
+{
+  "aac_available": true,
+  "capabilities": {
+    "media": {
+      "offline_video_layers": true,
+      "offline_web_audio": true
+    },
+    "modules": {
+      "dynamic_import": true,
+      "entry_and_dependency_integrity": true,
+      "exact_and_prefix_mappings": true,
+      "inline_import_maps": true,
+      "integrity_algorithms": [
+        "sha256",
+        "sha384",
+        "sha512"
+      ],
+      "local_external_import_maps": true,
+      "relative_es_modules": true,
+      "scoped_mappings": true
+    },
+    "outputs": {
+      "aac_audio_ready": true,
+      "h264_mp4_ready": true,
+      "png_preview": true,
+      "raw_rgba": true
+    },
+    "rendering": {
+      "canvas_2d": true,
+      "deterministic_frame_sampling": true,
+      "dom_css": true,
+      "glsl": true,
+      "webgl": true
+    }
+  },
+  "ffmpeg": "E:\\桌面\\ForGithub\\target\\tools\\ffmpeg\\extracted\\ffmpeg-9.1-essentials_build\\bin\\ffmpeg.exe",
+  "ffmpeg_available": true,
+  "ffmpeg_version": "ffmpeg version 9.1-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+  "libx264_available": true,
+  "product": {
+    "binary": "rweave",
+    "name": "RenderWeave",
+    "version": "0.1.0"
+  },
+  "report_schema": "renderweave.doctor.v1",
+  "target": {
+    "arch": "x86_64",
+    "os": "windows"
+  },
+  "unsupported": [
+    {
+      "id": "package_maps",
+      "reason": "package imports entries are not resolved"
+    },
+    {
+      "id": "remote_mapped_bare_modules",
+      "reason": "remote module graphs do not resolve mapped bare specifiers"
+    }
+  ]
+}

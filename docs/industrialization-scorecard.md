@@ -185,12 +185,20 @@ The packaged MCP server also passed real stdio acceptance: 8 tools, atomic patch
 160x100 preview, and a 10-frame H.264 render confirmed by FFprobe. Raw receipt is in
 [RC10 MCP acceptance](results/release-v0.1.0-rc.10-mcp-acceptance.json).
 
-`v0.1.0-rc.11` is the current public prerelease and packages the module quickstart
+`v0.1.0-rc.11` was the public prerelease that packaged the module quickstart
 example. Attempt 1 succeeded Linux/Windows while macOS again cancelled before runner
 allocation; rerun-failed-jobs attempt 2 recovered macOS and publish. All downloaded
 archives matched `SHA256SUMS`; the extracted Windows package contained the example and
 its binary rendered it to 24 frames at 640x360. See
 [RC11 release](results/release-v0.1.0-rc.11.md).
+
+`v0.1.0-rc.12` is the current public prerelease. All four jobs succeeded in attempt 1,
+including macOS after a roughly ten-minute runner wait. All downloaded archives matched
+`SHA256SUMS`. The extracted Windows binary reported `renderweave.doctor.v1`, detected
+FFmpeg 9.1 plus its `libx264` and AAC encoders, and retained the compiled capability and
+unsupported-boundary report when FFmpeg was deliberately missing. See
+[RC12 release](results/release-v0.1.0-rc.12.md) and [release cadence policy](release-policy.md).
+This is installation diagnosis, not a rendering-speed or token claim.
 
 The next binary package adds a dependency-free `examples/web-importmap/` quickstart:
 inline map `@demo/draw -> ./draw.mjs`, explicit-time Canvas rendering, and installation
