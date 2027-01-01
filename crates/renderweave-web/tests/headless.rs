@@ -1808,6 +1808,96 @@ fn svg_geometry_total_length_matches_basic_shape_and_path_geometry() {
 }
 
 #[test]
+fn svg_author_stylesheet_presentation_properties_paint_for_static_and_dynamic_nodes() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #fff; }
+      .filled { fill: #123456; opacity: 1; }
+      .hidden { fill: #ef4444; opacity: 0; }
+      .stroke { fill: none; stroke: #ef4444; stroke-width: 2px; }
+      .anchor { text-anchor: middle; }
+    </style></head><body>
+      <svg width="80" height="40" xmlns="http://www.w3.org/2000/svg">
+        <rect class="filled" x="5" y="5" width="20" height="20"></rect>
+        <g id="dynamic"></g>
+        <line class="stroke" x1="5" y1="35" x2="75" y2="35"></line>
+        <text class="anchor" x="40" y="20">x</text>
+      </svg>
+      <script>
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('class', 'hidden');
+        rect.setAttribute('x', '35'); rect.setAttribute('y', '5');
+        rect.setAttribute('width', '20'); rect.setAttribute('height', '20');
+        document.getElementById('dynamic').appendChild(rect);
+        const style = getComputedStyle(rect);
+        if (style.fill !== 'rgb(239, 68, 68)' || style.opacity !== '0') {
+          throw new Error('stylesheet presentation style was not computed: ' + style.fill + ' / ' + style.opacity);
+        }
+        const anchor = getComputedStyle(document.querySelector('.anchor'));
+        if (anchor.getPropertyValue('--rw-text-anchor').trim() !== 'middle') {
+          throw new Error('text-anchor bridge was not computed');
+        }
+      </script>
+    </body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 80,
+            height: 40,
+        },
+    )
+    .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(15, 15), Some([18, 52, 86, 255]));
+    assert_eq!(frame.pixel(45, 15), Some([255, 255, 255, 255]));
+    let red_pixels = (0..80)
+        .flat_map(|x| (0..40).map(move |y| (x, y)))
+        .filter(|&(x, y)| {
+            frame
+                .pixel(x, y)
+                .is_some_and(|[red, green, blue, _]| red > 200 && green < 100 && blue < 100)
+        })
+        .count();
+    assert!(
+        red_pixels > 20,
+        "stroke from author CSS did not paint: {red_pixels}"
+    );
+}
+
+#[test]
+fn svg_external_stylesheet_text_anchor_enters_the_normal_cascade() {
+    let root = std::env::temp_dir().join(format!(
+        "renderweave-svg-external-css-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("scene.css"),
+        ".label { text-anchor: end; fill: #123456; }",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("index.html"),
+        r#"<!doctype html><link rel="stylesheet" href="scene.css"><svg><text class="label">x</text></svg>"#,
+    )
+    .unwrap();
+    let document = ScriptedWebDocument::from_file(
+        root.join("index.html"),
+        WebRenderOptions {
+            width: 80,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"const style = getComputedStyle(document.querySelector('.label')); if (style.getPropertyValue('--rw-text-anchor').trim() !== 'end' || style.fill !== 'rgb(18, 52, 86)') throw new Error('external SVG CSS was not bridged');",
+        )
+        .unwrap();
+    drop(document);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn import_map_scopes_override_matching_modules_but_not_global_siblings() {
     let fixture =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-scopes.html");

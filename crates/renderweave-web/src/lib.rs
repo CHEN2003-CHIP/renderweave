@@ -11,6 +11,7 @@ use blitz_dom::{BoundingRect, DocumentConfig, NodeId, QualName, ns};
 use blitz_html::HtmlDocument;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use kurbo::{BezPath, Ellipse, ParamCurveArclen, Shape};
+use regex::Regex;
 use renderweave_script::ScriptError;
 use thiserror::Error;
 
@@ -207,8 +208,9 @@ impl WebDocument {
         validate_options(options)?;
         let viewport = Viewport::new(options.width, options.height, 1.0, ColorScheme::Light);
         let net_provider = Arc::new(assets::LocalAssetProvider::new(base_dir));
+        let bridged_source = bridge_svg_css_properties(source);
         let mut document = HtmlDocument::from_html(
-            source,
+            &bridged_source,
             DocumentConfig {
                 viewport: Some(viewport),
                 base_url: assets::base_url(base_dir),
@@ -1344,6 +1346,70 @@ impl WebDocument {
 
 fn snap_layout_unit(value: f64) -> f64 {
     (value * 64.0).round() / 64.0
+}
+
+/// Stylo 0.24 in this Blitz release does not parse SVG's `text-anchor` property.
+/// Preserve the authored value in a custom property so normal selector/cascade rules
+/// still decide it; the vendored SVG serializer restores the standard property before
+/// handing the subtree to usvg.
+pub(crate) fn bridge_svg_text_anchor_css(css: &str) -> String {
+    static TEXT_ANCHOR: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    TEXT_ANCHOR
+        .get_or_init(|| {
+            Regex::new(r"(?i)text-anchor\s*:\s*(start|middle|end)(\s*!important)?")
+                .expect("constant SVG text-anchor declaration regex")
+        })
+        .replace_all(css, |captures: &regex::Captures<'_>| {
+            let whole = captures.get(0).map_or("", |capture| capture.as_str());
+            let value = captures.get(1).map_or("", |capture| capture.as_str());
+            let important = captures.get(2).map_or("", |capture| capture.as_str());
+            format!("{whole};--rw-text-anchor:{value}{important};")
+        })
+        .into_owned()
+}
+
+fn bridge_svg_css_properties(source: &str) -> String {
+    static STYLE_BLOCK: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static DOUBLE_STYLE_ATTRIBUTE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static SINGLE_STYLE_ATTRIBUTE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let blocks = STYLE_BLOCK.get_or_init(|| {
+        Regex::new(r"(?is)(<style\b[^>]*>)(.*?)(</style\s*>)")
+            .expect("constant HTML style block regex")
+    });
+    let source = blocks.replace_all(source, |captures: &regex::Captures<'_>| {
+        format!(
+            "{}{}{}",
+            captures.get(1).map_or("", |capture| capture.as_str()),
+            bridge_svg_text_anchor_css(captures.get(2).map_or("", |capture| capture.as_str())),
+            captures.get(3).map_or("", |capture| capture.as_str())
+        )
+    });
+    let double = DOUBLE_STYLE_ATTRIBUTE.get_or_init(|| {
+        Regex::new(r#"(?is)(\bstyle\s*=\s*")([^"]*)(")"#)
+            .expect("constant double-quoted style attribute regex")
+    });
+    let source = double.replace_all(&source, |captures: &regex::Captures<'_>| {
+        format!(
+            "{}{}{}",
+            captures.get(1).map_or("", |capture| capture.as_str()),
+            bridge_svg_text_anchor_css(captures.get(2).map_or("", |capture| capture.as_str())),
+            captures.get(3).map_or("", |capture| capture.as_str())
+        )
+    });
+    let single = SINGLE_STYLE_ATTRIBUTE.get_or_init(|| {
+        Regex::new(r"(?is)(\bstyle\s*=\s*')([^']*)(')")
+            .expect("constant single-quoted style attribute regex")
+    });
+    single
+        .replace_all(&source, |captures: &regex::Captures<'_>| {
+            format!(
+                "{}{}{}",
+                captures.get(1).map_or("", |capture| capture.as_str()),
+                bridge_svg_text_anchor_css(captures.get(2).map_or("", |capture| capture.as_str())),
+                captures.get(3).map_or("", |capture| capture.as_str())
+            )
+        })
+        .into_owned()
 }
 
 /// Renders a static HTML document with browser-style CSS cascade and layout.

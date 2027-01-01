@@ -910,15 +910,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 
 ## Next engineering gates
 
-1. Apply author-stylesheet SVG presentation properties (`fill`, `stroke`, font and initial
-   opacity) to static and script-created inline SVG, then replace the negative NYT result
-   with a visual gate against HyperFrames.
-2. Pin or explicitly replace remote fonts with deterministic local assets and license
-   records; keep unrestricted network disabled by default.
-3. Run the remaining official HyperFrames registry projects individually, recording the
+1. Run the remaining eight official HyperFrames registry projects individually, recording the
    first missing platform capability, migrated project hash, reference frame and quality
    delta before adding another aggregate pass-rate claim.
-4. Add those external acceptance cases to release gates, then revisit four-dimension
+2. Turn the successful local GSAP/font migration recipe into documented, licensed project
+   tooling and keep unrestricted network disabled by default.
+3. Add those external acceptance cases to release gates, then revisit four-dimension
    completion and the rolling stable-release date from measured pass rates.
 
 ## Quality contract

@@ -1,5 +1,6 @@
 [workspace]
 resolver = "3"
+exclude = ["vendor/blitz-dom"]
 members = [
   "crates/renderweave-ir",
   "crates/renderweave-render",
@@ -50,3 +51,6 @@ missing_errors_doc = "allow"
 codegen-units = 1
 lto = "thin"
 strip = "symbols"
+
+[patch.crates-io]
+blitz-dom = { path = "vendor/blitz-dom" }

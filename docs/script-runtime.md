@@ -152,6 +152,14 @@ order and final pixels in Chrome and RenderWeave.
 geometry implementation; basic shapes use the same user-unit geometry without applying
 CSS transforms. HTML elements do not expose the SVG-only method.
 
+Inline SVG serialization for usvg carries the Stylo-computed SVG presentation properties,
+including fill, stroke, SVG font properties, opacity and display. This applies to static
+elements and elements created or changed by scripts. The current Stylo lacks
+`text-anchor`, so authored declarations in `<style>` blocks, external `.css` responses and
+`style=` attributes are preserved through a custom property and restored to the standard
+SVG property at the serialization boundary. Local `@font-face` TTF/WOFF assets can carry pinned project fonts;
+the official NYT acceptance also records the SIL OFL license files.
+
 Generated composition time drivers call GSAP `seek(seconds, false)` for both the root and
 each active scene. This runs `onUpdate` callbacks at every sampled timestamp so text or
 attribute changes authored inside callbacks become part of the rendered frame. A real

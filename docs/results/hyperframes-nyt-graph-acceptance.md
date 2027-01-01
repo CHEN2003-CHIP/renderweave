@@ -2,85 +2,104 @@
 
 2027-01-01，使用 HyperFrames 官方仓库提交
 `b458ab34d1acc6dd497383ac9dd2ccfca9172247` 的
-`registry/examples/nyt-graph` 做真实外部项目验收。原文件哈希、迁移记录、截屏哈希和参考帧比较保存在 [原始 JSON](hyperframes-nyt-graph-acceptance.json)。
+`registry/examples/nyt-graph` 做真实外部项目验收。源文件、字体与许可哈希、迁移记录、
+截屏哈希和 HyperFrames 参考帧比较保存在
+[原始 JSON](hyperframes-nyt-graph-acceptance.json)。
 
-## 迁移方式与首个失败
+## 从官方源码到离线项目
 
-原示例通过 jsDelivr 加载 GSAP、通过 Google Fonts 加载字体，并含两层 HyperFrames
-composition。离线验收只把 GSAP 3.14.2 改为项目内固定文件，其余 HTML/CSS/JS 不改；
-字体样式表保持原样，在没有网络授权时被跳过。
+原示例通过 jsDelivr 加载 GSAP、通过 Google Fonts 加载 Libre Baskerville 与 Libre
+Franklin，并含两层 HyperFrames composition。迁移只替换外部资源地址：
 
-首次运行暴露了安装包的 HTTPS 缺陷：`ureq` 编译了 `native-tls`，但 provider 没有被
-显式选中，报错要求未启用的 Rustls。选中 NativeTLS 后又发现默认 WebPKI 根拒绝本机
-可访问的证书链。现在固定使用 `native-tls` 与操作系统根证书
-（`native-tls-platform-roots`），Windows/macOS/Linux 都能随系统信任库更新，无需把固定
-网站根证书打进 JSON 或二进制。
+- GSAP 3.14.2 改为项目内固定文件；
+- Google Fonts 改为五个哈希固定的 TTF `@font-face`，并将两份 SIL OFL 1.1 许可随项目
+  保存；
+- 原始 HTML、CSS、JavaScript、尺寸和时间线不改。
 
-独立 HTTPS 探针允许 `unpkg.com`、渲染前下载并校验一个 GSAP 3.14.2 脚本，再用两个新
-进程运行。首次含网络获取的渲染回执为 **9,034 ms**，第二次内容寻址缓存回执 **64 ms**；
-两次 PNG SHA-256 相同，盒子像素都为 `[34,197,94]`。这只是网络获取与缓存正确性证据，
-不作为一般渲染速度或冷启动收益。原始结果见 [HTTPS 探针](https-remote-script.json)。
+固定字体位于 `fixtures/fonts/libre/`，不嵌入生产二进制。RenderWeave 与 HyperFrames
+参考都渲染同一个完全本地化项目，因此质量比较不再混入在线字体是否成功加载的差异。
 
-## 官方示例打通的能力
+首次运行还暴露并修复了 HTTPS 构建缺陷：`ureq` 虽编译了 `native-tls`，却没有显式选择
+provider，随后默认 WebPKI 根又拒绝本机可访问的证书链。现在固定使用 NativeTLS 与操作
+系统根证书（`native-tls-platform-roots`）。独立探针允许 `unpkg.com`，首次含网络获取
+的渲染回执为 **9,034 ms**，第二个新进程命中内容寻址缓存为 **64 ms**；两次 PNG 哈希
+相同，盒子像素均为 `[34,197,94]`。这只是 HTTPS 与缓存正确性证据，不作为通用性能收益。
 
-`nyt-graph` 随后依次暴露并验证了三个能力：
+## 官方项目驱动的兼容修复
 
-1. 原示例在设置折线描边长度时调用标准 `SVGGeometryElement.getTotalLength()`。Rust
-   DOM 现按用户单位返回长度：`path` 用 kurbo 解析 SVG path 并求弧长；还覆盖线、折线、
-   多边形、圆、椭圆、普通矩形和圆角矩形。HTML 元素不会错误获得这个 SVG 方法。
-2. composition 时间驱动原先调用 `timeline.seek(t)`，GSAP 默认跳过事件回调，因此官方
-   图表的百分比标签停在 `0.0%`。根与子 composition 现在调用 `seek(t, false)`，每帧
-   执行 `onUpdate`。真实 GSAP 回归同时检查根与 scene 在 `0.5s` 都更新为 `0.50`。
-3. `doctor` 新增网络就绪字段：默认关闭、允许列表 HTTPS、固定内容缓存、TLS provider
-   与配置变量；同时公开已知 `svg_stylesheet_presentation_properties` 边界。
+1. 原示例设置折线描边长度时调用 `SVGGeometryElement.getTotalLength()`。Rust DOM 现按
+   用户单位求长度：path 用 kurbo 解析并计算曲线弧长，同时覆盖线、折线、多边形、圆、
+   椭圆、普通和圆角矩形。HTML 元素不会错误获得 SVG-only 方法。
+2. composition 时间驱动原先调用 GSAP `seek(t)`，默认跳过事件回调，百分比标签停在
+   `0.0%`。根和子 composition 现使用 `seek(t, false)`，真实 GSAP 回归同时验证根与
+   scene 在 `0.5s` 执行 `onUpdate` 并更新为 `0.50`。
+3. Blitz 的 Stylo 能算出作者 CSS 的 `fill`、`stroke`、font 和 opacity，但旧版在把
+   inline SVG 序列化给 usvg 时只复制原始属性，计算样式在到达绘制层前丢失。本项目以
+   MIT/Apache-2.0 上游源码 vendoring `blitz-dom 0.3.0-beta.6` 到 `vendor/blitz-dom`，
+   在序列化时追加 Stylo 已解析的展示属性，未替换或修改 Stylo/usvg。
+4. 该版 Stylo 尚不解析 SVG `text-anchor`。作者在 `<style>`、外部 `.css` 文件或
+   `style=` 中写入的 `start|middle|end` 现被保留为自定义属性，由 vendored 序列化器
+   恢复为标准 `text-anchor`；选择器、级联和覆盖仍由 Stylo 决定。
+5. `doctor` 现报告 SVG 几何、作者样式能力、网络策略、缓存和 TLS provider，并继续
+   列出真实不支持边界。
 
-官方项目在 1920×1080 的 `0s`、`5s`、`10s` 均成功渲染且三帧不同。最终帧能看到柱体
-增长、折线描边推进、点沿路径移动，百分比标签由回调更新到 `2.1%` 等实际数值。
+官方项目在 1920×1080 的 `0s`、`5s`、`10s` 均成功渲染且三帧不同。最终帧可见正确
+颜色的柱体与网格、居中标签、路径推进、移动点，以及由回调更新的 `2.1%`、`2.8%` 等
+数值。
 
-## 与 HyperFrames 的实际差距
+## 与 HyperFrames 的最终对照
 
-同一迁移项目由 HyperFrames 0.10.81 渲染 `9.9–10.0s` 的 3 帧 PNG。3 帧哈希相同，取末帧
-作为参考。RenderWeave `10s` 与参考帧比较：
+同一本地化项目由 HyperFrames 0.10.81 渲染 `9.9–10.0s` 的 3 帧 PNG；3 帧哈希相同，
+取末帧作为参考。RenderWeave 第 `10s` 帧比较如下：
 
-| 指标 | 结果 |
-|---|---:|
-| RGB PSNR | **18.1193 dB** |
-| 平均绝对通道差 | **8.5363** |
-| 最大通道差 | 250 |
-| 超过 16 级的通道比例 | **8.331%** |
-| RenderWeave 柱体像素 | `[0,0,0]` |
-| HyperFrames 柱体像素 | `[92,92,92]` |
+| 指标 | 修复前 | 修复后 |
+|---|---:|---:|
+| RGB PSNR | 18.1193 dB | **33.8524 dB** |
+| 平均绝对通道差 | 8.5363 | **0.2958** |
+| 最大通道差 | 250 | 200 |
+| 超过 16 级的通道比例 | 8.331% | **0.385%** |
+| 柱体像素，RenderWeave / HyperFrames | `[0,0,0]` / `[92,92,92]` | 均为 `[92,92,92]` |
+| 背景像素 | 一致 | 均为 `[250,249,246]` |
 
-差距不是随机噪声。Blink/Chrome 会应用作者样式表中的 SVG 展示属性；当前 Blitz 路线
-对静态/动态 SVG 的 `fill`、`stroke`、`font-*`、初始 `opacity` 等类规则未生效，导致柱体
-变黑、网格线缺失、标签字重/颜色/位置不同。参考项目还依赖未固定的 Google 字体，本
-轮离线运行按系统字体回落。**因此该项目已经能运行和展示动画，但尚未达到视觉等价，
-不能计为一次通过的 HyperFrames 替换验收。**
+这项结果证明一个真实官方项目在固定依赖与字体后已经达到高结构一致性；最大差值仍集
+中在极少数文字边缘像素，不把它描述成逐像素相同。当前没有对这一个外部项目做双渲染
+SSIM 或跨平台重复，也没有把它加入标签发布门槛，因此它仍是阶段性外部验收，不是整个
+HyperFrames 兼容集完成的证明。
 
-## 完成度口径纠正
+本机复现 RenderWeave 三帧与比较的命令为：
 
-旧报告中的“约 99%”来自计划任务贴近程度的内部指数，与用户指定的“能力覆盖、输出
-质量、性能与 token 收益、工程化成熟度”综合口径不一致；真实官方示例出现 18.12 dB
-差距后继续沿用 99% 会误导发布判断。本阶段废止该口径，改为四项等权、以证据约束的
-区间评分：
+```sh
+python scripts/hyperframes_external_acceptance.py \
+  --upstream-example target/upstream-hyperframes-b458ab3/registry/examples/nyt-graph \
+  --gsap target/tools/npm-cache/_npx/5755502c08473b0d/node_modules/hyperframes/dist/vendor/npm/gsap@3.14.2/dist/gsap.min.js \
+  --font-dir fixtures/fonts/libre \
+  --reference target/external-acceptance/hf-nyt10-local/frame_000003.png
+```
 
-| 维度 | 估计 | 依据 |
-|---|---:|---|
-| 能力覆盖 | 72% | 自有主链与多文件/模块能力较广；9 个官方示例只开始验证第 1 个，并发现 SVG 样式覆盖缺口 |
-| 输出质量 | 68% | 固定媒体语料 SSIM 约 0.96–0.982；真实官方示例只有 18.12 dB，且存在明显样式差异 |
-| 性能与 token 收益 | 80% | 受控固定语料有 4.82–8.26× 等收益和 51.25%–90% token 降幅；尚无完整外部项目同质量 TCO |
-| 工程化成熟度 | 78% | 三平台包、doctor、恢复控制、CI 与严格检查已具备；HTTPS 构建缺陷仍逃逸到真实外部验收，字体固定和外部兼容认证不足 |
+HyperFrames 参考使用原始 JSON 中记录的 `render --format png-sequence --start 9.9
+--end 10 --fps 30 --workers 1 --no-browser-gpu` 命令渲染脚本生成的同一迁移目录。
 
-四项等权平均为 **74.5%**，对外报告为 **约 75%（合理区间 72%–78%）**。这不是代码倒退，
-而是把“内部计划完成很多”与“用户可替换 HyperFrames 的程度”分开。达到可推广初步
-完成的门槛应是声明范围内的真实项目通过视觉、稳定性、安装和恢复验收；当前仍未达到，
-下一优先级是 SVG 作者样式、字体固定/授权、再扩展到其余官方 registry 示例。稳定 1.0
-继续按滚动估算，不因本阶段修正百分比而给出虚假的固定日期。
+## 完成度更新
+
+上一阶段废止了“约 99%”路线图贴近度，改用四项等权证据评分。本阶段真实官方项目由
+18.12 dB 提升到 33.85 dB，字体和许可已固定，SVG 样式修复也可被小型回归稳定复现，
+因此将估计从约 75% 小幅更新为 **约 76%（合理区间 73%–79%）**：
+
+| 维度 | 上一阶段 | 当前 | 依据 |
+|---|---:|---:|---|
+| 能力覆盖 | 72% | **73%** | 增强真实 SVG/CSS 与字体迁移能力；9 个官方项目仍只验证 1 个 |
+| 输出质量 | 68% | **72%** | 官方项目 33.85 dB、柱体和字体一致；仍无完整外部矩阵和跨平台质量证明 |
+| 性能与 token 收益 | 80% | **80%** | 固定语料收益成立；本阶段没有模型调用或同质量外部 TCO 新数据 |
+| 工程化成熟度 | 78% | **80%** | 增加 vendored 最小上游补丁、OFL 资产、许可和回归；升级上游及发布门槛仍待完成 |
+
+四项平均为 **76.25%**。下一阶段继续运行其余八个官方 registry 项目，再把外部项目质量、
+安装、升级与恢复检查接入发行门槛。受支持范围初步可推广完成仍需持续验证，滚动估计
+保持约 6–12 周；任意 Chrome 全量等价不设虚假的固定日期。
 
 ## 回归
 
-- WebRuntime 库单元 **48/48**、headless **69/69**，新增 SVG 几何与动态回调路径覆盖；
-- CLI 二进制单元 **2/2**、集成 **15/15**；
-- 真实 GSAP 外部测试 **2/2**：原 transform 测试与新增根/子 composition 回调测试；
-- `cargo clippy -j 1 --locked -p renderweave-web -p renderweave-cli --all-targets -- -D warnings` 通过；
-- 外部 Three.js 环境测试仍按原设计忽略；没有新增模型 token 测量。
+- WebRuntime 库单元 **48/48**、headless **71/71**；新增静态/动态 SVG 作者样式像素测试与外链样式级联测试。
+- CLI 二进制单元 **2/2**、集成 **15/15**。
+- 真实 GSAP 外部测试 **2/2**，包含根/子 composition 回调。
+- 官方 NYT 外部验收生成 `0s/5s/10s` 三帧，最终帧 33.8524 dB。
+- 外部 Three.js 环境测试按原设计忽略；本阶段无模型 token 测量。

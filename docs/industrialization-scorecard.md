@@ -27,20 +27,21 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 75% (credible range 72%–78%)** under the four equally
-weighted dimensions requested for this project: capability coverage 72%, output quality
-68%, measured performance/token benefit 80%, and engineering maturity 78%. The old
+The current estimate is **about 76% (credible range 73%–79%)** under the four equally
+weighted dimensions requested for this project: capability coverage 73%, output quality
+72%, measured performance/token benefit 80%, and engineering maturity 80%. The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
 
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
-through nested compositions, SVG length animation and GSAP update callbacks. Its 10-second
-frame is nevertheless only **18.1193 dB PSNR** against HyperFrames 0.10.81, with mean
-absolute channel difference 8.5363 and 8.331% of channels above 16 levels. Author-stylesheet
-SVG presentation properties and pinned fonts remain incomplete. This real external result
-is the reason output quality and broad compatibility scores are below the fixed-fixture
-and infrastructure scores. See the
+through nested compositions, SVG length animation, author-stylesheet presentation
+properties and GSAP update callbacks. With five hash-pinned OFL fonts and a minimal
+MIT/Apache-2.0 Blitz DOM serialization patch, its 10-second frame reaches **33.8524 dB
+PSNR** against HyperFrames 0.10.81, mean absolute channel difference **0.2958**, and
+0.385% of channels above 16 levels; bar and background pixels match. This is one external
+project rather than a registry-wide pass rate, but it replaces the prior negative quality
+evidence with a positive, reproducible result. See the
 [official-project acceptance report](results/hyperframes-nyt-graph-acceptance.md).
 
 ## End-to-end media-rich HyperFrames comparison

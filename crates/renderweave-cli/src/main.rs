@@ -284,6 +284,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         "glsl": true,
                         "deterministic_frame_sampling": true,
                         "svg_geometry_total_length": true,
+                        "svg_stylesheet_presentation_properties": true,
                     },
                     "media": {
                         "offline_web_audio": true,
@@ -322,10 +323,6 @@ fn run(cli: Cli) -> Result<(), String> {
                     {
                         "id": "remote_mapped_bare_modules",
                         "reason": "remote module graphs do not resolve mapped bare specifiers",
-                    },
-                    {
-                        "id": "svg_stylesheet_presentation_properties",
-                        "reason": "inline SVG presentation properties supplied only by author stylesheets are not applied",
                     },
                 ],
                 "ffmpeg_available": available,

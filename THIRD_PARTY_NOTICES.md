@@ -35,3 +35,19 @@ PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR B
 INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Blitz DOM 0.3.0-beta.6
+
+`vendor/blitz-dom` is the upstream `blitz-dom` 0.3.0-beta.6 source, dual-licensed
+under MIT or Apache-2.0. The complete upstream MIT and Apache-2.0 license texts are
+stored in that directory. RenderWeave's local patch makes inline-SVG serialization for
+usvg include Stylo-computed presentation properties; it does not vendor or replace
+Stylo or usvg.
+
+## Libre Baskerville and Libre Franklin
+
+The test-only font files under `fixtures/fonts/libre` are distributed under the SIL
+Open Font License 1.1. Their complete license texts are stored beside the fonts as
+`OFL-LibreBaskerville.txt` and `OFL-LibreFranklin.txt`. The acceptance migration copies
+the fonts and licenses into generated test projects; the fonts are not embedded into
+the RenderWeave binary.

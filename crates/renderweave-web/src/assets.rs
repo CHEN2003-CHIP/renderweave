@@ -220,14 +220,23 @@ impl NetProvider for LocalAssetProvider {
 
 impl LocalAssetProvider {
     fn load_url(&self, url: &Url) -> Result<Vec<u8>, String> {
-        match url.scheme() {
+        let bytes = match url.scheme() {
             "http" | "https" => match &self.network {
                 Ok(Some(network)) => network.fetch(url),
                 Ok(None) => Err(format!("network resource fetching is disabled: {url}")),
                 Err(error) => Err(error.clone()),
             },
             _ => load_url(url, &self.base_dir),
+        }?;
+        if url.path().to_ascii_lowercase().ends_with(".css")
+            && let Ok(css) = std::str::from_utf8(&bytes)
+        {
+            let bridged = crate::bridge_svg_text_anchor_css(css);
+            if bridged != css {
+                return Ok(bridged.into_bytes());
+            }
         }
+        Ok(bytes)
     }
 }
 
