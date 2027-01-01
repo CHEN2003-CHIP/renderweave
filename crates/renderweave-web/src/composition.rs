@@ -109,14 +109,37 @@ pub(crate) fn expand(source: &str, base_dir: Option<&Path>) -> Result<String, St
     )
     .map_err(|error| format!("cannot serialize composition mounts: {error}"))?;
     let runtime = format!(
-        "<style>{host_ids}{{position:absolute;left:0;top:0;width:100%;height:100%;display:none;}}</style>\
-         <script>(function(){{const mounts={mount_json};const main=window.__timelines&&window.__timelines.main;\
-         globalThis.__rw_set_time=function(seconds){{if(main)main.seek(seconds,false);\
-         for(const mount of mounts){{const host=document.getElementById(mount.host);if(!host)continue;\
-         const active=seconds>=mount.start&&seconds<mount.start+mount.duration;host.style.display=active?'block':'none';\
-         const timeline=globalThis.__rw_scene_timelines[mount.host];\
-         if(active&&timeline)timeline.seek(Math.max(0,Math.min(mount.duration,seconds-mount.start)),false);}}}};\
-         globalThis.__rw_set_time(0);}})();</script>"
+        r"<style>{host_ids}{{position:absolute;left:0;top:0;width:100%;height:100%;display:none;}}</style>
+        <script>(function(){{
+        const mounts={mount_json};
+        const main=window.__timelines&&window.__timelines.main;
+        const compositionNodes=Array.from(document.querySelectorAll('[data-composition-id]'));
+        const standalone=Object.entries(window.__timelines||{{}}).filter(function(entry){{
+          const id=entry[0],timeline=entry[1];
+          return id!=='main'&&timeline&&typeof timeline.seek==='function';
+        }}).map(function(entry){{
+            const id=entry[0],timeline=entry[1];
+            const element=compositionNodes.find(node=>node.getAttribute('data-composition-id')===id&&!node.hasAttribute('data-composition-src'));
+            if(!element)return {{timeline,element:null,start:0,duration:Infinity}};
+            const number=(name,fallback)=>{{const value=Number(element.getAttribute(name));return Number.isFinite(value)?value:fallback;}};
+            return {{timeline,element,start:number('data-start',0),duration:number('data-duration',Infinity)}};
+          }});
+        globalThis.__rw_set_time=function(seconds){{
+          if(main)main.seek(seconds,false);
+          for(const item of standalone){{
+            const active=seconds>=item.start&&seconds<item.start+item.duration;
+            if(item.element)item.element.style.display=active?'block':'none';
+            if(active)item.timeline.seek(Math.max(0,Math.min(item.duration,seconds-item.start)),false);
+          }}
+          for(const mount of mounts){{
+            const host=document.getElementById(mount.host);if(!host)continue;
+            const active=seconds>=mount.start&&seconds<mount.start+mount.duration;
+            host.style.display=active?'block':'none';
+            const timeline=globalThis.__rw_scene_timelines[mount.host];
+            if(active&&timeline)timeline.seek(Math.max(0,Math.min(mount.duration,seconds-mount.start)),false);
+          }}
+        }};
+        globalThis.__rw_set_time(0);}})();</script>"
     );
     match output.rfind("</body>") {
         Some(index) => output.insert_str(index, &runtime),
@@ -174,6 +197,7 @@ fn expand_scene(
         .and_then(|captures| captures.get(1))
         .map(|capture| capture.as_str())
         .ok_or_else(|| format!("composition scene {scene_source} has no <template>"))?;
+    let fragment = apply_composition_dimensions(fragment)?;
     let mut values = inherited_values.clone();
     for (key, value) in variable_declarations(&content)? {
         values.entry(key).or_insert(value);
@@ -182,7 +206,7 @@ fn expand_scene(
         .parent()
         .map(normalize_relative_path)
         .unwrap_or_default();
-    let fragment = rewrite_markup_assets(fragment, &asset_prefix);
+    let fragment = rewrite_markup_assets(&fragment, &asset_prefix);
     let fragment = apply_variables(&fragment, &values);
     let ids = collect_ids(&fragment);
     let classes = collect_classes(&fragment);
@@ -539,6 +563,67 @@ fn apply_css_variables(css: &str, variables: &Variables) -> String {
         .into_owned()
 }
 
+/// `HyperFrames` scene dimensions are declared on the template root and applied by its
+/// runtime. Materialize them as inline size declarations so percentage-sized children
+/// and `top:50%` positioning have the same containing block in the native expander.
+fn apply_composition_dimensions(fragment: &str) -> Result<String, String> {
+    let root = Regex::new(r"(?is)^(\s*<div\b)([^>]*)(>)")
+        .expect("constant composition root pattern")
+        .captures(fragment);
+    let Some(root) = root else {
+        return Ok(fragment.to_owned());
+    };
+    let attributes = root.get(2).map_or("", |capture| capture.as_str());
+    let dimension = |attribute_name: &str, css_name: &str| -> Result<Option<String>, String> {
+        let Some(raw) = attribute(attributes, attribute_name) else {
+            return Ok(None);
+        };
+        let value = raw.trim().parse::<f64>().map_err(|_| {
+            format!("invalid {attribute_name} value on composition template root: {raw}")
+        })?;
+        if !value.is_finite() || value <= 0.0 {
+            return Err(format!(
+                "invalid {attribute_name} value on composition template root: {raw}"
+            ));
+        }
+        Ok(Some(format!("{css_name}:{value}px;")))
+    };
+    let width = dimension("data-width", "width")?;
+    let height = dimension("data-height", "height")?;
+    if width.is_none() && height.is_none() {
+        return Ok(fragment.to_owned());
+    }
+    let declarations = format!(
+        "{}{}",
+        width.unwrap_or_default(),
+        height.unwrap_or_default()
+    );
+    let style = Regex::new(r#"(?is)\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')"#)
+        .expect("constant root style attribute pattern");
+    let updated_attributes = if let Some(captures) = style.captures(attributes) {
+        let whole = captures.get(0).expect("whole style attribute");
+        let existing = captures
+            .get(1)
+            .or_else(|| captures.get(2))
+            .map_or("", |capture| capture.as_str());
+        let quote = if captures.get(1).is_some() { '"' } else { '\'' };
+        format!(
+            "{}style={quote}{declarations}{existing}{quote}{}",
+            &attributes[..whole.start()],
+            &attributes[whole.end()..]
+        )
+    } else {
+        format!("{attributes} style=\"{declarations}\"")
+    };
+    Ok(format!(
+        "{}{}{}{}",
+        root.get(1).map_or("", |capture| capture.as_str()),
+        updated_attributes,
+        root.get(3).map_or("", |capture| capture.as_str()),
+        &fragment[root.get(0).expect("whole root tag").end()..]
+    ))
+}
+
 fn attribute(attributes: &str, name: &str) -> Option<String> {
     let pattern = Regex::new(&format!(r#"(?is)\b{}\s*=\s*(["'])"#, regex::escape(name))).ok()?;
     let captures = pattern.captures(attributes)?;
@@ -876,7 +961,7 @@ fn inject_after_body_open(source: &str, injection: &str) -> Result<String, Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{Variables, apply_variables, rewrite_markup_assets};
+    use super::{Variables, apply_composition_dimensions, apply_variables, rewrite_markup_assets};
     use serde_json::Value;
 
     #[test]
@@ -906,5 +991,24 @@ mod tests {
             result,
             r#"<style>#root{background:url('a.png')}</style><img data-var-src="badge" src="compositions/fallback.png">"#
         );
+    }
+
+    #[test]
+    fn template_dimensions_materialize_without_overriding_authored_inline_style() {
+        assert_eq!(
+            apply_composition_dimensions(
+                r#"<div data-width="1920" data-height="1080"><span></span></div>"#
+            )
+            .unwrap(),
+            r#"<div data-width="1920" data-height="1080" style="width:1920px;height:1080px;"><span></span></div>"#
+        );
+        assert_eq!(
+            apply_composition_dimensions(
+                r#"<div data-width="640" data-height="360" style="opacity:.5;width:100%"></div>"#
+            )
+            .unwrap(),
+            r#"<div data-width="640" data-height="360" style="width:640px;height:360px;opacity:.5;width:100%"></div>"#
+        );
+        assert!(apply_composition_dimensions(r#"<div data-width="zero"></div>"#).is_err());
     }
 }

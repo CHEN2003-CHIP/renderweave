@@ -1,0 +1,243 @@
+{
+  "schema": "renderweave.hyperframes-product-promo-acceptance.v1",
+  "generated_at": "2027-01-01T18:22:27Z",
+  "upstream": {
+    "repository": "https://github.com/heygen-com/hyperframes",
+    "commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
+    "path": "registry/examples/product-promo",
+    "files_sha256": {
+      "assets/figma-cursors.svg": "fc502bfd3a3068bdbcf9eae4e6db8d24961ade74c784f2874b087042c24dab2a",
+      "assets/figma-logo-pieces.svg": "33d1ccf5e60c6c6860ad0d3817bd1fa21a02e165c96319ee96a56f35b39aafd7",
+      "assets/figma-logo-pills.svg": "0260247a846428be258ffa69a70cb94cb03de3dd99de9cb30d5df54ae31638ba",
+      "compositions/scene1-logo-intro.html": "286cb47166409ff8e4568ce06a0c73b056bb843bfa46e0c70bdeff131d87a833",
+      "compositions/scene2-4-canvas.html": "4e9ddf830440b5fefffe0deb78e39923cfeb1d09dcc6d9faea84a1604f5b3ca5",
+      "compositions/scene5-logo-outro.html": "2abf2a0e8c52b9539ec1efe0b6cb35bb6c2fff0237b5b5e154a1c3a9f53421f1",
+      "index.html": "e66d18050fa0863f31a1da06ad8564aed7f09b3c7b9cd59e08ed56f3fecb024e"
+    }
+  },
+  "migration": {
+    "changes": [
+      "pinned GSAP URL replaced by vendored gsap@3.14.2 file",
+      "three duplicate nested GSAP loads removed after root pinned load",
+      "Google Inter fonts replaced by four pinned local TTF faces and OFL"
+    ],
+    "gsap_sha256": "c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280",
+    "font_sha256": {
+      "Inter-ExtraBold.ttf": "eec66af7f2337bd34fe6e801cf92ededcb57a20c0d7bc40a61d4eefcbe3dd40c",
+      "Inter-Medium.ttf": "8c883f63b2c4157d997319f2c8bc6995ed4357ef371940d31ca159004a4aae63",
+      "Inter-Regular.ttf": "1b08e7fc267a5c7e1d614100f604b83e7e8a0be241f0f288faa2b3ac93a683ba",
+      "Inter-SemiBold.ttf": "e7a1aaf7eda9f2fad4131725fa556265ec75ca7b2d756260173a040363e8d4f7"
+    },
+    "font_license_sha256": {
+      "OFL-Inter.txt": "5dd548d31a85f756e01d63e00d7faf1e324103ed3e9102fcbbabf2cc2db6dd39"
+    },
+    "network_disabled": true
+  },
+  "renderweave": {
+    "binary_sha256": "3ccd765d5f45efda378d149a9860800041e3606f2a97a517dba39269f4655d55",
+    "renders": [
+      {
+        "time": 0.5,
+        "receipt": {
+          "bytes": 49186,
+          "elapsed_ms": 1464,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time0.5.png",
+          "pixel_hash_fnv64": "64b7f95ebfad751c",
+          "time": 0.5,
+          "width": 1920
+        },
+        "external_wall_ms": 1604.2551,
+        "image_sha256": "2368fd927d5853d7c5e1e1b349a629045ab22d23ea8f5f06b891fa317f5cba6c"
+      },
+      {
+        "time": 4,
+        "receipt": {
+          "bytes": 103640,
+          "elapsed_ms": 4283,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time4.png",
+          "pixel_hash_fnv64": "e2d766a25e960e30",
+          "time": 4.0,
+          "width": 1920
+        },
+        "external_wall_ms": 4434.163799999999,
+        "image_sha256": "968619a6c531037e9d2ba52cb65e49f2e4ef19e8a1138c5962652c00253edfe4"
+      },
+      {
+        "time": 8,
+        "receipt": {
+          "bytes": 112875,
+          "elapsed_ms": 4386,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time8.png",
+          "pixel_hash_fnv64": "54aaf565f3333690",
+          "time": 8.0,
+          "width": 1920
+        },
+        "external_wall_ms": 4552.643499999999,
+        "image_sha256": "9f57c736718e4338f1815f23d0aedbf33d3cadcb667aac8cddc206746b9e0c9f"
+      },
+      {
+        "time": 12,
+        "receipt": {
+          "bytes": 153665,
+          "elapsed_ms": 5304,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time12.png",
+          "pixel_hash_fnv64": "0ce55d1f46e18954",
+          "time": 12.0,
+          "width": 1920
+        },
+        "external_wall_ms": 5450.958100000001,
+        "image_sha256": "cdb3c567efa90652a841d065dafdb37f39c6bbfecd5a81bb39383e6b8a8f842f"
+      },
+      {
+        "time": 15,
+        "receipt": {
+          "bytes": 48011,
+          "elapsed_ms": 1329,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time15.png",
+          "pixel_hash_fnv64": "a4f44ed3e987b994",
+          "time": 15.0,
+          "width": 1920
+        },
+        "external_wall_ms": 1476.2746,
+        "image_sha256": "70019af18077e2c769049bae089f371dfccb2d20f7485f542f04ff6db24c10d2"
+      },
+      {
+        "time": 18,
+        "receipt": {
+          "bytes": 66556,
+          "elapsed_ms": 1400,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time18.png",
+          "pixel_hash_fnv64": "87d4bd77182b512a",
+          "time": 18.0,
+          "width": 1920
+        },
+        "external_wall_ms": 1535.4858999999976,
+        "image_sha256": "03ac0cf56e6a6c7d77aadebcdeb2b2631c8b245943fa904cdf43a9c8d071de21"
+      },
+      {
+        "time": 19.5,
+        "receipt": {
+          "bytes": 66556,
+          "elapsed_ms": 1405,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time19.5.png",
+          "pixel_hash_fnv64": "87d4bd77182b512a",
+          "time": 19.5,
+          "width": 1920
+        },
+        "external_wall_ms": 1554.5927000000006,
+        "image_sha256": "03ac0cf56e6a6c7d77aadebcdeb2b2631c8b245943fa904cdf43a9c8d071de21"
+      }
+    ]
+  },
+  "hyperframes_reference": {
+    "version": "0.10.81",
+    "command": "render --format png-sequence --start T-0.2 --end T --fps 10 --workers 1 --no-browser-gpu --no-wait",
+    "frames": {
+      "0.5": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "ec150f4c35bae5b1a9cab221153c17e7a1cc39d0264947d6b70fb3fe408e9af2"
+      },
+      "4": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "7c8f4524f3ca139d05eaebc963d82a0576f3d41f0d25e30da64478b5663e210c"
+      },
+      "8": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "54f916de2545ee48de65a00c4f724629f41662702f82a4041deffcdb5ebf2c2a"
+      },
+      "12": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "c6ec72a0bfb29cbac0c0354d2d683614ff8cb058561fce962401d81de1a1bbdb"
+      },
+      "15": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "10119a6ef94b07e5c6f88e88d6d3d86062e9e572bc8eb5f3c068b7db4ee75e57"
+      },
+      "18": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "3131acf07ec24bdb7048eb334f123a0214d3faade9ce900468c877f4306dd8b2"
+      },
+      "19.5": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "3131acf07ec24bdb7048eb334f123a0214d3faade9ce900468c877f4306dd8b2"
+      }
+    }
+  },
+  "comparisons": {
+    "0.5": {
+      "mean_absolute_channel_difference": 1.20075295781893,
+      "maximum_channel_difference": 245,
+      "rgb_psnr_db": 24.77503764794298,
+      "fraction_channels_over_16_levels": 0.007605934927983539
+    },
+    "4": {
+      "mean_absolute_channel_difference": 0.5590507651748972,
+      "maximum_channel_difference": 170,
+      "rgb_psnr_db": 35.588158057893544,
+      "fraction_channels_over_16_levels": 0.007804783950617284
+    },
+    "8": {
+      "mean_absolute_channel_difference": 0.7333489261831275,
+      "maximum_channel_difference": 242,
+      "rgb_psnr_db": 32.78028026948322,
+      "fraction_channels_over_16_levels": 0.010368119855967079
+    },
+    "12": {
+      "mean_absolute_channel_difference": 1.066071405606996,
+      "maximum_channel_difference": 140,
+      "rgb_psnr_db": 33.0632876183581,
+      "fraction_channels_over_16_levels": 0.013905285493827161
+    },
+    "15": {
+      "mean_absolute_channel_difference": 0.9315692515432099,
+      "maximum_channel_difference": 245,
+      "rgb_psnr_db": 26.12169446834639,
+      "fraction_channels_over_16_levels": 0.006286168981481481
+    },
+    "18": {
+      "mean_absolute_channel_difference": 0.13148533950617283,
+      "maximum_channel_difference": 191,
+      "rgb_psnr_db": 37.324675700905246,
+      "fraction_channels_over_16_levels": 0.0017615097736625514
+    },
+    "19.5": {
+      "mean_absolute_channel_difference": 0.13148533950617283,
+      "maximum_channel_difference": 191,
+      "rgb_psnr_db": 37.324675700905246,
+      "fraction_channels_over_16_levels": 0.0017615097736625514
+    }
+  },
+  "verified": [
+    "three data-sized nested scenes and an inline root caption timeline run together",
+    "GSAP xPercent/yPercent/scale transforms and direct innerText updates render",
+    "rapid comment typing, selection handles, dragged and stamped cards render",
+    "scene transitions and final logo/tagline/url-pill render through 20 seconds",
+    "repeating dark radial-gradient grid uses cached pattern rendering"
+  ],
+  "open_gaps": [
+    "three official registry projects are covered; six remain",
+    "mid-animation frames remain below static-frame PSNR because easing/render samples differ",
+    "cross-platform visual repetition and label-publish gating are not complete"
+  ]
+}

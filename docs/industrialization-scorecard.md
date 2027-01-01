@@ -27,9 +27,9 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 77% (credible range 74%–80%)** under the four equally
-weighted dimensions requested for this project: capability coverage 74%, output quality
-74%, measured performance/token benefit 80%, and engineering maturity 81%. The old
+The current estimate is **about 78% (credible range 75%–81%)** under the four equally
+weighted dimensions requested for this project: capability coverage 76%, output quality
+75%, measured performance/token benefit 80%, and engineering maturity 82%. The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -53,6 +53,14 @@ A minimal vendored paint patch replaces 5,184 per-tile fills with one cached pat
 for irregular tiling. Official coverage is now two of nine projects; the
 [decision-tree acceptance](results/hyperframes-decision-tree-acceptance.md) records all
 time points and resource hashes.
+
+The official `product-promo` is the third external project. It adds data-sized nested
+scene roots, a root-level standalone caption timeline, and GSAP direct `innerText` writes
+to the supported path. Seven frames from 0.5s through 19.5s measure **24.7750–37.3247 dB
+PSNR** against HyperFrames 0.10.81; the faster Logo transitions are the lower samples and
+are retained. See the
+[product-promo acceptance](results/hyperframes-product-promo-acceptance.md). Official
+coverage is three of nine projects.
 
 ## End-to-end media-rich HyperFrames comparison
 

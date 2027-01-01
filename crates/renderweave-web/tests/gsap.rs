@@ -96,13 +96,29 @@ fn composition_time_driver_runs_root_and_scene_update_callbacks() {
           <div id="main-value">0.00</div>
           <div id="scene-host" data-composition-id="main" data-start="0" data-duration="1"
                data-composition-src="scene.html"></div>
+          <div id="caption-host" data-composition-id="captions" data-start="0.25" data-duration="1">
+            <span data-caption-value>0.00</span>
+            <script>
+              (() => {
+                const output = document.querySelector('[data-caption-value]');
+                const timeline = gsap.timeline({ paused: true });
+                const value = { progress: 0 };
+                timeline.to(value, { progress: 1, duration: 1, ease: 'none', onUpdate() {
+                  output.textContent = value.progress.toFixed(2);
+                } });
+                window.__timelines = window.__timelines || {};
+                window.__timelines.captions = timeline;
+              })();
+            </script>
+          </div>
           <script>
             const main = gsap.timeline({ paused: true });
             const value = { progress: 0 };
             main.to(value, { progress: 1, duration: 1, ease: 'none', onUpdate() {
               document.getElementById('main-value').textContent = value.progress.toFixed(2);
             } });
-            window.__timelines = { main };
+            window.__timelines = window.__timelines || {};
+            window.__timelines.main = main;
           </script>
         </body></html>"#,
     )
@@ -120,7 +136,12 @@ fn composition_time_driver_runs_root_and_scene_update_callbacks() {
         .execute(
             r"if (document.getElementById('main-value').textContent !== '0.50') throw new Error('root callback did not run: ' + document.getElementById('main-value').textContent);
                const scene = document.querySelector('[data-scene-value]');
-                if (!scene || scene.textContent !== '0.50') throw new Error('scene callback did not run: ' + (scene && scene.textContent));",
+                if (!scene || scene.textContent !== '0.50') throw new Error('scene callback did not run: ' + (scene && scene.textContent));
+                const caption = document.querySelector('[data-caption-value]');
+                if (!caption || caption.textContent !== '0.25') {
+                  const host = document.getElementById('caption-host');
+                  throw new Error('standalone timeline did not run at local time: ' + (caption && caption.textContent) + ' host=' + (host && host.outerHTML));
+                }",
         )
         .unwrap();
     drop(document);

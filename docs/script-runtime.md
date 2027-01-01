@@ -167,7 +167,10 @@ Pattern and cached by the CPU backend; irregular tiling uses a bounded fill fall
 Generated composition time drivers call GSAP `seek(seconds, false)` for both the root and
 each active scene. This runs `onUpdate` callbacks at every sampled timestamp so text or
 attribute changes authored inside callbacks become part of the rendered frame. A real
-GSAP regression covers root and scene callbacks independently.
+GSAP regression covers root, scene and standalone root-document timelines independently.
+Standalone named timelines use their host's data-start and duration as local time. Template
+root data-width/data-height values become inline box dimensions during expansion, while
+direct DOM properties such as GSAP `innerText` are no longer mistaken for CSS style keys.
 
 This is not yet the HTML parser's exact script lifecycle. Blitz has already built the
 complete DOM before scripts run, so parser-blocking `document.write` ordering, `defer`/

@@ -10,6 +10,13 @@ const __rw_css_name = property => {
     return name.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
 };
 
+const __rw_non_style_properties = ['innerHTML', 'outerHTML', 'innerText', 'textContent'];
+const __rw_is_non_style_property = property => {
+    if (typeof property !== 'string') return false;
+    const lower = property.toLowerCase();
+    return __rw_non_style_properties.some(name => lower.endsWith(name.toLowerCase()));
+};
+
 const __rw_rect = values => {
     if (!values || values.length < 4) return { x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0, toJSON() { return this; } };
     const [x, y, width, height] = values;
@@ -38,6 +45,7 @@ const __rw_make_inline_style = handle => {
             if (property in target) return target[property];
             if (property === 'cssText') return handle >= 0 ? __rw_inline_style_text(handle) : '';
             if (property === 'length') return 0;
+            if (__rw_is_non_style_property(property)) return undefined;
             return read(property) || '';
         },
         set(target, property, value) {
@@ -57,7 +65,14 @@ const __rw_make_inline_style = handle => {
             }
             return true;
         },
-        has(target, property) { return typeof property === 'symbol' || property in target || true; },
+        has(target, property) {
+            if (typeof property === 'symbol' || property in target) return true;
+            // A real CSSStyleDeclaration does not contain DOM node content properties.
+            // GSAP uses `property in target.style` to distinguish inline CSS values from
+            // direct element properties; reporting these as style keys misroutes setters
+            // such as `innerText` into ignored CSS declarations.
+            return !__rw_is_non_style_property(property);
+        },
     });
 };
 
