@@ -149,7 +149,7 @@ and unsupported features fail explicitly. The WebRuntime suite passes **67/67** 
 script boundary tests **10/10**; entry-module source is verified before declaration.
 See [inline/external import maps](results/web-media-importmap-1080-benchmark.md).
 Inline/scoped/dynamic support entered in `v0.1.0-rc.8`; external maps and integrity are
-included in `v0.1.0-rc.9` and the current `v0.1.0-rc.10`.
+included from `v0.1.0-rc.9` onward.
 
 The public `v0.1.0-rc.7` prerelease was the first produced by a successful four-job GitHub
 workflow: Linux x86_64, macOS aarch64 and Windows x86_64 each passed the complete
@@ -176,7 +176,7 @@ All downloaded archives matched `SHA256SUMS`; the published Windows binary verif
 SHA-384 module through the integrity Loader and emitted the expected preview. See
 [RC9 release](results/release-v0.1.0-rc.9.md).
 
-`v0.1.0-rc.10` is the current public prerelease and adds entry-module integrity.
+`v0.1.0-rc.10` added entry-module integrity.
 Attempt 1 completed Linux/Windows while macOS was cancelled waiting for runner
 allocation; standard rerun-failed-jobs attempt 2 recovered only macOS and publish.
 All downloaded archives matched `SHA256SUMS`, and the published Windows binary passed
@@ -184,6 +184,13 @@ the entry-integrity preview. See [RC10 release](results/release-v0.1.0-rc.10.md)
 The packaged MCP server also passed real stdio acceptance: 8 tools, atomic patch,
 160x100 preview, and a 10-frame H.264 render confirmed by FFprobe. Raw receipt is in
 [RC10 MCP acceptance](results/release-v0.1.0-rc.10-mcp-acceptance.json).
+
+`v0.1.0-rc.11` is the current public prerelease and packages the module quickstart
+example. Attempt 1 succeeded Linux/Windows while macOS again cancelled before runner
+allocation; rerun-failed-jobs attempt 2 recovered macOS and publish. All downloaded
+archives matched `SHA256SUMS`; the extracted Windows package contained the example and
+its binary rendered it to 24 frames at 640x360. See
+[RC11 release](results/release-v0.1.0-rc.11.md).
 
 The next binary package adds a dependency-free `examples/web-importmap/` quickstart:
 inline map `@demo/draw -> ./draw.mjs`, explicit-time Canvas rendering, and installation

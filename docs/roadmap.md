@@ -881,6 +881,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   10,855 ms. Ratios remain batch-dependent. All three JSON files bind executable
   `31f33e163207dae98f4a244e9547917c03f4fe35e04b7f6841fd6c559109595a`.
   No model ran and token evidence is unchanged.
+- `v0.1.0-rc.11` is the current public prerelease and packages the module quickstart.
+  Attempt 1 completed Linux/Windows while macOS again cancelled before runner allocation;
+  rerun-failed-jobs attempt 2 recovered macOS and publish. All downloaded archives
+  matched `SHA256SUMS`. The extracted Windows package contained the import-map example
+  and its binary rendered 24 frames at 640x360, 80,145 bytes, confirmed by FFprobe. No
+  model ran and token evidence is unchanged.
 - A zero-dependency `examples/web-importmap/` quickstart now ships in the packaging
   tree. The published RC10 Windows executable rendered its inline `@demo/draw` module
   to a 24-frame 640x360 H.264 MP4 (80,145 bytes, FFprobe verified). Packaging dry run
