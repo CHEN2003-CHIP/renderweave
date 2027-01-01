@@ -1,6 +1,6 @@
 #![allow(missing_docs)]
 
-use renderweave_script::{ScriptError, ScriptRuntime};
+use renderweave_script::{ModuleImportMap, ScriptError, ScriptRuntime};
 
 #[test]
 fn modern_javascript_values_cross_the_json_boundary() {
@@ -162,4 +162,58 @@ fn relative_es_modules_load_once_in_dependency_order() {
         .evaluate_module("bad.mjs", "import value from 'some-package';", &directory)
         .unwrap_err();
     assert!(error.to_string().contains("some-package"), "{error}");
+}
+
+#[test]
+fn dynamic_import_uses_global_and_scoped_mappings_and_drains_its_promise() {
+    let directory =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-packages");
+    let canonical = |path: &std::path::Path| {
+        std::fs::canonicalize(path)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let mut imports = std::collections::HashMap::new();
+    imports.insert(
+        "@app/value".to_owned(),
+        canonical(&directory.join("global-value.mjs")),
+    );
+    let mut scoped = std::collections::HashMap::new();
+    scoped.insert(
+        "@app/value".to_owned(),
+        canonical(&directory.join("scoped/value.mjs")),
+    );
+    let import_map = ModuleImportMap {
+        imports,
+        scopes: vec![(canonical(&directory.join("scoped")), scoped)],
+    };
+
+    let scoped_runtime = ScriptRuntime::new().unwrap();
+    scoped_runtime
+        .evaluate_module_with_import_map(
+            "dynamic-scoped.mjs",
+            "const module = await import('@app/value'); globalThis.__dynamicValue = module.value;",
+            &directory.join("scoped"),
+            &import_map,
+        )
+        .unwrap();
+    assert_eq!(
+        scoped_runtime.eval_json("__dynamicValue").unwrap(),
+        "scoped"
+    );
+
+    let global_runtime = ScriptRuntime::new().unwrap();
+    global_runtime
+        .evaluate_module_with_import_map(
+            "dynamic-global.mjs",
+            "const module = await import('@app/value'); globalThis.__dynamicValue = module.value;",
+            &directory,
+            &import_map,
+        )
+        .unwrap();
+    assert_eq!(
+        global_runtime.eval_json("__dynamicValue").unwrap(),
+        "global"
+    );
 }

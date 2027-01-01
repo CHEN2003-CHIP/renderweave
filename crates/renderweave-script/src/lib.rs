@@ -392,7 +392,11 @@ struct ModuleResolver {
 
 impl ModuleResolver {
     fn resolve_mapped(&self, base: &str, name: &str) -> Option<String> {
-        let canonical_base = fs::canonicalize(base).ok();
+        let base = Path::new(base);
+        let canonical_base = fs::canonicalize(base).ok().or_else(|| {
+            let parent = base.parent()?;
+            Some(fs::canonicalize(parent).ok()?.join(base.file_name()?))
+        });
         let mappings = self
             .import_map
             .scopes

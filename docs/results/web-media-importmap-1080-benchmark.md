@@ -22,6 +22,12 @@ preserving existing relative import behavior. Scoped mappings match the importin
 module against normalized canonical scope paths; the most specific scope wins and only
 its own mappings shadow global entries. Unmapped bare names continue to fail explicitly.
 
+Runtime `import()` uses the same resolver and imported-module cache. Top-level `await
+import('@app/math/answer.mjs')` completes before `DOMContentLoaded`; global, scoped and
+prefix mappings all apply to dynamic imports. Virtual module names whose file does not
+exist on disk retain scope identity by canonicalizing their existing parent directory,
+so the evaluator API does not silently fall back from a scope to global mappings.
+
 The checked-in regressions also cover an exact mapped helper, a prefix-mapped module
 that imports a relative child, and conflicting global/scoped mappings of the same bare
 specifier. Modules execute before `DOMContentLoaded`, and the visual fixture paints the
@@ -64,6 +70,7 @@ inline controls are [module project](web-media-modules-1080-benchmark.md) and
 This maps inline local `imports` and `scopes` entries, including exact and trailing-slash
 prefix forms with most-specific scope selection. External import-map files, integrity
 metadata, package maps and remote mapped modules remain outside this gate. The complete
-WebRuntime headless suite passes **65 / 65** and strict Clippy passes. The change is on
+WebRuntime headless suite passes **65 / 65**, the script boundary passes **9 / 9**, and
+strict Clippy passes. The change is on
 the feature branch after `v0.1.0-rc.7` and is not claimed to be in that published
 prerelease. No language model ran, so token evidence does not change.

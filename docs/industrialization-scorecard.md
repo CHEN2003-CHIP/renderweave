@@ -141,8 +141,10 @@ and most-specific scoped mappings. A 1080p media-rich project importing `@app/ch
 completed 3/3 per arm with RenderWeave median **2,052 ms** versus HyperFrames
 **9,336 ms**, SSIM **0.982101** and PSNR **29.4738 dB**. Each product's complete-file
 hash again equals every inline, classic-file and relative-module control exactly.
-Unmapped bare names and unsupported map features fail explicitly. The WebRuntime suite
-passes **65/65**. See [inline import map](results/web-media-importmap-1080-benchmark.md).
+Runtime `import()` and top-level `await import()` use the same exact/prefix/scoped
+resolver and settle before DOMContentLoaded. Unmapped bare names and unsupported map
+features fail explicitly. The WebRuntime suite passes **65/65** and script boundary
+tests **9/9**. See [inline import map](results/web-media-importmap-1080-benchmark.md).
 The feature is after `v0.1.0-rc.7` on the feature branch; it does not alter the
 published RC contents.
 

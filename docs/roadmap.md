@@ -835,6 +835,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   full WebRuntime suite passes **65/65** and strict Clippy passes. This capability is
   on the branch after RC7 and is not claimed in the published prerelease. No model ran,
   token evidence is unchanged and the planning estimate remains about 99%.
+- Runtime dynamic `import()` now reuses the exact/prefix/scoped import-map resolver
+  and module cache. Top-level `await import()` settles before DOMContentLoaded, and
+  virtual entry paths canonicalize their existing parent to preserve scope selection.
+  Script boundary tests pass **9/9** in addition to WebRuntime **65/65**. External
+  import-map files, integrity, package maps and remote modules remain open.
 
 ## Next engineering gates
 

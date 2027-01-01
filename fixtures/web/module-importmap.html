@@ -21,4 +21,8 @@
     __moduleWebOrder.push('mapped:' + add(answer, 0));
     document.getElementById('box').style.background = '#22c55e';
   </script>
+  <script type="module">
+    const dynamic = await import('@app/math/answer.mjs');
+    __moduleWebOrder.push('dynamic:' + dynamic.answer);
+  </script>
 </body></html>

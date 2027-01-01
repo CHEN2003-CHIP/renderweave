@@ -25,7 +25,7 @@
 
 新增真实 1080p `media-rich-importmap` 夹具，`assets/app.js` 使用 `@app/chart.js`，通过 `@app/ → ./assets/` 映射加载独立 Canvas 模块。三轮两侧 3/3 完整成片，RenderWeave 中位 **2,052 ms** 对 HyperFrames **9,336 ms**，即 **4.5497x / 降低 78.02%**；双方模块化输出 SHA-256 再次与各自内联控制完全相同，SSIM **0.982101**、PSNR **29.4738 dB**、音频与所有门槛保持一致。
 
-新增作用域回归让同一 `@app/value` 在匹配目录解析为 scoped 模块、在兄弟目录解析为全局模块。完整 WebRuntime headless 回归 **65/65**、严格 Clippy 通过。该能力位于 `v0.1.0-rc.7` 之后的特性分支，未倒填为已发布 RC 功能。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md) 与[原始数据](results/web-media-importmap-1080-benchmark.json)。本阶段无模型调用，不新增 token 百分比；管理指数保持 **约 99%**。
+作用域回归让同一 `@app/value` 在匹配目录解析为 scoped 模块、在兄弟目录解析为全局模块。运行期 `import()` 复用同一 Resolver 与模块缓存，top-level `await import()` 在 `DOMContentLoaded` 前完成；虚拟入口通过 canonicalize 已存在父目录保留 scope 身份。脚本边界 **9/9**、WebRuntime **65/65**、严格 Clippy 全部通过。该能力位于 `v0.1.0-rc.7` 之后的特性分支，未倒填为已发布 RC 功能。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md) 与[原始数据](results/web-media-importmap-1080-benchmark.json)。本阶段无模型调用，不新增 token 百分比；管理指数保持 **约 99%**。
 
 ## 上一阶段：三平台公开预发布
 

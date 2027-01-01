@@ -1735,7 +1735,7 @@ fn import_maps_resolve_exact_and_prefix_modules_with_relative_children() {
     .unwrap();
     document
         .execute(
-            "if (__moduleWebOrder.join(',') !== 'classic,helper,answer:41,mapped:42,DOMContentLoaded') throw new Error('wrong mapped module order: ' + __moduleWebOrder.join(','))",
+            "if (__moduleWebOrder.join(',') !== 'classic,helper,answer:41,mapped:42,dynamic:42,DOMContentLoaded') throw new Error('wrong mapped module order: ' + __moduleWebOrder.join(','))",
         )
         .unwrap();
     let frame = document.render_at_time(0.0).unwrap();
