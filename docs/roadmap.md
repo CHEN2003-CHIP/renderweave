@@ -787,6 +787,15 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   attribution. The complete WebRuntime suite passed **63/63** and strict Clippy
   passed. No model ran, token results are unchanged and the management estimate
   remains **about 98%**.
+- The 1080p media-rich scene now has a modular fixture with separate HTML, linked CSS,
+  external classic JavaScript and local assets whose URLs are relative to their
+  stylesheet. Three paired runs completed 3/3 per arm with RenderWeave median 2,059 ms
+  versus HyperFrames 9,434 ms and 15.80% smaller output. More importantly, each
+  product's multi-file complete-file SHA-256 equals its inline control exactly; SSIM
+  remains 0.982101 and PSNR 29.4738 dB. This verifies the existing directory-oriented
+  pipeline rather than adding a new renderer capability. Nested component graphs,
+  ES-module components and remote production assets remain open. No model ran, token
+  evidence is unchanged and the planning estimate stays about 98%.
 
 ## Next engineering gates
 

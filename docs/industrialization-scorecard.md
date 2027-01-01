@@ -115,6 +115,17 @@ that ratio for attribution. Headless tests remain 63/63. See
 [fractional object-fit geometry](results/web-media-fractional-fit.md). The planning
 estimate remains about 98% and no token claim changes.
 
+The same 1080p scene was also organized as `index.html`, linked `assets/scene.css`, an
+external classic `assets/app.js` and local media assets. Three paired runs completed
+3/3 per arm with median wall **2,059 ms** versus HyperFrames **9,434 ms**, 15.80%
+smaller output, SSIM **0.982101** and PSNR **29.4738 dB**. Both products produced the
+same complete-file SHA-256 as their inline 1080p controls, proving external CSS/script
+loading, stylesheet-relative font/image URLs, Canvas, responsive images, video and
+audio preserved the complete result. Nested component graphs and remote production
+assets remain open. See [multi-file project](results/web-media-files-1080-benchmark.md).
+This validation adds no new rendering capability, so the planning estimate remains
+about 98%.
+
 The local Windows binary package verified all seven manifest entries, encoder discovery
 through `rweave doctor`, a 10-frame H.264 render from the packaged example, and an MCP
 initialize response from the packaged server. Rebuilding produced the same ZIP SHA-256;
