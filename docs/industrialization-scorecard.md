@@ -104,6 +104,17 @@ metrics and output 0.43% smaller. The full WebRuntime headless suite passed **63
 See [replaced-media geometry](results/web-media-replaced-content-box.md). The planning
 estimate advances to about 98% without a new token claim.
 
+Prepared textures now retain the floating-point display fit computed from the original
+source instead of recomputing object-fit from rounded texture dimensions. Final SSIM
+is **0.982101**, PSNR **29.4738 dB**, mean absolute error **2.746121**, and video-region
+PSNR **22.64 dB**. This refinement costs a controlled +0.71% renderer receipt and
++1.14% wall time while increasing output 0.35%; it is retained as CSS geometry
+correctness rather than performance. The final product-level batch observed 2,038 ms
+versus HyperFrames 12,792 ms, but the 9,614-14,009 ms HyperFrames range prevents using
+that ratio for attribution. Headless tests remain 63/63. See
+[fractional object-fit geometry](results/web-media-fractional-fit.md). The planning
+estimate remains about 98% and no token claim changes.
+
 The local Windows binary package verified all seven manifest entries, encoder discovery
 through `rweave doctor`, a 10-frame H.264 render from the packaged example, and an MCP
 initialize response from the packaged server. Rebuilding produced the same ZIP SHA-256;

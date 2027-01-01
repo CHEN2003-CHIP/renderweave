@@ -76,12 +76,13 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.964672 / PSNR 24.8210 dB**，属于可用成片但尚未任意页面视觉等价；
   Windows 字体灰度和视频缩放仍是主要误差。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、非线性波形整形与过采样、编码帧流水线重叠、WebAudio 预检/混音与页面帧生产重叠、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace、固定网络媒体、音频探测绘制抑制、可观测/可取消/可恢复的运行控制、BT.709 编码契约、替换媒体内容盒与内圆角、720p/1080p Chrome 与完整 HyperFrames 对照、过滤双线性媒体采样以及显式 RGB→BT.709 颜色转换后，管理完成度估计达到约 **98%**。当前按持续迭代估算约 **8–12 周进入受支持范围的工业 RC，3–5 个月形成可推广的受支持范围 1.0**；任意 Chrome 全量等价属于开放范围，不虚构固定完工日期。详见[进度与预计交付](docs/progress.md)。
+继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、非线性波形整形与过采样、编码帧流水线重叠、WebAudio 预检/混音与页面帧生产重叠、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace、固定网络媒体、音频探测绘制抑制、可观测/可取消/可恢复的运行控制、BT.709 编码契约、替换媒体内容盒、内圆角与浮点 object-fit、720p/1080p Chrome 与完整 HyperFrames 对照、过滤双线性媒体采样以及显式 RGB→BT.709 颜色转换后，管理完成度估计达到约 **98%**。当前按持续迭代估算约 **8–12 周进入受支持范围的工业 RC，3–5 个月形成可推广的受支持范围 1.0**；任意 Chrome 全量等价属于开放范围，不虚构固定完工日期。详见[进度与预计交付](docs/progress.md)。
   877 ms 已包含动态音频预检成本；不同批次的环境速度不可直接当作配对性能结论。
-- 最终 1920×1080 媒体富语料完成三轮，RenderWeave 中位 **2,084 ms** 对 HyperFrames 0.10.81 **10,196 ms**，即 **4.89× / 降低 79.56% 墙钟**，成片小 **16.09%**，Chrome 参考 SSIM **0.981848 / PSNR 29.3880 dB**。基准脚本强制完整成片、确定性、最低 SSIM/PSNR、加速比和体积降幅并全部通过，报告记录最终二进制、FFmpeg 与固定 Chrome 的 SHA-256；详见 [1080p 发布门槛](docs/results/web-media-rich-1080-benchmark.md)。
+- 最终 1920×1080 媒体富语料完成三轮，RenderWeave 中位 **2,038 ms** 对 HyperFrames 0.10.81 **12,792 ms**，即当前批次 **6.28× / 降低 84.07% 墙钟**，成片小 **15.80%**，Chrome 参考 SSIM **0.982101 / PSNR 29.4738 dB**。HyperFrames 本批耗时范围 9,614–14,009 ms，跨批比值不用于优化归因；基准门槛全部通过，报告记录最终二进制、FFmpeg 与固定 Chrome 的 SHA-256；详见 [1080p 发布门槛](docs/results/web-media-rich-1080-benchmark.md)。
 - 分区审计发现旧路径的主要误差在右下高对比视频，而非 Canvas 或字体。媒体现在按 CSS 默认过滤双线性语义准备与采样；10 组双二进制新输出对照组中，新路径回执中位 **2,073 → 1,889.5 ms（降低 8.85%）**、墙钟 **2,163.95 → 1,977.7 ms（降低 8.61%）**，两组均 **10/10** 更快且各自输出哈希完全一致。代价是照片区 PSNR 略降 0.19 dB、成片增 1.27%；完整边界见[采样器报告](docs/results/web-media-bilinear-sampler.md)。无模型调用，不新增 token 百分比，完成度约 **96%**。
 - RGB→BT.709 转换现于原生与 RGBA 编码入口统一为 `bilinear+accurate_rnd`。7 种过滤筛选否定了最近邻方案；最终路径相对上一版把 PSNR 再提高 0.0489 dB、平均绝对误差降低 3.90%、成片缩小 1.20%，Canvas 区 PSNR 从 35.47 升到 35.73 dB。受控对照测得回执慢 **1.36%**、墙钟慢 **1.69%**，因此只作为视觉与体积优化保留，不宣称提速。详见[颜色转换报告](docs/results/web-media-color-conversion.md)；无模型调用，完成度约 **97%**。
 - 替换图片/视频现按边框样式解析真实 CSS 内容盒。修正前视频被错误放大到约 608×342 后再裁入 606×342 边框盒，条带边界最多漂移 6 像素；修正后各过渡均在期望值 2 像素内。视频区 PSNR **19.71 → 22.51 dB**、右下区域 **17.99 → 24.14 dB**，其他区域保持不变；整片 PSNR 达 **29.3880 dB**。10 组受控对照回执降低 **2.07%**、墙钟降低 **2.10%**、成片再小 **0.43%**，两侧均 7/10 配对更快；完整 WebRuntime 回归 **63/63**。详见[内容盒报告](docs/results/web-media-replaced-content-box.md)；完成度约 **98%**。
+- 预缩放纹理现保留源布局的浮点 fit，不再从取整后的 600×338 纹理重算 cover。视频区 PSNR 再升到 **22.64 dB**、右下区域到 **24.38 dB**，整片 SSIM **0.982101 / PSNR 29.4738 dB**。这项修正使输出增 0.35%，受控对照回执慢 **0.71%**、墙钟慢 **1.14%**，因此作为 CSS 几何正确性保留，不宣称提速；完整回归 **63/63**、严格 Clippy 通过。详见[浮点 fit 报告](docs/results/web-media-fractional-fit.md)。
 - 640×360、24 fps、72 帧完整 WebAudio 成片基准把双振荡器、双声道 FFT 卷积、动态压缩、4× 波形整形、LFO 声像/增益调制及 Canvas/GSAP 放入同一链路。5 轮交替实测中，单 Worker 中位 **2,933 ms**，双 Worker **1,493 ms**，即 **1.965× 墙钟收益 / 降低 49.10%**，RenderWeave 内部回执为 **2.033×**，10 份输出 SHA-256 完全一致。HyperFrames 0.10.81 五轮都输出了有效视频但 **0/5 含音频流**；同源墙钟 2.975× 仅是“完整成片对缺失音频的视频”的非等价比较，不计作同质量加速。首对视频 SSIM 0.739913，也未宣称视觉等价。本实验无模型调用，不新增 token 百分比；详见[完整报告](docs/results/webaudio-pipeline-benchmark.md)。
 - 单 Worker 优化审计测得完整 WebAudio 成本约 **418 ms / 14.7%**，卷积约占 135 ms、4×过采样约 73 ms、压缩约 48 ms；其余 **85.3%** 在视频采样与编码路径。256/512、512/1024 卷积分区及两种过采样环形/对称 FIR 候选均未改善五轮单 Worker 主指标，全部回退，未把噪声包装成收益；详见[优化审计](docs/results/webaudio-render-optimization.md)。
 - 无缓存 WebAudio 成片现在先启动页面帧生产，再与离线音频图计算/混音并行，音频和顺序帧就绪后才启动编码器；额外帧读前受约 32 MiB 有界预算约束。两个独立 release 二进制各做 10 组 AB/BA：单 Worker receipt 中位 **2,790.5 → 2,364 ms**、配对中位省 **421.5 ms（独立中位降15.28%）**，双 Worker **1,343 → 1,097.5 ms**、配对中位省 **260.5 ms（独立中位降18.28%）**；两组共40份输出哈希全同，20组receipt配对全部更快。缓存/检查点路径和逐帧探测顺序保持不变，详见[预检重叠报告](docs/results/webaudio-preflight-overlap.md)。
@@ -1198,8 +1199,8 @@ Each arm produced one stable output hash across its three runs. Remaining visual
 is concentrated in Windows text masks and video resampling. The separate 1280x720
 variant measured RenderWeave **1,587 ms** versus HyperFrames **9,910 ms** (6.2445x),
 18.55% smaller output and SSIM **0.970852** in 3/3 complete runs. The final
-1920x1080 variant completed 3/3 per arm with a **2,084 ms** median versus **10,196 ms**
-(4.8925x), 16.09% smaller output, SSIM **0.981848** and PSNR **29.3880 dB**. That run enforced full
+1920x1080 variant completed 3/3 per arm with a **2,038 ms** median versus **12,792 ms**
+in a high-variance HyperFrames batch, 15.80% smaller output, SSIM **0.982101** and PSNR **29.4738 dB**. That run enforced full
 completion, deterministic hashes, SSIM >= 0.95, PSNR >= 24 dB, speedup >= 2x and size
 reduction >= 10%; all gate checks passed and a negative smoke returned exit code 1.
 These runs do not invoke a model and add no token percentage. Raw data and controls are
@@ -1218,6 +1219,9 @@ Resolving replacement media inside the CSS border box raised video-region PSNR
 19.71 to **22.51 dB** while a controlled binary pair reduced renderer receipt median
 2.07%, wall median 2.10% and output bytes 0.43%; see the
 [content-box report](docs/results/web-media-replaced-content-box.md).
+Preserving fractional object-fit through the prepared texture added 0.000253 SSIM and
+0.0858 dB PSNR while costing a controlled 0.71% renderer receipt and 1.14% wall time;
+see [fractional-fit geometry](docs/results/web-media-fractional-fit.md).
 
 #### Agent payload reduction
 

@@ -19,10 +19,10 @@ headless and software rendering.
 | Metric | RenderWeave | HyperFrames 0.10.81 | Result |
 |---|---:|---:|---|
 | Complete video+audio renders | 3 / 3 | 3 / 3 | every output fully decoded |
-| External wall median | **2,084 ms** | **10,196 ms** | **4.8925x faster**, **79.56% less time** |
-| Wall range | 2,035-2,093 ms | 10,050-10,278 ms | every sample retained |
-| Renderer receipt median | **1,975 ms** | n/a | includes H.264/AAC delivery |
-| Output size, every run | **580,315 B** | **691,575 B** | **16.09% smaller** |
+| External wall median | **2,038 ms** | **12,792 ms** | **6.2767x faster**, **84.07% less time** |
+| Wall range | 2,023-2,101 ms | 9,614-14,009 ms | every sample retained |
+| Renderer receipt median | **1,924 ms** | n/a | includes H.264/AAC delivery |
+| Output size, every run | **582,328 B** | **691,575 B** | **15.80% smaller** |
 | Output SHA-256 | identical 3 / 3 | identical 3 / 3 | deterministic per arm |
 | Active 440 Hz RMS | 0.01082155 | 0.01082366 | requested tone preserved |
 | 440 Hz purity | 0.99999874 | 0.99999980 | both above the 0.9 gate |
@@ -44,6 +44,12 @@ improving visual error and reducing output bytes; see
 replacement content-box fix removes a six-pixel bar-boundary drift and raises video
 region PSNR from 19.71 to 22.51 dB; see
 [replaced-media geometry](web-media-replaced-content-box.md).
+The final fractional-fit refinement preserves the original 600x337.5 cover geometry
+instead of recomputing it from the integer 600x338 texture. It adds a controlled +0.71%
+receipt cost and +1.14% wall cost; see
+[fractional object-fit geometry](web-media-fractional-fit.md). HyperFrames wall time
+also varied from 9,801 to 12,792 ms across adjacent batches, so product-level ratios
+are retained as observed but are not used to attribute geometry changes.
 
 ## Chrome visual agreement
 
@@ -51,16 +57,16 @@ FFmpeg decoded all RGB channels of all 36 frames from the first successful pair.
 
 | Metric | Result |
 |---|---:|
-| SSIM | **0.981848** |
-| RGB PSNR | **29.3880 dB** |
-| Mean absolute channel difference | **2.759204** |
-| Channels above 16 levels | 4,993,966 / 223,948,800 (2.230%) |
-| Per-frame PSNR range | 28.8717-30.7159 dB |
+| SSIM | **0.982101** |
+| RGB PSNR | **29.4738 dB** |
+| Mean absolute channel difference | **2.746121** |
+| Channels above 16 levels | 4,970,748 / 223,948,800 (2.220%) |
+| Per-frame PSNR range | 28.9954-30.7455 dB |
 | Maximum channel difference | 255 |
 
 The result is useful integration evidence and still visibly below pixel parity. A
 region and tile audit shows that high-contrast video scaling remains dominant: its
-region measured 22.51 dB while the Canvas chart measured 35.73 dB and the photo card
+region measured 22.64 dB while the Canvas chart measured 35.73 dB and the photo card
 33.75 dB. Window font masks are a smaller contributor on this page. An SSIM score
 above the gate does not establish equivalence for arbitrary pages, fonts, video
 scaling states or browser APIs. Raw region evidence is in the
@@ -80,10 +86,10 @@ This 1080p run required and passed:
 |---|---:|---:|
 | Complete renders, both arms | 3 / 3 each | passed |
 | Deterministic output per arm | one SHA-256 | passed |
-| SSIM | at least 0.95 | 0.981848 |
-| RGB PSNR | at least 24 dB | 29.3880 dB |
-| Wall-time speedup | at least 2x | 4.8925x |
-| Output-size reduction | at least 10% | 16.09% |
+| SSIM | at least 0.95 | 0.982101 |
+| RGB PSNR | at least 24 dB | 29.4738 dB |
+| Wall-time speedup | at least 2x | 6.2767x |
+| Output-size reduction | at least 10% | 15.80% |
 
 These are release thresholds for this declared corpus and renderer boundary. Each new
 corpus still needs its own baseline and threshold review.
@@ -104,7 +110,7 @@ node scripts/web_media_rich_benchmark.mjs \
 ```
 
 The measured release executable SHA-256 is
-`f86a21fbb6244aecc7f600cee4a3bd86409412cdd565b7d07e476c4f255d293d`.
+`7875a46d5ebfdef0be756e6d27cbad32d14d7aa75e00cc662ea8f538a3c954eb`.
 The report also records the FFmpeg, FFprobe metadata and pinned browser executable hash.
 
 ## Token boundary and progress
@@ -113,5 +119,6 @@ No language model ran in this benchmark, so it adds no token percentage. Existin
 structured-edit trials remain the token evidence and are not generalized to this page.
 The original verified 1080p corpus and quality gate advanced the management planning
 estimate from about 94% to 95%; the filtered media sampler advanced it to 96%, explicit
-color conversion to 97%, and the replaced-content box fix to **about 98%**. That
-estimate remains a planning index rather than a Chrome conformance percentage.
+color conversion to 97%, and the replaced-content box fix to **about 98%**. Fractional
+fit refinement improves the same geometry stage without advancing the planning index.
+That estimate remains a planning index rather than a Chrome conformance percentage.

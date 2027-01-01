@@ -776,6 +776,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   2,073.8 to **2,030.2 ms**, and bytes 0.43%; the new binary won 7/10 pairs on both
   timers. The complete WebRuntime headless suite passed **63/63**. No model ran, token
   results are unchanged and the management estimate advances to **about 98%**.
+- Prepared media textures now return and retain the floating-point fit calculated from
+  the original source, so integer storage size no longer changes `object-fit: cover`
+  geometry. SSIM reached **0.982101**, PSNR **29.4738 dB**, mean absolute error
+  **2.746121**, video-region PSNR **22.64 dB** and lower-region PSNR **24.38 dB**.
+  A controlled ten-pair run measured a +0.71% receipt cost and +1.14% wall cost with
+  output +0.35%; this is retained as correct fractional CSS geometry rather than a
+  performance claim. The product-level batch observed 2,038 ms versus HyperFrames
+  12,792 ms, but HyperFrames varied from 9,614-14,009 ms and is not used for
+  attribution. The complete WebRuntime suite passed **63/63** and strict Clippy
+  passed. No model ran, token results are unchanged and the management estimate
+  remains **about 98%**.
 
 ## Next engineering gates
 

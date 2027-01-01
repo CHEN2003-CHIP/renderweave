@@ -4265,7 +4265,7 @@ impl Widget for DecodedImageWidget {
         }
         let content_width = content.width.round().max(1.0) as u32;
         let content_height = content.height.round().max(1.0) as u32;
-        let (image_width, image_height, pixels) =
+        let (image_width, image_height, pixels, fitted) =
             self.prepared_pixels(styles, content_width, content_height);
         let erased: Arc<dyn AsRef<[u8]> + Send + Sync> = pixels;
         let image = ImageData {
@@ -4286,6 +4286,7 @@ impl Widget for DecodedImageWidget {
             content_height,
             image_width,
             image_height,
+            fitted,
             scale,
             content.x,
             content.y,
@@ -4543,7 +4544,7 @@ impl DecodedImageWidget {
         styles: &ComputedStyles,
         container_width: u32,
         container_height: u32,
-    ) -> (u32, u32, Arc<Vec<u8>>) {
+    ) -> (u32, u32, Arc<Vec<u8>>, [f32; 2]) {
         let original = [self.width as f32, self.height as f32];
         let fitted = media_object_size(
             styles,
@@ -4556,7 +4557,7 @@ impl DecodedImageWidget {
             && target_height > 0
             && (target_width != self.width || target_height != self.height);
         if !prepared_size {
-            return (self.width, self.height, Arc::clone(&self.pixels));
+            return (self.width, self.height, Arc::clone(&self.pixels), fitted);
         }
         if self.prepared.as_ref().is_some_and(|prepared| {
             prepared.width == target_width && prepared.height == target_height
@@ -4566,12 +4567,13 @@ impl DecodedImageWidget {
                 prepared.width,
                 prepared.height,
                 Arc::clone(&prepared.pixels),
+                fitted,
             );
         }
         let Some(rgba) =
             image::RgbaImage::from_raw(self.width, self.height, self.pixels.as_ref().clone())
         else {
-            return (self.width, self.height, Arc::clone(&self.pixels));
+            return (self.width, self.height, Arc::clone(&self.pixels), fitted);
         };
         let filter = if target_width < self.width || target_height < self.height {
             FilterType::Lanczos3
@@ -4585,7 +4587,7 @@ impl DecodedImageWidget {
             height: target_height,
             pixels: Arc::clone(&pixels),
         });
-        (target_width, target_height, pixels)
+        (target_width, target_height, pixels, fitted)
     }
 }
 
@@ -4601,16 +4603,16 @@ fn media_object_transform(
     container_height: u32,
     object_width: u32,
     object_height: u32,
+    fitted: [f32; 2],
     scale: f64,
     origin_x: f64,
     origin_y: f64,
 ) -> Affine {
     let container = [container_width as f32, container_height as f32];
     let object = [object_width as f32, object_height as f32];
-    let fit = media_object_size(styles, container, object);
     let position = styles.get_object_position();
-    let available_x = (container[0] - fit[0]) / scale as f32;
-    let available_y = (container[1] - fit[1]) / scale as f32;
+    let available_x = (container[0] - fitted[0]) / scale as f32;
+    let available_y = (container[1] - fitted[1]) / scale as f32;
     let offset_x = (position
         .horizontal
         .resolve(CSSPixelLength::new(available_x))
@@ -4619,10 +4621,10 @@ fn media_object_transform(
     let offset_y =
         (position.vertical.resolve(CSSPixelLength::new(available_y)) * scale as f32).px();
     Affine::new([
-        f64::from(fit[0] / object[0]),
+        f64::from(fitted[0] / object[0]),
         0.0,
         0.0,
-        f64::from(fit[1] / object[1]),
+        f64::from(fitted[1] / object[1]),
         f64::from(offset_x) + origin_x,
         f64::from(offset_y) + origin_y,
     ])
