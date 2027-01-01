@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 78%** as of
+The management estimate toward the full stated objective is **about 79%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (49%), and production operations (51%). The large remaining
+general browser breadth (50%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -367,7 +367,7 @@ path. Redirects are disabled and bodies are bounded. A release probe fetched rem
 and its relative PNG, reproduced red pixels and artifact hash with the server returning
 503, then refreshed to green pixels and invalidated the old artifact key. All 13/13
 checks passed, including disallowed-host rejection and corrupted-cache rejection.
-Remote scripts, media streams and runtime fetch remain open. See
+Remote scripts are handled below; live media streams and runtime fetch remain open. See
 [network assets](results/network-asset-cache.md).
 
 Allowlisted pinned assets now execute as remote classic scripts and remote ES module
@@ -379,6 +379,14 @@ explicit refresh changed script content. All 14/14 checks passed and offline run
 zero requests. Default no-policy execution was rejected. Dynamic-import execution,
 import attributes, bare packages, workers and WebAssembly remain open. See
 [remote scripts](results/remote-script-cache.md).
+
+Allowlisted pins now feed HTML video and audio decoders as local file paths. A release
+fixture fetched remote H.264 and WAV, decoded both through the existing persistent
+video/audio chain, produced red/660Hz output, replayed it with the server returning 503
+and an identical artifact hash, then refreshed to green/880Hz with cache invalidation.
+All 13/13 checks passed and no-policy remote media was rejected. Remote posters/source
+fallback, live/range streaming, HLS/DASH and DRM remain open. See
+[network media](results/network-media.md).
 
 Local multi-file composition templates now expand before DOM/layout creation. A release
 3-second fixture mounted one card scene twice at different host slots plus a final scene,

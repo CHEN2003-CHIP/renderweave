@@ -1,0 +1,146 @@
+{
+  "generated_at": "2027-01-01T04:52:10Z",
+  "schema": "renderweave.network-media-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "server_requests": [
+    "/clip.mp4",
+    "/sound.wav",
+    "/clip.mp4",
+    "/sound.wav"
+  ],
+  "checks": {
+    "cold_fetched_two_media_files": true,
+    "cold_clip_red": true,
+    "cold_audio_660hz": true,
+    "warm_offline_succeeds": true,
+    "warm_offline_artifact_hit": true,
+    "warm_offline_hash_identical": true,
+    "refresh_clip_green": true,
+    "refresh_audio_880hz": true,
+    "refresh_invalidates_artifact": true,
+    "refresh_changes_hash": true,
+    "refreshed_offline_artifact_hit": true,
+    "refreshed_offline_hash_identical": true,
+    "default_policy_rejects_remote_media": true
+  },
+  "runs": {
+    "cold_v1": {
+      "receipt": {
+        "artifact_cache_hit": false,
+        "bytes": 9058,
+        "cache_hits": 0,
+        "cache_misses": 6,
+        "elapsed_ms": 363,
+        "fps": 10,
+        "frames": 6,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-media\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-media\\cold-v1.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "ec291dfddcff7101ab085c5149a22ee73749eafaf682ed94c86773d530c6e17d",
+      "pixel": [
+        219,
+        38,
+        38
+      ],
+      "tones": {
+        "660": 0.1413812990290404,
+        "880": 2.494841761063525e-07
+      },
+      "external_wall_ms": 467.09839999999997
+    },
+    "warm_v1_offline": {
+      "receipt": {
+        "artifact_cache_hit": true,
+        "bytes": 9058,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "elapsed_ms": 176,
+        "fps": 10,
+        "frames": 6,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-media\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-media\\warm-v1.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "ec291dfddcff7101ab085c5149a22ee73749eafaf682ed94c86773d530c6e17d",
+      "pixel": [
+        219,
+        38,
+        38
+      ],
+      "tones": {
+        "660": 0.1413812990290404,
+        "880": 2.494841761063525e-07
+      },
+      "external_wall_ms": 258.2768999999999
+    },
+    "refresh_v2": {
+      "receipt": {
+        "artifact_cache_hit": false,
+        "bytes": 8170,
+        "cache_hits": 0,
+        "cache_misses": 6,
+        "elapsed_ms": 379,
+        "fps": 10,
+        "frames": 6,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-media\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-media\\refresh-v2.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "1c9989c998a50d3e8d8e49cc0a001de4f95c2f637e5a786b9c65621bd497d377",
+      "pixel": [
+        38,
+        198,
+        78
+      ],
+      "tones": {
+        "660": 1.791645698137482e-06,
+        "880": 0.14149238296723982
+      },
+      "external_wall_ms": 465.7214999999999
+    },
+    "warm_v2_offline": {
+      "receipt": {
+        "artifact_cache_hit": true,
+        "bytes": 8170,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "elapsed_ms": 179,
+        "fps": 10,
+        "frames": 6,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-media\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\network-media\\warm-v2.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "1c9989c998a50d3e8d8e49cc0a001de4f95c2f637e5a786b9c65621bd497d377",
+      "pixel": [
+        38,
+        198,
+        78
+      ],
+      "tones": {
+        "660": 1.791645698137482e-06,
+        "880": 0.14149238296723982
+      },
+      "external_wall_ms": 264.3951
+    }
+  },
+  "disabled_error": "error: frame source failed: video layer failed: HTML video source http://127.0.0.1:53536/clip.mp4: network resource fetching is disabled: http://127.0.0.1:53536/clip.mp4",
+  "boundary": "Verified pinned remote H.264 video and mono WAV via HTML video/audio tags with local cache decode, audio mix, persistent decoder and cache invalidation. Remote posters, remote video source fallback, network streaming/seeking without pin, script-created media URLs, AES/HLS/DASH and DRM are not claimed."
+}

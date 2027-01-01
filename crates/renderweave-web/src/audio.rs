@@ -497,25 +497,19 @@ fn parse_audio_element_states(
         let path = match source.as_deref() {
             Some(source) => {
                 let lower = source.to_ascii_lowercase();
-                if lower.starts_with("http:")
-                    || lower.starts_with("https:")
-                    || lower.starts_with("//")
-                    || lower.starts_with("blob:")
-                    || lower.starts_with("data:")
+                if muted
+                    && (lower.starts_with("http:")
+                        || lower.starts_with("https:")
+                        || lower.starts_with("//")
+                        || lower.starts_with("blob:")
+                        || lower.starts_with("data:"))
                 {
-                    if !muted {
-                        return Err(EncodeError::FrameSource(format!(
-                            "HTML audio source must be a local file: {source}"
-                        )));
-                    }
                     None
                 } else {
-                    let path = Path::new(source);
-                    Some(if path.is_absolute() {
-                        path.to_owned()
-                    } else {
-                        base_dir.unwrap_or_else(|| Path::new(".")).join(path)
-                    })
+                    Some(
+                        crate::assets::resolve_media_reference(source, base_dir)
+                            .map_err(EncodeError::FrameSource)?,
+                    )
                 }
             }
             None => None,

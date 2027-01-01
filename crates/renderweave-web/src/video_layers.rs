@@ -472,21 +472,8 @@ fn resolve_local_media(
     if source.is_empty() {
         return Err(format!("HTML {kind} src cannot be empty"));
     }
-    let lower = source.to_ascii_lowercase();
-    if lower.starts_with("http:")
-        || lower.starts_with("https:")
-        || lower.starts_with("//")
-        || lower.starts_with("blob:")
-        || lower.starts_with("data:")
-    {
-        return Err(format!("HTML {kind} source must be a local file: {source}"));
-    }
-    let path = Path::new(source);
-    Ok(if path.is_absolute() {
-        path.to_owned()
-    } else {
-        base_dir.unwrap_or_else(|| Path::new(".")).join(path)
-    })
+    crate::assets::resolve_media_reference(source, base_dir)
+        .map_err(|error| format!("HTML {kind} source {source}: {error}"))
 }
 
 fn optional_float(value: Option<&str>, default: f64) -> Result<f64, String> {

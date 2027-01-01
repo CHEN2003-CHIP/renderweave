@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本与 JavaScript FontFace 后，管理完成度估计达到约 **78%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **79%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -847,6 +847,12 @@ returned 503, and invalidated output after explicit refresh changed both scripts
 dependency. Offline runs sent zero requests; default no-policy execution was rejected.
 Dynamic-import execution, import attributes and bare packages remain open; see
 [remote scripts](docs/results/remote-script-cache.md).
+The same pin cache now resolves remote HTML video/audio/poster URLs to verified local
+paths for FFprobe and FFmpeg. A release fixture fetched H.264+WAV, produced red/660Hz
+output, reproduced it offline with the server returning 503 and identical artifact hash,
+then refreshed to green/880Hz with cache invalidation. All **13/13** checks passed.
+Remote poster/source fallback, live/range streaming, HLS/DASH and DRM remain open; see
+[network media](docs/results/network-media.md).
 Local HyperFrames-style data-composition-src templates now expand into scoped instances
 before Blitz layout. A release 3-second fixture reused one GSAP card file in two host
 windows plus a final scene, passed **11/11** checks, rewrote relative scene assets,

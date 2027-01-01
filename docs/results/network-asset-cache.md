@@ -66,8 +66,9 @@ The verified slice is remote CSS plus a CSS-relative PNG through Blitz. The prov
 also used by other CSS image/font fetches and image references, but those are not
 separately claimed here. The later
 [remote script report](remote-script-cache.md) adds pinned classic and ES module
-execution. HTML audio/video/network streams, HTTP redirects, service workers and
-dynamic runtime fetch() are not supported by this stage. Compression negotiation
+execution. The later [network media report](network-media.md) adds pinned HTML H.264/WAV
+sources. HTTP redirects, live/segmented streams, service workers and dynamic runtime
+fetch() are not supported by this stage. Compression negotiation
 follows ureq's native-tls defaults; only the
 decoded response body is pinned.
 

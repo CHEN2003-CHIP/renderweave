@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 const MAX_RESOURCE_BYTES: u64 = 64 * 1024 * 1024;
 const NETWORK_TIMEOUT_SECONDS: u64 = 10;
 static REFRESHED_URLS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+static VERIFIED_MEDIA_PATHS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 
 #[derive(Clone)]
 struct NetworkConfig {
@@ -278,6 +279,49 @@ pub(crate) fn load_reference(specifier: &str, base_dir: Option<&Path>) -> Result
         .replace("%20", " ");
     let base_dir = base_dir.unwrap_or_else(|| Path::new("."));
     read_limited(&base_dir.join(path))
+}
+
+pub(crate) fn resolve_media_reference(
+    source: &str,
+    base_dir: Option<&Path>,
+) -> Result<PathBuf, String> {
+    let source = source.trim();
+    let lower = source.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        let url = Url::parse(source)
+            .map_err(|error| format!("invalid network media URL {source}: {error}"))?;
+        let network = NetworkConfig::from_environment()?
+            .ok_or_else(|| format!("network resource fetching is disabled: {source}"))?;
+        let (body_path, _) = network.cache_paths(&url);
+        let verified = VERIFIED_MEDIA_PATHS
+            .get_or_init(|| Mutex::new(HashSet::new()))
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&body_path);
+        if verified && body_path.exists() {
+            return Ok(body_path);
+        }
+        network.fetch(&url)?;
+        VERIFIED_MEDIA_PATHS
+            .get_or_init(|| Mutex::new(HashSet::new()))
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(body_path.clone());
+        return Ok(body_path);
+    }
+    if lower.starts_with("//")
+        || lower.starts_with("blob:")
+        || lower.starts_with("data:")
+        || lower.starts_with("file:")
+    {
+        return Err(format!("unsupported media resource URL: {source}"));
+    }
+    let path = Path::new(source);
+    Ok(if path.is_absolute() {
+        path.to_owned()
+    } else {
+        base_dir.unwrap_or_else(|| Path::new(".")).join(path)
+    })
 }
 
 /// Resolves and pins every explicit HTTP(S) reference when network policy is enabled.
