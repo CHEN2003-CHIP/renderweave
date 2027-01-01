@@ -27,11 +27,11 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 98%** as of
+The management estimate toward the full stated objective is **about 99%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (68%), measured
 performance evidence (83%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (50%), and production operations (56%). The large remaining
+general browser breadth (54%), and production operations (62%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -136,13 +136,17 @@ interoperability are covered; import maps, dynamic imports, cycles and remote mo
 remain open. See [ES-module project](results/web-media-modules-1080-benchmark.md). The
 planning estimate stays about 98%.
 
-The local Windows binary package verified all seven manifest entries, encoder discovery
-through `rweave doctor`, a 10-frame H.264 render from the packaged example, and an MCP
-initialize response from the packaged server. Rebuilding produced the same ZIP SHA-256;
-the non-empty tar.gz path also reproduced its hash. The tag workflow has not run on
-GitHub yet, so cross-platform publication remains unproven. That packaging stage did
-not advance the planning estimate; the separately verified sampler, color and geometry
-stages advance it to about 98%.
+The public `v0.1.0-rc.7` prerelease is now produced by a successful four-job GitHub
+workflow: Linux x86_64, macOS aarch64 and Windows x86_64 each passed the complete
+workspace tests, built both product binaries, packaged and uploaded. All three
+downloaded archives matched the published `SHA256SUMS`; the downloaded Windows binary
+ran `rweave 0.1.0` and `rweave doctor`, finding FFmpeg 9.1 and libx264, and exposed a
+seven-file internal manifest. The release exposed and fixed Linux fontconfig/font
+dependencies, missing-family Canvas fallback and an Arial-specific shaping assertion.
+The six failed candidate tags were removed. This public prerelease advances the
+planning estimate to about 99%; stable 1.0 still requires external-project acceptance
+and broader declared-scope evidence. See
+[published prerelease](results/release-v0.1.0-rc.7.md).
 
 ## WebGL performance and conformance
 

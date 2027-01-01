@@ -11,6 +11,7 @@
 *A deterministic, incremental rendering kernel for agent-authored video, written in Rust.*
 
 [![CI](https://github.com/CHEN2003-CHIP/renderweave/actions/workflows/ci.yml/badge.svg)](https://github.com/CHEN2003-CHIP/renderweave/actions/workflows/ci.yml)
+[![Prerelease](https://img.shields.io/badge/release-v0.1.0--rc.7-7c3aed)](https://github.com/CHEN2003-CHIP/renderweave/releases/tag/v0.1.0-rc.7)
 [![Rust 1.95+](https://img.shields.io/badge/Rust-1.95%2B-orange?logo=rust)](rust-toolchain.toml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MCP](https://img.shields.io/badge/interface-MCP-8b5cf6.svg)](docs/mcp.md)
@@ -63,6 +64,9 @@ cargo run --release -q -p renderweave-cli -- render-html \
 `bin/rweave doctor`，再直接渲染包内示例；校验、解压和 MCP 配置见
 [二进制安装说明](INSTALL.md)。
 
+首个公开预发布 [v0.1.0-rc.7](https://github.com/CHEN2003-CHIP/renderweave/releases/tag/v0.1.0-rc.7)
+已提供 Linux x86_64、macOS aarch64、Windows x86_64 二进制；三平台测试与打包工作流全部成功，公开归档通过下载后的 `SHA256SUMS` 校验。
+
 **实测收益（均与具体测试场景绑定）**
 
 - 1080p、30 帧缓存基准：内存热缓存约 **44.8 ms**，较复用缓冲重渲快约 **5.8×**。
@@ -76,7 +80,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.964672 / PSNR 24.8210 dB**，属于可用成片但尚未任意页面视觉等价；
   Windows 字体灰度和视频缩放仍是主要误差。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、非线性波形整形与过采样、编码帧流水线重叠、WebAudio 预检/混音与页面帧生产重叠、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace、固定网络媒体、音频探测绘制抑制、可观测/可取消/可恢复的运行控制、BT.709 编码契约、替换媒体内容盒、内圆角与浮点 object-fit、720p/1080p Chrome 与完整 HyperFrames 对照、过滤双线性媒体采样以及显式 RGB→BT.709 颜色转换后，管理完成度估计达到约 **98%**。当前按持续迭代估算约 **8–12 周进入受支持范围的工业 RC，3–5 个月形成可推广的受支持范围 1.0**；任意 Chrome 全量等价属于开放范围，不虚构固定完工日期。详见[进度与预计交付](docs/progress.md)。
+继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、非线性波形整形与过采样、编码帧流水线重叠、WebAudio 预检/混音与页面帧生产重叠、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace、固定网络媒体、音频探测绘制抑制、可观测/可取消/可恢复的运行控制、BT.709 编码契约、替换媒体内容盒、内圆角与浮点 object-fit、720p/1080p Chrome 与完整 HyperFrames 对照、过滤双线性媒体采样、显式 RGB→BT.709 颜色转换以及三平台公开预发布后，管理完成度估计达到约 **99%**。受支持范围工业 RC 已发布为 `v0.1.0-rc.7`，再经过约 **4–8 周**真实项目验收与发布稳定期可形成受支持范围稳定 1.0；任意 Chrome 全量等价属于开放范围，不虚构固定完工日期。详见[进度与预计交付](docs/progress.md)。
   877 ms 已包含动态音频预检成本；不同批次的环境速度不可直接当作配对性能结论。
 - 最终 1920×1080 媒体富语料完成三轮，RenderWeave 中位 **2,038 ms** 对 HyperFrames 0.10.81 **12,792 ms**，即当前批次 **6.28× / 降低 84.07% 墙钟**，成片小 **15.80%**，Chrome 参考 SSIM **0.982101 / PSNR 29.4738 dB**。HyperFrames 本批耗时范围 9,614–14,009 ms，跨批比值不用于优化归因；基准门槛全部通过，报告记录最终二进制、FFmpeg 与固定 Chrome 的 SHA-256；详见 [1080p 发布门槛](docs/results/web-media-rich-1080-benchmark.md)。
 - 分区审计发现旧路径的主要误差在右下高对比视频，而非 Canvas 或字体。媒体现在按 CSS 默认过滤双线性语义准备与采样；10 组双二进制新输出对照组中，新路径回执中位 **2,073 → 1,889.5 ms（降低 8.85%）**、墙钟 **2,163.95 → 1,977.7 ms（降低 8.61%）**，两组均 **10/10** 更快且各自输出哈希完全一致。代价是照片区 PSNR 略降 0.19 dB、成片增 1.27%；完整边界见[采样器报告](docs/results/web-media-bilinear-sampler.md)。无模型调用，不新增 token 百分比，完成度约 **96%**。
@@ -85,6 +89,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
 - 预缩放纹理现保留源布局的浮点 fit，不再从取整后的 600×338 纹理重算 cover。视频区 PSNR 再升到 **22.64 dB**、右下区域到 **24.38 dB**，整片 SSIM **0.982101 / PSNR 29.4738 dB**。这项修正使输出增 0.35%，受控对照回执慢 **0.71%**、墙钟慢 **1.14%**，因此作为 CSS 几何正确性保留，不宣称提速；完整回归 **63/63**、严格 Clippy 通过。详见[浮点 fit 报告](docs/results/web-media-fractional-fit.md)。
 - 同一 1080p 场景已拆成 HTML、独立 CSS、独立经典脚本和本地资产目录。三轮对照两侧均 3/3 完整成片，RenderWeave 中位 **2,059 ms** 对 HyperFrames **9,434 ms**，成片小 **15.80%**，SSIM **0.982101 / PSNR 29.4738 dB**；两侧多文件输出的 SHA-256 都与各自内联版本完全相同。详见[多文件项目报告](docs/results/web-media-files-1080-benchmark.md)；本阶段验证已有架构，管理指数保持约 **98%**。
 - 动画入口进一步改为原生 `type="module"` 并相对 import 独立 `chart.js`。RenderWeave 与 HyperFrames 的模块版成片哈希再次分别等于内联与经典脚本控制成片；三轮 RenderWeave 中位 **2,017 ms** 对 **9,403 ms**，SSIM **0.982101 / PSNR 29.4738 dB**。详见 [ES 模块项目报告](docs/results/web-media-modules-1080-benchmark.md)。
+- 首个公开预发布 **`v0.1.0-rc.7`** 已由四 job GitHub 工作流成功发布，提供 Linux x86_64、macOS aarch64、Windows x86_64 包。三份公开归档重新下载后全部通过 `SHA256SUMS`；公开 Windows 包解压后的 `rweave 0.1.0` 与 `doctor` 正常运行。详见[发布报告](docs/results/release-v0.1.0-rc.7.md)和 [GitHub prerelease](https://github.com/CHEN2003-CHIP/renderweave/releases/tag/v0.1.0-rc.7)；管理完成度约 **99%**。
 - 640×360、24 fps、72 帧完整 WebAudio 成片基准把双振荡器、双声道 FFT 卷积、动态压缩、4× 波形整形、LFO 声像/增益调制及 Canvas/GSAP 放入同一链路。5 轮交替实测中，单 Worker 中位 **2,933 ms**，双 Worker **1,493 ms**，即 **1.965× 墙钟收益 / 降低 49.10%**，RenderWeave 内部回执为 **2.033×**，10 份输出 SHA-256 完全一致。HyperFrames 0.10.81 五轮都输出了有效视频但 **0/5 含音频流**；同源墙钟 2.975× 仅是“完整成片对缺失音频的视频”的非等价比较，不计作同质量加速。首对视频 SSIM 0.739913，也未宣称视觉等价。本实验无模型调用，不新增 token 百分比；详见[完整报告](docs/results/webaudio-pipeline-benchmark.md)。
 - 单 Worker 优化审计测得完整 WebAudio 成本约 **418 ms / 14.7%**，卷积约占 135 ms、4×过采样约 73 ms、压缩约 48 ms；其余 **85.3%** 在视频采样与编码路径。256/512、512/1024 卷积分区及两种过采样环形/对称 FIR 候选均未改善五轮单 Worker 主指标，全部回退，未把噪声包装成收益；详见[优化审计](docs/results/webaudio-render-optimization.md)。
 - 无缓存 WebAudio 成片现在先启动页面帧生产，再与离线音频图计算/混音并行，音频和顺序帧就绪后才启动编码器；额外帧读前受约 32 MiB 有界预算约束。两个独立 release 二进制各做 10 组 AB/BA：单 Worker receipt 中位 **2,790.5 → 2,364 ms**、配对中位省 **421.5 ms（独立中位降15.28%）**，双 Worker **1,343 → 1,097.5 ms**、配对中位省 **260.5 ms（独立中位降18.28%）**；两组共40份输出哈希全同，20组receipt配对全部更快。缓存/检查点路径和逐帧探测顺序保持不变，详见[预检重叠报告](docs/results/webaudio-preflight-overlap.md)。
@@ -1081,6 +1086,11 @@ Version tags build downloadable `rweave` and `rweave-mcp` archives for Linux, Wi
 and macOS after the workspace tests pass. Every archive has a sidecar SHA-256 and an
 internal per-file manifest. See [binary installation](INSTALL.md) for verification,
 first-render and MCP setup without a source build.
+
+The first published prerelease is
+[v0.1.0-rc.7](https://github.com/CHEN2003-CHIP/renderweave/releases/tag/v0.1.0-rc.7),
+with Linux x86_64, macOS aarch64 and Windows x86_64 archives after successful
+workspace tests on all three platforms.
 
 #### HTML → MP4 in one command
 

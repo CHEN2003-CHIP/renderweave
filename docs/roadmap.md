@@ -805,6 +805,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   interoperability. Import maps, dynamic imports, cycles, arbitrary module workers,
   nested component schemas and remote production modules remain open. No model ran,
   token evidence is unchanged and the planning estimate stays about 98%.
+- `v0.1.0-rc.7` is the first public GitHub prerelease. Release run 53142884865 completed
+  Linux x86_64, macOS aarch64 and Windows x86_64 package jobs plus publish successfully.
+  Every job passed the complete workspace suite before building and packaging both
+  product binaries. All three downloaded archives matched the published `SHA256SUMS`;
+  the downloaded Windows binary ran version and doctor checks and exposed a valid
+  seven-file manifest. Release attempts exposed and fixed Linux fontconfig/font
+  dependencies, robust Canvas missing-font fallback and a font-dependent Arabic
+  shaping assertion. Earlier failed candidate tags were removed. The published URL,
+  install flow and artifact hashes are in
+  `docs/results/release-v0.1.0-rc.7.md`. No model ran, token evidence is unchanged and
+  the planning estimate advances to **about 99%**.
 
 ## Next engineering gates
 
