@@ -194,8 +194,8 @@ across multiple fonts, gradient-filled text, shadows and Path2D remain open gate
 ## DOM image elements
 
 `HTMLImageElement` is implemented for local PNG/JPEG/GIF/WebP/static-SVG files and
-base64 `data:` URLs. SVG is rasterized through pure-Rust `resvg/usvg 0.45.1` on the same
-`tiny-skia 0.11.4` version used by Canvas; system-font text, gradients and transforms are
+base64 `data:` URLs. SVG is rasterized through pure-Rust `resvg/usvg 0.50.0`, aligned
+with Blitz's SVG paint stack; system-font text, gradients and transforms are
 supported for static SVG trees. `ScriptedWebDocument` preloads markup `<img src>` resources before classic scripts
 run, registers their premultiplied RGBA pixels in Rust and attaches a Blitz custom
 widget. The widget reports natural intrinsic dimensions, so ordinary markup without
@@ -206,8 +206,10 @@ triggers layout damage and delivers `load`/`error` through a microtask.
 
 `dom-image.html` tests an unmodified markup image, natural dimensions, CSS layout,
 final-page RGB pixels, a subsequent data-URL replacement and changed CSS geometry.
-Network/blob image fetching, `srcset`/`picture`, background images, animated/scripted
-SVG, cross-origin policies and lazy loading remain open.
+CSS `background-image` URL layers use the local deterministic NetProvider; relative
+files plus base64/percent data URLs work and network URLs fail explicitly. Network/blob
+image fetching, `srcset`/`picture`, animated/scripted SVG, cross-origin policies and lazy
+loading remain open.
 
 ## WebGL 1 context foundation
 

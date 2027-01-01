@@ -79,7 +79,9 @@ impl ScriptedWebDocument {
         base_dir: Option<&Path>,
         ffmpeg: &Path,
     ) -> Result<Self, WebRenderError> {
-        let web = Rc::new(RefCell::new(WebDocument::new(source, options)?));
+        let web = Rc::new(RefCell::new(WebDocument::new_with_base_dir(
+            source, options, base_dir,
+        )?));
         web.borrow_mut()
             .configure_video_layers(source, base_dir, ffmpeg)?;
         let script = ScriptRuntime::new()?;

@@ -1,9 +1,10 @@
 # SVG image rasterization
 
 Local and data-URL `<img>` sources can now contain static SVG. `decode_image_source`
-detects SVG markup and renders it through pure-Rust `resvg/usvg 0.45.1`, pinned to share
-the project's existing `tiny-skia 0.11.4` rasterizer rather than adding a second Skia
-generation. The decoded premultiplied pixmap is converted back to straight RGBA at the
+detects SVG markup and renders it through pure-Rust `resvg/usvg 0.50.0`, aligned with the
+same usvg generation required by Blitz's SVG paint feature. Blitz's SVG feature brings
+`tiny-skia 0.12.0`; Canvas continues to use its existing `tiny-skia 0.11.4`, so the two
+SVG users share one parser instead of maintaining separate usvg 0.45 and 0.50 stacks. The decoded premultiplied pixmap is converted back to straight RGBA at the
 existing image boundary, where the normal registry premultiplies and caches it for the
 Blitz image Widget.
 

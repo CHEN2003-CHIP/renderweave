@@ -1,0 +1,51 @@
+{
+  "generated_at": "2027-01-01T00:08:59Z",
+  "width": 208,
+  "height": 72,
+  "rust_vs_chrome": {
+    "channels": 44928,
+    "psnr_db": 46.62003782210259,
+    "mean_absolute_channel_difference": 0.1886574074074074,
+    "maximum_channel_difference": 40,
+    "channels_over_sixteen_levels": 65
+  },
+  "samples": {
+    "bitmap_tile_origin": [
+      249,
+      115,
+      22
+    ],
+    "bitmap_tile_half_alpha": [
+      41,
+      132,
+      175
+    ],
+    "local_svg_center": [
+      250,
+      204,
+      21
+    ],
+    "data_svg_center": [
+      255,
+      255,
+      255
+    ]
+  },
+  "assets": [
+    "16x16 RGBA PNG repeated 4x4",
+    "local 48x48 gradient SVG",
+    "percent-encoded data-URL SVG"
+  ],
+  "receipt": {
+    "bytes": 2723,
+    "elapsed_ms": 24,
+    "height": 72,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\css-assets\\page2.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\css-assets\\rust2.png",
+    "pixel_hash_fnv64": "6c731145ac2f2ea5",
+    "time": 0.0,
+    "width": 208
+  },
+  "external_wall_ms": 115.31599999999997,
+  "boundary": "Static CSS background-image resources only on one host; network URLs remain rejected"
+}

@@ -129,7 +129,7 @@ def main() -> None:
             "sha256": hashlib.sha256(Image.open(data_png).convert("RGBA").tobytes()).hexdigest(),
             "equal_to_local_svg": True,
         },
-        "implementation": "resvg 0.45.1 / usvg 0.45.1 on the existing tiny-skia 0.11.4 rasterizer",
+        "implementation": "resvg 0.50.0 / usvg 0.50.0, aligned with Blitz's SVG stack on tiny-skia 0.12.0",
         "boundary": "Two fixed 96x96 SVGs on one Windows host; text differences include Chrome platform font antialiasing, not arbitrary SVG animation, filters or cross-platform font identity",
     }
     result_path = (root / arguments.result).resolve()

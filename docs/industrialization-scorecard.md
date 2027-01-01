@@ -255,11 +255,17 @@ rendered the green third candidate and mixed a 660Hz audio source at 0.249525 am
 All video source-child files enter checkpoint hashes. Dynamic/runtime source-child
 collections remain open. See [media source fallback](results/media-source-fallback.md).
 
-Static local/data-URL SVG images now rasterize through `resvg/usvg 0.45.1` on the shared
-`tiny-skia 0.11.4`. A 96x96 Chrome comparison measured 42.105 dB for gradient/shape/path
+Static local/data-URL SVG images now rasterize through `resvg/usvg 0.50.0`, aligned with
+Blitz's SVG paint stack (`tiny-skia 0.12`; Canvas stays on 0.11.4). A 96x96 Chrome comparison measured 42.105 dB for gradient/shape/path
 content and 33.361 dB after adding platform Arial text; data URL and local-file pixels
 are identical. See [SVG images](results/svg-image.md). Scripted/SMIL SVG animation remains
 open.
+
+Blitz CSS `background-image` loading now uses a deterministic local NetProvider with a
+file-directory base URL, base64/percent data decoding, GET-only enforcement and a 64 MiB
+limit. Remote HTTP/HTTPS is rejected. A 208x72 Chrome comparison with an RGBA PNG tile,
+local gradient SVG and percent-encoded data SVG measured 46.620 dB PSNR and 0.188657 mean
+absolute channel difference. See [local CSS assets](results/css-local-assets.md).
 
 ## Open gates before calling the whole goal complete
 

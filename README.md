@@ -762,12 +762,18 @@ checkpoint hashes. A release probe skipped one missing and one corrupt video bef
 rendering a green third clip and mixed a 660Hz `<audio><source>` at amplitude 0.2495;
 see [source fallback](docs/results/media-source-fallback.md).
 Local and base64 data-URL `<img>` sources now accept static SVG through pure-Rust
-`resvg/usvg 0.45.1`, sharing the existing `tiny-skia 0.11.4` rasterizer. Gradients,
+`resvg/usvg 0.50.0`, aligned with Blitz's SVG paint stack. Gradients,
 rounded shapes, strokes, transforms, opacity, embedded raster images and system-font text
 enter the same premultiplied Widget and `object-fit` path. A 96x96 Chrome comparison
 measured **42.105 dB** for vector shapes and **33.361 dB** with platform Arial text; the
 data-URL render is pixel-identical to the local file. See
 [SVG images](docs/results/svg-image.md).
+CSS `background-image` is connected to a deterministic local `NetProvider`: relative
+file, base64 and percent-encoded data URLs work while HTTP/HTTPS are rejected and files
+are limited to 64 MiB. Blitz handles tiling, sizing and composition. A 208x72 Chrome
+comparison for a translucent PNG tile, local gradient SVG and inline data SVG measured
+**46.620 dB PSNR**, mean absolute channel difference 0.188657. See
+[local CSS assets](docs/results/css-local-assets.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

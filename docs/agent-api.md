@@ -127,6 +127,8 @@ fall through on actual FFprobe failure; audio selects its first local candidate.
 [`results/media-source-fallback.md`](results/media-source-fallback.md).
 Local and data-URL `<img>` sources support static SVG through resvg/usvg; see
 [`results/svg-image.md`](results/svg-image.md).
+CSS background-image URLs resolve only through the deterministic local asset provider;
+HTTP/HTTPS are rejected. See [`results/css-local-assets.md`](results/css-local-assets.md).
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and

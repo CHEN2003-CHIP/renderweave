@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-31T23:54:09Z",
+  "generated_at": "2027-01-01T00:09:10Z",
   "cases": {
     "shapes": {
       "receipt": {
         "bytes": 9407,
-        "elapsed_ms": 27,
+        "elapsed_ms": 65,
         "height": 96,
         "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\shapes.html",
         "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\rust-shapes.png",
@@ -21,7 +21,7 @@
     "vector-text": {
       "receipt": {
         "bytes": 9847,
-        "elapsed_ms": 26,
+        "elapsed_ms": 42,
         "height": 96,
         "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\vector-text.html",
         "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\rust-vector-text.png",
@@ -39,7 +39,7 @@
   "data_url": {
     "receipt": {
       "bytes": 9847,
-      "elapsed_ms": 27,
+      "elapsed_ms": 41,
       "height": 96,
       "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\data-url.html",
       "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\svg\\rust-data-url.png",
@@ -47,10 +47,10 @@
       "time": 0.0,
       "width": 96
     },
-    "wall_ms": 114.7298000000001,
+    "wall_ms": 121.32070000000006,
     "sha256": "4b65764094ba3a0d55c11ebfa11fd17e71df9a86e1946b4d5ba94569a5de57f4",
     "equal_to_local_svg": true
   },
-  "implementation": "resvg 0.45.1 / usvg 0.45.1 on the existing tiny-skia 0.11.4 rasterizer",
+  "implementation": "resvg 0.50.0 / usvg 0.50.0, aligned with Blitz's SVG stack on tiny-skia 0.12.0",
   "boundary": "Two fixed 96x96 SVGs on one Windows host; text differences include Chrome platform font antialiasing, not arbitrary SVG animation, filters or cross-platform font identity"
 }

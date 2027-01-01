@@ -13,6 +13,7 @@ use blitz_traits::shell::{ColorScheme, Viewport};
 use renderweave_script::ScriptError;
 use thiserror::Error;
 
+mod assets;
 mod audio;
 mod canvas;
 mod dom;
@@ -175,12 +176,23 @@ struct DecodedImage {
 impl WebDocument {
     /// Parses and initializes an ordinary HTML/CSS document without opening a window.
     pub fn new(source: &str, options: WebRenderOptions) -> Result<Self, WebRenderError> {
+        Self::new_with_base_dir(source, options, None)
+    }
+
+    pub(crate) fn new_with_base_dir(
+        source: &str,
+        options: WebRenderOptions,
+        base_dir: Option<&Path>,
+    ) -> Result<Self, WebRenderError> {
         validate_options(options)?;
         let viewport = Viewport::new(options.width, options.height, 1.0, ColorScheme::Light);
+        let net_provider = Arc::new(assets::LocalAssetProvider::new(base_dir));
         let mut document = HtmlDocument::from_html(
             source,
             DocumentConfig {
                 viewport: Some(viewport),
+                base_url: assets::base_url(base_dir),
+                net_provider: Some(net_provider),
                 html_parser_provider: Some(Arc::new(blitz_html::HtmlProvider)),
                 ..DocumentConfig::default()
             },
