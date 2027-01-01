@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 92%** as of
+The management estimate toward the full stated objective is **about 93%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (78%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (50%), and production operations (52%). The large remaining
+general browser breadth (50%), and production operations (55%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -510,6 +510,17 @@ a repeatable latency improvement on a complete audio/video fixture, so the manag
 planning estimate advances from about 91% to **about 92%**. No model ran and no new
 token percentage is claimed.
 
+`render-web` now writes bounded complete-file progress snapshots and honors a cancel
+marker at audio probes, frame production, encoded segments and final assembly. A
+content-checked segment path requires `--cache-dir` plus `--chunk-frames`. On the complete
+640x360, 72-frame WebAudio job, a hard-killed process left no destination but preserved
+three verified segments. Restart reused all three, created six, reused 36 RGBA frame
+checkpoints and reproduced the uninterrupted MP4 byte-for-byte. A separate live process
+stopped at a segment boundary, removed its unpublished output and wrote terminal
+`cancelled` status. See [render control](results/render-control-plane.md). This adds no
+model or token result; the verified operational controls and recovery move the management
+planning estimate from about 92% to **about 93%**.
+
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local
 440Hz WAV, applied Gain 0.5 then 1.0, inserted a 0.1s Delay and passed 9/9 checks.
@@ -677,8 +688,9 @@ paths together; its complete result is recorded in the
    nonlinear effects) and broader media-source graphs,
    shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
-5. Production operations: crash-safe encoder resume, observability, adapter fallback
-   diagnostics and VRAM accounting.
+5. Production operations: extend the verified scripted-Web segment recovery to the
+   generic encoder, add structured adapter fallback diagnostics, durable telemetry sinks
+   and VRAM accounting.
 
 The evidence supports a maturing Rust renderer with strong fixture-specific GPU gains,
 verified token savings on structured editing and high small-fixture visual agreement.

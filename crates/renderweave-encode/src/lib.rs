@@ -146,6 +146,9 @@ pub enum EncodeError {
     /// A caller-supplied frame source failed.
     #[error("frame source failed: {0}")]
     FrameSource(String),
+    /// The caller cooperatively cancelled the render before publication.
+    #[error("render cancelled")]
+    Cancelled,
     /// Frame count must be positive.
     #[error("frame count must be positive")]
     InvalidFrameCount,

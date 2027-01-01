@@ -416,6 +416,8 @@ fn render_web(arguments: &Value) -> Result<String, String> {
             cache_dir: cache_dir.as_deref(),
             base_dir: input.parent(),
             chunk_frames,
+            progress_file: None,
+            cancel_file: None,
         },
         &output,
         &EncodeOptions {

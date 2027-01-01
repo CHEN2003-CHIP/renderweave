@@ -138,7 +138,12 @@ before system fonts; see [`results/canvas-webfonts.md`](results/canvas-webfonts.
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and
-frame hits are reported separately.
+frame hits are reported separately. Supplying `chunk_frames` as well stores independently
+encoded, SHA-256-verified GOP segments, so a killed job resumes before final assembly
+instead of restarting one FFmpeg encode. The CLI additionally exposes `progress_file` and
+`cancel_file` for long-running jobs; the synchronous MCP call keeps bounded side-effect
+resume but does not expose those two control paths in its input schema. See
+[the render control evidence](results/render-control-plane.md).
 
 Current patch fields are `fill`, base `opacity`, `x`, `y`, `width`, `height`, `translate`,
 `opacity_track` and `text`; multiple fields on one node apply atomically. Text content,

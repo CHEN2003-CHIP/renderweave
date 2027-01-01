@@ -151,6 +151,12 @@ enum Command {
         /// Optional independently encoded/cached segment size (requires cache-dir).
         #[arg(long)]
         chunk_frames: Option<u32>,
+        /// Optional complete-file JSON progress snapshot updated throughout the run.
+        #[arg(long)]
+        progress_file: Option<PathBuf>,
+        /// Optional cancellation marker; creating this file stops the render cooperatively.
+        #[arg(long)]
+        cancel_file: Option<PathBuf>,
     },
     /// Stream native frames to `FFmpeg` and publish an H.264 MP4.
     Encode {
@@ -398,7 +404,16 @@ fn run(cli: Cli) -> Result<(), String> {
             audio,
             cache_dir,
             chunk_frames,
+            progress_file,
+            cancel_file,
         } => {
+            if progress_file.as_ref().is_some_and(|path| path == &input)
+                || cancel_file.as_ref().is_some_and(|path| path == &input)
+            {
+                return Err(
+                    "progress-file and cancel-file must differ from the input path".to_owned(),
+                );
+            }
             let source = fs::read_to_string(&input)
                 .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
             let started = Instant::now();
@@ -413,6 +428,8 @@ fn run(cli: Cli) -> Result<(), String> {
                     cache_dir: cache_dir.as_deref(),
                     base_dir: input.parent(),
                     chunk_frames,
+                    progress_file: progress_file.as_deref(),
+                    cancel_file: cancel_file.as_deref(),
                 },
                 &output,
                 &EncodeOptions {

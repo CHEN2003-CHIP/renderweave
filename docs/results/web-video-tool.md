@@ -96,8 +96,10 @@ end-to-end improvement. Both MP4s had SHA-256
 four frame renders, then streams cached frames through FFmpeg. Raw measurements are in
 [web-video-checkpoints.json](web-video-checkpoints.json).
 
-Checkpoints resume rendering, not an interrupted FFmpeg process: if encoding was killed,
-the remaining work is a cached re-encode. Page source changes invalidate the full video;
+Frame checkpoints alone resume rendering, not a terminated single FFmpeg encode. With
+`--chunk-frames`, independently encoded segments add a second recovery boundary; the
+later [render control probe](render-control-plane.md) hard-kills a job and verifies reuse
+of its published segments with byte-identical output. Page source changes invalidate the full video;
 local `<script src>` files, literal static/dynamic module imports and local `<img src>`
 files are recursively fingerprinted relative to the HTML input directory. Remote/data
 dependencies retain the runtime's existing unsupported/diagnostic behaviour. Missing
@@ -142,6 +144,9 @@ pruning pass.
 - `cargo run --release -q -p renderweave-bench` reports
   `web_render_tool_bytes=374` and `web_render_tool_tokens=119` under `agent_payload`.
 
-The generic encoder and Web video path do not yet provide resuming a killed FFmpeg
-process, frame-cache reuse across source edits or media-heavy compositing. Those remain
-industrialization gates; existing semantic-patch/MCP model token results are unchanged.
+The generic non-segmented encoder still restarts its single FFmpeg process after a kill.
+The scripted Web path provides killed-process recovery when `--cache-dir` and
+`--chunk-frames` are both supplied, as well as the `--progress-file` and `--cancel-file`
+controls documented in [render control](render-control-plane.md). Frame-cache reuse across
+arbitrary source edits remains invalidated by content keys. Existing semantic-patch/MCP
+model token results are unchanged.

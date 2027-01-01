@@ -708,6 +708,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   with all 40 outputs SHA-256 identical. Evidence is in
   `docs/results/webaudio-probe-paint-suppression.md`; no model ran and no token result
   changes. The management planning estimate advances from about 91% to **about 92%**.
+- Scripted Web video now exposes `--progress-file` snapshots and `--cancel-file`
+  cooperative cancellation alongside verified `--cache-dir` + `--chunk-frames` segments.
+  A hard-kill probe preserved three verified segments, reused 36 RGBA checkpoints on
+  restart, created the remaining six segments and reproduced the uninterrupted MP4
+  byte-for-byte. A live marker stopped a separate encode at a safe boundary, left no
+  output and recorded terminal `cancelled` status. Evidence is in
+  `docs/results/render-control-plane.md`; the management planning estimate advances from
+  about 92% to **about 93%**. No model or token result changes.
 
 ## Next engineering gates
 

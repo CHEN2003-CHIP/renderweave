@@ -245,6 +245,142 @@ fn render_web_streams_scripted_frames_to_mp4() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
+fn render_web_writes_progress_and_honors_cancel_marker() {
+    let ffmpeg = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/tools/ffmpeg/extracted/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe");
+    if !ffmpeg.exists() {
+        eprintln!("ffmpeg is not installed; render control assertion skipped");
+        return;
+    }
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/ordinary.html");
+    let destination = output_path("web-progress").with_extension("mp4");
+    let progress = output_path("web-progress-state").with_extension("json");
+    let cache = output_path("web-progress-cache");
+    let output = Command::new(binary())
+        .args([
+            "render-web",
+            "--input",
+            input.to_str().unwrap(),
+            "--output",
+            destination.to_str().unwrap(),
+            "--width",
+            "64",
+            "--height",
+            "64",
+            "--fps",
+            "10",
+            "--frames",
+            "6",
+            "--workers",
+            "2",
+            "--preset",
+            "ultrafast",
+            "--ffmpeg",
+            ffmpeg.to_str().unwrap(),
+            "--cache-dir",
+            cache.to_str().unwrap(),
+            "--chunk-frames",
+            "2",
+            "--progress-file",
+            progress.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(&progress).unwrap()).unwrap();
+    assert_eq!(state["schema"], "renderweave.render-progress.v1");
+    assert_eq!(state["state"], "completed");
+    assert_eq!(state["phase"], "completed");
+    assert_eq!(state["frames_total"], 6);
+    assert_eq!(state["frames_ready"], 6);
+    assert_eq!(state["bytes"], receipt["bytes"]);
+    assert_eq!(state["segments_created"], 3);
+
+    let cancelled_output = output_path("web-cancelled").with_extension("mp4");
+    let cancelled_progress = output_path("web-cancelled-state").with_extension("json");
+    let cancel = output_path("web-cancel-marker").with_extension("stop");
+    fs::write(&cancel, "cancel").unwrap();
+    let cancelled = Command::new(binary())
+        .args([
+            "render-web",
+            "--input",
+            input.to_str().unwrap(),
+            "--output",
+            cancelled_output.to_str().unwrap(),
+            "--width",
+            "64",
+            "--height",
+            "64",
+            "--fps",
+            "10",
+            "--frames",
+            "6",
+            "--workers",
+            "2",
+            "--preset",
+            "ultrafast",
+            "--ffmpeg",
+            ffmpeg.to_str().unwrap(),
+            "--progress-file",
+            cancelled_progress.to_str().unwrap(),
+            "--cancel-file",
+            cancel.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!cancelled.status.success());
+    assert!(String::from_utf8_lossy(&cancelled.stderr).contains("render cancelled"));
+    assert!(!cancelled_output.exists());
+    let state: serde_json::Value =
+        serde_json::from_slice(&fs::read(&cancelled_progress).unwrap()).unwrap();
+    assert_eq!(state["state"], "cancelled");
+    assert_eq!(state["phase"], "cancelled");
+    assert_eq!(state["frames_ready"], 0);
+    assert_eq!(state["error"], "render cancelled");
+
+    let conflict_output = output_path("web-progress-conflict").with_extension("mp4");
+    let conflict = Command::new(binary())
+        .args([
+            "render-web",
+            "--input",
+            input.to_str().unwrap(),
+            "--output",
+            conflict_output.to_str().unwrap(),
+            "--width",
+            "64",
+            "--height",
+            "64",
+            "--fps",
+            "10",
+            "--frames",
+            "1",
+            "--preset",
+            "ultrafast",
+            "--ffmpeg",
+            ffmpeg.to_str().unwrap(),
+            "--progress-file",
+            conflict_output.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!conflict.status.success());
+    assert!(String::from_utf8_lossy(&conflict.stderr).contains("must differ from the output"));
+    assert!(!conflict_output.exists());
+
+    let _ = fs::remove_file(destination);
+    let _ = fs::remove_file(progress);
+    let _ = fs::remove_file(cancel);
+    let _ = fs::remove_file(cancelled_progress);
+    let _ = fs::remove_dir_all(cache);
+}
+
+#[test]
 fn render_web_overlaps_uncached_webaudio_with_frame_producers() {
     let ffmpeg = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/tools/ffmpeg/extracted/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe");

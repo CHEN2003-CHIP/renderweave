@@ -7,13 +7,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
 use renderweave_cache::RgbaCache;
 use renderweave_encode::{EncodeError, EncodeOptions, EncodeReport, encode_rgba_frames};
 use scraper::{Html, Selector};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::{ScriptedWebDocument, WebFrame, WebRenderOptions};
@@ -39,6 +40,10 @@ pub struct WebVideoRequest<'a> {
     pub base_dir: Option<&'a Path>,
     /// Optional independently encoded/cached `GOP` segment size.
     pub chunk_frames: Option<u32>,
+    /// Optional complete-file JSON status snapshot updated while rendering runs.
+    pub progress_file: Option<&'a Path>,
+    /// Optional cooperative cancellation marker; creating the file stops the run.
+    pub cancel_file: Option<&'a Path>,
 }
 
 /// Video encoding result plus frame-checkpoint accounting.
@@ -56,6 +61,166 @@ pub struct WebVideoReport {
     pub segments_reused: u32,
     /// Independently encoded segments created on this run.
     pub segments_created: u32,
+}
+
+const PROGRESS_SCHEMA: &str = "renderweave.render-progress.v1";
+const PROGRESS_INTERVAL_MS: u64 = 100;
+static PROGRESS_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+struct RunControl<'a> {
+    progress_file: Option<&'a Path>,
+    cancel_file: Option<&'a Path>,
+    frames_total: u32,
+    frames_ready: AtomicU64,
+    started: Instant,
+    phase: Mutex<&'static str>,
+    last_emit_ms: AtomicU64,
+}
+
+impl<'a> RunControl<'a> {
+    fn new(request: WebVideoRequest<'a>) -> Self {
+        Self {
+            progress_file: request.progress_file,
+            cancel_file: request.cancel_file,
+            frames_total: request.frames,
+            frames_ready: AtomicU64::new(0),
+            started: Instant::now(),
+            phase: Mutex::new("initializing"),
+            last_emit_ms: AtomicU64::new(0),
+        }
+    }
+
+    fn begin(&self) -> Result<(), EncodeError> {
+        self.emit("running", "initializing", true, None, None)
+            .map_err(|source| EncodeError::OutputIo {
+                action: "write render progress",
+                path: self
+                    .progress_file
+                    .expect("progress errors require a progress path")
+                    .to_owned(),
+                source,
+            })
+    }
+
+    fn check_cancel(&self) -> Result<(), EncodeError> {
+        if self.cancel_file.is_some_and(Path::exists) {
+            Err(EncodeError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn set_phase(&self, phase: &'static str) {
+        let mut current = self
+            .phase
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *current == phase {
+            return;
+        }
+        *current = phase;
+        drop(current);
+        let _ = self.emit("running", phase, true, None, None);
+    }
+
+    fn advance(&self, count: u32, phase: &'static str) {
+        self.frames_ready
+            .fetch_add(u64::from(count), Ordering::Relaxed);
+        self.set_phase(phase);
+        let _ = self.emit("running", phase, false, None, None);
+    }
+
+    fn complete(&self, report: &WebVideoReport) {
+        self.frames_ready
+            .store(u64::from(self.frames_total), Ordering::Relaxed);
+        self.update_phase("completed");
+        let _ = self.emit("completed", "completed", true, None, Some(report));
+    }
+
+    fn fail(&self, error: &EncodeError) {
+        let (state, phase) = if matches!(error, EncodeError::Cancelled) {
+            ("cancelled", "cancelled")
+        } else {
+            ("failed", "failed")
+        };
+        self.update_phase(phase);
+        let _ = self.emit(state, phase, true, Some(&error.to_string()), None);
+    }
+
+    fn update_phase(&self, phase: &'static str) {
+        *self
+            .phase
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = phase;
+    }
+
+    fn emit(
+        &self,
+        state: &str,
+        phase: &str,
+        force: bool,
+        error: Option<&str>,
+        report: Option<&WebVideoReport>,
+    ) -> std::io::Result<()> {
+        let Some(path) = self.progress_file else {
+            return Ok(());
+        };
+        let elapsed_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        if state == "running" && !force {
+            let previous = self.last_emit_ms.load(Ordering::Relaxed);
+            if elapsed_ms.saturating_sub(previous) < PROGRESS_INTERVAL_MS
+                || self
+                    .last_emit_ms
+                    .compare_exchange(previous, elapsed_ms, Ordering::Relaxed, Ordering::Relaxed)
+                    .is_err()
+            {
+                return Ok(());
+            }
+        } else {
+            self.last_emit_ms.store(elapsed_ms, Ordering::Relaxed);
+        }
+        let frames_ready = self.frames_ready.load(Ordering::Relaxed);
+        let snapshot = json!({
+            "schema": PROGRESS_SCHEMA,
+            "state": state,
+            "phase": phase,
+            "frames_total": self.frames_total,
+            "frames_ready": frames_ready,
+            "elapsed_ms": elapsed_ms,
+            "cancel_file": self.cancel_file.map(|value| value.to_string_lossy().into_owned()),
+            "error": error,
+            "bytes": report.map(|value| value.encode.bytes),
+            "cache_hits": report.map(|value| value.cache_hits),
+            "cache_misses": report.map(|value| value.cache_misses),
+            "artifact_cache_hit": report.map(|value| value.artifact_cache_hit),
+            "segments_reused": report.map(|value| value.segments_reused),
+            "segments_created": report.map(|value| value.segments_created),
+        });
+        let payload = format!("{snapshot}\n");
+        let parent = path
+            .parent()
+            .filter(|value| !value.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(parent)?;
+        let name = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("render-progress.json");
+        let sequence = PROGRESS_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let temporary = parent.join(format!(
+            ".{name}.progress-{}-{sequence}.tmp",
+            std::process::id()
+        ));
+        fs::write(&temporary, payload)?;
+        if fs::rename(&temporary, path).is_err() {
+            let _ = fs::remove_file(path);
+            if let Err(source) = fs::rename(&temporary, path) {
+                let _ = fs::remove_file(temporary);
+                return Err(source);
+            }
+        }
+        Ok(())
+    }
 }
 
 struct ArtifactCache {
@@ -706,6 +871,7 @@ fn hash_dependency(
 enum WorkerEvent {
     Frame(u32, Vec<u8>),
     Error(String),
+    Cancelled,
 }
 
 /// Samples a scripted page in frame order and atomically encodes it to H.264 MP4.
@@ -719,6 +885,34 @@ pub fn encode_scripted_web(
     destination: &Path,
     encode: &EncodeOptions,
 ) -> Result<WebVideoReport, EncodeError> {
+    if request.progress_file == Some(destination) || request.cancel_file == Some(destination) {
+        return Err(EncodeError::FrameSource(
+            "progress_file and cancel_file must differ from the output path".to_owned(),
+        ));
+    }
+    if request.progress_file.is_some() && request.progress_file == request.cancel_file {
+        return Err(EncodeError::FrameSource(
+            "progress_file and cancel_file must be different paths".to_owned(),
+        ));
+    }
+    let control = RunControl::new(request);
+    control.begin()?;
+    let result = encode_scripted_web_inner(request, destination, encode, &control);
+    match &result {
+        Ok(report) => control.complete(report),
+        Err(error) => control.fail(error),
+    }
+    result
+}
+
+#[allow(clippy::too_many_lines)]
+fn encode_scripted_web_inner(
+    request: WebVideoRequest<'_>,
+    destination: &Path,
+    encode: &EncodeOptions,
+    control: &RunControl<'_>,
+) -> Result<WebVideoReport, EncodeError> {
+    control.check_cancel()?;
     if request.fps == 0 {
         return Err(EncodeError::FrameSource("fps must be positive".to_owned()));
     }
@@ -741,6 +935,7 @@ pub fn encode_scripted_web(
     if let Some(cache) = &raw_artifact_cache
         && cache.load(destination)?
     {
+        control.check_cancel()?;
         let bytes = fs::metadata(destination)
             .map_err(|error| EncodeError::FrameSource(error.to_string()))?
             .len();
@@ -766,11 +961,13 @@ pub fn encode_scripted_web(
         initial_audio_present || checkpoints.might_configure_audio(request.source);
     let mut runtime_audio_frames = Vec::new();
     if timeline_audio_possible {
+        control.set_phase("probing_audio");
         let suppress_probe_paint = checkpoints.can_suppress_probe_canvas_paint(request.source);
         if suppress_probe_paint {
             probe_document.set_canvas_paint_suppressed(true);
         }
         for index in 0..request.frames {
+            control.check_cancel()?;
             let seconds = f64::from(index) / f64::from(request.fps);
             match probe_document.sample_audio_state_at_time(seconds) {
                 Ok(state) => {
@@ -795,6 +992,7 @@ pub fn encode_scripted_web(
             runtime_audio_frames.clear();
             probe_document = open_scripted_document(request, &encode.ffmpeg)?;
             for index in 0..request.frames {
+                control.check_cancel()?;
                 let seconds = f64::from(index) / f64::from(request.fps);
                 runtime_audio_frames.push(
                     probe_document
@@ -819,8 +1017,11 @@ pub fn encode_scripted_web(
             &checkpoints,
             &runtime_audio_frames,
             &web_audio_graph,
+            control,
         );
     }
+    control.set_phase("preparing_audio");
+    control.check_cancel()?;
     let prepared_audio = crate::audio::PreparedAudio::new(
         request,
         &runtime_audio_frames,
@@ -828,6 +1029,7 @@ pub fn encode_scripted_web(
         encode,
         destination,
     )?;
+    control.check_cancel()?;
     let raw_alias_cache = prepared_audio
         .dependency_paths()
         .iter()
@@ -858,8 +1060,16 @@ pub fn encode_scripted_web(
     }
     if request.workers == 1 {
         let mut document = initial_document;
-        let mut source =
-            |index| render_or_load(&mut document, index, request, &checkpoints, &encode.ffmpeg);
+        let mut source = |index| {
+            render_or_load(
+                &mut document,
+                index,
+                request,
+                &checkpoints,
+                &encode.ffmpeg,
+                control,
+            )
+        };
         let (encoded, segments_reused, segments_created) =
             if request.chunk_frames.is_some() && artifact_cache.is_some() {
                 encode_chunked(
@@ -867,6 +1077,7 @@ pub fn encode_scripted_web(
                     destination,
                     encode,
                     artifact_cache.as_ref(),
+                    control,
                     &mut source,
                 )?
             } else {
@@ -920,14 +1131,25 @@ pub fn encode_scripted_web(
                     let Ok(index) = u32::try_from(index) else {
                         return;
                     };
-                    match render_or_load(&mut document, index, request, &checkpoints, &ffmpeg) {
+                    match render_or_load(
+                        &mut document,
+                        index,
+                        request,
+                        &checkpoints,
+                        &ffmpeg,
+                        control,
+                    ) {
                         Ok(frame) => {
                             if sender.send(WorkerEvent::Frame(index, frame)).is_err() {
                                 return;
                             }
                         }
                         Err(error) => {
-                            let _ = sender.send(WorkerEvent::Error(error.to_string()));
+                            let _ = sender.send(if matches!(error, EncodeError::Cancelled) {
+                                WorkerEvent::Cancelled
+                            } else {
+                                WorkerEvent::Error(error.to_string())
+                            });
                             return;
                         }
                     }
@@ -941,6 +1163,7 @@ pub fn encode_scripted_web(
             encode,
             &receiver,
             artifact_cache.as_ref(),
+            control,
         )?;
         if let Some(cache) = &artifact_cache {
             cache.store(destination)?;
@@ -969,6 +1192,7 @@ fn encode_uncached_with_audio_overlap(
     checkpoints: &Arc<FrameCheckpoints>,
     runtime_audio_frames: &[Vec<(i64, String)>],
     web_audio: &crate::webaudio::WebAudioGraph,
+    control: &RunControl<'_>,
 ) -> Result<WebVideoReport, EncodeError> {
     let worker_count = usize::try_from(request.workers)
         .map_err(|_| EncodeError::FrameSource("worker count is too large".to_owned()))?;
@@ -1006,14 +1230,25 @@ fn encode_uncached_with_audio_overlap(
                     let Ok(index) = u32::try_from(index) else {
                         return;
                     };
-                    match render_or_load(&mut document, index, request, &checkpoints, &ffmpeg) {
+                    match render_or_load(
+                        &mut document,
+                        index,
+                        request,
+                        &checkpoints,
+                        &ffmpeg,
+                        control,
+                    ) {
                         Ok(frame) => {
                             if sender.send(WorkerEvent::Frame(index, frame)).is_err() {
                                 return;
                             }
                         }
                         Err(error) => {
-                            let _ = sender.send(WorkerEvent::Error(error.to_string()));
+                            let _ = sender.send(if matches!(error, EncodeError::Cancelled) {
+                                WorkerEvent::Cancelled
+                            } else {
+                                WorkerEvent::Error(error.to_string())
+                            });
                             return;
                         }
                     }
@@ -1021,6 +1256,8 @@ fn encode_uncached_with_audio_overlap(
             });
         }
         drop(sender);
+        control.set_phase("preparing_audio");
+        control.check_cancel()?;
         let prepared = crate::audio::PreparedAudio::new(
             request,
             runtime_audio_frames,
@@ -1028,8 +1265,15 @@ fn encode_uncached_with_audio_overlap(
             encode,
             destination,
         )?;
-        let (encoded, _, _) =
-            encode_ordered_frames(request, destination, &prepared.options, &receiver, None)?;
+        control.check_cancel()?;
+        let (encoded, _, _) = encode_ordered_frames(
+            request,
+            destination,
+            &prepared.options,
+            &receiver,
+            None,
+            control,
+        )?;
         Ok(WebVideoReport {
             encode: encoded,
             cache_hits: 0,
@@ -1047,9 +1291,12 @@ fn render_or_load(
     request: WebVideoRequest<'_>,
     checkpoints: &FrameCheckpoints,
     ffmpeg: &Path,
+    control: &RunControl<'_>,
 ) -> Result<Vec<u8>, EncodeError> {
+    control.check_cancel()?;
     if let Some(frame) = checkpoints.load(index, request.width, request.height)? {
         checkpoints.hits.fetch_add(1, Ordering::Relaxed);
+        control.advance(1, "rendering");
         return Ok(frame);
     }
     if checkpoints.cache.is_some() {
@@ -1064,6 +1311,7 @@ fn render_or_load(
         request.fps,
     )?;
     checkpoints.store(index, request.width, request.height, &frame)?;
+    control.advance(1, "rendering");
     Ok(frame)
 }
 
@@ -1114,9 +1362,11 @@ fn encode_ordered_frames(
     encode: &EncodeOptions,
     receiver: &Receiver<WorkerEvent>,
     artifact_cache: Option<&ArtifactCache>,
+    control: &RunControl<'_>,
 ) -> Result<(EncodeReport, u32, u32), EncodeError> {
     let mut pending = BTreeMap::<u32, Vec<u8>>::new();
     let mut source = |index| {
+        control.check_cancel()?;
         loop {
             if let Some(frame) = pending.remove(&index) {
                 return Ok(frame);
@@ -1126,6 +1376,7 @@ fn encode_ordered_frames(
                     pending.insert(frame_index, frame);
                 }
                 Ok(WorkerEvent::Error(error)) => return Err(EncodeError::FrameSource(error)),
+                Ok(WorkerEvent::Cancelled) => return Err(EncodeError::Cancelled),
                 Err(_) => {
                     return Err(EncodeError::FrameSource(format!(
                         "page workers ended before frame {index}"
@@ -1135,7 +1386,14 @@ fn encode_ordered_frames(
         }
     };
     if request.chunk_frames.is_some() && artifact_cache.is_some() {
-        encode_chunked(request, destination, encode, artifact_cache, &mut source)
+        encode_chunked(
+            request,
+            destination,
+            encode,
+            artifact_cache,
+            control,
+            &mut source,
+        )
     } else {
         Ok((
             encode_rgba_frames(
@@ -1159,6 +1417,7 @@ fn encode_chunked<F>(
     destination: &Path,
     encode: &EncodeOptions,
     artifact_cache: Option<&ArtifactCache>,
+    control: &RunControl<'_>,
     frame_source: &mut F,
 ) -> Result<(EncodeReport, u32, u32), EncodeError>
 where
@@ -1184,6 +1443,8 @@ where
     let mut created = 0_u32;
     let mut start = 0_u32;
     while start < request.frames {
+        control.check_cancel()?;
+        control.set_phase("encoding");
         let count = chunk_size.min(request.frames - start);
         let name = format!("{start:08}-{count:08}.mp4");
         let path = root.join(&name);
@@ -1209,6 +1470,8 @@ where
         segments.push(name);
         start += count;
     }
+    control.check_cancel()?;
+    control.set_phase("assembling");
     assemble_segments(&root, &segments, destination, encode)?;
     let bytes = fs::metadata(destination)
         .map_err(|error| EncodeError::FrameSource(error.to_string()))?
@@ -1261,8 +1524,12 @@ fn assemble_segments(
     let list = root.join("concat.txt");
     let mut contents = String::new();
     for segment in segments {
+        let absolute = fs::canonicalize(root.join(segment)).map_err(|error| {
+            EncodeError::FrameSource(format!("cannot resolve segment: {error}"))
+        })?;
+        let normalized = absolute.to_string_lossy().replace('\\', "/");
         contents.push_str("file '");
-        contents.push_str(&segment.replace('\'', "'\\''"));
+        contents.push_str(&normalized.replace('\'', "'\\''"));
         contents.push_str("'\n");
     }
     fs::write(&list, contents).map_err(|error| EncodeError::FrameSource(error.to_string()))?;
