@@ -166,12 +166,12 @@ impl ScriptedWebDocument {
                             image_base.as_deref(),
                         );
                         if result.first() == Some(&0) {
-                            if let Ok(image_id) = u32::try_from(result[1])
-                                && image_state
-                                    .borrow_mut()
-                                    .attach_image_widget(handle, image_id)
-                            {
-                                return result;
+                            if let Ok(image_id) = u32::try_from(result[1]) {
+                                let mut state = image_state.borrow_mut();
+                                if state.attach_image_widget(handle, image_id) {
+                                    state.set_element_current_source(handle, &source);
+                                    return result;
+                                }
                             }
                             image_state.borrow_mut().detach_image_widget(handle);
                             return vec![-5];
@@ -191,6 +191,17 @@ impl ScriptedWebDocument {
                             vec![i64::from(id), i64::from(width), i64::from(height)]
                         },
                     )
+                })?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
+                "__rw_element_current_src",
+                Function::new(context.clone(), move |handle: i64| -> String {
+                    state
+                        .borrow()
+                        .element_current_source(handle)
+                        .unwrap_or_default()
+                        .to_owned()
                 })?,
             )?;
             let state = Rc::clone(&web);
@@ -2390,7 +2401,10 @@ impl ScriptedWebDocument {
             if result.first() == Some(&0)
                 && let Ok(image_id) = u32::try_from(result[1])
             {
-                self.web.borrow_mut().attach_image_widget(handle, image_id);
+                let mut web = self.web.borrow_mut();
+                if web.attach_image_widget(handle, image_id) {
+                    web.set_element_current_source(handle, &source);
+                }
             }
         }
     }

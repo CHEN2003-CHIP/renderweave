@@ -392,6 +392,13 @@ fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sh
             hash_dependency(source_path, base_dir, false, hasher, &mut visited);
         }
     }
+    let srcset_selector =
+        Selector::parse("img[srcset], picture source[srcset]").expect("constant srcset selector");
+    for candidate in document.select(&srcset_selector) {
+        if let Some(srcset) = candidate.value().attr("srcset") {
+            hash_srcset(srcset, base_dir, hasher, &mut visited);
+        }
+    }
     let video_selector = Selector::parse("video[src]").expect("constant video selector");
     for video in document.select(&video_selector) {
         if let Some(source_path) = video.value().attr("src") {
@@ -428,6 +435,22 @@ fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sh
         });
         if is_stylesheet && let Some(href) = link.value().attr("href") {
             hash_css_reference(href, base_dir, true, hasher, &mut visited);
+        }
+    }
+}
+
+fn hash_srcset(
+    srcset: &str,
+    base_dir: Option<&Path>,
+    hasher: &mut Sha256,
+    visited: &mut HashSet<PathBuf>,
+) {
+    if srcset.trim_start().starts_with("data:") {
+        return;
+    }
+    for candidate in srcset.split(',') {
+        if let Some(url) = candidate.split_ascii_whitespace().next() {
+            hash_dependency(url, base_dir, false, hasher, visited);
         }
     }
 }
@@ -1103,7 +1126,9 @@ mod tests {
         fs::write(root.join("background.bin"), [20_u8, 21, 22]).unwrap();
         fs::write(root.join("font.bin"), [23_u8, 24, 25]).unwrap();
         fs::write(root.join("inline.png"), [26_u8, 27, 28]).unwrap();
-        let source = r#"<link rel="stylesheet" href="main.css"><style>.inline { background-image: url('inline.png'); }</style><script type="module">import './dep.mjs';</script><img src="image.bin"><video src="clip.bin" poster="poster.bin"><source src="fallback.mp4"></video><script>const nextMedia='dynamic.mp4';</script>"#;
+        fs::write(root.join("density.png"), [30_u8, 31, 32]).unwrap();
+        fs::write(root.join("picture.png"), [33_u8, 34, 35]).unwrap();
+        let source = r#"<link rel="stylesheet" href="main.css"><style>.inline { background-image: url('inline.png'); }</style><script type="module">import './dep.mjs';</script><img src="image.bin" srcset="density.png 1x, density.png 2x"><picture><source srcset="picture.png"></picture><video src="clip.bin" poster="poster.bin"><source src="fallback.mp4"></video><script>const nextMedia='dynamic.mp4';</script>"#;
         let digest = || {
             let mut hasher = Sha256::new();
             hash_page_dependencies(source, Some(&root), &mut hasher);
@@ -1147,6 +1172,12 @@ mod tests {
         assert_ne!(original, digest());
         fs::write(root.join("background.bin"), [20_u8, 21, 22]).unwrap();
         fs::write(root.join("inline.png"), [26_u8, 27, 29]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("inline.png"), [26_u8, 27, 28]).unwrap();
+        fs::write(root.join("density.png"), [30_u8, 31, 33]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("density.png"), [30_u8, 31, 32]).unwrap();
+        fs::write(root.join("picture.png"), [33_u8, 34, 36]).unwrap();
         assert_ne!(original, digest());
         let _ = fs::remove_dir_all(root);
     }

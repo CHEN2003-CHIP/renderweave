@@ -2257,12 +2257,16 @@ class __RWImageElement extends __RWElement {
         this.__complete = false;
         this.onload = null;
         this.onerror = null;
+        this.__currentSrc = __rw_element_current_src(handle);
         const info = __rw_element_image_info(handle);
         if (info && info.length === 3) {
             this.__imageId = info[0]; this.__naturalWidth = info[1]; this.__naturalHeight = info[2]; this.__complete = true;
         }
     }
     get src() { return this.getAttribute('src') || ''; }
+    get currentSrc() { return this.__currentSrc || __rw_element_current_src(this.__handle) || ''; }
+    get srcset() { return this.getAttribute('srcset') || ''; }
+    set srcset(value) { this.setAttribute('srcset', String(value)); }
     set src(value) {
         value = String(value);
         this.setAttribute('src', value);
@@ -2270,6 +2274,7 @@ class __RWImageElement extends __RWElement {
         const result = __rw_element_load_image(this.__handle, value);
         if (result && result[0] === 0) {
             this.__imageId = result[1]; this.__naturalWidth = result[2]; this.__naturalHeight = result[3];
+            this.__currentSrc = value;
             this.__complete = true;
             queueMicrotask(() => this.dispatchEvent(new __RWEvent('load')));
         } else {

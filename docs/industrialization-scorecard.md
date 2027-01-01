@@ -283,6 +283,12 @@ same static CSS font formats before system fallback: four formats produced one C
 hash distinct from fallback, while the same heavier Chrome mask yielded 21.977 dB. See
 [Canvas webfonts](results/canvas-webfonts.md).
 
+Static `<img srcset>` density/width candidates and `<picture>` source media/type
+fallbacks now resolve at DPR=1, with selected-file `currentSrc` and dependency hashing
+for every candidate. A five-cell Chrome page was byte-identical across 29,952 RGB
+channels (zero difference). Complex media queries, full sizes grammar and runtime
+`srcset` mutation remain open. See [responsive images](results/responsive-images.md).
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora

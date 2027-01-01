@@ -388,6 +388,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   paths. A release cache probe reused an unchanged artifact, then invalidated both frame
   and completed-MP4 caches when only a background PNG changed (red center 237,67,65 to
   blue 35,97,234). Evidence is in `docs/results/css-cache-invalidation.md`.
+- Static responsive image selection now supports `srcset` density/width descriptors,
+  simple px/vw sizes, and `<picture>` min/max-width plus image MIME fallbacks at DPR=1.
+  `HTMLImageElement.currentSrc` reports the selected source and all candidates enter
+  cache hashes. Five 32x32 color candidates matched Chrome across 29,952 channels with
+  zero difference. Evidence is in `docs/results/responsive-images.md`; arbitrary media
+  queries and runtime srcset updates remain open.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

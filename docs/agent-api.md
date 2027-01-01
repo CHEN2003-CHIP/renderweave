@@ -129,6 +129,8 @@ Local and data-URL `<img>` sources support static SVG through resvg/usvg; see
 [`results/svg-image.md`](results/svg-image.md).
 CSS background-image URLs resolve only through the deterministic local asset provider;
 HTTP/HTTPS are rejected. See [`results/css-local-assets.md`](results/css-local-assets.md).
+Static `srcset`/`picture` selection at DPR=1 reports the chosen `currentSrc`; see
+[`results/responsive-images.md`](results/responsive-images.md).
 DOM CSS `@font-face` accepts local/data TTF/OTF/WOFF/WOFF2 and registers faces with
 Parley; see [`results/webfont.md`](results/webfont.md).
 Canvas 2D also resolves static CSS @font-face registrations from a per-document registry

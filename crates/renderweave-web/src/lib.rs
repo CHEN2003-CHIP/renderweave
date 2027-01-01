@@ -19,6 +19,7 @@ mod canvas;
 mod css_fonts;
 mod dom;
 mod image_export;
+mod image_sources;
 mod video;
 mod video_layers;
 
@@ -161,9 +162,11 @@ pub struct WebDocument {
     needs_resolve: bool,
     canvases: HashMap<u64, Arc<canvas::CanvasSurface>>,
     canvas_fonts: Arc<canvas::CanvasFontRegistry>,
+    markup_image_sources: Vec<Option<String>>,
     images: HashMap<u32, DecodedImage>,
     next_image_id: u32,
     element_images: HashMap<u64, u32>,
+    element_current_sources: HashMap<u64, String>,
     videos: Vec<video_layers::VideoLayer>,
     video_base_dir: Option<PathBuf>,
     video_ffmpeg: Option<PathBuf>,
@@ -203,6 +206,7 @@ impl WebDocument {
         let renderer = VelloCpuImageRenderer::new(options.width, options.height);
         let canvas_fonts = Arc::new(canvas::CanvasFontRegistry::default());
         css_fonts::register_canvas_fonts(source, base_dir, &canvas_fonts);
+        let markup_image_sources = image_sources::select_markup_sources(source, options.width);
         Ok(Self {
             document,
             renderer,
@@ -211,9 +215,11 @@ impl WebDocument {
             needs_resolve: false,
             canvases: HashMap::new(),
             canvas_fonts,
+            markup_image_sources,
             images: HashMap::new(),
             next_image_id: 1,
             element_images: HashMap::new(),
+            element_current_sources: HashMap::new(),
             videos: Vec::new(),
             video_base_dir: None,
             video_ffmpeg: None,
@@ -594,23 +600,40 @@ impl WebDocument {
             document: &blitz_dom::BaseDocument,
             node_id: NodeId,
             images: &mut Vec<(i64, String)>,
+            selected: &[Option<String>],
+            index: &mut usize,
         ) {
             let Some(node) = document.get_node(node_id) else {
                 return;
             };
             if let Some(element) = node.element_data()
                 && &*element.name.local == "img"
-                && let Some(src) = element.attr(blitz_dom::local_name!("src"))
-                && let Ok(handle) = i64::try_from(node_id.as_u64())
             {
-                images.push((handle, src.to_owned()));
+                let source = selected.get(*index).cloned().flatten().or_else(|| {
+                    element
+                        .attr(blitz_dom::local_name!("src"))
+                        .map(str::to_owned)
+                });
+                *index += 1;
+                if let Some(source) = source
+                    && let Ok(handle) = i64::try_from(node_id.as_u64())
+                {
+                    images.push((handle, source));
+                }
             }
             for child in &node.children {
-                visit(document, *child, images);
+                visit(document, *child, images, selected, index);
             }
         }
         let mut images = Vec::new();
-        visit(&self.document, self.document.root_node().id, &mut images);
+        let mut index = 0;
+        visit(
+            &self.document,
+            self.document.root_node().id,
+            &mut images,
+            &self.markup_image_sources,
+            &mut index,
+        );
         images
     }
 
@@ -619,6 +642,19 @@ impl WebDocument {
         let image_id = *self.element_images.get(&handle)?;
         let (width, height, _) = self.decoded_image(image_id)?;
         Some((image_id, width, height))
+    }
+
+    pub(crate) fn set_element_current_source(&mut self, handle: i64, source: &str) {
+        if let Ok(handle) = u64::try_from(handle) {
+            self.element_current_sources
+                .insert(handle, source.to_owned());
+        }
+    }
+
+    pub(crate) fn element_current_source(&self, handle: i64) -> Option<&str> {
+        self.element_current_sources
+            .get(&u64::try_from(handle).ok()?)
+            .map(String::as_str)
     }
 
     pub(crate) fn document_scripts(&self) -> Vec<DocumentScript> {

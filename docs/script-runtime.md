@@ -209,8 +209,10 @@ triggers layout damage and delivers `load`/`error` through a microtask.
 `dom-image.html` tests an unmodified markup image, natural dimensions, CSS layout,
 final-page RGB pixels, a subsequent data-URL replacement and changed CSS geometry.
 CSS `background-image` URL layers use the local deterministic NetProvider; relative
-files plus base64/percent data URLs work and network URLs fail explicitly. Network/blob
-image fetching, `srcset`/`picture`, animated/scripted SVG, cross-origin policies and lazy
+files plus base64/percent data URLs work and network URLs fail explicitly. Static
+`img[srcset]` density/width selection and `<picture>` media/type fallback are supported at
+DPR=1 and expose the selected `currentSrc`. Network/blob image fetching, complex media
+queries, runtime srcset mutation, animated/scripted SVG, cross-origin policies and lazy
 loading remain open.
 
 DOM `@font-face` rules load local TTF/OTF, WOFF and WOFF2 through the same local

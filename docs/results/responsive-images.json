@@ -1,0 +1,85 @@
+{
+  "generated_at": "2027-01-01T00:56:51Z",
+  "viewport": [
+    208,
+    48
+  ],
+  "dpr": 1,
+  "rust_pixels": [
+    [
+      239,
+      68,
+      68
+    ],
+    [
+      168,
+      85,
+      247
+    ],
+    [
+      56,
+      189,
+      248
+    ],
+    [
+      37,
+      99,
+      235
+    ],
+    [
+      34,
+      197,
+      94
+    ]
+  ],
+  "chrome_pixels": [
+    [
+      239,
+      68,
+      68
+    ],
+    [
+      168,
+      85,
+      247
+    ],
+    [
+      56,
+      189,
+      248
+    ],
+    [
+      37,
+      99,
+      235
+    ],
+    [
+      34,
+      197,
+      94
+    ]
+  ],
+  "channels": 29952,
+  "mean_absolute_channel_difference": 0.0,
+  "maximum_channel_difference": 0,
+  "psnr_db": null,
+  "current_src_asserted": {
+    "d": "red.png",
+    "w": "purple.png",
+    "p": "cyan.png",
+    "f": "blue.png",
+    "t": "green.png"
+  },
+  "receipt": {
+    "bytes": 501,
+    "elapsed_ms": 15,
+    "height": 48,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\responsive-images\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\responsive-images\\rust.png",
+    "pixel_hash_fnv64": "2314db011c175b25",
+    "time": 0.0,
+    "width": 208
+  },
+  "external_wall_ms": 101.86900000000001,
+  "boundary": "Static DPR=1 selection for density/width descriptors and simple picture media/type; arbitrary sizes/media queries and dynamic srcset are not claimed"
+}

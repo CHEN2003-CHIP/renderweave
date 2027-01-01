@@ -791,6 +791,11 @@ before system-font fallback, keeping parallel workers isolated. TTF, WOFF, WOFF2
 data-URL WOFF2 produced one Canvas RGBA hash `6aeeadc4b762572f`, distinct from the
 fallback hash. Chrome glyph masks remain heavier, yielding 21.977 dB. See
 [Canvas webfonts](docs/results/canvas-webfonts.md).
+Static `<img srcset>` density/width candidates and `<picture><source>` media/type
+fallbacks now select before preload, and `HTMLImageElement.currentSrc` reports the
+chosen file. A five-cell DPR=1 Chrome probe matched all screenshots byte-for-byte
+(29,952 channels, zero difference). See
+[responsive images](docs/results/responsive-images.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the
