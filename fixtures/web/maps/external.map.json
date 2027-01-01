@@ -1,0 +1,5 @@
+{
+  "imports": {
+    "@external/value": "../module-packages/scoped/value.mjs"
+  }
+}

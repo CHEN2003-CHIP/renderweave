@@ -848,6 +848,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   control. RC8 includes scoped/dynamic import maps and the portable Canvas font
   fallback. External maps, integrity, package maps, remote modules and broader external
   project acceptance remain open. No model ran and token evidence is unchanged.
+- Local external `<script type="importmap" src="...">` files now load before modules,
+  and their addresses resolve relative to the map file directory. The external-map
+  regression passes with WebRuntime **66/66**, script boundary **9/9** and strict
+  Clippy. This support is after RC8. Integrity metadata, package maps, remote mapped
+  modules/maps and broader external-project acceptance remain open. No model ran and
+  token evidence is unchanged.
 
 ## Next engineering gates
 

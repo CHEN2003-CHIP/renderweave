@@ -1763,6 +1763,25 @@ fn import_map_scopes_override_matching_modules_but_not_global_siblings() {
 }
 
 #[test]
+fn external_import_map_resolves_targets_relative_to_its_own_file() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/web/module-external-importmap.html");
+    let document = ScriptedWebDocument::from_file(
+        fixture,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            "if (__externalImportMapValue !== 'scoped') throw new Error('external map did not resolve from map directory: ' + __externalImportMapValue)",
+        )
+        .unwrap();
+}
+
+#[test]
 fn webgl_canvas_resize_reallocates_depth_and_stencil_buffers() {
     let html = r"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }

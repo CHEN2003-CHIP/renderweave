@@ -142,10 +142,11 @@ completed 3/3 per arm with RenderWeave median **2,052 ms** versus HyperFrames
 **9,336 ms**, SSIM **0.982101** and PSNR **29.4738 dB**. Each product's complete-file
 hash again equals every inline, classic-file and relative-module control exactly.
 Runtime `import()` and top-level `await import()` use the same exact/prefix/scoped
-resolver and settle before DOMContentLoaded. Unmapped bare names and unsupported map
-features fail explicitly. The WebRuntime suite passes **65/65** and script boundary
-tests **9/9**. See [inline import map](results/web-media-importmap-1080-benchmark.md).
-The feature is included in the later published `v0.1.0-rc.8` artifact.
+resolver and settle before DOMContentLoaded. Local external maps resolve addresses
+relative to the map file itself. Unmapped bare names and unsupported features fail
+explicitly. The WebRuntime suite passes **66/66** and script boundary tests **9/9**.
+See [inline/external import maps](results/web-media-importmap-1080-benchmark.md).
+Inline/scoped/dynamic support is in `v0.1.0-rc.8`; external maps are after RC8.
 
 The public `v0.1.0-rc.7` prerelease was the first produced by a successful four-job GitHub
 workflow: Linux x86_64, macOS aarch64 and Windows x86_64 each passed the complete

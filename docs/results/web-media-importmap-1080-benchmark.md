@@ -28,6 +28,11 @@ prefix mappings all apply to dynamic imports. Virtual module names whose file do
 exist on disk retain scope identity by canonicalizing their existing parent directory,
 so the evaluator API does not silently fall back from a scope to global mappings.
 
+Local external maps are loaded from `<script type="importmap" src="...">`. Import and
+scope addresses in an external map resolve relative to the map file's directory, not
+the HTML document. The regression in `maps/external.map.json` imports a value through
+`../module-packages/...` and verifies that base rule.
+
 The checked-in regressions also cover an exact mapped helper, a prefix-mapped module
 that imports a relative child, and conflicting global/scoped mappings of the same bare
 specifier. Modules execute before `DOMContentLoaded`, and the visual fixture paints the
@@ -67,10 +72,10 @@ inline controls are [module project](web-media-modules-1080-benchmark.md) and
 
 ## Scope
 
-This maps inline local `imports` and `scopes` entries, including exact and trailing-slash
-prefix forms with most-specific scope selection. External import-map files, integrity
-metadata, package maps and remote mapped modules remain outside this gate. The complete
-WebRuntime headless suite passes **65 / 65**, the script boundary passes **9 / 9**, and
+This maps inline and local external `imports` and `scopes`, including exact and
+trailing-slash prefix forms with most-specific scope selection. Integrity metadata,
+package maps and remote mapped modules/maps remain outside this gate. The complete
+WebRuntime headless suite passes **66 / 66**, the script boundary passes **9 / 9**, and
 strict Clippy passes. The change is on
 the feature branch after `v0.1.0-rc.7` and is not claimed to be in that published
 prerelease. No language model ran, so token evidence does not change.

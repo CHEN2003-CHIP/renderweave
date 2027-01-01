@@ -3005,22 +3005,31 @@ impl ScriptedWebDocument {
                 continue;
             }
             let label = format!("script[{index}] import map");
-            if script.src.is_some() {
-                return Err(WebRenderError::Resource(format!(
-                    "{label}: external import maps are not supported"
-                )));
-            }
-            let value: serde_json::Value = serde_json::from_str(&script.source)
+            let (mapping_base, source) = if let Some(source) = script.src.as_deref() {
+                let Some(path) = resolve_local_script(self.base_dir.as_deref(), source) else {
+                    return Err(WebRenderError::Resource(format!(
+                        "{label}: external map '{source}' is not a local file"
+                    )));
+                };
+                let serialized =
+                    fs::read_to_string(&path).map_err(|source| WebRenderError::ReadFile {
+                        path: path.clone(),
+                        source,
+                    })?;
+                (path.parent().map(Path::to_owned), serialized)
+            } else {
+                (self.base_dir.clone(), script.source.clone())
+            };
+            let mapping_base = mapping_base.as_deref();
+            let value: serde_json::Value = serde_json::from_str(&source)
                 .map_err(|error| WebRenderError::Resource(format!("{label}: {error}")))?;
             let object = value.as_object().ok_or_else(|| {
                 WebRenderError::Resource(format!("{label}: expected a JSON object"))
             })?;
             if let Some(imports) = object.get("imports").and_then(serde_json::Value::as_object) {
-                resolved.imports.extend(parse_import_entries(
-                    self.base_dir.as_deref(),
-                    &label,
-                    imports,
-                )?);
+                resolved
+                    .imports
+                    .extend(parse_import_entries(mapping_base, &label, imports)?);
             }
             if let Some(scopes) = object.get("scopes").and_then(serde_json::Value::as_object) {
                 for (scope, mappings) in scopes {
@@ -3029,8 +3038,8 @@ impl ScriptedWebDocument {
                             "{label}: scope '{scope}' must be an object"
                         ))
                     })?;
-                    let scope = resolve_import_address(self.base_dir.as_deref(), &label, scope)?;
-                    let parsed = parse_import_entries(self.base_dir.as_deref(), &label, mappings)?;
+                    let scope = resolve_import_address(mapping_base, &label, scope)?;
+                    let parsed = parse_import_entries(mapping_base, &label, mappings)?;
                     if let Some((_, existing)) = resolved
                         .scopes
                         .iter_mut()
