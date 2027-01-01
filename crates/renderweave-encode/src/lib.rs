@@ -10,6 +10,9 @@ use renderweave_ir::{Scene, SceneError};
 use renderweave_render::{RenderError, RgbaFrame, render_into};
 use thiserror::Error;
 
+const RGB_TO_BT709_TV_FILTER: &str =
+    "format=gbrp,scale=out_color_matrix=bt709:out_range=tv:flags=bilinear+accurate_rnd";
+
 /// H.264 speed/compression preset.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Preset {
@@ -229,7 +232,7 @@ pub fn encode_scene(
     command
         .args([
             "-vf",
-            "scale=out_color_matrix=bt709:out_range=tv",
+            RGB_TO_BT709_TV_FILTER,
             "-colorspace",
             "bt709",
             "-color_primaries",
@@ -430,7 +433,7 @@ where
     command
         .args([
             "-vf",
-            "scale=out_color_matrix=bt709:out_range=tv",
+            RGB_TO_BT709_TV_FILTER,
             "-colorspace",
             "bt709",
             "-color_primaries",

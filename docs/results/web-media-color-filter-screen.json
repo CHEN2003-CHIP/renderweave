@@ -1,0 +1,65 @@
+[
+  {
+    "mode": "original",
+    "ssim": 0.973271,
+    "psnr_db": 26.9603,
+    "mae": 3.257089,
+    "above16_pct": 2.5981,
+    "bytes": 589922,
+    "receipt_ms": null
+  },
+  {
+    "mode": "area-accurate_rnd",
+    "ssim": 0.973468,
+    "psnr_db": 26.9851,
+    "mae": 3.134562,
+    "above16_pct": 2.5832,
+    "bytes": 592333,
+    "receipt_ms": null
+  },
+  {
+    "mode": "bicubic-accurate_rnd",
+    "ssim": 0.97332,
+    "psnr_db": 26.968,
+    "mae": 3.150748,
+    "above16_pct": 2.5924,
+    "bytes": 593166,
+    "receipt_ms": null
+  },
+  {
+    "mode": "bicubic",
+    "ssim": 0.973271,
+    "psnr_db": 26.9603,
+    "mae": 3.257089,
+    "above16_pct": 2.5981,
+    "bytes": 589922,
+    "receipt_ms": null
+  },
+  {
+    "mode": "bilinear-accurate_rnd",
+    "ssim": 0.973586,
+    "psnr_db": 27.0092,
+    "mae": 3.13019,
+    "above16_pct": 2.589,
+    "bytes": 582822,
+    "receipt_ms": null
+  },
+  {
+    "mode": "lanczos-accurate_rnd",
+    "ssim": 0.973197,
+    "psnr_db": 26.9616,
+    "mae": 3.1593,
+    "above16_pct": 2.5997,
+    "bytes": 597678,
+    "receipt_ms": null
+  },
+  {
+    "mode": "neighbor-accurate_rnd",
+    "ssim": 0.972563,
+    "psnr_db": 26.8309,
+    "mae": 3.222439,
+    "above16_pct": 2.7236,
+    "bytes": 604137,
+    "receipt_ms": null
+  }
+]

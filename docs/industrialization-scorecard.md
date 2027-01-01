@@ -27,10 +27,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 96%** as of
+The management estimate toward the full stated objective is **about 97%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
-Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (66%), measured
-performance evidence (81%), agent-edit/token workflow evidence (80%), HyperFrames and
+Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (67%), measured
+performance evidence (82%), agent-edit/token workflow evidence (80%), HyperFrames and
 general browser breadth (50%), and production operations (56%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
@@ -65,9 +65,9 @@ versus **9,910 ms**, **6.2445x** faster / 83.99% lower wall time, 18.55% smaller
 SSIM **0.970852** and RGB PSNR **26.3789 dB**. See the
 [720p report](results/web-media-rich-720-benchmark.md).
 
-The refreshed 1920x1080 corpus completed 3/3 per arm with median **1,985 ms** versus
-**9,495 ms**, **4.7834x** faster / 79.09% lower wall time, 14.70% smaller output,
-SSIM **0.973271** and RGB PSNR **26.9603 dB**. The runner supports fail-closed
+The final 1920x1080 corpus completed 3/3 per arm with median **2,029 ms** versus
+**9,801 ms**, **4.8305x** faster / 79.30% lower wall time, 15.73% smaller output,
+SSIM **0.973586** and RGB PSNR **27.0092 dB**. The runner supports fail-closed
 completion, determinism, SSIM, PSNR, speedup and size thresholds and records executable
 hashes. This run passed all enabled requirements; a negative smoke run returned exit
 code 1. See the [1080p gate report](results/web-media-rich-1080-benchmark.md). No model
@@ -83,13 +83,23 @@ receipt median fell 2,073 to 1,889.5 ms (8.85%) and external wall median fell
 headless suite passed 62/62 and the management estimate advances to about 96%. No model
 ran, so this stage adds no token percentage.
 
+The encoder now fixes RGB-to-BT.709 conversion to bilinear chroma interpolation with
+accurate rounding in both native-scene and RGBA-frame entry points. A seven-filter
+screen rejected the HyperFrames-style nearest-neighbor variant. Relative to the
+prior build, PSNR rose 0.0489 dB, SSIM rose 0.000315, mean absolute error fell 3.90%
+and output fell 1.20%. A controlled ten-pair binary run measured a +1.36% renderer
+receipt cost and +1.69% wall cost; the stage is retained as a quality and output-size
+improvement, not a speedup. Encoding tests passed 5/5 and CLI tests 15/15. See
+[explicit RGB-to-BT.709 conversion](results/web-media-color-conversion.md). The
+management estimate advances to about 97% without a new token claim.
+
 The local Windows binary package verified all seven manifest entries, encoder discovery
 through `rweave doctor`, a 10-frame H.264 render from the packaged example, and an MCP
 initialize response from the packaged server. Rebuilding produced the same ZIP SHA-256;
 the non-empty tar.gz path also reproduced its hash. The tag workflow has not run on
 GitHub yet, so cross-platform publication remains unproven. That packaging stage did
-not advance the planning estimate; the separately verified sampler stage advances it
-to about 96%.
+not advance the planning estimate; the separately verified sampler and color stages
+advance it to about 97%.
 
 ## WebGL performance and conformance
 

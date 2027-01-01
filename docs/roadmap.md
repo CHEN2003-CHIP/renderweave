@@ -754,6 +754,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   Headless WebRuntime passed **62/62**. Raw reports and reusable region/binary audit
   scripts are checked in; no model ran, token results do not change and the management
   planning estimate advances to **about 96%**.
+- Both encoder entry points now use one explicit RGB-to-BT.709 contract:
+  `format=gbrp,scale=out_color_matrix=bt709:out_range=tv:flags=bilinear+accurate_rnd`.
+  A screened seven-filter experiment rejected HyperFrames-style nearest chroma and
+  selected bilinear with accurate rounding. The final 3/3 paired run measured SSIM
+  **0.973586**, PSNR **27.0092 dB**, mean absolute difference **3.130190**, 15.73%
+  smaller output than HyperFrames, median wall **2,029 ms** versus **9,801 ms**
+  (**4.8305x**). Controlled binary pairs measured a +1.36% receipt and +1.69% wall
+  cost, while PSNR rose 0.0489 dB, mean absolute error fell 3.90% and output fell
+  1.20% from the prior build. Encoder tests passed 5/5 and CLI tests 15/15. No model
+  ran, token results are unchanged and the management estimate advances to **about
+  97%**.
 
 ## Next engineering gates
 
