@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、显式网络资产、远程脚本固定及多文件场景模板后，管理完成度估计达到约 **75%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、显式网络资产、远程脚本固定及嵌套多文件场景变量后，管理完成度估计达到约 **76%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -855,6 +855,13 @@ Changing only the scene-relative PNG invalidated frame/artifact caches and chang
 MP4 hash. Nested compositions, scene external scripts, variables, class/keyframe scoping
 and SVG internal URLs remain open; see
 [composition templates](docs/results/composition-templates.md).
+Nested composition mounts now inherit per-instance variables through CSS var(),
+data-var-text, data-var-src and scoped getVariables(); child windows are offset inside
+and clipped to the parent. A release two-level fixture passed **10/10** checks with two
+outer scenes, distinct colors/base images/text, inherited nested values and exact
+parent clipping. Recursion is bounded at eight with cycle rejection; depths beyond two,
+dynamic variables, class/keyframe scope and nested external scripts remain open. See
+[nested compositions](docs/results/nested-composition-vars.md).
 Frame and completed-video cache keys recursively hash inline CSS `url()`/`@import`,
 linked stylesheets and local background/webfont assets with cycle protection. A release
 probe reused a warm MP4 for unchanged CSS, then invalidated both frame and artifact

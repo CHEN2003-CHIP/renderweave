@@ -15,6 +15,9 @@ struct Mount {
     duration: f64,
 }
 
+type Variables = BTreeMap<String, serde_json::Value>;
+
+#[allow(clippy::too_many_lines)]
 pub(crate) fn expand(source: &str, base_dir: Option<&Path>) -> Result<String, String> {
     if !source.contains("data-composition-src") {
         return Ok(source.to_owned());
@@ -27,13 +30,20 @@ pub(crate) fn expand(source: &str, base_dir: Option<&Path>) -> Result<String, St
         .map(Path::to_owned)
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_else(|| PathBuf::from("."));
+    let root_defaults = variable_declarations(source)?;
     let mut mounts = Vec::new();
+    let mut next_index = 0_usize;
+    let mut stack = Vec::new();
     let mut replacements = Vec::new();
-    for (index, captures) in host_pattern.captures_iter(source).enumerate() {
+    for captures in host_pattern.captures_iter(source) {
         let whole = captures.get(0).expect("whole host match");
         let attributes = captures.get(1).expect("host attributes").as_str();
         let scene_source = captures.get(2).expect("scene source").as_str();
-        let host = attribute(attributes, "id").unwrap_or_else(|| format!("rw-scene-{index}"));
+        let index = next_index;
+        next_index += 1;
+        let host = attribute(attributes, "id")
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| "composition host requires an id".to_owned())?;
         let start = number_attribute(attributes, "data-start", 0.0, true)?;
         let duration = number_attribute(attributes, "data-duration", 0.0, false)?;
         if duration <= 0.0 {
@@ -41,7 +51,24 @@ pub(crate) fn expand(source: &str, base_dir: Option<&Path>) -> Result<String, St
                 "composition host '{host}' requires a positive data-duration"
             ));
         }
-        let expanded = expand_scene(scene_source, &host, &base, index)?;
+        let mut values = root_defaults.clone();
+        values.extend(parse_variables_attribute(
+            attributes,
+            "data-variable-values",
+        )?);
+        let expanded = expand_scene(
+            scene_source,
+            &host,
+            &base,
+            scene_source,
+            start,
+            duration,
+            &values,
+            index,
+            &mut next_index,
+            &mut stack,
+            &mut mounts,
+        )?;
         let tag_end = whole.as_str().find('>').unwrap_or(0);
         let open = source[whole.start()..=whole.start() + tag_end].to_owned();
         replacements.push((
@@ -98,11 +125,19 @@ pub(crate) fn expand(source: &str, base_dir: Option<&Path>) -> Result<String, St
     Ok(output)
 }
 
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn expand_scene(
     scene_source: &str,
     host: &str,
     base: &Path,
+    relative_scene: &str,
+    absolute_start: f64,
+    parent_duration: f64,
+    inherited_values: &Variables,
     index: usize,
+    next_index: &mut usize,
+    stack: &mut Vec<PathBuf>,
+    mounts: &mut Vec<Mount>,
 ) -> Result<String, String> {
     if scene_source.starts_with("http://")
         || scene_source.starts_with("https://")
@@ -119,13 +154,18 @@ fn expand_scene(
         ));
     }
     let path = base.join(relative);
-    let content = fs::read_to_string(&path)
-        .map_err(|error| format!("cannot read composition scene {}: {error}", path.display()))?;
-    if content.contains("data-composition-src") {
+    let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    if stack.contains(&canonical) {
         return Err(format!(
-            "nested compositions are not supported yet: {scene_source}"
+            "cyclic composition reference detected at {relative_scene}"
         ));
     }
+    if stack.len() >= 8 {
+        return Err("composition nesting exceeds eight levels".to_owned());
+    }
+    stack.push(canonical);
+    let content = fs::read_to_string(&path)
+        .map_err(|error| format!("cannot read composition scene {}: {error}", path.display()))?;
     let template = Regex::new(r"(?is)<template\b[^>]*>(.*?)</template>")
         .map_err(|error| format!("template pattern failed: {error}"))?;
     let fragment = template
@@ -133,17 +173,23 @@ fn expand_scene(
         .and_then(|captures| captures.get(1))
         .map(|capture| capture.as_str())
         .ok_or_else(|| format!("composition scene {scene_source} has no <template>"))?;
-    let asset_prefix = relative
+    let mut values = inherited_values.clone();
+    for (key, value) in variable_declarations(&content)? {
+        values.entry(key).or_insert(value);
+    }
+    let asset_prefix = Path::new(relative_scene)
         .parent()
         .map(normalize_relative_path)
         .unwrap_or_default();
-    let ids = collect_ids(fragment);
+    let fragment = rewrite_markup_assets(fragment, &asset_prefix);
+    let fragment = apply_variables(&fragment, &values);
+    let ids = collect_ids(&fragment);
     let prefix = format!("__rw_{index}_{}", sanitize_identifier(host));
     let mut mapping = BTreeMap::new();
     for id in ids {
         mapping.insert(id.clone(), format!("{prefix}_{}", sanitize_identifier(&id)));
     }
-    let mut output = rewrite_markup_assets(fragment, &asset_prefix);
+    let mut output = fragment;
     let style = Regex::new(r"(?is)(<style\b[^>]*>)(.*?)(</style>)")
         .map_err(|error| format!("style pattern failed: {error}"))?;
     output = style
@@ -153,7 +199,10 @@ fn expand_scene(
             let close = captures.get(3).map_or("", |capture| capture.as_str());
             format!(
                 "{open}{}{close}",
-                rewrite_selector_ids(&rewrite_css_assets(css, &asset_prefix), &mapping)
+                rewrite_selector_ids(
+                    &apply_css_variables(&rewrite_css_assets(css, &asset_prefix), &values),
+                    &mapping,
+                )
             )
         })
         .into_owned();
@@ -185,25 +234,267 @@ fn expand_scene(
                 )
                 .into_owned();
             let scoped = rewrite_selector_ids(&scoped, &mapping);
-            format!("<script{attributes}>(function(){{{scoped}\n}})();</script>")
+            let variables = serde_json::to_string(&values).unwrap_or_else(|_| "{}".to_owned());
+            format!(
+                "<script{attributes}>(function(){{const __rw_variables={variables};const __rw_previous=globalThis.__hyperframes;\
+                 globalThis.__hyperframes={{getVariables:()=>__rw_variables}};try{{{scoped}\n}}\
+                 finally{{if(__rw_previous===undefined)delete globalThis.__hyperframes;else globalThis.__hyperframes=__rw_previous;}}}})();</script>"
+            )
         })
         .into_owned();
     if let Some(error) = script_error {
         return Err(error);
     }
-    Ok(rewrite_markup_ids(&output, &mapping))
+    let output = rewrite_markup_ids(&output, &mapping);
+    let output = expand_nested_hosts(
+        &output,
+        path.parent().unwrap_or(base),
+        relative_scene,
+        absolute_start,
+        parent_duration,
+        &values,
+        next_index,
+        stack,
+        mounts,
+    )?;
+    stack.pop();
+    Ok(output)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn expand_nested_hosts(
+    fragment: &str,
+    base: &Path,
+    relative_scene: &str,
+    parent_start: f64,
+    parent_duration: f64,
+    inherited_values: &Variables,
+    next_index: &mut usize,
+    stack: &mut Vec<PathBuf>,
+    mounts: &mut Vec<Mount>,
+) -> Result<String, String> {
+    if !fragment.contains("data-composition-src") {
+        return Ok(fragment.to_owned());
+    }
+    let host_pattern = Regex::new(
+        r#"(?is)<div\b([^>]*?\bdata-composition-src\s*=\s*["']([^"']+)["'][^>]*)>\s*</div>"#,
+    )
+    .expect("constant nested host pattern");
+    let mut replacements = Vec::new();
+    for captures in host_pattern.captures_iter(fragment) {
+        let whole = captures.get(0).expect("whole nested host");
+        let attributes = captures.get(1).expect("nested attributes").as_str();
+        let source = captures.get(2).expect("nested source").as_str();
+        let host = attribute(attributes, "id")
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| format!("nested composition in {relative_scene} requires an id"))?;
+        let local_start = number_attribute(attributes, "data-start", 0.0, true)?;
+        let local_duration = number_attribute(attributes, "data-duration", 0.0, false)?;
+        if local_duration <= 0.0 {
+            return Err(format!(
+                "nested composition host '{host}' requires a positive data-duration"
+            ));
+        }
+        let absolute_start = parent_start + local_start;
+        let parent_end = parent_start + parent_duration;
+        let visible_end = parent_end.min(absolute_start + local_duration);
+        if visible_end <= absolute_start {
+            return Err(format!(
+                "nested composition host '{host}' lies outside its parent slot"
+            ));
+        }
+        let visible_duration = visible_end - absolute_start;
+        let index = *next_index;
+        *next_index += 1;
+        let mut values = inherited_values.clone();
+        values.extend(parse_variables_attribute(
+            attributes,
+            "data-variable-values",
+        )?);
+        let nested_relative = Path::new(relative_scene)
+            .parent()
+            .unwrap_or_else(|| Path::new(""))
+            .join(source);
+        let nested_relative = normalize_relative_path(&nested_relative);
+        let expanded = expand_scene(
+            source,
+            &host,
+            base,
+            &nested_relative,
+            absolute_start,
+            visible_duration,
+            &values,
+            index,
+            next_index,
+            stack,
+            mounts,
+        )?;
+        let tag_end = whole.as_str().find('>').unwrap_or(0);
+        let open = fragment[whole.start()..=whole.start() + tag_end].to_owned();
+        replacements.push((
+            whole.start(),
+            whole.end(),
+            format!("{open}{expanded}</div>"),
+        ));
+        mounts.push(Mount {
+            host,
+            start: absolute_start,
+            duration: visible_duration,
+        });
+    }
+    let mut output = fragment.to_owned();
+    for (start, end, replacement) in replacements.into_iter().rev() {
+        output.replace_range(start..end, &replacement);
+    }
+    Ok(output)
+}
+
+fn variable_declarations(source: &str) -> Result<Variables, String> {
+    let Some(html) = Regex::new(r"(?is)<html\b([^>]*)>")
+        .expect("html declaration pattern")
+        .captures(source)
+    else {
+        return Ok(Variables::new());
+    };
+    let Some(raw) = attribute(
+        html.get(1).map_or("", |capture| capture.as_str()),
+        "data-composition-variables",
+    ) else {
+        return Ok(Variables::new());
+    };
+    let declarations: Vec<serde_json::Value> = serde_json::from_str(&raw)
+        .map_err(|error| format!("invalid data-composition-variables: {error}"))?;
+    let mut values = Variables::new();
+    for declaration in declarations {
+        let Some(object) = declaration.as_object() else {
+            return Err("composition variable declaration must be an object".to_owned());
+        };
+        let Some(id) = object.get("id").and_then(serde_json::Value::as_str) else {
+            return Err("composition variable declaration requires string id".to_owned());
+        };
+        if let Some(default) = object.get("default") {
+            values.insert(id.to_owned(), default.clone());
+        }
+    }
+    Ok(values)
+}
+
+fn parse_variables_attribute(attributes: &str, name: &str) -> Result<Variables, String> {
+    let Some(raw) = attribute(attributes, name) else {
+        return Ok(Variables::new());
+    };
+    let object: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&raw).map_err(|error| format!("invalid {name}: {error}"))?;
+    Ok(object.into_iter().collect())
+}
+
+fn variable_text(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(value) => Some(value.clone()),
+        serde_json::Value::Number(value) => Some(value.to_string()),
+        serde_json::Value::Bool(value) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+fn html_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn apply_variables(fragment: &str, variables: &Variables) -> String {
+    let text_pattern = Regex::new(
+        r#"(?is)(<[A-Za-z][A-Za-z0-9:-]*\b[^>]*\bdata-var-text\s*=\s*["']([^"']+)["'][^>]*>)(.*?)(</[A-Za-z][A-Za-z0-9:-]*\s*>)"#,
+    )
+    .expect("data-var-text pattern");
+    let mut output = text_pattern
+        .replace_all(fragment, |captures: &Captures<'_>| {
+            let id = captures.get(2).map_or("", |capture| capture.as_str());
+            let Some(value) = variables.get(id).and_then(variable_text) else {
+                return captures
+                    .get(0)
+                    .map_or("", |capture| capture.as_str())
+                    .to_owned();
+            };
+            format!(
+                "{}{}{}",
+                captures.get(1).map_or("", |capture| capture.as_str()),
+                html_escape(&value),
+                captures.get(4).map_or("", |capture| capture.as_str())
+            )
+        })
+        .into_owned();
+    let tag_pattern =
+        Regex::new(r"(?is)<[A-Za-z][A-Za-z0-9:-]*\b[^>]*>").expect("variable tag pattern");
+    output = tag_pattern
+        .replace_all(&output, |captures: &Captures<'_>| {
+            let tag = captures.get(0).map_or("", |capture| capture.as_str());
+            let Some(id) = attribute(tag, "data-var-src") else {
+                return tag.to_owned();
+            };
+            let Some(value) = variables.get(&id).and_then(variable_text) else {
+                return tag.to_owned();
+            };
+            let value = html_escape(&value);
+            let existing = Regex::new(r#"(?is)(\ssrc\s*=\s*)(["'])([^"']*)(["'])"#)
+                .expect("src variable pattern");
+            if existing.is_match(tag) {
+                existing
+                    .replace(tag, |captures: &Captures<'_>| {
+                        format!(
+                            "{}{}{}{}",
+                            captures.get(1).map_or("", |capture| capture.as_str()),
+                            captures.get(2).map_or("\"", |capture| capture.as_str()),
+                            value,
+                            captures.get(4).map_or("\"", |capture| capture.as_str())
+                        )
+                    })
+                    .into_owned()
+            } else if let Some(position) = tag.rfind('>') {
+                format!("{} src=\"{}\"{}", &tag[..position], value, &tag[position..])
+            } else {
+                tag.to_owned()
+            }
+        })
+        .into_owned();
+    output
+}
+
+fn apply_css_variables(css: &str, variables: &Variables) -> String {
+    let pattern = Regex::new(r"var\(\s*--([A-Za-z0-9_-]+)\s*(?:,\s*([^)]+))?\)")
+        .expect("CSS variable pattern");
+    pattern
+        .replace_all(css, |captures: &Captures<'_>| {
+            let id = captures.get(1).map_or("", |capture| capture.as_str());
+            variables
+                .get(id)
+                .and_then(variable_text)
+                .or_else(|| {
+                    captures
+                        .get(2)
+                        .map(|capture| capture.as_str().trim().to_owned())
+                })
+                .unwrap_or_else(|| {
+                    captures
+                        .get(0)
+                        .map_or("", |capture| capture.as_str())
+                        .to_owned()
+                })
+        })
+        .into_owned()
 }
 
 fn attribute(attributes: &str, name: &str) -> Option<String> {
-    let pattern = Regex::new(&format!(
-        r#"(?is)\b{}\s*=\s*["']([^"']*)["']"#,
-        regex::escape(name)
-    ))
-    .ok()?;
-    pattern
-        .captures(attributes)
-        .and_then(|captures| captures.get(1))
-        .map(|capture| capture.as_str().to_owned())
+    let pattern = Regex::new(&format!(r#"(?is)\b{}\s*=\s*(["'])"#, regex::escape(name))).ok()?;
+    let captures = pattern.captures(attributes)?;
+    let quote_match = captures.get(1)?;
+    let quote = quote_match.as_str().chars().next()?;
+    let remainder = &attributes[quote_match.end()..];
+    let end = remainder.find(quote)?;
+    Some(remainder[..end].to_owned())
 }
 
 fn number_attribute(
@@ -279,6 +570,11 @@ fn rewrite_markup_assets(fragment: &str, prefix: &str) -> String {
         .expect("asset attribute pattern");
     pattern
         .replace_all(fragment, |captures: &Captures<'_>| {
+            let whole = captures.get(0).map_or("", |capture| capture.as_str());
+            let preceding = &fragment[..captures.get(0).map_or(0, |capture| capture.start())];
+            if preceding.ends_with("data-composition-") || preceding.ends_with("data-var-") {
+                return whole.to_owned();
+            }
             let name = captures.get(1).map_or("", |capture| capture.as_str());
             let quote = captures.get(2).map_or("\"", |capture| capture.as_str());
             let value = captures.get(3).map_or("", |capture| capture.as_str());
@@ -397,4 +693,39 @@ fn inject_after_body_open(source: &str, injection: &str) -> Result<String, Strin
     let mut output = source.to_owned();
     output.insert_str(found.end(), injection);
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Variables, apply_variables, rewrite_markup_assets};
+    use serde_json::Value;
+
+    #[test]
+    fn variable_src_rewrites_only_real_src_attribute() {
+        let mut variables = Variables::new();
+        variables.insert(
+            "badge".to_owned(),
+            Value::String("assets/badge.png".to_owned()),
+        );
+        let result = apply_variables(
+            r#"<div><img id="badge" data-var-src="badge" src="fallback.png"><p>ok</p></div>"#,
+            &variables,
+        );
+        assert_eq!(
+            result,
+            r#"<div><img id="badge" data-var-src="badge" src="assets/badge.png"><p>ok</p></div>"#
+        );
+    }
+
+    #[test]
+    fn asset_rewrite_skips_data_variable_attributes() {
+        let result = rewrite_markup_assets(
+            r#"<style>#root{background:url('a.png')}</style><img data-var-src="badge" src="fallback.png">"#,
+            "compositions",
+        );
+        assert_eq!(
+            result,
+            r#"<style>#root{background:url('a.png')}</style><img data-var-src="badge" src="compositions/fallback.png">"#
+        );
+    }
 }

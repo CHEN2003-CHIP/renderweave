@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 75%** as of
+The management estimate toward the full stated objective is **about 76%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (46%), and production operations (51%). The large remaining
+general browser breadth (47%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -386,8 +386,18 @@ scoped IDs/CSS/GSAP selectors/timeline keys, rewrote ../assets/tile.png to the r
 hid inactive hosts and sought local timelines. Both card instances reproduced the same
 local animation; output switched red->green at exact 2s boundary and passed 11/11 checks.
 Changing only the relative PNG invalidated frame/artifact caches and changed output hash.
-Nested scenes, scene external scripts, variables, class scoping and CSS keyframe scope
-remain open. See [composition templates](results/composition-templates.md).
+Scene external scripts, dynamic variables, class scoping and CSS keyframe scope remain
+open. See [composition templates](results/composition-templates.md).
+
+Composition expansion now supports bounded nested mounts and per-instance variables.
+A release fixture mounted outer scenes twice, each with its own brand/badge/text and
+inherited nested values. CSS var(), data-var-text, data-var-src and isolated
+getVariables() bindings produced distinct orange/blue, magenta/cyan and nested colored
+regions. One child was clipped from requested 1s to the parent's remaining 0.5s and its
+local GSAP luminance advanced. All 10/10 checks and repeat hash passed. Two levels are
+verified; recursion is bounded at eight with cycle rejection. External scene scripts,
+dynamic variables, class/keyframe scope and SVG fragment rewriting remain open. See
+[nested compositions](results/nested-composition-vars.md).
 
 Blitz DOM `@font-face` now consumes TTF/OTF, WOFF and WOFF2 from the same local
 provider; enabling `wuff` adds WOFF1/WOFF2 decompression before Parley registration. TTF,

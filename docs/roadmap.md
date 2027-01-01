@@ -449,7 +449,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 75% after scoped multi-file scene expansion.
+  now about 76% after nested composition variables.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes
@@ -482,8 +482,15 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   twice plus a final scene and passed **11/11** checks: equal-local-time reused frames
   matched, red/green transition occurred at 2s, and changing only a scene-relative PNG
   invalidated frame/artifact caches. Evidence is in
-  `docs/results/composition-templates.md`; nested scenes, external scene scripts,
-  variables, class/keyframe scoping and SVG internal URL rewriting remain open.
+  `docs/results/composition-templates.md`; external scene scripts, class/keyframe
+  scoping and SVG internal URL rewriting remain open.
+- Nested composition mounts now carry per-instance variables and inherit parent time
+  windows. A two-level release fixture passed **10/10** checks across root defaults,
+  host overrides, repeated outer scenes, inherited nested values, CSS var(), text/src
+  substitution, scoped getVariables(), nested GSAP progress and parent-end clipping.
+  Evidence is in `docs/results/nested-composition-vars.md`. Recursion is bounded at
+  eight with cycle rejection, but depths beyond two are unverified; dynamic variables,
+  external scene scripts, class/keyframe scope and SVG fragment rewriting remain open.
 - Blitz DOM webfonts now load local TTF/OTF, WOFF and WOFF2 and data URLs through the
   same local provider; bundled wuff handles WOFF decompression and CSS descriptors map
   into Parley. TTF, WOFF, WOFF2 and data-URL WOFF2 of one face produced identical Rust
