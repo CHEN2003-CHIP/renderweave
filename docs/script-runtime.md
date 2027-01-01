@@ -147,6 +147,16 @@ to that map file. `fixtures/web/module-package-imports.html` covers exact, prefi
 fallback, top-level await and dynamic package imports, with equal module results, execution
 order and final pixels in Chrome and RenderWeave.
 
+`SVGGeometryElement.getTotalLength()` is available on `path`, `rect`, `circle`, `ellipse`,
+`line`, `polyline` and `polygon`. Path data and curve arc lengths come from the Rust kurbo
+geometry implementation; basic shapes use the same user-unit geometry without applying
+CSS transforms. HTML elements do not expose the SVG-only method.
+
+Generated composition time drivers call GSAP `seek(seconds, false)` for both the root and
+each active scene. This runs `onUpdate` callbacks at every sampled timestamp so text or
+attribute changes authored inside callbacks become part of the rendered frame. A real
+GSAP regression covers root and scene callbacks independently.
+
 This is not yet the HTML parser's exact script lifecycle. Blitz has already built the
 complete DOM before scripts run, so parser-blocking `document.write` ordering, `defer`/
 `async` network scheduling and network module fetching are not modeled. Unmapped bare

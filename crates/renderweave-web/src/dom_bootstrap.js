@@ -362,6 +362,14 @@ class __RWElement extends __RWNode {
     click() { this.dispatchEvent(new __RWEvent('click', { bubbles: true, cancelable: true })); }
 }
 
+class __RWSVGGeometryElement extends __RWElement {
+    getTotalLength() {
+        const values = __rw_svg_total_length(this.__handle) || [];
+        if (values.length !== 1) throw new Error('getTotalLength is unavailable for this SVG element');
+        return values[0];
+    }
+}
+
 class __RWImageData {
     constructor(dataOrWidth, widthOrHeight, height) {
         if (typeof dataOrWidth === 'number') {
@@ -2885,7 +2893,8 @@ function __rw_node(handle) {
     let node = __rw_node_cache.get(handle);
     if (!node) {
         const tag = type === 1 ? (__rw_tag_name(handle) || '').toLowerCase() : '';
-        node = type === 1 ? (tag === 'canvas' ? new __RWCanvasElement(handle) : tag === 'img' ? new __RWImageElement(handle) : tag === 'video' ? new __RWVideoElement(handle) : tag === 'audio' ? new __RWHTMLAudioElement(handle) : new __RWElement(handle)) : new __RWNode(handle, type);
+        const svgGeometry = tag === 'path' || tag === 'rect' || tag === 'circle' || tag === 'ellipse' || tag === 'line' || tag === 'polyline' || tag === 'polygon';
+        node = type === 1 ? (svgGeometry ? new __RWSVGGeometryElement(handle) : tag === 'canvas' ? new __RWCanvasElement(handle) : tag === 'img' ? new __RWImageElement(handle) : tag === 'video' ? new __RWVideoElement(handle) : tag === 'audio' ? new __RWHTMLAudioElement(handle) : new __RWElement(handle)) : new __RWNode(handle, type);
         __rw_node_cache.set(handle, node);
     }
     return node;
@@ -2983,6 +2992,7 @@ document.body = document.querySelector('body');
 document.scripts = document.querySelectorAll('script');
 document.images = document.querySelectorAll('img');
 globalThis.HTMLCanvasElement = __RWCanvasElement;
+globalThis.SVGGeometryElement = __RWSVGGeometryElement;
 globalThis.HTMLCanvasRenderingContext2D = __RWCanvasRenderingContext2D;
 globalThis.CanvasRenderingContext2D = __RWCanvasRenderingContext2D;
 globalThis.ImageData = __RWImageData;

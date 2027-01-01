@@ -934,6 +934,9 @@ impl ScriptedWebDocument {
             host!("__rw_tag_name", |doc: &mut WebDocument, handle| {
                 doc.tag_name(handle)
             });
+            host!("__rw_svg_total_length", |doc: &mut WebDocument, handle| {
+                doc.svg_total_length(handle).into_iter().collect::<Vec<_>>()
+            });
             host!("__rw_text_content", |doc: &mut WebDocument, handle| {
                 doc.text_content(handle)
             });

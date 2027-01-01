@@ -111,11 +111,11 @@ pub(crate) fn expand(source: &str, base_dir: Option<&Path>) -> Result<String, St
     let runtime = format!(
         "<style>{host_ids}{{position:absolute;left:0;top:0;width:100%;height:100%;display:none;}}</style>\
          <script>(function(){{const mounts={mount_json};const main=window.__timelines&&window.__timelines.main;\
-         globalThis.__rw_set_time=function(seconds){{if(main)main.seek(seconds);\
+         globalThis.__rw_set_time=function(seconds){{if(main)main.seek(seconds,false);\
          for(const mount of mounts){{const host=document.getElementById(mount.host);if(!host)continue;\
          const active=seconds>=mount.start&&seconds<mount.start+mount.duration;host.style.display=active?'block':'none';\
          const timeline=globalThis.__rw_scene_timelines[mount.host];\
-         if(active&&timeline)timeline.seek(Math.max(0,Math.min(mount.duration,seconds-mount.start)));}}}};\
+         if(active&&timeline)timeline.seek(Math.max(0,Math.min(mount.duration,seconds-mount.start)),false);}}}};\
          globalThis.__rw_set_time(0);}})();</script>"
     );
     match output.rfind("</body>") {

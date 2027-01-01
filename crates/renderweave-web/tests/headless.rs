@@ -1765,6 +1765,49 @@ fn package_import_maps_resolve_exact_prefix_scoped_and_dynamic_modules() {
 }
 
 #[test]
+fn svg_geometry_total_length_matches_basic_shape_and_path_geometry() {
+    let html = r#"<!doctype html><html><body>
+      <svg xmlns="http://www.w3.org/2000/svg">
+        <path id="line" d="M0 0 L30 40"></path>
+        <path id="curve" d="M0 0 C0 10 10 10 10 0"></path>
+        <path id="invalid" d="not a path"></path>
+        <line id="segment" x1="1" y1="2" x2="4" y2="6"></line>
+        <polyline id="open" points="0,0 3,4 3,8"></polyline>
+        <polygon id="closed" points="0 0 3 0 3 4"></polygon>
+        <circle id="circle" r="2"></circle>
+        <ellipse id="ellipse" rx="3" ry="2"></ellipse>
+        <rect id="rectangle" width="10" height="5"></rect>
+        <rect id="rounded" width="10" height="5" rx="2" ry="2"></rect>
+      </svg><div id="html"></div>
+    </body></html>"#;
+    let document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 80,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r"const length = id => document.getElementById(id).getTotalLength();
+            const close = (actual, expected, name) => { if (Math.abs(actual - expected) > 0.0001) throw new Error(name + ': ' + actual + ' != ' + expected); };
+            close(length('line'), 50, 'path');
+            if (!(length('curve') > 19 && length('curve') < 21)) throw new Error('curve: ' + length('curve'));
+            close(length('invalid'), 0, 'invalid path');
+            close(length('segment'), 5, 'line');
+            close(length('open'), 9, 'polyline');
+            close(length('closed'), 12, 'polygon');
+            close(length('circle'), 4 * Math.PI, 'circle');
+            close(length('ellipse'), 15.86543959, 'ellipse');
+            close(length('rectangle'), 30, 'rectangle');
+            close(length('rounded'), 14 + 4 * Math.PI, 'rounded rectangle');
+            if (typeof document.getElementById('html').getTotalLength !== 'undefined') throw new Error('HTML element must not expose SVGGeometryElement.getTotalLength');",
+        )
+        .unwrap();
+}
+
+#[test]
 fn import_map_scopes_override_matching_modules_but_not_global_siblings() {
     let fixture =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-scopes.html");

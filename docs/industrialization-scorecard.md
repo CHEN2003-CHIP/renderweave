@@ -27,13 +27,21 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 99%** as of
-2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
-Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (68%), measured
-performance evidence (83%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (54%), and production operations (62%). The large remaining
-denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
-not close that gap.
+The current estimate is **about 75% (credible range 72%–78%)** under the four equally
+weighted dimensions requested for this project: capability coverage 72%, output quality
+68%, measured performance/token benefit 80%, and engineering maturity 78%. The old
+roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
+internal slices with readiness to replace real HyperFrames projects. Later historical
+entries that mention 99% preserve what was reported at that time.
+
+The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
+through nested compositions, SVG length animation and GSAP update callbacks. Its 10-second
+frame is nevertheless only **18.1193 dB PSNR** against HyperFrames 0.10.81, with mean
+absolute channel difference 8.5363 and 8.331% of channels above 16 levels. Author-stylesheet
+SVG presentation properties and pinned fonts remain incomplete. This real external result
+is the reason output quality and broad compatibility scores are below the fixed-fixture
+and infrastructure scores. See the
+[official-project acceptance report](results/hyperframes-nyt-graph-acceptance.md).
 
 ## End-to-end media-rich HyperFrames comparison
 

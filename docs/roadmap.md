@@ -910,22 +910,16 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 
 ## Next engineering gates
 
-1. Scene schema evolution tests, migration policy and published JSON Schema.
-2. Tile-level cache and encoded-GOP reuse that beat empty native recomputation, not only
-   improve cache hit counts.
-3. CSS selectors, classes, variables, percentage layout, gradients, borders and richer
-   transform composition.
-4. Image and video layers with alpha, clipping, audio mixing and audio muxing.
-5. Parallel workers, cancellation, crash-safe resume and bounded cache eviction.
-6. Chromium compatibility backend with pinned fonts/renderer and conformance corpus.
-7. Repeat the initial same-size HyperFrames comparison across larger fixtures and matched
-   visual/codec quality, then add the pinned Chromium backend itself.
-8. Extend the completed media-rich rendering gate to multi-file, long and network-media
-   compositions plus a matched model edit-to-MP4 TCO run; retain both cross-model result
-   sets and the current render-only boundary.
-9. Extend the depth-aware resident GPU path with native stencil, depth attachments for
-   offscreen targets, broader blend/mask states, asynchronous overlap and dedicated VRAM
-   metrics; retain the CPU oracle and bounded visual-difference evidence for every slice.
+1. Apply author-stylesheet SVG presentation properties (`fill`, `stroke`, font and initial
+   opacity) to static and script-created inline SVG, then replace the negative NYT result
+   with a visual gate against HyperFrames.
+2. Pin or explicitly replace remote fonts with deterministic local assets and license
+   records; keep unrestricted network disabled by default.
+3. Run the remaining official HyperFrames registry projects individually, recording the
+   first missing platform capability, migrated project hash, reference frame and quality
+   delta before adding another aggregate pass-rate claim.
+4. Add those external acceptance cases to release gates, then revisit four-dimension
+   completion and the rolling stable-release date from measured pass rates.
 
 ## Quality contract
 

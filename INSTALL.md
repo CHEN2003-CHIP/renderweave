@@ -67,6 +67,11 @@ On Windows use `bin\rweave.exe`; on a missing FFmpeg dependency, pass
 `--ffmpeg C:\path\to\ffmpeg.exe`. The command prints a JSON receipt only after the
 complete output has been published.
 
+Remote assets stay disabled unless `RW_NETWORK_ALLOW` names permitted hosts and
+`RW_ASSET_CACHE_DIR` provides a verified content cache. HTTPS uses operating-system trust
+roots. See the packaged [network policy](docs/network.md); allowing a host does not claim
+arbitrary website compatibility.
+
 The package also includes a dependency-free ES-module/import-map Canvas example:
 
 ```sh

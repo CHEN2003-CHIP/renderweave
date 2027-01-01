@@ -23,7 +23,13 @@ ROOT = Path(__file__).resolve().parent.parent
 PLATFORMS = {"windows", "linux", "macos"}
 ARCHITECTURES = {"x86_64", "aarch64"}
 VERSION = re.compile(r"^v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$")
-DOCUMENTS = ("INSTALL.md", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md")
+DOCUMENTS = (
+    "INSTALL.md",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "docs/network.md",
+)
 
 
 def parse_arguments() -> argparse.Namespace:

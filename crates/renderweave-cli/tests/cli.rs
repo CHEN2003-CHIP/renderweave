@@ -646,6 +646,18 @@ fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
     assert_eq!(report["capabilities"]["rendering"]["canvas_2d"], true);
     assert_eq!(report["capabilities"]["modules"]["scoped_mappings"], true);
     assert_eq!(
+        report["capabilities"]["rendering"]["svg_geometry_total_length"],
+        true
+    );
+    assert_eq!(
+        report["capabilities"]["network"]["allowlisted_https_assets"],
+        true
+    );
+    assert_eq!(
+        report["capabilities"]["network"]["tls_provider"],
+        "native-tls-platform-roots"
+    );
+    assert_eq!(
         report["capabilities"]["modules"]["package_import_maps"],
         true
     );
@@ -658,6 +670,11 @@ fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
         unsupported
             .iter()
             .any(|item| item["id"] == "remote_mapped_bare_modules")
+    );
+    assert!(
+        unsupported
+            .iter()
+            .any(|item| item["id"] == "svg_stylesheet_presentation_properties")
     );
     assert!(!unsupported.iter().any(|item| item["id"] == "package_maps"));
     assert_eq!(report["ffmpeg_available"], false);

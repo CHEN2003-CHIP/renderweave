@@ -111,6 +111,16 @@ impl NetworkConfig {
             return Ok(body);
         }
         let config = ureq::Agent::config_builder()
+            // ureq deliberately does not select native-tls automatically when the
+            // default Rustls provider is absent. Without this explicit provider every
+            // allowlisted HTTPS asset fails before a request is sent, even though the
+            // crate was compiled with native-tls.
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .provider(ureq::tls::TlsProvider::NativeTls)
+                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .build(),
+            )
             .max_redirects(0)
             .timeout_global(Some(Duration::from_secs(NETWORK_TIMEOUT_SECONDS)))
             .build();

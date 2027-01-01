@@ -10,6 +10,7 @@ use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::{BoundingRect, DocumentConfig, NodeId, QualName, ns};
 use blitz_html::HtmlDocument;
 use blitz_traits::shell::{ColorScheme, Viewport};
+use kurbo::{BezPath, Ellipse, ParamCurveArclen, Shape};
 use renderweave_script::ScriptError;
 use thiserror::Error;
 
@@ -1128,6 +1129,105 @@ impl WebDocument {
             })
             .into_iter()
             .collect()
+    }
+
+    pub(crate) fn svg_total_length(&mut self, handle: i64) -> Option<f64> {
+        let tag = self.tag_name(handle);
+        let number = |values: &mut Vec<String>, default: f64| {
+            values
+                .pop()
+                .and_then(|value| value.trim().parse::<f64>().ok())
+                .filter(|value| value.is_finite())
+                .unwrap_or(default)
+        };
+        match tag.as_str() {
+            "path" => {
+                let data = self.attribute(handle, "d").pop().unwrap_or_default();
+                Some(BezPath::from_svg(&data).map_or(0.0, |path| {
+                    path.segments().map(|segment| segment.arclen(1e-6)).sum()
+                }))
+            }
+            "line" => {
+                let mut x1 = self.attribute(handle, "x1");
+                let mut y1 = self.attribute(handle, "y1");
+                let mut x2 = self.attribute(handle, "x2");
+                let mut y2 = self.attribute(handle, "y2");
+                let (x1, y1) = (number(&mut x1, 0.0), number(&mut y1, 0.0));
+                let (x2, y2) = (number(&mut x2, 0.0), number(&mut y2, 0.0));
+                Some((x2 - x1).hypot(y2 - y1))
+            }
+            "circle" => {
+                let mut radius = self.attribute(handle, "r");
+                Some(2.0 * std::f64::consts::PI * number(&mut radius, 0.0).max(0.0))
+            }
+            "ellipse" => {
+                let mut rx = self.attribute(handle, "rx");
+                let mut ry = self.attribute(handle, "ry");
+                let rx = number(&mut rx, 0.0).max(0.0);
+                let ry = number(&mut ry, 0.0).max(0.0);
+                Some(if rx == 0.0 || ry == 0.0 {
+                    0.0
+                } else {
+                    Ellipse::new((0.0, 0.0), (rx, ry), 0.0).perimeter(1e-6)
+                })
+            }
+            "rect" => {
+                let mut width = self.attribute(handle, "width");
+                let mut height = self.attribute(handle, "height");
+                let width = number(&mut width, 0.0).max(0.0);
+                let height = number(&mut height, 0.0).max(0.0);
+                if width == 0.0 || height == 0.0 {
+                    return Some(0.0);
+                }
+                let horizontal_radius = self.attribute(handle, "rx").pop();
+                let vertical_radius = self.attribute(handle, "ry").pop();
+                let parse = |raw: Option<String>| {
+                    raw.and_then(|value| value.trim().parse::<f64>().ok())
+                        .filter(|value| value.is_finite() && *value >= 0.0)
+                };
+                let (rx, ry) = match (parse(horizontal_radius), parse(vertical_radius)) {
+                    (Some(rx), Some(ry)) => (rx.min(width / 2.0), ry.min(height / 2.0)),
+                    (Some(rx), None) => {
+                        let radius = rx.min(width / 2.0).min(height / 2.0);
+                        (radius, radius)
+                    }
+                    (None, Some(ry)) => {
+                        let radius = ry.min(width / 2.0).min(height / 2.0);
+                        (radius, radius)
+                    }
+                    (None, None) => (0.0, 0.0),
+                };
+                Some(
+                    2.0 * (width - 2.0 * rx)
+                        + 2.0 * (height - 2.0 * ry)
+                        + if rx == 0.0 || ry == 0.0 {
+                            0.0
+                        } else {
+                            Ellipse::new((0.0, 0.0), (rx, ry), 0.0).perimeter(1e-6)
+                        },
+                )
+            }
+            "polyline" | "polygon" => {
+                let raw = self.attribute(handle, "points").pop().unwrap_or_default();
+                let points = raw
+                    .split(|character: char| character.is_ascii_whitespace() || character == ',')
+                    .filter(|value| !value.is_empty())
+                    .filter_map(|value| value.parse::<f64>().ok())
+                    .collect::<Vec<_>>();
+                let mut length = 0.0;
+                for pair in points.chunks_exact(2).collect::<Vec<_>>().windows(2) {
+                    length += (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
+                }
+                if tag == "polygon" && points.len() >= 6 {
+                    let first = (points[0], points[1]);
+                    let last_index = (points.len() / 2 - 1) * 2;
+                    length +=
+                        (first.0 - points[last_index]).hypot(first.1 - points[last_index + 1]);
+                }
+                Some(length)
+            }
+            _ => None,
+        }
     }
 
     pub(crate) fn set_attribute(&mut self, handle: i64, name: &str, value: &str) -> bool {

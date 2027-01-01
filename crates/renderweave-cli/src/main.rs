@@ -283,10 +283,22 @@ fn run(cli: Cli) -> Result<(), String> {
                         "webgl": true,
                         "glsl": true,
                         "deterministic_frame_sampling": true,
+                        "svg_geometry_total_length": true,
                     },
                     "media": {
                         "offline_web_audio": true,
                         "offline_video_layers": true,
+                    },
+                    "network": {
+                        "disabled_by_default": true,
+                        "allowlisted_https_assets": true,
+                        "pinned_asset_cache": true,
+                        "tls_provider": "native-tls-platform-roots",
+                        "configuration": [
+                            "RW_NETWORK_ALLOW",
+                            "RW_ASSET_CACHE_DIR",
+                            "RW_NETWORK_REFRESH",
+                        ],
                     },
                     "modules": {
                         "relative_es_modules": true,
@@ -310,6 +322,10 @@ fn run(cli: Cli) -> Result<(), String> {
                     {
                         "id": "remote_mapped_bare_modules",
                         "reason": "remote module graphs do not resolve mapped bare specifiers",
+                    },
+                    {
+                        "id": "svg_stylesheet_presentation_properties",
+                        "reason": "inline SVG presentation properties supplied only by author stylesheets are not applied",
                     },
                 ],
                 "ffmpeg_available": available,

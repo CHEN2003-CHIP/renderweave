@@ -1,0 +1,114 @@
+{
+  "schema": "renderweave.hyperframes-nyt-graph-acceptance.v1",
+  "generated_at": "2027-01-01T17:16:30Z",
+  "upstream": {
+    "repository": "https://github.com/heygen-com/hyperframes",
+    "commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
+    "path": "registry/examples/nyt-graph",
+    "files_sha256": {
+      "compositions/nyt-chart.html": "78bf20863d4c162cde6d95277ba9c5bd054e1d91e2e1778bb731f02b30960ec0",
+      "index.html": "7dbef284e58bb2f0db8050eb1d088f4ed1462f857985bd9c5f0de0d41fb34e1d"
+    }
+  },
+  "migration": {
+    "changes": [
+      "pinned GSAP URL replaced by vendored gsap@3.14.2 file"
+    ],
+    "gsap_sha256": "c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280",
+    "network_disabled": true,
+    "remote_font_stylesheets": "left unchanged and skipped without network"
+  },
+  "renderweave": {
+    "binary_sha256": "74becb51cd5375f919aa81dd52671606fa693514a3661dc04e05089f005344d4",
+    "renders": [
+      {
+        "time": 0,
+        "receipt": {
+          "bytes": 53706,
+          "elapsed_ms": 994,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\nyt-graph\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\nyt-graph\\renderweave-time0.png",
+          "pixel_hash_fnv64": "c0983af55e602498",
+          "time": 0.0,
+          "width": 1920
+        },
+        "external_wall_ms": 1154.8638,
+        "image_sha256": "0d937a3db96d085f31cb7e0077d250d745f4c96ace93a0663524ed3bc2f55e91"
+      },
+      {
+        "time": 5,
+        "receipt": {
+          "bytes": 85042,
+          "elapsed_ms": 1229,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\nyt-graph\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\nyt-graph\\renderweave-time5.png",
+          "pixel_hash_fnv64": "78017e1e02bef405",
+          "time": 5.0,
+          "width": 1920
+        },
+        "external_wall_ms": 1382.5265,
+        "image_sha256": "a9e43ce7a74d13d019f4cf31950a4420f4a443c1ed1dd942e1943fc0bbb3238e"
+      },
+      {
+        "time": 10,
+        "receipt": {
+          "bytes": 97265,
+          "elapsed_ms": 1405,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\nyt-graph\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\nyt-graph\\renderweave-time10.png",
+          "pixel_hash_fnv64": "f61bec4d1cbd818a",
+          "time": 10.0,
+          "width": 1920
+        },
+        "external_wall_ms": 1547.3444000000004,
+        "image_sha256": "a6eb1d1baa97a1c7d9b57a85c2cda0d165dbbe590c6887e66d1f479b787d3197"
+      }
+    ]
+  },
+  "hyperframes_reference": {
+    "version": "0.10.81",
+    "image": "frame_000003.png",
+    "image_sha256": "e10c416051c8f4ad9873adc4186c76042aacbb6574ce4b8842461b99c4bc77e0",
+    "command": "node hyperframes/bin/hyperframes.mjs render --format png-sequence --start 9.9 --end 10 --fps 30 --workers 1 --no-browser-gpu --no-wait --output <dir> <migrated-project>"
+  },
+  "time10_comparison": {
+    "mean_absolute_channel_difference": 8.53630658436214,
+    "maximum_channel_difference": 250,
+    "rgb_psnr_db": 18.119308360274506,
+    "fraction_channels_over_16_levels": 0.08330922067901235,
+    "rust_bar_pixel_rgb": [
+      0,
+      0,
+      0
+    ],
+    "hyperframes_bar_pixel_rgb": [
+      92,
+      92,
+      92
+    ],
+    "rust_background_rgb": [
+      250,
+      249,
+      246
+    ],
+    "hyperframes_background_rgb": [
+      250,
+      249,
+      246
+    ]
+  },
+  "verified": [
+    "official nested composition expands and executes",
+    "SVG path getTotalLength enables the official stroke animation",
+    "root and scene GSAP callbacks update numeric labels",
+    "0s, 5s and 10s produce distinct deterministic frames"
+  ],
+  "open_gaps": [
+    "SVG presentation properties supplied only by author stylesheets are not applied",
+    "Google font stylesheets were not pinned in this offline run",
+    "time-10 visual parity with HyperFrames is not reached"
+  ]
+}

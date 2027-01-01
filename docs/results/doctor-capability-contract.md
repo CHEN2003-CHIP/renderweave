@@ -7,6 +7,13 @@
 > The observations below are preserved for the shipped binary and are not rewritten as if
 > the later change had been present in RC12.
 
+> Current source extension: doctor now also reports `capabilities.network`
+> (`disabled_by_default`, allowlisted HTTPS assets, pinned cache, `native-tls-platform-roots`
+> and the three configuration variables) and
+> `capabilities.rendering.svg_geometry_total_length=true`. It names
+> `svg_stylesheet_presentation_properties` as a real unsupported boundary discovered by
+> the [official NYT project acceptance](hyperframes-nyt-graph-acceptance.md).
+
 Date: 2027-01-01. Scope: source branch `feat/highres-chrome-conformance`, after
 `v0.1.0-rc.11`; this report is not a claim that RC11 contains the change.
 

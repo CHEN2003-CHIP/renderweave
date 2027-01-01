@@ -63,3 +63,66 @@ fn real_gsap_reads_computed_transform_and_moves_real_blitz_geometry() {
     assert_ne!(start, middle);
     assert_ne!(middle, end);
 }
+
+#[test]
+#[ignore = "set RW_GSAP_PATH to the SHA-256-verified gsap.min.js 3.15.0"]
+fn composition_time_driver_runs_root_and_scene_update_callbacks() {
+    let path = env::var("RW_GSAP_PATH").expect("RW_GSAP_PATH must point to gsap.min.js 3.15.0");
+    let gsap = fs::read_to_string(path).expect("failed to read the pinned GSAP build");
+    let root = env::temp_dir().join(format!("renderweave-gsap-callbacks-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("gsap.min.js"), gsap).unwrap();
+    fs::write(
+        root.join("scene.html"),
+        r#"<template><div data-composition-id="scene" data-duration="1">
+          <span data-scene-value>0.00</span>
+          <script>
+            (() => {
+              const output = document.querySelector('[data-scene-value]');
+              const timeline = gsap.timeline({ paused: true });
+              const value = { progress: 0 };
+              timeline.to(value, { progress: 1, duration: 1, ease: 'none', onUpdate() {
+                output.textContent = value.progress.toFixed(2);
+              } });
+              window.__timelines['scene'] = timeline;
+            })();
+          </script>
+        </div></template>"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("index.html"),
+        r#"<!doctype html><html><head><script src="gsap.min.js"></script></head><body>
+          <div id="main-value">0.00</div>
+          <div id="scene-host" data-composition-id="main" data-start="0" data-duration="1"
+               data-composition-src="scene.html"></div>
+          <script>
+            const main = gsap.timeline({ paused: true });
+            const value = { progress: 0 };
+            main.to(value, { progress: 1, duration: 1, ease: 'none', onUpdate() {
+              document.getElementById('main-value').textContent = value.progress.toFixed(2);
+            } });
+            window.__timelines = { main };
+          </script>
+        </body></html>"#,
+    )
+    .unwrap();
+    let mut document = ScriptedWebDocument::from_file(
+        root.join("index.html"),
+        WebRenderOptions {
+            width: 160,
+            height: 80,
+        },
+    )
+    .unwrap();
+    let _ = document.sample_at_time(0.5).unwrap();
+    document
+        .execute(
+            r"if (document.getElementById('main-value').textContent !== '0.50') throw new Error('root callback did not run: ' + document.getElementById('main-value').textContent);
+               const scene = document.querySelector('[data-scene-value]');
+                if (!scene || scene.textContent !== '0.50') throw new Error('scene callback did not run: ' + (scene && scene.textContent));",
+        )
+        .unwrap();
+    drop(document);
+    let _ = fs::remove_dir_all(root);
+}
