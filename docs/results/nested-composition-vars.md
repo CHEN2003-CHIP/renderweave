@@ -52,10 +52,10 @@ performance claim.
 Recursion is bounded at eight levels and cycles are rejected, but this probe verifies
 two levels only. Supported variables are scalar text/number/bool values for text/src/CSS
 substitution; arrays, objects, dynamic DOM updates and cross-scene mutation are not
-implemented. External scripts inside a scene remain rejected because contents cannot be
-scoped safely. Class-selector and keyframe-name scoping, SVG internal fragment URL
-rewriting, arbitrary getElementById/querySelector analysis and multi-root timeline
-namespaces remain open.
+implemented. The later [class/keyframe/external script report](scene-scope-external.md)
+adds scoped local classic scripts and class/keyframe names. External scene modules,
+SVG internal fragment URL rewriting, arbitrary getElementById/querySelector analysis
+and multi-root timeline namespaces remain open.
 
 The preceding root-to-scene composition, remote script and Web Audio media-source
 probes pass unchanged. No language-model call or token claim is added. Raw pixels,

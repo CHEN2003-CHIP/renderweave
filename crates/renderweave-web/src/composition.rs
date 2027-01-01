@@ -166,6 +166,7 @@ fn expand_scene(
     stack.push(canonical);
     let content = fs::read_to_string(&path)
         .map_err(|error| format!("cannot read composition scene {}: {error}", path.display()))?;
+    let scene_directory = path.parent().unwrap_or(base);
     let template = Regex::new(r"(?is)<template\b[^>]*>(.*?)</template>")
         .map_err(|error| format!("template pattern failed: {error}"))?;
     let fragment = template
@@ -184,11 +185,27 @@ fn expand_scene(
     let fragment = rewrite_markup_assets(fragment, &asset_prefix);
     let fragment = apply_variables(&fragment, &values);
     let ids = collect_ids(&fragment);
+    let classes = collect_classes(&fragment);
+    let keyframes = collect_keyframes(&fragment);
     let prefix = format!("__rw_{index}_{}", sanitize_identifier(host));
     let mut mapping = BTreeMap::new();
     for id in ids {
         mapping.insert(id.clone(), format!("{prefix}_{}", sanitize_identifier(&id)));
     }
+    let class_mapping = classes
+        .into_iter()
+        .map(|class| {
+            let scoped = format!("{prefix}_c_{}", sanitize_identifier(&class));
+            (class, scoped)
+        })
+        .collect::<BTreeMap<_, _>>();
+    let keyframe_mapping = keyframes
+        .into_iter()
+        .map(|name| {
+            let scoped = format!("{prefix}_kf_{}", sanitize_identifier(&name));
+            (name, scoped)
+        })
+        .collect::<BTreeMap<_, _>>();
     let mut output = fragment;
     let style = Regex::new(r"(?is)(<style\b[^>]*>)(.*?)(</style>)")
         .map_err(|error| format!("style pattern failed: {error}"))?;
@@ -199,9 +216,15 @@ fn expand_scene(
             let close = captures.get(3).map_or("", |capture| capture.as_str());
             format!(
                 "{open}{}{close}",
-                rewrite_selector_ids(
-                    &apply_css_variables(&rewrite_css_assets(css, &asset_prefix), &values),
-                    &mapping,
+                rewrite_css_keyframes(
+                    &rewrite_selector_classes(
+                        &rewrite_selector_ids(
+                            &apply_css_variables(&rewrite_css_assets(css, &asset_prefix), &values,),
+                            &mapping,
+                        ),
+                        &class_mapping,
+                    ),
+                    &keyframe_mapping,
                 )
             )
         })
@@ -212,16 +235,44 @@ fn expand_scene(
     output = script
         .replace_all(&output, |captures: &Captures<'_>| {
             let attributes = captures.get(1).map_or("", |capture| capture.as_str());
-            if attribute(attributes, "src").is_some() {
-                script_error = Some(format!(
-                    "external scripts inside composition scene {scene_source} are not supported"
-                ));
-                return captures
-                    .get(0)
-                    .map_or("", |capture| capture.as_str())
-                    .to_owned();
-            }
-            let code = captures.get(2).map_or("", |capture| capture.as_str());
+            let external_code = if let Some(source) = attribute(attributes, "src") {
+                let lower = source.to_ascii_lowercase();
+                if lower.starts_with("http://")
+                    || lower.starts_with("https://")
+                    || lower.starts_with("//")
+                    || lower.starts_with("data:")
+                {
+                    script_error = Some(format!(
+                        "scene external script must be local and classic: {source}"
+                    ));
+                    return captures.get(0).map_or("", |capture| capture.as_str()).to_owned();
+                } else if attribute(attributes, "type").is_some_and(|kind| {
+                    !kind.eq_ignore_ascii_case("text/javascript")
+                        && !kind.eq_ignore_ascii_case("application/javascript")
+                }) {
+                    script_error = Some(format!(
+                        "scene external script type is unsupported: {source}"
+                    ));
+                    return captures.get(0).map_or("", |capture| capture.as_str()).to_owned();
+                }
+                match fs::read_to_string(scene_directory.join(&source)) {
+                    Ok(source) => Some(source),
+                    Err(error) => {
+                        script_error = Some(format!(
+                            "cannot read scene external script {source}: {error}"
+                        ));
+                        return captures
+                            .get(0)
+                            .map_or("", |capture| capture.as_str())
+                            .to_owned();
+                    }
+                }
+            } else {
+                None
+            };
+            let code = external_code
+                .as_deref()
+                .unwrap_or_else(|| captures.get(2).map_or("", |capture| capture.as_str()));
             let timeline = Regex::new(r#"window\.__timelines\s*\[\s*["'][^"']+["']\s*\]\s*="#)
                 .expect("constant timeline assignment pattern");
             let scoped = timeline
@@ -234,9 +285,10 @@ fn expand_scene(
                 )
                 .into_owned();
             let scoped = rewrite_selector_ids(&scoped, &mapping);
+            let scoped = rewrite_selector_classes(&scoped, &class_mapping);
             let variables = serde_json::to_string(&values).unwrap_or_else(|_| "{}".to_owned());
             format!(
-                "<script{attributes}>(function(){{const __rw_variables={variables};const __rw_previous=globalThis.__hyperframes;\
+                "<script>(function(){{const __rw_variables={variables};const __rw_previous=globalThis.__hyperframes;\
                  globalThis.__hyperframes={{getVariables:()=>__rw_variables}};try{{{scoped}\n}}\
                  finally{{if(__rw_previous===undefined)delete globalThis.__hyperframes;else globalThis.__hyperframes=__rw_previous;}}}})();</script>"
             )
@@ -245,10 +297,10 @@ fn expand_scene(
     if let Some(error) = script_error {
         return Err(error);
     }
-    let output = rewrite_markup_ids(&output, &mapping);
+    let output = rewrite_markup_classes(&rewrite_markup_ids(&output, &mapping), &class_mapping);
     let output = expand_nested_hosts(
         &output,
-        path.parent().unwrap_or(base),
+        scene_directory,
         relative_scene,
         absolute_start,
         parent_duration,
@@ -527,6 +579,39 @@ fn collect_ids(fragment: &str) -> Vec<String> {
     ids
 }
 
+fn collect_classes(fragment: &str) -> Vec<String> {
+    let pattern =
+        Regex::new(r#"(?is)\bclass\s*=\s*["']([^"']+)["']"#).expect("class attribute pattern");
+    let mut classes = Vec::new();
+    for captures in pattern.captures_iter(fragment) {
+        let Some(value) = captures.get(1) else {
+            continue;
+        };
+        for class in value.as_str().split_ascii_whitespace() {
+            if class.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '_' | '-')
+            }) {
+                classes.push(class.to_owned());
+            }
+        }
+    }
+    classes.sort();
+    classes.dedup();
+    classes
+}
+
+fn collect_keyframes(fragment: &str) -> Vec<String> {
+    let pattern = Regex::new(r"(?is)@(?:-webkit-)?keyframes\s+([A-Za-z_][A-Za-z0-9_-]*)")
+        .expect("keyframes declaration pattern");
+    let mut names = pattern
+        .captures_iter(fragment)
+        .filter_map(|captures| captures.get(1).map(|capture| capture.as_str().to_owned()))
+        .collect::<Vec<_>>();
+    names.sort();
+    names.dedup();
+    names
+}
+
 fn rewrite_markup_ids(source: &str, mapping: &BTreeMap<String, String>) -> String {
     let pattern = Regex::new(r#"(?is)(\bid\s*=\s*)(["'])([A-Za-z_][A-Za-z0-9_-]*)(["'])"#)
         .expect("markup id pattern");
@@ -562,6 +647,91 @@ fn rewrite_selector_ids(source: &str, mapping: &BTreeMap<String, String>) -> Str
         .into_owned()
 }
 
+fn rewrite_markup_classes(source: &str, mapping: &BTreeMap<String, String>) -> String {
+    if mapping.is_empty() {
+        return source.to_owned();
+    }
+    let pattern =
+        Regex::new(r#"(?is)(\bclass\s*=\s*)(["'])([^"']*)(["'])"#).expect("class rewrite pattern");
+    pattern
+        .replace_all(source, |captures: &Captures<'_>| {
+            let classes = captures
+                .get(3)
+                .map_or("", |capture| capture.as_str())
+                .split_ascii_whitespace()
+                .map(|class| mapping.get(class).map_or(class, String::as_str))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!(
+                "{}{}{}{}",
+                captures.get(1).map_or("", |capture| capture.as_str()),
+                captures.get(2).map_or("\"", |capture| capture.as_str()),
+                classes,
+                captures.get(4).map_or("\"", |capture| capture.as_str())
+            )
+        })
+        .into_owned()
+}
+
+fn rewrite_selector_classes(source: &str, mapping: &BTreeMap<String, String>) -> String {
+    if mapping.is_empty() {
+        return source.to_owned();
+    }
+    let pattern = Regex::new(r"\.([A-Za-z_][A-Za-z0-9_-]*)").expect("class selector pattern");
+    pattern
+        .replace_all(source, |captures: &Captures<'_>| {
+            let class = captures.get(1).map_or("", |capture| capture.as_str());
+            mapping.get(class).map_or_else(
+                || {
+                    captures
+                        .get(0)
+                        .map_or("", |capture| capture.as_str())
+                        .to_owned()
+                },
+                |replacement| format!(".{replacement}"),
+            )
+        })
+        .into_owned()
+}
+
+fn rewrite_css_keyframes(css: &str, mapping: &BTreeMap<String, String>) -> String {
+    if mapping.is_empty() {
+        return css.to_owned();
+    }
+    let declaration = Regex::new(r"(?is)(@(?:-webkit-)?keyframes\s+)([A-Za-z_][A-Za-z0-9_-]*)")
+        .expect("keyframes declaration rewrite pattern");
+    let css = declaration
+        .replace_all(css, |captures: &Captures<'_>| {
+            let name = captures.get(2).map_or("", |capture| capture.as_str());
+            format!(
+                "{}{}",
+                captures.get(1).map_or("", |capture| capture.as_str()),
+                mapping.get(name).map_or(name, String::as_str)
+            )
+        })
+        .into_owned();
+    let animation = Regex::new(r"(?is)(animation(?:-name)?\s*:\s*)([^;{}]+)")
+        .expect("animation property rewrite pattern");
+    animation
+        .replace_all(&css, |captures: &Captures<'_>| {
+            let mut value = captures
+                .get(2)
+                .map_or("", |capture| capture.as_str())
+                .to_owned();
+            for (original, replacement) in mapping {
+                let token = Regex::new(&format!(r"\b{}\b", regex::escape(original)))
+                    .expect("escaped keyframe token regex");
+                value = token.replace_all(&value, replacement).into_owned();
+            }
+            format!(
+                "{}{}",
+                captures.get(1).map_or("", |capture| capture.as_str()),
+                value
+            )
+        })
+        .into_owned()
+}
+
 fn rewrite_markup_assets(fragment: &str, prefix: &str) -> String {
     if prefix.is_empty() {
         return fragment.to_owned();
@@ -571,11 +741,20 @@ fn rewrite_markup_assets(fragment: &str, prefix: &str) -> String {
     pattern
         .replace_all(fragment, |captures: &Captures<'_>| {
             let whole = captures.get(0).map_or("", |capture| capture.as_str());
-            let preceding = &fragment[..captures.get(0).map_or(0, |capture| capture.start())];
+            let start = captures.get(0).map_or(0, |capture| capture.start());
+            let preceding = &fragment[..start];
             if preceding.ends_with("data-composition-") || preceding.ends_with("data-var-") {
                 return whole.to_owned();
             }
             let name = captures.get(1).map_or("", |capture| capture.as_str());
+            let tag_start = preceding.rfind('<').unwrap_or(0);
+            if name.eq_ignore_ascii_case("src")
+                && preceding[tag_start..]
+                    .to_ascii_lowercase()
+                    .starts_with("<script")
+            {
+                return whole.to_owned();
+            }
             let quote = captures.get(2).map_or("\"", |capture| capture.as_str());
             let value = captures.get(3).map_or("", |capture| capture.as_str());
             let tail = captures.get(4).map_or("\"", |capture| capture.as_str());

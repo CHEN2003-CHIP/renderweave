@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 76%** as of
+The management estimate toward the full stated objective is **about 77%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (47%), and production operations (51%). The large remaining
+general browser breadth (48%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -398,6 +398,14 @@ local GSAP luminance advanced. All 10/10 checks and repeat hash passed. Two leve
 verified; recursion is bounded at eight with cycle rejection. External scene scripts,
 dynamic variables, class/keyframe scope and SVG fragment rewriting remain open. See
 [nested compositions](results/nested-composition-vars.md).
+
+Instance scoping now covers class selectors and CSS keyframe names, and local classic
+external scene scripts are inlined and isolated per mount. A release fixture deliberately
+reused .mover/slide and action.js across instances with opposing motion/variables.
+Decoded positions were green x20->36, magenta x120->104, and independent red/blue action
+boxes x30->70. All 11/11 checks passed. External scene modules, remote scene scripts,
+async/defer ordering, source maps and dynamic class-name construction remain open. See
+[scene scope and external scripts](results/scene-scope-external.md).
 
 Blitz DOM `@font-face` now consumes TTF/OTF, WOFF and WOFF2 from the same local
 provider; enabling `wuff` adds WOFF1/WOFF2 decompression before Parley registration. TTF,

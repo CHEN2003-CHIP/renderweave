@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、显式网络资产、远程脚本固定及嵌套多文件场景变量后，管理完成度估计达到约 **76%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域与场景外部脚本后，管理完成度估计达到约 **77%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -862,6 +862,14 @@ outer scenes, distinct colors/base images/text, inherited nested values and exac
 parent clipping. Recursion is bounded at eight with cycle rejection; depths beyond two,
 dynamic variables, class/keyframe scope and nested external scripts remain open. See
 [nested compositions](docs/results/nested-composition-vars.md).
+Scene instance isolation now rewrites .class selectors in CSS/scripts and
+@keyframes/animation names. Local classic external scene scripts are resolved relative
+to the scene file, inlined into isolated per-mount functions and receive selector,
+timeline and variable scope. A release 4-second conflict fixture passed **11/11** checks:
+two same-named keyframe/class instances moved in opposite directions and two instances
+of action.js moved red/blue boxes independently from x30 to x70. External scene modules,
+remote scene scripts, async/defer ordering, source maps and dynamic class construction
+remain open; see [scene scope](docs/results/scene-scope-external.md).
 Frame and completed-video cache keys recursively hash inline CSS `url()`/`@import`,
 linked stylesheets and local background/webfont assets with cycle protection. A release
 probe reused a warm MP4 for unchanged CSS, then invalidated both frame and artifact

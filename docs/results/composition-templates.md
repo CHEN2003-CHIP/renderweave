@@ -66,10 +66,10 @@ short timings validate the cache/scope path, not a general performance multiplie
 
 This is not arbitrary HyperFrames runtime execution. The later
 [nested/variables report](nested-composition-vars.md) adds bounded two-level nesting and
-text/src/CSS variable binding; deeper nesting is unprobed. External scripts inside a
-scene template are rejected because their contents cannot be scoped safely.
-Class-selector scoping, CSS keyframe
-names, SVG internal URL rewriting, external scene stylesheets, source maps, scene-level
+text/src/CSS variable binding; deeper nesting is unprobed. The later
+[scope/external scripts report](scene-scope-external.md) adds local classic scripts,
+class selectors and keyframe names. External scene modules/stylesheets, SVG internal
+URL rewriting, source maps, scene-level
 remote media, arbitrary getElementById/querySelector code analysis and multiple root
 timeline namespaces are not implemented. ID anchoring is the supported scoping
 mechanism; authors should keep scene IDs unique within each file.
