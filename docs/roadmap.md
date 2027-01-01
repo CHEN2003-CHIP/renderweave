@@ -404,8 +404,20 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   550Hz; excluded residuals were at most 0.000015. Exact PCM tests cover invalid ports,
   filtered disconnect, stereo-to-mono merger input, mono-to-5.1 center upmix, six-channel
   Gain/Delay preservation and downmix matrices; one/two-worker SHA-256 matched. Evidence
-  is in `docs/results/webaudio-channel-routing.md`; 7–32 channels, configurable channel
-  layout properties and multichannel Delay memory budgets remain open.
+  is in `docs/results/webaudio-channel-routing.md`; that slice left configurable channel
+  layout properties open.
+- AudioNode channelCount, channelCountMode and channelInterpretation are now Rust graph
+  state. Gain, Delay and Biquad implement max, clamped-max and explicit channel counts
+  with speaker/discrete mixing; StereoPanner uses the same state for mono/stereo branch
+  selection, and Merger/Destination interpretation changes real channel conversion.
+  Node-specific constraints surface as InvalidStateError in JavaScript. A release
+  160x90/23-frame fixture passed **16/16** checks: max/count1 preserved independent left
+  660Hz at 0.399973 and right 1320Hz at 0.199982; clamped-max produced 0.2/0.1 mono halves
+  on both sides; explicit/discrete selected left 0.4 on both sides with 1320Hz excluded
+  to 2.1e-7. Exact PCM cases cover all defaults, constraints, Gain modes, StereoPanner,
+  Merger and Destination interpretation; single/two-worker hashes matched. Evidence is
+  in `docs/results/webaudio-node-layout.md`; counts 7–32, configurable Destination count
+  and multichannel Delay memory budgeting remain open.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
@@ -484,7 +496,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 82% after verified multichannel splitter/merger routing.
+  now about 83% after verified AudioNode layout configuration.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

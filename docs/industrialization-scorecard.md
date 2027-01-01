@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 82%** as of
+The management estimate toward the full stated objective is **about 83%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -335,7 +335,22 @@ inputs, mono-to-5.1 center upmix, six-channel Gain/Delay preservation and all st
 downmix matrices. Single/two-worker hashes matched. See
 [channel routing](results/webaudio-channel-routing.md). This moves the management
 planning estimate from about 81% to **about 82%**, without a new speed or token claim.
-Counts above six, configurable channel-layout properties and multi-channel delay memory
+That stage left configurable channel-layout properties open.
+
+AudioNode channelCount, channelCountMode and channelInterpretation are now Rust graph
+state. Gain, Delay and Biquad implement `max`, `clamped-max` and `explicit` count
+calculation with speaker or discrete per-connection mixing; StereoPanner uses the
+configuration to select its mono/stereo branch, and Merger/Destination interpretations
+feed real mixing. Splitter, Merger, StereoPanner and Destination constraints are
+enforced through InvalidStateError in QuickJS. A release 160x90/23-frame fixture passed
+**16/16** checks: max/count1 preserved the independent 0.4 left 660Hz and 0.2 right
+1320Hz tones; clamped-max produced the expected 0.2 and 0.1 mono halves on both sides;
+explicit/discrete selected left at 0.4 on both sides while excluding 1320Hz to about
+2.1e-7. Exact PCM cases cover defaults, constraints, all Gain modes, StereoPanner
+layout-driven branch changes, Merger and Destination interpretation. Single/two-worker
+hashes matched. See [node layout](results/webaudio-node-layout.md). This moves the
+management planning estimate from about 82% to **about 83%**, without a new speed or
+token claim. Counts 7–32, configurable Destination count and multichannel Delay memory
 budgeting remain open.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust

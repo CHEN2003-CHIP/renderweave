@@ -255,6 +255,80 @@ impl ScriptedWebDocument {
             )?;
             let audio_state = Rc::clone(&webaudio);
             globals.set(
+                "__rw_webaudio_channel_count",
+                Function::new(context.clone(), move |id: i64| -> i64 {
+                    if id < 0 {
+                        return 0;
+                    }
+                    i64::from(audio_state.borrow().channel_count(id.cast_unsigned()))
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_channel_count_set",
+                Function::new(context.clone(), move |id: i64, count: i64| -> bool {
+                    if id < 0 {
+                        return false;
+                    }
+                    let Ok(count) = u8::try_from(count) else {
+                        return false;
+                    };
+                    audio_state
+                        .borrow_mut()
+                        .set_channel_count(id.cast_unsigned(), count)
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_channel_count_mode",
+                Function::new(context.clone(), move |id: i64| -> String {
+                    if id < 0 {
+                        return String::new();
+                    }
+                    audio_state
+                        .borrow()
+                        .channel_count_mode(id.cast_unsigned())
+                        .to_owned()
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_channel_count_mode_set",
+                Function::new(context.clone(), move |id: i64, mode: String| -> bool {
+                    id >= 0
+                        && audio_state
+                            .borrow_mut()
+                            .set_channel_count_mode(id.cast_unsigned(), &mode)
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_channel_interpretation",
+                Function::new(context.clone(), move |id: i64| -> String {
+                    if id < 0 {
+                        return String::new();
+                    }
+                    audio_state
+                        .borrow()
+                        .channel_interpretation(id.cast_unsigned())
+                        .to_owned()
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_channel_interpretation_set",
+                Function::new(
+                    context.clone(),
+                    move |id: i64, interpretation: String| -> bool {
+                        id >= 0
+                            && audio_state
+                                .borrow_mut()
+                                .set_channel_interpretation(id.cast_unsigned(), &interpretation)
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
                 "__rw_webaudio_param_value",
                 Function::new(context.clone(), move |id: i64, which: u8| -> f64 {
                     if id < 0 {

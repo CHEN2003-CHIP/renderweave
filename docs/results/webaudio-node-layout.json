@@ -1,0 +1,97 @@
+{
+  "generated_at": "2027-01-01T05:47:07Z",
+  "schema": "renderweave.webaudio-node-layout-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "2.300000",
+    "nb_frames": "23"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "2.300000",
+    "nb_frames": "109"
+  },
+  "format": {
+    "duration": "2.300000",
+    "size": "32072"
+  },
+  "decoded_sample_frames": 110400,
+  "metrics": {
+    "max_ignores_count1_left_660hz": 0.3999733897004402,
+    "max_ignores_count1_left_1320hz": 3.695302320828647e-07,
+    "max_ignores_count1_right_660hz": 5.577464521529892e-07,
+    "max_ignores_count1_right_1320hz": 0.19998163484858325,
+    "clamped_max_count1_left_660hz": 0.1999788114241589,
+    "clamped_max_count1_left_1320hz": 0.09997982425140771,
+    "clamped_max_count1_right_660hz": 0.19997880489796319,
+    "clamped_max_count1_right_1320hz": 0.09997982701834945,
+    "explicit_count1_discrete_left_660hz": 0.3999684066824346,
+    "explicit_count1_discrete_left_1320hz": 2.1471199326161774e-07,
+    "explicit_count1_discrete_right_660hz": 0.3999684066824346,
+    "explicit_count1_discrete_right_1320hz": 2.1471199326161774e-07
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "max_ignores_count1_left_660hz_present": true,
+    "max_ignores_count1_left_1320hz_excluded": true,
+    "max_ignores_count1_right_660hz_excluded": true,
+    "max_ignores_count1_right_1320hz_present": true,
+    "clamped_max_count1_left_660hz_present": true,
+    "clamped_max_count1_left_1320hz_present": true,
+    "clamped_max_count1_right_660hz_present": true,
+    "clamped_max_count1_right_1320hz_present": true,
+    "explicit_count1_discrete_left_660hz_present": true,
+    "explicit_count1_discrete_left_1320hz_excluded": true,
+    "explicit_count1_discrete_right_660hz_present": true,
+    "explicit_count1_discrete_right_1320hz_excluded": true,
+    "multi_worker_byte_identical": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 32072,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 416,
+    "fps": 10,
+    "frames": 23,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-node-layout\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-node-layout\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 32072,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 233,
+      "fps": 10,
+      "frames": 23,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-node-layout\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-node-layout\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "39ce6e7f194c8f97a003180bf81077bb29411deaa7cd7921b2076fb47125d314",
+    "byte_identical_to_single_worker": true
+  },
+  "external_wall_ms_including_process_start": 519.8870999999999,
+  "boundary": "GainNode channelCount/mode/interpretation combinations rendered to final stereo AAC: max ignores count, clamped-max downmixes stereo to one speaker-interpreted channel, and explicit plus discrete selects that channel without mixing. Unit PCM tests additionally cover StereoPanner, ChannelMerger and AudioDestination interpretation plus node-specific constraints. Channel counts above six and configurable Destination channel count remain unsupported."
+}

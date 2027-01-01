@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **82%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **83%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -802,8 +802,18 @@ surround tones on the expected final stereo sides while excluding LFE 550 Hz; re
 were at most 0.000015. Exact PCM tests cover port validation/disconnect, stereo-to-mono
 merger inputs, mono-to-5.1 center upmix, six-channel preservation through Gain and Delay,
 and standard W3C mono/stereo/quad/5.1 downmixes. Single/two-worker hashes match; counts
-above 6, configurable channel layouts and Worklets remain open. See
+above 6, configurable hardware destination counts and Worklets remain open. See
 [channel routing](docs/results/webaudio-channel-routing.md).
+AudioNode channelCount, channelCountMode and channelInterpretation now live in the Rust
+graph and change actual rendering. A release 160x90/23-frame stereo fixture passed
+**16/16** checks: max with count 1 preserved left 660 Hz at 0.399973 and right 1320 Hz
+at 0.199982; clamped-max downmixed to mono at exactly half amplitudes on both sides;
+explicit plus discrete selected the left input, measuring 660 Hz at 0.399968 on both
+sides with 1320 Hz residual about 2.1e-7. Exact PCM tests cover all defaults and
+node-specific constraints, Gain counting modes, StereoPanner branch selection, Merger
+and Destination interpretation. Single/two-worker hashes match. Counts above 6 and a
+configurable Destination count remain open; see
+[node layout](docs/results/webaudio-node-layout.md).
 AudioContext.createMediaElementSource can now route a real local HTML audio element
 through the Rust graph and remove it from the direct mix. A release 1.7-second fixture
 with a 440 Hz WAV passed 9/9 checks: the 0.1 s graph Delay produced

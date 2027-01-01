@@ -2416,6 +2416,30 @@ class __RWAudioNode {
         this.context = context;
         this.__nodeId = nodeId;
     }
+    get channelCount() { return __rw_webaudio_channel_count(this.__nodeId); }
+    set channelCount(value) {
+        value = Number(value);
+        if (!Number.isInteger(value) || value < 1 || value > 6) throw new TypeError('channelCount must be an integer within 1..6');
+        if (!__rw_webaudio_channel_count_set(this.__nodeId, value)) {
+            const error = new Error('channelCount is constrained for this AudioNode'); error.name = 'InvalidStateError'; throw error;
+        }
+    }
+    get channelCountMode() { return __rw_webaudio_channel_count_mode(this.__nodeId); }
+    set channelCountMode(value) {
+        value = String(value);
+        if (value !== 'max' && value !== 'clamped-max' && value !== 'explicit') throw new TypeError('unsupported channelCountMode');
+        if (!__rw_webaudio_channel_count_mode_set(this.__nodeId, value)) {
+            const error = new Error('channelCountMode is constrained for this AudioNode'); error.name = 'InvalidStateError'; throw error;
+        }
+    }
+    get channelInterpretation() { return __rw_webaudio_channel_interpretation(this.__nodeId); }
+    set channelInterpretation(value) {
+        value = String(value);
+        if (value !== 'speakers' && value !== 'discrete') throw new TypeError('unsupported channelInterpretation');
+        if (!__rw_webaudio_channel_interpretation_set(this.__nodeId, value)) {
+            const error = new Error('channelInterpretation is constrained for this AudioNode'); error.name = 'InvalidStateError'; throw error;
+        }
+    }
     connect(destination, output = 0, input = 0) {
         output = Number(output); input = Number(input);
         if (!Number.isInteger(output) || output < 0 || !Number.isInteger(input) || input < 0) throw new RangeError('Web Audio port index is invalid');

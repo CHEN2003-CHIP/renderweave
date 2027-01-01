@@ -3611,6 +3611,15 @@ fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
         let invalidDisconnectRejected = false;
         try { splitter.disconnect(portGain, 7, 0); } catch (error) { invalidDisconnectRejected = true; }
         if (!invalidDisconnectRejected) throw new Error('out-of-range Web Audio disconnect port was accepted');
+        if (portGain.channelCount !== 2 || portGain.channelCountMode !== 'max' || portGain.channelInterpretation !== 'speakers') throw new Error('AudioNode layout defaults drifted');
+        portGain.channelCount = 1; portGain.channelCountMode = 'explicit'; portGain.channelInterpretation = 'discrete';
+        if (portGain.channelCount !== 1 || portGain.channelCountMode !== 'explicit' || portGain.channelInterpretation !== 'discrete') throw new Error('AudioNode layout setters drifted');
+        let constrainedCountRejected = false;
+        try { splitter.channelCount = 3; } catch (error) { constrainedCountRejected = error.name === 'InvalidStateError'; }
+        if (!constrainedCountRejected) throw new Error('splitter channelCount constraint was not enforced');
+        let constrainedModeRejected = false;
+        try { panner.channelCountMode = 'max'; } catch (error) { constrainedModeRejected = error.name === 'InvalidStateError'; }
+        if (!constrainedModeRejected) throw new Error('panner channelCountMode constraint was not enforced');
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         oscillator.type = 'triangle';

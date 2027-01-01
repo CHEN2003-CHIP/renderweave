@@ -29,6 +29,26 @@ struct IncomingConnection {
     input: u8,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ChannelCountMode {
+    Max,
+    ClampedMax,
+    Explicit,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ChannelInterpretation {
+    Speakers,
+    Discrete,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct NodeLayout {
+    channel_count: u8,
+    mode: ChannelCountMode,
+    interpretation: ChannelInterpretation,
+}
+
 #[derive(Clone, Copy, Debug)]
 enum BiquadType {
     Lowpass,
@@ -234,6 +254,44 @@ enum NodeKind {
 struct Node {
     kind: NodeKind,
     outputs: BTreeSet<Connection>,
+    layout: NodeLayout,
+}
+
+impl Node {
+    fn new(kind: NodeKind) -> Self {
+        let layout = match &kind {
+            NodeKind::Destination => NodeLayout {
+                channel_count: 2,
+                mode: ChannelCountMode::Explicit,
+                interpretation: ChannelInterpretation::Speakers,
+            },
+            NodeKind::StereoPanner { .. } => NodeLayout {
+                channel_count: 2,
+                mode: ChannelCountMode::ClampedMax,
+                interpretation: ChannelInterpretation::Speakers,
+            },
+            NodeKind::ChannelSplitter { outputs } => NodeLayout {
+                channel_count: *outputs,
+                mode: ChannelCountMode::Explicit,
+                interpretation: ChannelInterpretation::Discrete,
+            },
+            NodeKind::ChannelMerger { .. } => NodeLayout {
+                channel_count: 1,
+                mode: ChannelCountMode::Explicit,
+                interpretation: ChannelInterpretation::Speakers,
+            },
+            _ => NodeLayout {
+                channel_count: 2,
+                mode: ChannelCountMode::Max,
+                interpretation: ChannelInterpretation::Speakers,
+            },
+        };
+        Self {
+            kind,
+            outputs: BTreeSet::new(),
+            layout,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -259,13 +317,8 @@ impl WebAudioGraph {
             return false;
         }
         self.next_node = 1;
-        self.nodes.insert(
-            DESTINATION,
-            Node {
-                kind: NodeKind::Destination,
-                outputs: BTreeSet::new(),
-            },
-        );
+        self.nodes
+            .insert(DESTINATION, Node::new(NodeKind::Destination));
         true
     }
 
@@ -313,13 +366,7 @@ impl WebAudioGraph {
         };
         let id = self.next_node;
         self.next_node = self.next_node.checked_add(1)?;
-        self.nodes.insert(
-            id,
-            Node {
-                kind,
-                outputs: BTreeSet::new(),
-            },
-        );
+        self.nodes.insert(id, Node::new(kind));
         Some(id)
     }
 
@@ -334,13 +381,10 @@ impl WebAudioGraph {
         self.next_node = self.next_node.checked_add(1)?;
         self.nodes.insert(
             id,
-            Node {
-                kind: NodeKind::Delay {
-                    delay_time: AudioParam::new(0.0),
-                    max_delay_seconds,
-                },
-                outputs: BTreeSet::new(),
-            },
+            Node::new(NodeKind::Delay {
+                delay_time: AudioParam::new(0.0),
+                max_delay_seconds,
+            }),
         );
         Some(id)
     }
@@ -359,13 +403,8 @@ impl WebAudioGraph {
         }
         let id = self.next_node;
         self.next_node = self.next_node.checked_add(1)?;
-        self.nodes.insert(
-            id,
-            Node {
-                kind: NodeKind::MediaElementSource { element },
-                outputs: BTreeSet::new(),
-            },
-        );
+        self.nodes
+            .insert(id, Node::new(NodeKind::MediaElementSource { element }));
         Some(id)
     }
 
@@ -378,13 +417,8 @@ impl WebAudioGraph {
         }
         let id = self.next_node;
         self.next_node = self.next_node.checked_add(1)?;
-        self.nodes.insert(
-            id,
-            Node {
-                kind: NodeKind::ChannelSplitter { outputs },
-                outputs: BTreeSet::new(),
-            },
-        );
+        self.nodes
+            .insert(id, Node::new(NodeKind::ChannelSplitter { outputs }));
         Some(id)
     }
 
@@ -397,13 +431,8 @@ impl WebAudioGraph {
         }
         let id = self.next_node;
         self.next_node = self.next_node.checked_add(1)?;
-        self.nodes.insert(
-            id,
-            Node {
-                kind: NodeKind::ChannelMerger { inputs },
-                outputs: BTreeSet::new(),
-            },
-        );
+        self.nodes
+            .insert(id, Node::new(NodeKind::ChannelMerger { inputs }));
         Some(id)
     }
 
@@ -415,6 +444,93 @@ impl WebAudioGraph {
                 _ => None,
             })
             .collect()
+    }
+
+    pub(crate) fn channel_count(&self, id: u64) -> u8 {
+        self.nodes
+            .get(&id)
+            .map_or(0, |node| node.layout.channel_count)
+    }
+
+    pub(crate) fn channel_count_mode(&self, id: u64) -> &'static str {
+        let Some(node) = self.nodes.get(&id) else {
+            return "";
+        };
+        match node.layout.mode {
+            ChannelCountMode::Max => "max",
+            ChannelCountMode::ClampedMax => "clamped-max",
+            ChannelCountMode::Explicit => "explicit",
+        }
+    }
+
+    pub(crate) fn channel_interpretation(&self, id: u64) -> &'static str {
+        let Some(node) = self.nodes.get(&id) else {
+            return "";
+        };
+        match node.layout.interpretation {
+            ChannelInterpretation::Speakers => "speakers",
+            ChannelInterpretation::Discrete => "discrete",
+        }
+    }
+
+    pub(crate) fn set_channel_count(&mut self, id: u64, count: u8) -> bool {
+        if !(1..=u8::try_from(MAX_CHANNELS).unwrap_or(u8::MAX)).contains(&count) {
+            return false;
+        }
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let allowed = match node.kind {
+            NodeKind::Destination
+            | NodeKind::ChannelSplitter { .. }
+            | NodeKind::ChannelMerger { .. } => node.layout.channel_count == count,
+            NodeKind::StereoPanner { .. } => count <= 2,
+            _ => true,
+        };
+        if allowed {
+            node.layout.channel_count = count;
+        }
+        allowed
+    }
+
+    pub(crate) fn set_channel_count_mode(&mut self, id: u64, mode: &str) -> bool {
+        let mode = match mode {
+            "max" => ChannelCountMode::Max,
+            "clamped-max" => ChannelCountMode::ClampedMax,
+            "explicit" => ChannelCountMode::Explicit,
+            _ => return false,
+        };
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let allowed = match node.kind {
+            NodeKind::Destination
+            | NodeKind::ChannelSplitter { .. }
+            | NodeKind::ChannelMerger { .. } => mode == node.layout.mode,
+            NodeKind::StereoPanner { .. } => mode != ChannelCountMode::Max,
+            _ => true,
+        };
+        if allowed {
+            node.layout.mode = mode;
+        }
+        allowed
+    }
+
+    pub(crate) fn set_channel_interpretation(&mut self, id: u64, interpretation: &str) -> bool {
+        let interpretation = match interpretation {
+            "speakers" => ChannelInterpretation::Speakers,
+            "discrete" => ChannelInterpretation::Discrete,
+            _ => return false,
+        };
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let allowed = !matches!(node.kind, NodeKind::ChannelSplitter { .. })
+            || interpretation == node.layout.interpretation;
+        if allowed {
+            node.layout.interpretation = interpretation;
+        }
+        allowed
     }
 
     pub(crate) fn set_wave(&mut self, id: u64, wave: &str) -> bool {
@@ -979,19 +1095,26 @@ impl WebAudioGraph {
                 ) {
                     continue;
                 }
-                let mut wanted = 1_usize;
+                let mut maximum_input = 1_usize;
                 for (source, source_node) in &self.nodes {
                     for connection in &source_node.outputs {
                         if connection.destination != *id {
                             continue;
                         }
-                        wanted = wanted.max(self.source_output_channels(
+                        maximum_input = maximum_input.max(self.source_output_channels(
                             *source,
                             connection.output,
                             &counts,
                         ));
                     }
                 }
+                let wanted = match node.layout.mode {
+                    ChannelCountMode::Max => maximum_input,
+                    ChannelCountMode::ClampedMax => {
+                        maximum_input.min(usize::from(node.layout.channel_count))
+                    }
+                    ChannelCountMode::Explicit => usize::from(node.layout.channel_count),
+                };
                 let slot = usize::try_from(*id).unwrap_or(max_id);
                 if slot < counts.len() && counts[slot] < wanted {
                     counts[slot] = wanted;
@@ -1199,12 +1322,14 @@ impl WebAudioGraph {
                 }
                 #[allow(clippy::cast_possible_truncation)]
                 let slot = id as usize;
-                let sample = match &self.nodes.get(&id).expect("ordered node").kind {
+                let ordered_node = self.nodes.get(&id).expect("ordered node");
+                let layout = ordered_node.layout;
+                let sample = match &ordered_node.kind {
                     NodeKind::Destination => self.mixed_input(
                         id,
                         None,
-                        2,
-                        ChannelInterpretation::Speakers,
+                        usize::from(layout.channel_count),
+                        layout.interpretation,
                         &incoming,
                         &values,
                         &splitter_values,
@@ -1216,7 +1341,7 @@ impl WebAudioGraph {
                             id,
                             None,
                             channels,
-                            ChannelInterpretation::Speakers,
+                            layout.interpretation,
                             &incoming,
                             &values,
                             &splitter_values,
@@ -1348,7 +1473,7 @@ impl WebAudioGraph {
                             id,
                             None,
                             channels,
-                            ChannelInterpretation::Speakers,
+                            layout.interpretation,
                             &incoming,
                             &values,
                             &splitter_values,
@@ -1370,7 +1495,7 @@ impl WebAudioGraph {
                             id,
                             None,
                             channels,
-                            ChannelInterpretation::Speakers,
+                            layout.interpretation,
                             &incoming,
                             &values,
                             &splitter_values,
@@ -1395,7 +1520,7 @@ impl WebAudioGraph {
                         filtered
                     }
                     NodeKind::StereoPanner { pan } => {
-                        let input_channels = incoming[&id]
+                        let maximum_input = incoming[&id]
                             .iter()
                             .map(|connection| {
                                 self.connection_frame(
@@ -1407,13 +1532,19 @@ impl WebAudioGraph {
                                 .1
                             })
                             .max()
-                            .unwrap_or(1)
-                            .min(2);
+                            .unwrap_or(1);
+                        let input_channels = match layout.mode {
+                            ChannelCountMode::ClampedMax => {
+                                maximum_input.min(usize::from(layout.channel_count))
+                            }
+                            ChannelCountMode::Explicit => usize::from(layout.channel_count),
+                            ChannelCountMode::Max => maximum_input.min(2),
+                        };
                         let input = self.mixed_input(
                             id,
                             None,
                             input_channels,
-                            ChannelInterpretation::Speakers,
+                            layout.interpretation,
                             &incoming,
                             &values,
                             &splitter_values,
@@ -1480,7 +1611,7 @@ impl WebAudioGraph {
                                 id,
                                 Some(input as u8),
                                 1,
-                                ChannelInterpretation::Speakers,
+                                layout.interpretation,
                                 &incoming,
                                 &values,
                                 &splitter_values,
@@ -1510,11 +1641,12 @@ impl WebAudioGraph {
             for &id in &feedback_delays {
                 #[allow(clippy::cast_possible_truncation)]
                 let slot = id as usize;
+                let layout = self.nodes.get(&id).expect("feedback delay").layout;
                 let input = self.mixed_input(
                     id,
                     None,
                     channel_counts[slot],
-                    ChannelInterpretation::Speakers,
+                    layout.interpretation,
                     &incoming,
                     &values,
                     &splitter_values,
@@ -1532,12 +1664,6 @@ impl WebAudioGraph {
         }
         Ok(output)
     }
-}
-
-#[derive(Clone, Copy, Debug)]
-enum ChannelInterpretation {
-    Speakers,
-    Discrete,
 }
 
 fn mix_into(
@@ -1896,6 +2022,163 @@ mod tests {
         assert!(graph.connect_ports(splitter, merger, 1, 1));
         assert!(graph.disconnect(splitter, Some(merger), Some(1), Some(1)));
         assert!(!graph.disconnect(splitter, Some(merger), Some(3), None));
+    }
+
+    #[test]
+    fn audio_node_layout_defaults_and_constraints_match_node_types() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let gain = graph.create_node(1).unwrap();
+        let panner = graph.create_node(4).unwrap();
+        let splitter = graph.create_channel_splitter(3).unwrap();
+        let merger = graph.create_channel_merger(4).unwrap();
+        assert_eq!(
+            (graph.channel_count(0), graph.channel_count_mode(0)),
+            (2, "explicit")
+        );
+        assert_eq!(
+            (
+                graph.channel_count(gain),
+                graph.channel_count_mode(gain),
+                graph.channel_interpretation(gain)
+            ),
+            (2, "max", "speakers")
+        );
+        assert_eq!(graph.channel_count_mode(panner), "clamped-max");
+        assert_eq!(graph.channel_count(splitter), 3);
+        assert_eq!(graph.channel_count_mode(splitter), "explicit");
+        assert_eq!(graph.channel_interpretation(splitter), "discrete");
+        assert_eq!(
+            (
+                graph.channel_count(merger),
+                graph.channel_count_mode(merger)
+            ),
+            (1, "explicit")
+        );
+
+        assert!(graph.set_channel_count(gain, 6));
+        assert_eq!(graph.channel_count(gain), 6);
+        assert!(!graph.set_channel_count(gain, 0));
+        assert!(!graph.set_channel_count(gain, 7));
+        assert!(!graph.set_channel_count(panner, 3));
+        assert!(graph.set_channel_count(panner, 1));
+        assert!(!graph.set_channel_count_mode(panner, "max"));
+        assert!(graph.set_channel_count_mode(panner, "explicit"));
+        assert!(!graph.set_channel_count(splitter, 2));
+        assert!(graph.set_channel_count(splitter, 3));
+        assert!(!graph.set_channel_count_mode(splitter, "max"));
+        assert!(!graph.set_channel_interpretation(splitter, "speakers"));
+        assert!(!graph.set_channel_count(merger, 2));
+        assert!(!graph.set_channel_count_mode(merger, "clamped-max"));
+        assert!(graph.set_channel_interpretation(merger, "discrete"));
+        assert!(!graph.set_channel_count(0, 1));
+        assert!(!graph.set_channel_count_mode(0, "max"));
+    }
+
+    #[test]
+    fn gain_layout_modes_control_channel_count_and_mixing_interpretation() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(source, 2, 1, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(source, 0, &[0.8]));
+        assert!(graph.set_buffer_channel(source, 1, &[0.4]));
+        assert!(graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let gain = graph.create_node(1).unwrap();
+        assert!(graph.connect(source, gain));
+        assert!(graph.connect(gain, 0));
+        let frame = 1.0 / f64::from(SAMPLE_RATE);
+        let render = |graph: &WebAudioGraph| graph.render(frame).unwrap();
+
+        assert!(graph.set_channel_count(gain, 1));
+        let max_mode = render(&graph);
+        assert!((f64::from(max_mode[0]) - 0.8).abs() < 1e-7);
+        assert!((f64::from(max_mode[1]) - 0.4).abs() < 1e-7);
+
+        assert!(graph.set_channel_count_mode(gain, "clamped-max"));
+        let clamped = render(&graph);
+        assert!((f64::from(clamped[0]) - 0.6).abs() < 1e-7);
+        assert!((f64::from(clamped[1]) - 0.6).abs() < 1e-7);
+
+        assert!(graph.set_channel_count_mode(gain, "explicit"));
+        assert!(graph.set_channel_count(gain, 2));
+        let explicit_stereo = render(&graph);
+        assert!((f64::from(explicit_stereo[0]) - 0.8).abs() < 1e-7);
+        assert!((f64::from(explicit_stereo[1]) - 0.4).abs() < 1e-7);
+
+        assert!(graph.set_channel_count(gain, 1));
+        assert!(graph.set_channel_interpretation(gain, "discrete"));
+        let explicit_discrete = render(&graph);
+        assert!((f64::from(explicit_discrete[0]) - 0.8).abs() < 1e-7);
+        assert!((f64::from(explicit_discrete[1]) - 0.8).abs() < 1e-7);
+    }
+
+    #[test]
+    fn panner_merger_and_destination_layouts_alter_real_mixing() {
+        let mut panner_graph = WebAudioGraph::default();
+        assert!(panner_graph.create_context());
+        let source = panner_graph.create_node(3).unwrap();
+        assert!(panner_graph.configure_buffer(source, 2, 1, f64::from(SAMPLE_RATE)));
+        assert!(panner_graph.set_buffer_channel(source, 0, &[0.8]));
+        assert!(panner_graph.set_buffer_channel(source, 1, &[0.4]));
+        assert!(panner_graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let panner = panner_graph.create_node(4).unwrap();
+        assert!(panner_graph.set_param_value(panner, 6, -1.0));
+        assert!(panner_graph.connect(source, panner));
+        assert!(panner_graph.connect(panner, 0));
+        assert!(panner_graph.set_channel_count(panner, 1));
+        let mono_pan = panner_graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert!((f64::from(mono_pan[0]) - 0.6).abs() < 1e-7);
+        assert!(mono_pan[1].abs() < 1e-7);
+        assert!(panner_graph.set_channel_interpretation(panner, "discrete"));
+        let discrete_pan = panner_graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert!((f64::from(discrete_pan[0]) - 0.8).abs() < 1e-7);
+        assert!(panner_graph.set_channel_count(panner, 2));
+        let stereo_pan = panner_graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert!((f64::from(stereo_pan[0]) - 1.2).abs() < 1e-7);
+
+        let mut merger_graph = WebAudioGraph::default();
+        assert!(merger_graph.create_context());
+        let source = merger_graph.create_node(3).unwrap();
+        assert!(merger_graph.configure_buffer(source, 2, 1, f64::from(SAMPLE_RATE)));
+        assert!(merger_graph.set_buffer_channel(source, 0, &[0.8]));
+        assert!(merger_graph.set_buffer_channel(source, 1, &[0.4]));
+        assert!(merger_graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let merger = merger_graph.create_channel_merger(2).unwrap();
+        assert!(merger_graph.connect_ports(source, merger, 0, 0));
+        assert!(merger_graph.connect(merger, 0));
+        let speakers = merger_graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert!((f64::from(speakers[0]) - 0.6).abs() < 1e-7);
+        assert!(merger_graph.set_channel_interpretation(merger, "discrete"));
+        let discrete = merger_graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert!((f64::from(discrete[0]) - 0.8).abs() < 1e-7);
+
+        let mut destination_graph = WebAudioGraph::default();
+        assert!(destination_graph.create_context());
+        let merger = destination_graph.create_channel_merger(4).unwrap();
+        for (port, value) in [0.1, 0.2, 0.3, 0.4].into_iter().enumerate() {
+            let source = destination_graph.create_node(2).unwrap();
+            assert!(destination_graph.set_param_value(source, 2, value));
+            assert!(destination_graph.start_node(source, Some(0.0)));
+            assert!(destination_graph.connect_ports(
+                source,
+                merger,
+                0,
+                u8::try_from(port).unwrap()
+            ));
+        }
+        assert!(destination_graph.connect(merger, 0));
+        let speakers = destination_graph
+            .render(1.0 / f64::from(SAMPLE_RATE))
+            .unwrap();
+        assert!((f64::from(speakers[0]) - 0.2).abs() < 1e-7);
+        assert!((f64::from(speakers[1]) - 0.3).abs() < 1e-7);
+        assert!(destination_graph.set_channel_interpretation(0, "discrete"));
+        let discrete = destination_graph
+            .render(1.0 / f64::from(SAMPLE_RATE))
+            .unwrap();
+        assert!((f64::from(discrete[0]) - 0.1).abs() < 1e-7);
+        assert!((f64::from(discrete[1]) - 0.2).abs() < 1e-7);
     }
 
     #[test]
