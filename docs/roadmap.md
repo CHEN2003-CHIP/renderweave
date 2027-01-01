@@ -393,6 +393,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   and files over 64 MiB fail. A release 208x72 page with a translucent PNG tile, local
   gradient SVG and inline data SVG measured 46.620 dB PSNR versus Chrome, mean absolute
   channel difference 0.188657. Evidence is in `docs/results/css-local-assets.md`.
+- Blitz DOM webfonts now load local TTF/OTF, WOFF and WOFF2 and data URLs through the
+  same local provider; bundled wuff handles WOFF decompression and CSS descriptors map
+  into Parley. TTF, WOFF, WOFF2 and data-URL WOFF2 of one face produced identical Rust
+  RGBA hash 47102e5ed4de8959, with WOFF2 65.89% smaller than TTF. Chrome rendered all
+  formats but its heavier Windows mask yielded 24.093 dB. Evidence is in
+  `docs/results/webfont.md`; Canvas @font-face and JavaScript FontFace remain open.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

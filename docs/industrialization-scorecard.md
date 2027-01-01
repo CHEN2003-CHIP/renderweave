@@ -267,6 +267,13 @@ limit. Remote HTTP/HTTPS is rejected. A 208x72 Chrome comparison with an RGBA PN
 local gradient SVG and percent-encoded data SVG measured 46.620 dB PSNR and 0.188657 mean
 absolute channel difference. See [local CSS assets](results/css-local-assets.md).
 
+Blitz DOM `@font-face` now consumes TTF/OTF, WOFF and WOFF2 from the same local
+provider; enabling `wuff` adds WOFF1/WOFF2 decompression before Parley registration. TTF,
+WOFF, WOFF2 and data-URL WOFF2 for DejaVu Sans produced one identical Rust RGBA hash,
+while WOFF2 was 65.89% smaller than TTF. Chrome's heavier Windows glyph mask limits that
+comparison to 24.093 dB, recorded explicitly as a platform raster boundary. Canvas
+`@font-face` remains separate. See [DOM webfonts](results/webfont.md).
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora

@@ -1,0 +1,98 @@
+{
+  "generated_at": "2027-01-01T00:20:22Z",
+  "cases": {
+    "ttf": {
+      "font_bytes": 757076,
+      "receipt": {
+        "bytes": 5362,
+        "elapsed_ms": 14,
+        "height": 60,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webfonts\\ttf.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webfonts\\rust-ttf.png",
+        "pixel_hash_fnv64": "12476dd9ea0cf854",
+        "time": 0.0,
+        "width": 240
+      },
+      "rust_rgba_sha256": "47102e5ed4de89592c0df17d99b4294612bab01b92c299c826699a50a23ca43e",
+      "rust_painted_pixels": 1232,
+      "chrome_painted_pixels": 1536,
+      "rust_vs_chrome": {
+        "psnr_db": 24.093333827839043,
+        "mean_absolute_channel_difference": 2.9181712962962965,
+        "maximum_channel_difference": 216,
+        "channels_over_sixteen_levels": 1857
+      }
+    },
+    "woff": {
+      "font_bytes": 377476,
+      "receipt": {
+        "bytes": 5362,
+        "elapsed_ms": 13,
+        "height": 60,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webfonts\\woff.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webfonts\\rust-woff.png",
+        "pixel_hash_fnv64": "12476dd9ea0cf854",
+        "time": 0.0,
+        "width": 240
+      },
+      "rust_rgba_sha256": "47102e5ed4de89592c0df17d99b4294612bab01b92c299c826699a50a23ca43e",
+      "rust_painted_pixels": 1232,
+      "chrome_painted_pixels": 1536,
+      "rust_vs_chrome": {
+        "psnr_db": 24.093333827839043,
+        "mean_absolute_channel_difference": 2.9181712962962965,
+        "maximum_channel_difference": 216,
+        "channels_over_sixteen_levels": 1857
+      }
+    },
+    "woff2": {
+      "font_bytes": 258260,
+      "receipt": {
+        "bytes": 5362,
+        "elapsed_ms": 18,
+        "height": 60,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webfonts\\woff2.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webfonts\\rust-woff2.png",
+        "pixel_hash_fnv64": "12476dd9ea0cf854",
+        "time": 0.0,
+        "width": 240
+      },
+      "rust_rgba_sha256": "47102e5ed4de89592c0df17d99b4294612bab01b92c299c826699a50a23ca43e",
+      "rust_painted_pixels": 1232,
+      "chrome_painted_pixels": 1536,
+      "rust_vs_chrome": {
+        "psnr_db": 24.093333827839043,
+        "mean_absolute_channel_difference": 2.9181712962962965,
+        "maximum_channel_difference": 216,
+        "channels_over_sixteen_levels": 1857
+      }
+    },
+    "data-woff2": {
+      "font_bytes": 258260,
+      "receipt": {
+        "bytes": 5362,
+        "elapsed_ms": 21,
+        "height": 60,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webfonts\\data-woff2.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webfonts\\rust-data-woff2.png",
+        "pixel_hash_fnv64": "12476dd9ea0cf854",
+        "time": 0.0,
+        "width": 240
+      },
+      "rust_rgba_sha256": "47102e5ed4de89592c0df17d99b4294612bab01b92c299c826699a50a23ca43e",
+      "rust_painted_pixels": 1232,
+      "chrome_painted_pixels": 1536,
+      "rust_vs_chrome": {
+        "psnr_db": 24.093333827839043,
+        "mean_absolute_channel_difference": 2.9181712962962965,
+        "maximum_channel_difference": 216,
+        "channels_over_sixteen_levels": 1857
+      }
+    }
+  },
+  "all_rust_formats_identical": true,
+  "rust_rgba_sha256": "47102e5ed4de89592c0df17d99b4294612bab01b92c299c826699a50a23ca43e",
+  "wall_ms": 2583.9491,
+  "font": "assets/fonts/DejaVuSans.ttf relabeled via CSS @font-face descriptors",
+  "boundary": "DOM text loading through Blitz/Parley; Canvas @font-face and font-weight synthesis are separate, and Chrome Windows font masks differ from Rust grayscale glyphs"
+}

@@ -774,6 +774,12 @@ are limited to 64 MiB. Blitz handles tiling, sizing and composition. A 208x72 Ch
 comparison for a translucent PNG tile, local gradient SVG and inline data SVG measured
 **46.620 dB PSNR**, mean absolute channel difference 0.188657. See
 [local CSS assets](docs/results/css-local-assets.md).
+Blitz DOM `@font-face` now loads local TTF/OTF, WOFF and WOFF2 plus data-URL fonts
+through the same provider and the bundled `wuff` decompressor. TTF, WOFF, WOFF2 and
+data-URL WOFF2 of one face produced identical Rust RGBA hash
+`47102e5ed4de8959`; WOFF2 reduced the font file by 65.89%. Chrome comparison is retained
+at 24.093 dB because Windows text masks are heavier than Parley/Rust grayscale glyphs.
+See [DOM webfonts](docs/results/webfont.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

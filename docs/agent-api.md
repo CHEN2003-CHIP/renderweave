@@ -129,6 +129,8 @@ Local and data-URL `<img>` sources support static SVG through resvg/usvg; see
 [`results/svg-image.md`](results/svg-image.md).
 CSS background-image URLs resolve only through the deterministic local asset provider;
 HTTP/HTTPS are rejected. See [`results/css-local-assets.md`](results/css-local-assets.md).
+DOM CSS `@font-face` accepts local/data TTF/OTF/WOFF/WOFF2 and registers faces with
+Parley; see [`results/webfont.md`](results/webfont.md).
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and

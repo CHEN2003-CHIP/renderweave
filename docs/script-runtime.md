@@ -187,9 +187,10 @@ The adapter is intentionally fail-closed: `strokeText`, DOM `<img>`/video/ImageD
 `drawImage` sources, nine-argument source-rectangle `drawImage`, network/blob image
 fetching, non-base64 data URLs, patterns,
 non-zero-radius radial gradients and `arcTo` currently throw or report that they
-are unsupported instead of returning fabricated pixels. Canvas text is a first local-font
-slice: web fonts, CSS `FontFace` loading, bidi/complex shaping, color glyphs, fallback
-across multiple fonts, gradient-filled text, shadows and Path2D remain open gates.
+are unsupported instead of returning fabricated pixels. Canvas text remains a system-
+font slice: Canvas `@font-face`/JavaScript `FontFace`, bidi/complex shaping, color glyphs
+and fallback across multiple fonts remain open gates. DOM text separately supports
+local `@font-face` webfonts through Blitz/Parley as described below.
 
 ## DOM image elements
 
@@ -210,6 +211,12 @@ CSS `background-image` URL layers use the local deterministic NetProvider; relat
 files plus base64/percent data URLs work and network URLs fail explicitly. Network/blob
 image fetching, `srcset`/`picture`, animated/scripted SVG, cross-origin policies and lazy
 loading remain open.
+
+DOM `@font-face` rules load local TTF/OTF, WOFF and WOFF2 through the same local
+provider. Blitz decompresses WOFF resources with `wuff`, maps CSS family/weight/style/
+width descriptors into Parley's font collection and uses them in layout and glyph paint.
+TTF, WOFF, WOFF2 and data-URL WOFF2 for the same face produce pixel-identical Rust
+output. Canvas font lookup does not consult these registrations.
 
 ## WebGL 1 context foundation
 
