@@ -4,11 +4,11 @@
 
 当前阶段：`feat/highres-chrome-conformance`
 
-管理完成度估计：**约 79%（合理区间 76%–82%）**
+管理完成度估计：**约 80%（合理区间 77%–83%）**
 
 这里按用户指定的四个维度等权评估：能力覆盖、输出质量、性能与 token 收益、工程化成熟度。旧报告中的“约 99%”是内部路线图贴近度，已废止；它会让读者把大量固定语料成果误当成真实 HyperFrames 项目的高替换率。现行评分及证据见[工业化记分卡](industrialization-scorecard.md)。
 
-## 当前可以怎么理解约 79%
+## 当前可以怎么理解约 80%
 
 - Rust 已经拥有从脚本执行、DOM/CSS 布局、Canvas 2D、WebGL、音视频处理到 H.264/AAC 编码的完整自有主链，不再以逐帧启动 Chrome 截图作为生产路径。
 - 固定语料上已经得到可复查的性能和 token 收益：公开 `v0.1.0-rc.10` Windows 二进制在 640×360、720p、1080p 完整媒体富页面相对 HyperFrames 0.10.81 分别为 **8.26x / 降低 87.90% 墙钟**、**5.92x / 降低 83.10% 墙钟**与 **4.82x / 降低 79.25% 墙钟**；三档全部通过成片质量门槛，跨批耗时仅作观察，优化归因使用受控二进制对照。结构化 Agent 编辑的实测总 token 降幅分布在 **51.25%–90.0%**，具体数值受任务、工具调用方式、模型与数据集约束。
@@ -19,21 +19,21 @@
 - 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域、动态映射与 SHA-2 SRI 完整性校验；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
 - 开发分支进一步支持本地 `#` package imports 的精确映射、最长尾斜杠前缀、作用域逐级回退到全局映射，以及静态和字面量动态 import；真实 Chrome 与 Rust 的模块结果、执行顺序和 80×40 最终图像素完全一致。mapped 模块也已纳入成片依赖摘要，修改或恢复文件会相应改变/恢复缓存键。该能力尚未进入公开安装包。
 - `rweave doctor` 现输出版本化的 `renderweave.doctor.v1` 自检合同：报告二进制版本与目标平台、已编译的渲染/媒体/模块能力、FFmpeg/`libx264`/AAC 就绪度和已知不支持边界；缺依赖时仍返回可机器处理的成功 JSON。
-- 官方 HyperFrames registry 提交 `b458ab3` 的 `nyt-graph`、`decision-tree`、`product-promo` 与 `kinetic-type` 均完成本地化渲染。前三项末段/多时间点为 **24.78–52.03 dB**；kinetic-type 六个时间点为 **26.02–38.25 dB**，真实稀疏关键帧视频、七组字体和 graphics 时间线可执行。覆盖为 9 个官方项目中的 4 个。
-- “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把约 79% 解读成“任意项目直接替换”。
+- 官方 HyperFrames registry 提交 `b458ab3` 的 `nyt-graph`、`decision-tree`、`product-promo` 与 `kinetic-type` 均完成本地化渲染。准确目标时间下前三项为 **24.74–52.03 dB**；kinetic-type 六个时间点为 **29.45–48.13 dB**，真实稀疏关键帧视频、七组字体和 graphics 时间线可执行。覆盖为 9 个官方项目中的 4 个。
+- “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把约 80% 解读成“任意项目直接替换”。
 - 剩余重点是兼容性覆盖、生产运维和更大范围的外部验证，而不是重写渲染主链。
 
 ## 最新阶段：Swiss Grid 负向诊断与 getElementById 作用域修复
 
 `swiss-grid` 官方模板需替换 `__VIDEO_SRC__/__VIDEO_DURATION__` 占位符才能执行。用已固定 A-roll 填写后，首次暴露 scoped script 的 `document.getElementById("caption-container")` 未随 markup ID 重命名，导致节点为空。现在字面量 `getElementById` 使用同一 ID 映射并有单元回归。
 
-修复后画面完整，但第5秒相对 HyperFrames 只有 **18.8563 dB**，低于24 dB，因此不计通过。视频区比较显示 RenderWeave 4.9s 最接近 HyperFrames 5.0s，表明稀疏关键帧选择存在约0.1秒偏移。进入下一项前必须校准源帧时间选择。官方通过数保持4/9，综合完成度仍约79%。详见[Swiss Grid 诊断](results/hyperframes-swiss-grid-diagnostic.md)。
+修复后画面完整，但准确匹配4.9s参考后仍只有 **19.0917 dB**，低于24 dB，因此不计通过。该误差主要来自 caption 字体度量/裁剪（区域平均差37.42），视频区平均差2.43，并非源帧偏移。本轮同时发现 HyperFrames end 时间开区间会使旧 `T-0.2..T` 末帧落在 T-0.1，已把验收脚本改为 `T-0.1..T+0.1` 并重跑三个动态项目；准确目标帧使输出质量分由76%纠正为78%，综合完成度更新为约80%，官方通过数仍为4/9。下一步固定 Chrome 等价的无衬线字体度量。详见[Swiss Grid 诊断](results/hyperframes-swiss-grid-diagnostic.md)。
 
 ## 上一阶段：HyperFrames 官方 Kinetic Type 迁移
 
 第四个官方项目 `kinetic-type` 固定 9.7MB 稀疏关键帧 A-roll MP4、GSAP、Inter 七组字体和 Playfair Display 三组字体后完成逐帧预览。视频 SHA-256 与原始 URL 摘要一致，六个时间点覆盖视频 reveal/hide、白底红网格排版、彩色 wipe 与 graphics scene 切换。
 
-相对 HyperFrames 0.10.81 为 **26.0180–38.2472 dB PSNR**；12s 最大通道差仅13但整帧均匀偏亮，13.7s 最大差44且以亮度/色度路径差为主。结构和内容一致，但视频色彩路径未达到逐像素等价。验收仅逐帧 PNG，未把 A-roll 音频混入 MP4。详见[Kinetic Type 验收报告](results/hyperframes-kinetic-type-acceptance.md)。
+准确目标时间下相对 HyperFrames 0.10.81 为 **29.4536–48.1298 dB PSNR**；12s 最大通道差仅13但整帧均匀偏亮，13.7s 达到48.13 dB。结构和内容一致，但局部文字抗锯齿/视频色彩路径未达到逐像素等价。验收仅逐帧 PNG，未把 A-roll 音频混入 MP4。详见[Kinetic Type 验收报告](results/hyperframes-kinetic-type-acceptance.md)。
 
 本阶段未改渲染核心、未调用模型，不新增性能或 token 结论；官方覆盖从3/9增至4/9，四项综合估计从约78%更新为约 **79%**，剩余五个官方项目。
 
@@ -41,7 +41,7 @@
 
 第三个官方项目 `product-promo` 固定 GSAP 与 Inter 400/500/600/800 后直接运行。它暴露并修复两项通用能力：scene 模板根的 `data-width/data-height` 现在落到实际盒尺寸；GSAP 的 `innerText/innerHTML` 不再被 inline-style Proxy 及 vendor-prefix 探测误判为 CSS。根级独立命名 timeline 也按 data-start/duration 转为本地时间。
 
-三个 nested scene、根级 captions、UI/光标/评论气泡/拖拽盖章卡片/outro 均运行。与 HyperFrames 0.10.81 的七个时间点为 **24.7750–37.3247 dB**；0.5s 和15s 快速动画中段较低但保留，稳定末段为37.32 dB。新增 template 尺寸与 GSAP DOM setter 回归。详见[Product Promo 验收报告](results/hyperframes-product-promo-acceptance.md)。
+三个 nested scene、根级 captions、UI/光标/评论气泡/拖拽盖章卡片/outro 均运行。准确目标时间下与 HyperFrames 0.10.81 的七个时间点为 **24.7439–37.3247 dB**；0.5s 仍是最低快速动画中段，稳定末段为37.32 dB。新增 template 尺寸与 GSAP DOM setter 回归。详见[Product Promo 验收报告](results/hyperframes-product-promo-acceptance.md)。
 
 本阶段无模型调用、token 或受控速度新声明；官方覆盖 3/9，四项综合估计从约77%更新为约 **78%**，剩余六个官方项目。
 

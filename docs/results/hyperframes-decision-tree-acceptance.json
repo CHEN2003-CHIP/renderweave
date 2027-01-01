@@ -1,6 +1,6 @@
 {
   "schema": "renderweave.hyperframes-decision-tree-acceptance.v1",
-  "generated_at": "2027-01-01T17:54:19Z",
+  "generated_at": "2027-01-01T18:37:26Z",
   "upstream": {
     "repository": "https://github.com/heygen-com/hyperframes",
     "commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
@@ -18,8 +18,8 @@
     ],
     "gsap_sha256": "c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280",
     "font_sha256": {
-      "Inter-Medium.ttf": "8c883f63b2c4157d997319f2c8bc6995ed4357ef371940d31ca159004a4aae63",
       "Inter-Regular.ttf": "1b08e7fc267a5c7e1d614100f604b83e7e8a0be241f0f288faa2b3ac93a683ba",
+      "Inter-Medium.ttf": "8c883f63b2c4157d997319f2c8bc6995ed4357ef371940d31ca159004a4aae63",
       "Inter-SemiBold.ttf": "e7a1aaf7eda9f2fad4131725fa556265ec75ca7b2d756260173a040363e8d4f7"
     },
     "font_license_sha256": {
@@ -28,13 +28,13 @@
     "network_disabled": true
   },
   "renderweave": {
-    "binary_sha256": "0cf9a414ee49e2b3d668a6f880a0074fa0d5163f19300d767fae60b4b20f48d2",
+    "binary_sha256": "d65e61ab6ad39d330d89169b2abfd80dc123a58cdc7592acbdceae0b9befcfe7",
     "renders": [
       {
         "time": 0,
         "receipt": {
           "bytes": 98540,
-          "elapsed_ms": 1500,
+          "elapsed_ms": 1497,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\renderweave-time0.png",
@@ -42,14 +42,14 @@
           "time": 0.0,
           "width": 1920
         },
-        "external_wall_ms": 1641.2632,
+        "external_wall_ms": 1654.0527,
         "image_sha256": "d9e5bb257f347ec5362fa15fa6a8cb09b1436e2310ca521b3a62cbf1101d57b9"
       },
       {
         "time": 1,
         "receipt": {
           "bytes": 104791,
-          "elapsed_ms": 1523,
+          "elapsed_ms": 1560,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\renderweave-time1.png",
@@ -57,14 +57,14 @@
           "time": 1.0,
           "width": 1920
         },
-        "external_wall_ms": 1661.4370999999999,
+        "external_wall_ms": 1705.4197,
         "image_sha256": "da7c3907aa44e80a144fb93fb996eeddd1224f05ae619d931298b9193121b490"
       },
       {
         "time": 3,
         "receipt": {
           "bytes": 125663,
-          "elapsed_ms": 2017,
+          "elapsed_ms": 2031,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\renderweave-time3.png",
@@ -72,14 +72,14 @@
           "time": 3.0,
           "width": 1920
         },
-        "external_wall_ms": 2159.2960000000003,
+        "external_wall_ms": 2172.0175999999997,
         "image_sha256": "dd5b2652c6ea3888c9997001c5c1ae6c8154ba4988397730d57c1b9fb42cc4b4"
       },
       {
         "time": 6,
         "receipt": {
           "bytes": 143919,
-          "elapsed_ms": 2118,
+          "elapsed_ms": 2106,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\renderweave-time6.png",
@@ -87,14 +87,14 @@
           "time": 6.0,
           "width": 1920
         },
-        "external_wall_ms": 2281.4432,
+        "external_wall_ms": 2256.565199999999,
         "image_sha256": "09449c15f3748a1903caa439e1876aa4360b53592e2ad310315af43590ec65a6"
       },
       {
         "time": 9,
         "receipt": {
           "bytes": 143857,
-          "elapsed_ms": 2291,
+          "elapsed_ms": 2172,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\renderweave-time9.png",
@@ -102,14 +102,14 @@
           "time": 9.0,
           "width": 1920
         },
-        "external_wall_ms": 2443.9214000000006,
+        "external_wall_ms": 2329.558200000001,
         "image_sha256": "728e6a910ebdcb9c190ef4951885f2247256b8836778d8cdcdabc0f640d10c7c"
       },
       {
         "time": 10.5,
         "receipt": {
           "bytes": 42778,
-          "elapsed_ms": 640,
+          "elapsed_ms": 631,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\decision-tree\\renderweave-time10.5.png",
@@ -117,14 +117,14 @@
           "time": 10.5,
           "width": 1920
         },
-        "external_wall_ms": 789.6479000000003,
+        "external_wall_ms": 767.0881999999999,
         "image_sha256": "84893fb39d5fac6086befc00446f723512631ea4e719b83e45fb785237f93936"
       }
     ]
   },
   "hyperframes_reference": {
     "version": "0.10.81",
-    "command": "render --format png-sequence --start T-0.2 --end T --fps 10 --workers 1 --no-browser-gpu --no-wait",
+    "command": "render --format png-sequence --start T-0.1 --end T+0.1 --fps 10 --workers 1 --no-browser-gpu --no-wait",
     "frames": {
       "1": {
         "frames": 2,
@@ -134,12 +134,12 @@
       "3": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "914c34defded952876af4987429cc5f974873e72879799fe69e52f5de8193c21"
+        "sha256": "af21cb6db2017cb948cf61afa936e8f690cdfb28467341c6ad7253a97fe9183d"
       },
       "6": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "8a22366483d21beb4fddecc297553933a113d96f3b88781b423f62b72efe0a48"
+        "sha256": "79d9f5af81d40dff0e05d1ec67d9eed4f51d6e97e665e89b4be4177378e0cc4c"
       },
       "9": {
         "frames": 2,
@@ -166,10 +166,10 @@
       ]
     },
     "3": {
-      "mean_absolute_channel_difference": 0.4472022890946502,
-      "maximum_channel_difference": 204,
-      "rgb_psnr_db": 33.06887630074775,
-      "fraction_channels_over_16_levels": 0.00750048225308642,
+      "mean_absolute_channel_difference": 0.1544608410493827,
+      "maximum_channel_difference": 193,
+      "rgb_psnr_db": 39.36658679908205,
+      "fraction_channels_over_16_levels": 0.0033420138888888887,
       "renderweave_dot_pixel_rgb": [
         229,
         229,
@@ -182,10 +182,10 @@
       ]
     },
     "6": {
-      "mean_absolute_channel_difference": 0.2583516589506173,
+      "mean_absolute_channel_difference": 0.25188384130658437,
       "maximum_channel_difference": 232,
-      "rgb_psnr_db": 37.04235130473092,
-      "fraction_channels_over_16_levels": 0.004923482510288066,
+      "rgb_psnr_db": 37.06394519713339,
+      "fraction_channels_over_16_levels": 0.0047468171296296295,
       "renderweave_dot_pixel_rgb": [
         229,
         229,

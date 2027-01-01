@@ -15,26 +15,27 @@
   },
   "renderweave": {
     "binary_sha256": "d65e61ab6ad39d330d89169b2abfd80dc123a58cdc7592acbdceae0b9befcfe7",
-    "image_sha256": "da821feccb822b15ccd9f8a000d806514550f7c227de3c434086d1a851612f8e",
-    "time": 5.0
+    "image_sha256": "0d39d8b2e51ceed8df7a9e3992b10d58e3b89598d07fdd026b71215f8efa4d5f",
+    "time": 4.9
   },
   "hyperframes_reference": {
     "version": "0.10.81",
     "image_sha256": "844a64cb32c719e300d06fd732f5c080b725de85fb66aa80d222167ae788ce95",
-    "time": 5.0
+    "time": 4.9,
+    "note": "HyperFrames --start 4.8 --end 5.0 --fps 10 emits frames at 4.8 and 4.9; end is exclusive"
   },
   "comparison": {
-    "rgb_psnr_db": 18.856306638451947,
-    "mean_absolute_channel_difference": 5.652306777263375,
+    "rgb_psnr_db": 19.091713238845426,
+    "mean_absolute_channel_difference": 5.174646990740741,
     "maximum_channel_difference": 232,
     "fraction_channels_over_16_levels": 0.03537374614197531,
     "video_region_mean_absolute_difference_against_hyperframes_5s": {
-      "renderweave_4.9s": 2.436,
+      "renderweave_4.9s": 2.429,
       "renderweave_5.0s": 4.105,
       "renderweave_5.1s": 5.499
     }
   },
   "outcome": "not_accepted",
-  "diagnosis": "Sparse-keyframe video frame selection differs by about 0.1s; layout and text rendered, but full-frame PSNR is below the 24 dB promotion floor",
+  "diagnosis": "At the correctly matched 4.9s frame, grid/card/video structure is close, but caption glyph metrics and clipping differ strongly (caption-region mean absolute difference 37.42); video decode color remains a smaller difference",
   "fixed_capability": "Scoped composition scripts now rewrite literal document.getElementById calls along with markup IDs"
 }

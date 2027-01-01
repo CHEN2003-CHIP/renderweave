@@ -1,6 +1,6 @@
 {
   "schema": "renderweave.hyperframes-product-promo-acceptance.v1",
-  "generated_at": "2027-01-01T18:22:27Z",
+  "generated_at": "2027-01-01T18:38:45Z",
   "upstream": {
     "repository": "https://github.com/heygen-com/hyperframes",
     "commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
@@ -23,10 +23,10 @@
     ],
     "gsap_sha256": "c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280",
     "font_sha256": {
-      "Inter-ExtraBold.ttf": "eec66af7f2337bd34fe6e801cf92ededcb57a20c0d7bc40a61d4eefcbe3dd40c",
-      "Inter-Medium.ttf": "8c883f63b2c4157d997319f2c8bc6995ed4357ef371940d31ca159004a4aae63",
       "Inter-Regular.ttf": "1b08e7fc267a5c7e1d614100f604b83e7e8a0be241f0f288faa2b3ac93a683ba",
-      "Inter-SemiBold.ttf": "e7a1aaf7eda9f2fad4131725fa556265ec75ca7b2d756260173a040363e8d4f7"
+      "Inter-Medium.ttf": "8c883f63b2c4157d997319f2c8bc6995ed4357ef371940d31ca159004a4aae63",
+      "Inter-SemiBold.ttf": "e7a1aaf7eda9f2fad4131725fa556265ec75ca7b2d756260173a040363e8d4f7",
+      "Inter-ExtraBold.ttf": "eec66af7f2337bd34fe6e801cf92ededcb57a20c0d7bc40a61d4eefcbe3dd40c"
     },
     "font_license_sha256": {
       "OFL-Inter.txt": "5dd548d31a85f756e01d63e00d7faf1e324103ed3e9102fcbbabf2cc2db6dd39"
@@ -34,13 +34,13 @@
     "network_disabled": true
   },
   "renderweave": {
-    "binary_sha256": "3ccd765d5f45efda378d149a9860800041e3606f2a97a517dba39269f4655d55",
+    "binary_sha256": "d65e61ab6ad39d330d89169b2abfd80dc123a58cdc7592acbdceae0b9befcfe7",
     "renders": [
       {
         "time": 0.5,
         "receipt": {
           "bytes": 49186,
-          "elapsed_ms": 1464,
+          "elapsed_ms": 1436,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time0.5.png",
@@ -48,14 +48,14 @@
           "time": 0.5,
           "width": 1920
         },
-        "external_wall_ms": 1604.2551,
+        "external_wall_ms": 1597.5041999999999,
         "image_sha256": "2368fd927d5853d7c5e1e1b349a629045ab22d23ea8f5f06b891fa317f5cba6c"
       },
       {
         "time": 4,
         "receipt": {
           "bytes": 103640,
-          "elapsed_ms": 4283,
+          "elapsed_ms": 4290,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time4.png",
@@ -63,14 +63,14 @@
           "time": 4.0,
           "width": 1920
         },
-        "external_wall_ms": 4434.163799999999,
+        "external_wall_ms": 4450.3616,
         "image_sha256": "968619a6c531037e9d2ba52cb65e49f2e4ef19e8a1138c5962652c00253edfe4"
       },
       {
         "time": 8,
         "receipt": {
           "bytes": 112875,
-          "elapsed_ms": 4386,
+          "elapsed_ms": 4339,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time8.png",
@@ -78,14 +78,14 @@
           "time": 8.0,
           "width": 1920
         },
-        "external_wall_ms": 4552.643499999999,
+        "external_wall_ms": 4485.9273,
         "image_sha256": "9f57c736718e4338f1815f23d0aedbf33d3cadcb667aac8cddc206746b9e0c9f"
       },
       {
         "time": 12,
         "receipt": {
           "bytes": 153665,
-          "elapsed_ms": 5304,
+          "elapsed_ms": 5335,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time12.png",
@@ -93,14 +93,14 @@
           "time": 12.0,
           "width": 1920
         },
-        "external_wall_ms": 5450.958100000001,
+        "external_wall_ms": 5491.682400000001,
         "image_sha256": "cdb3c567efa90652a841d065dafdb37f39c6bbfecd5a81bb39383e6b8a8f842f"
       },
       {
         "time": 15,
         "receipt": {
           "bytes": 48011,
-          "elapsed_ms": 1329,
+          "elapsed_ms": 1324,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time15.png",
@@ -108,14 +108,14 @@
           "time": 15.0,
           "width": 1920
         },
-        "external_wall_ms": 1476.2746,
+        "external_wall_ms": 1479.5677000000005,
         "image_sha256": "70019af18077e2c769049bae089f371dfccb2d20f7485f542f04ff6db24c10d2"
       },
       {
         "time": 18,
         "receipt": {
           "bytes": 66556,
-          "elapsed_ms": 1400,
+          "elapsed_ms": 1367,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time18.png",
@@ -123,14 +123,14 @@
           "time": 18.0,
           "width": 1920
         },
-        "external_wall_ms": 1535.4858999999976,
+        "external_wall_ms": 1521.2039999999974,
         "image_sha256": "03ac0cf56e6a6c7d77aadebcdeb2b2631c8b245943fa904cdf43a9c8d071de21"
       },
       {
         "time": 19.5,
         "receipt": {
           "bytes": 66556,
-          "elapsed_ms": 1405,
+          "elapsed_ms": 1422,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\product-promo\\renderweave-time19.5.png",
@@ -138,19 +138,19 @@
           "time": 19.5,
           "width": 1920
         },
-        "external_wall_ms": 1554.5927000000006,
+        "external_wall_ms": 1567.6916999999976,
         "image_sha256": "03ac0cf56e6a6c7d77aadebcdeb2b2631c8b245943fa904cdf43a9c8d071de21"
       }
     ]
   },
   "hyperframes_reference": {
     "version": "0.10.81",
-    "command": "render --format png-sequence --start T-0.2 --end T --fps 10 --workers 1 --no-browser-gpu --no-wait",
+    "command": "render --format png-sequence --start T-0.1 --end T+0.1 --fps 10 --workers 1 --no-browser-gpu --no-wait",
     "frames": {
       "0.5": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "ec150f4c35bae5b1a9cab221153c17e7a1cc39d0264947d6b70fb3fe408e9af2"
+        "sha256": "c43d9eedb95f8a20b98874dd6e43bd13ad617c281a218f8dd5d0734d7ecefaf9"
       },
       "4": {
         "frames": 2,
@@ -160,17 +160,17 @@
       "8": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "54f916de2545ee48de65a00c4f724629f41662702f82a4041deffcdb5ebf2c2a"
+        "sha256": "82e4e26eca6034979b6c26c87a0de81dcd7ba378f13203e6580875379cabcbe2"
       },
       "12": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "c6ec72a0bfb29cbac0c0354d2d683614ff8cb058561fce962401d81de1a1bbdb"
+        "sha256": "406b1a73432dd43545e5bc5293a2d4c8afafdd4abff37929604fa876654a6040"
       },
       "15": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "10119a6ef94b07e5c6f88e88d6d3d86062e9e572bc8eb5f3c068b7db4ee75e57"
+        "sha256": "429845d0297815b40df23889e317f0fca0c4ff7ba4760af6c9ceb9e0e07c7440"
       },
       "18": {
         "frames": 2,
@@ -186,10 +186,10 @@
   },
   "comparisons": {
     "0.5": {
-      "mean_absolute_channel_difference": 1.20075295781893,
-      "maximum_channel_difference": 245,
-      "rgb_psnr_db": 24.77503764794298,
-      "fraction_channels_over_16_levels": 0.007605934927983539
+      "mean_absolute_channel_difference": 1.2057711226851853,
+      "maximum_channel_difference": 246,
+      "rgb_psnr_db": 24.7439376888116,
+      "fraction_channels_over_16_levels": 0.007842881944444444
     },
     "4": {
       "mean_absolute_channel_difference": 0.5590507651748972,
@@ -198,22 +198,22 @@
       "fraction_channels_over_16_levels": 0.007804783950617284
     },
     "8": {
-      "mean_absolute_channel_difference": 0.7333489261831275,
-      "maximum_channel_difference": 242,
-      "rgb_psnr_db": 32.78028026948322,
-      "fraction_channels_over_16_levels": 0.010368119855967079
+      "mean_absolute_channel_difference": 0.6710824974279835,
+      "maximum_channel_difference": 170,
+      "rgb_psnr_db": 34.47128684235343,
+      "fraction_channels_over_16_levels": 0.009961259002057613
     },
     "12": {
-      "mean_absolute_channel_difference": 1.066071405606996,
+      "mean_absolute_channel_difference": 1.0244192065329218,
       "maximum_channel_difference": 140,
-      "rgb_psnr_db": 33.0632876183581,
-      "fraction_channels_over_16_levels": 0.013905285493827161
+      "rgb_psnr_db": 33.130979823080736,
+      "fraction_channels_over_16_levels": 0.01324122299382716
     },
     "15": {
-      "mean_absolute_channel_difference": 0.9315692515432099,
+      "mean_absolute_channel_difference": 0.3979962384259259,
       "maximum_channel_difference": 245,
-      "rgb_psnr_db": 26.12169446834639,
-      "fraction_channels_over_16_levels": 0.006286168981481481
+      "rgb_psnr_db": 29.905704770908894,
+      "fraction_channels_over_16_levels": 0.0027557548868312755
     },
     "18": {
       "mean_absolute_channel_difference": 0.13148533950617283,

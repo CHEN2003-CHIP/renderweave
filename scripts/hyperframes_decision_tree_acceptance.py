@@ -71,9 +71,9 @@ def main() -> None:
             raise RuntimeError(f"missing prerequisite: {required}")
     shutil.copytree(upstream, project)
     shutil.copyfile(gsap, project / "gsap.min.js")
-    font_files = sorted(fonts.glob("Inter-*.ttf"))
+    font_files = [fonts / name for name in ("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf")]
     licenses = sorted(fonts.glob("*.txt"))
-    if len(font_files) != 3 or len(licenses) != 1:
+    if not all(font.is_file() for font in font_files) or len(licenses) != 1:
         raise RuntimeError(f"expected three Inter TTF files and one OFL text in {fonts}")
     font_output = project / "fonts"
     font_output.mkdir()
@@ -179,7 +179,7 @@ def main() -> None:
         "renderweave": {"binary_sha256": sha256(cli), "renders": renders},
         "hyperframes_reference": {
             "version": "0.10.81",
-            "command": "render --format png-sequence --start T-0.2 --end T --fps 10 --workers 1 --no-browser-gpu --no-wait",
+            "command": "render --format png-sequence --start T-0.1 --end T+0.1 --fps 10 --workers 1 --no-browser-gpu --no-wait",
             "frames": reference_hashes,
         },
         "comparisons": comparisons,

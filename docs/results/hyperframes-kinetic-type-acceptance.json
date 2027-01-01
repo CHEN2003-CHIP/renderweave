@@ -1,6 +1,6 @@
 {
   "schema": "renderweave.hyperframes-kinetic-type-acceptance.v1",
-  "generated_at": "2027-01-01T18:26:34Z",
+  "generated_at": "2027-01-01T18:36:36Z",
   "upstream": {
     "repository": "https://github.com/heygen-com/hyperframes",
     "commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
@@ -36,13 +36,13 @@
     "network_disabled": true
   },
   "renderweave": {
-    "binary_sha256": "3ccd765d5f45efda378d149a9860800041e3606f2a97a517dba39269f4655d55",
+    "binary_sha256": "d65e61ab6ad39d330d89169b2abfd80dc123a58cdc7592acbdceae0b9befcfe7",
     "renders": [
       {
         "time": 0.5,
         "receipt": {
           "bytes": 45818,
-          "elapsed_ms": 1799,
+          "elapsed_ms": 1868,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\renderweave-time0.5.png",
@@ -56,7 +56,7 @@
         "time": 3,
         "receipt": {
           "bytes": 1926626,
-          "elapsed_ms": 3501,
+          "elapsed_ms": 3517,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\renderweave-time3.png",
@@ -70,7 +70,7 @@
         "time": 6,
         "receipt": {
           "bytes": 1798189,
-          "elapsed_ms": 4415,
+          "elapsed_ms": 4408,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\renderweave-time6.png",
@@ -84,7 +84,7 @@
         "time": 9,
         "receipt": {
           "bytes": 1880046,
-          "elapsed_ms": 4739,
+          "elapsed_ms": 4802,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\renderweave-time9.png",
@@ -98,7 +98,7 @@
         "time": 12,
         "receipt": {
           "bytes": 42784,
-          "elapsed_ms": 4747,
+          "elapsed_ms": 4790,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\renderweave-time12.png",
@@ -112,7 +112,7 @@
         "time": 13.7,
         "receipt": {
           "bytes": 1589311,
-          "elapsed_ms": 5789,
+          "elapsed_ms": 5803,
           "height": 1080,
           "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\project\\index.html",
           "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\kinetic-type\\renderweave-time13.7.png",
@@ -126,27 +126,27 @@
   },
   "hyperframes_reference": {
     "version": "0.10.81",
-    "command": "render --format png-sequence --start T-0.2 --end T --fps 10 --workers 1 --no-browser-gpu --no-wait",
+    "command": "render --format png-sequence --start T-0.1 --end T+0.1 --fps 10 --workers 1 --no-browser-gpu --no-wait",
     "frames": {
       "0.5": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "832fe98f241c929cc678a02a4267216f4afeb307a4700d1dde347c333c1966fb"
+        "sha256": "0b992944de270eeaf9cac50cdceea3f4d624e6b9a7a31b57cf10632922c75cf4"
       },
       "3": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "805d8a33e382f40b266fb73077c93640e8c1d6fc4506b7e4863a2e82bade5596"
+        "sha256": "afefe40d12bd047b938a05e5076ba74b58e9127b8f2c5f9d2034170376a2b62b"
       },
       "6": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "6b9be4d17eebc7bb1f8bfe8a5fd8c028dbfd97144d18f3f882ad8bca2a0c81d7"
+        "sha256": "952c0807b89c4dcbe8b2fbb2759fe33b9b14ee67af1a7a13ef7027382cd56ebb"
       },
       "9": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "db239dd0ea1bab5714dd98f7f82e5b9c32815d331fa2627d9dbb632e049665b2"
+        "sha256": "c24f60ca63ab5f66d52ea3f09b791a1e3d58612004477ee2d60332f4b1ff1208"
       },
       "12": {
         "frames": 2,
@@ -156,34 +156,34 @@
       "13.7": {
         "frames": 2,
         "last_frame": "frame_000002.png",
-        "sha256": "9503320e3c987d71e695db0de84bfd1243e51a6a1b298c47f896f468f7c7858c"
+        "sha256": "c4cd94a5687411b3d1bf30c2324fcb1e3da0c1dd8aa7cf223786818a8c752bd7"
       }
     }
   },
   "comparisons": {
     "0.5": {
-      "mean_absolute_channel_difference": 0.07145720807613169,
-      "maximum_channel_difference": 208,
-      "rgb_psnr_db": 38.24716645526649,
-      "fraction_channels_over_16_levels": 0.0006917116769547325
+      "mean_absolute_channel_difference": 0.0159789737654321,
+      "maximum_channel_difference": 127,
+      "rgb_psnr_db": 47.19704507167297,
+      "fraction_channels_over_16_levels": 0.00022762345679012345
     },
     "3": {
-      "mean_absolute_channel_difference": 2.848949974279835,
-      "maximum_channel_difference": 255,
-      "rgb_psnr_db": 29.22451231544089,
-      "fraction_channels_over_16_levels": 0.013569637345679012
+      "mean_absolute_channel_difference": 1.8596183770576131,
+      "maximum_channel_difference": 105,
+      "rgb_psnr_db": 39.33321033610313,
+      "fraction_channels_over_16_levels": 0.000674511316872428
     },
     "6": {
-      "mean_absolute_channel_difference": 3.5713585069444442,
-      "maximum_channel_difference": 230,
-      "rgb_psnr_db": 27.020592948260518,
-      "fraction_channels_over_16_levels": 0.04643823945473251
+      "mean_absolute_channel_difference": 1.1931613297325103,
+      "maximum_channel_difference": 248,
+      "rgb_psnr_db": 31.13482184310046,
+      "fraction_channels_over_16_levels": 0.001407053755144033
     },
     "9": {
-      "mean_absolute_channel_difference": 1.5128054269547324,
+      "mean_absolute_channel_difference": 1.2988618827160494,
       "maximum_channel_difference": 255,
-      "rgb_psnr_db": 30.27796067107159,
-      "fraction_channels_over_16_levels": 0.004288355195473251
+      "rgb_psnr_db": 30.422342230476165,
+      "fraction_channels_over_16_levels": 0.0033940972222222224
     },
     "12": {
       "mean_absolute_channel_difference": 6.960303497942387,
@@ -192,10 +192,10 @@
       "fraction_channels_over_16_levels": 0.0
     },
     "13.7": {
-      "mean_absolute_channel_difference": 9.08936149691358,
-      "maximum_channel_difference": 44,
-      "rgb_psnr_db": 26.018046780669465,
-      "fraction_channels_over_16_levels": 0.22420830118312757
+      "mean_absolute_channel_difference": 0.7054083076131688,
+      "maximum_channel_difference": 10,
+      "rgb_psnr_db": 48.12983750028351,
+      "fraction_channels_over_16_levels": 0.0
     }
   },
   "verified": [

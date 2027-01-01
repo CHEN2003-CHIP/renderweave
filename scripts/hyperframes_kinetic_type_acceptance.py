@@ -188,7 +188,7 @@ def main() -> None:
         "renderweave": {"binary_sha256": sha256(paths["cli"]), "renders": renders},
         "hyperframes_reference": {
             "version": "0.10.81",
-            "command": "render --format png-sequence --start T-0.2 --end T --fps 10 --workers 1 --no-browser-gpu --no-wait",
+            "command": "render --format png-sequence --start T-0.1 --end T+0.1 --fps 10 --workers 1 --no-browser-gpu --no-wait",
             "frames": references,
         },
         "comparisons": comparisons,

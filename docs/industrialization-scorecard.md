@@ -27,9 +27,9 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 79% (credible range 76%–82%)** under the four equally
+The current estimate is **about 80% (credible range 77%–83%)** under the four equally
 weighted dimensions requested for this project: capability coverage 78%, output quality
-76%, measured performance/token benefit 80%, and engineering maturity 82%. The old
+78%, measured performance/token benefit 80%, and engineering maturity 82%. The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -47,7 +47,7 @@ evidence with a positive, reproducible result. See the
 The official `decision-tree` at the same commit is the second external case. With pinned
 Inter fonts it covers CSS absolute positioning, GSAP callbacks and `innerHTML`, SVG
 connector animation, and a full-screen repeating radial-gradient dot grid. Four sampled
-frames from 1s through 9s score **33.0689–52.0316 dB PSNR** against HyperFrames 0.10.81.
+frames from 1s through 9s score **36.4492–52.0316 dB PSNR** against HyperFrames 0.10.81.
 A minimal vendored paint patch replaces 5,184 per-tile fills with one cached pattern brush
 (observed debug frame 15.07s to 2.26s with identical pixels) and retains a bounded fallback
 for irregular tiling. Official coverage is now two of nine projects; the
@@ -56,14 +56,14 @@ time points and resource hashes.
 
 The official `product-promo` is the third external project. It adds data-sized nested
 scene roots, a root-level standalone caption timeline, and GSAP direct `innerText` writes
-to the supported path. Seven frames from 0.5s through 19.5s measure **24.7750–37.3247 dB
+to the supported path. Seven frames from 0.5s through 19.5s measure **24.7439–37.3247 dB
 PSNR** against HyperFrames 0.10.81; the faster Logo transitions are the lower samples and
 are retained. See the
 [product-promo acceptance](results/hyperframes-product-promo-acceptance.md). Official
 coverage is three of nine projects.
 
 The official `kinetic-type` is the fourth external project and the first real sparse-
-keyframe video corpus. Six frames from 0.5s through 13.7s measure **26.0180–38.2472 dB
+keyframe video corpus. Six frames from 0.5s through 13.7s measure **29.4536–48.1298 dB
 PSNR** against HyperFrames 0.10.81. Structure, typography and video timing match; dark
 frames remain uniformly brighter in the native decode path. The acceptance is frame
 preview only and does not claim final A-roll audio muxing. See the
