@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **84%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **85%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -825,6 +825,18 @@ linked stereo gain, fast/slow attack and short/long release. Single/two-worker h
 match. Manual makeupGain, sidechain, AudioParam modulation and exact browser sample
 parity remain open; see
 [dynamics compressor](docs/results/webaudio-dynamics-compressor.md).
+AudioNode-to-AudioParam connections now participate in Rust dependency ordering and
+cycle checks. Modulation sources are mono-downmixed, summed and added to intrinsic
+AudioParam schedules; a-rate controls update per sample and k-rate compressor controls
+snapshot per 128 frames. A release 160x90/19-frame fixture passed **11/11** checks: two
+LFOs at depths 0.35/0.15 modulated a 440 Hz carrier at gain 0.5, decoding a 0.499946
+carrier and 420/460 Hz sidebands at 0.174980/0.175002 plus 400/480 Hz sidebands at
+0.074996/0.074995. A ConstantSource adding 0.5 to pan produced 1100 Hz amplitudes
+0.382187/0.923729. Exact PCM tests cover fan-in, stereo modulation downmix, disconnect,
+zero-delay cycle rejection and k-rate compressor threshold modulation. Single/two-worker
+hashes match. Feedback-Delay parameter modulation, self-modulation and list-valued
+connect overloads remain open; see
+[param modulation](docs/results/webaudio-param-modulation.md).
 AudioContext.createMediaElementSource can now route a real local HTML audio element
 through the Rust graph and remove it from the direct mix. A release 1.7-second fixture
 with a 440 Hz WAV passed 9/9 checks: the 0.1 s graph Delay produced

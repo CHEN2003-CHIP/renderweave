@@ -427,7 +427,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   delta. Exact DSP tests verify predelay, monotonically continuous curve and ratio4
   slope0.25, linked gain, envelope convergence and fast/slow attack/release. One/two-
   worker hashes matched. Evidence is in `docs/results/webaudio-dynamics-compressor.md`;
-  manual makeupGain, sidechain, parameter modulation and exact browser sample parity
+  manual makeupGain, sidechain and exact browser sample parity remain open.
+- AudioNode-to-AudioParam modulation now joins audio edges in Rust topology and cycle
+  checks, with speaker mono downmix, fan-in summation, exact disconnect, per-sample
+  a-rate evaluation and 128-frame k-rate snapshots. A release fixture passed **11/11**
+  checks: two LFOs at depths 0.35/0.15 produced 420/460Hz sidebands at
+  0.174980/0.175002 and 400/480Hz at 0.074996/0.074995 around a 440Hz carrier at
+  0.499946; ConstantSource pan modulation measured 1100Hz at 0.382187/0.923729 left/
+  right. Exact PCM tests cover fan-in, stereo modulation averaging, disconnect, panner
+  positioning, k-rate compressor threshold reduction and zero-delay cycle rejection.
+  One/two-worker hashes matched. Evidence is in `docs/results/webaudio-param-modulation.md`;
+  feedback-Delay parameter modulation, self-modulation and list-valued connect overloads
   remain open.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
@@ -507,7 +517,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 84% after verified DynamicsCompressorNode processing.
+  now about 85% after verified AudioParam modulation connections.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

@@ -221,6 +221,58 @@ impl ScriptedWebDocument {
             )?;
             let audio_state = Rc::clone(&webaudio);
             globals.set(
+                "__rw_webaudio_connect_param",
+                Function::new(
+                    context.clone(),
+                    move |source: i64, target: i64, output: i64, parameter: i64| -> bool {
+                        if source < 0 || target < 0 || output < 0 || parameter < 0 {
+                            return false;
+                        }
+                        let (Ok(output), Ok(parameter)) =
+                            (u8::try_from(output), u8::try_from(parameter))
+                        else {
+                            return false;
+                        };
+                        audio_state.borrow_mut().connect_param(
+                            source.cast_unsigned(),
+                            target.cast_unsigned(),
+                            output,
+                            parameter,
+                        )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_disconnect_param",
+                Function::new(
+                    context.clone(),
+                    move |source: i64, target: i64, parameter: i64, output: i64| -> bool {
+                        if source < 0 || target < 0 || parameter < 0 || output < -1 {
+                            return false;
+                        }
+                        let Ok(parameter) = u8::try_from(parameter) else {
+                            return false;
+                        };
+                        let output = if output < 0 {
+                            None
+                        } else {
+                            let Ok(output) = u8::try_from(output) else {
+                                return false;
+                            };
+                            Some(output)
+                        };
+                        audio_state.borrow_mut().disconnect_param(
+                            source.cast_unsigned(),
+                            target.cast_unsigned(),
+                            parameter,
+                            output,
+                        )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
                 "__rw_webaudio_disconnect",
                 Function::new(
                     context.clone(),

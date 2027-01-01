@@ -2443,10 +2443,20 @@ class __RWAudioNode {
     connect(destination, output = 0, input = 0) {
         output = Number(output); input = Number(input);
         if (!Number.isInteger(output) || output < 0 || !Number.isInteger(input) || input < 0) throw new RangeError('Web Audio port index is invalid');
+        if (destination instanceof __RWAudioParam) {
+            if (!__rw_webaudio_connect_param(this.__nodeId, destination.__nodeId, output, destination.__which)) throw new TypeError('cannot connect Web Audio node to AudioParam');
+            return;
+        }
         if (!destination || typeof destination.__nodeId !== 'number' || !__rw_webaudio_connect(this.__nodeId, destination.__nodeId, output, input)) throw new TypeError('cannot connect Web Audio nodes');
         return destination;
     }
     disconnect(destination, output, input) {
+        if (destination instanceof __RWAudioParam) {
+            const outputIndex = output === undefined ? -1 : Number(output);
+            if (!Number.isInteger(outputIndex) || outputIndex < -1) throw new RangeError('Web Audio output port is invalid');
+            if (!__rw_webaudio_disconnect_param(this.__nodeId, destination.__nodeId, destination.__which, outputIndex)) throw new TypeError('cannot disconnect Web Audio AudioParam');
+            return;
+        }
         let id = -1, outputIndex = -1, inputIndex = -1;
         if (typeof destination === 'number') {
             outputIndex = Number(destination);

@@ -3630,6 +3630,9 @@ fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
         oscillator.frequency.linearRampToValueAtTime(440, 0.5);
         gain.gain.setValueAtTime(1, 0);
         gain.gain.setTargetAtTime(0.25, 0.25, 0.1);
+        const paramControl = context.createConstantSource();
+        if (paramControl.connect(gain.gain) !== undefined) throw new Error('AudioParam connection returned a value');
+        paramControl.disconnect(gain.gain);
         oscillator.connect(gain).connect(context.destination);
         oscillator.start(0);
         oscillator.stop(1);

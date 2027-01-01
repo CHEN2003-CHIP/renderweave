@@ -1,0 +1,87 @@
+{
+  "generated_at": "2027-01-01T06:13:29Z",
+  "schema": "renderweave.webaudio-param-modulation-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "1.900000",
+    "nb_frames": "19"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "1.900000",
+    "nb_frames": "91"
+  },
+  "format": {
+    "duration": "1.900000",
+    "size": "24017"
+  },
+  "decoded_sample_frames": 91200,
+  "metrics": {
+    "gain_modulation_400hz": 0.07499573710440954,
+    "gain_modulation_420hz": 0.17498019989606156,
+    "carrier_440hz": 0.49994592196917614,
+    "gain_modulation_460hz": 0.17500235636872538,
+    "gain_modulation_480hz": 0.07499474612775829,
+    "pan_modulated_1100hz_left": 0.38218660184255304,
+    "pan_modulated_1100hz_right": 0.9237290035793293
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "carrier_amplitude": true,
+    "twenty_hz_upper_sideband": true,
+    "twenty_hz_lower_sideband": true,
+    "forty_hz_upper_sideband": true,
+    "forty_hz_lower_sideband": true,
+    "pan_control_attenuates_left": true,
+    "pan_control_boosts_right": true,
+    "multi_worker_byte_identical": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 24017,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 225,
+    "fps": 10,
+    "frames": 19,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-param-modulation\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-param-modulation\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 24017,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 244,
+      "fps": 10,
+      "frames": 19,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-param-modulation\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-param-modulation\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "f4a90d5624c65f1fd21abdffe92a344f41e37fdf7dadb67403ee1819effa187f",
+    "byte_identical_to_single_worker": true
+  },
+  "external_wall_ms_including_process_start": 311.4911,
+  "boundary": "Two oscillator sources summed into a GainNode.gain AudioParam while a ConstantSource drives StereoPannerNode.pan. AudioParam modulation of feedback DelayNodes and self-modulation cycles are rejected by this slice; list-valued connect overloads and AudioWorklets remain open."
+}

@@ -35,6 +35,13 @@ struct IncomingConnection {
     input: u8,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct ParamConnection {
+    output: u8,
+    target: u64,
+    parameter: u8,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ChannelCountMode {
     Max,
@@ -585,6 +592,7 @@ enum NodeKind {
 struct Node {
     kind: NodeKind,
     outputs: BTreeSet<Connection>,
+    param_outputs: BTreeSet<ParamConnection>,
     layout: NodeLayout,
     reduction: Cell<f64>,
 }
@@ -621,6 +629,7 @@ impl Node {
         Self {
             kind,
             outputs: BTreeSet::new(),
+            param_outputs: BTreeSet::new(),
             layout,
             reduction: Cell::new(0.0),
         }
@@ -1128,6 +1137,67 @@ impl WebAudioGraph {
         true
     }
 
+    pub(crate) fn connect_param(
+        &mut self,
+        source: u64,
+        target: u64,
+        output: u8,
+        parameter: u8,
+    ) -> bool {
+        if source == DESTINATION
+            || source == target
+            || !self.nodes.contains_key(&source)
+            || usize::from(output) >= self.output_count(source)
+            || self.parameter(target, parameter).is_none()
+        {
+            return false;
+        }
+        let connection = ParamConnection {
+            output,
+            target,
+            parameter,
+        };
+        let source_node = self.nodes.get(&source).expect("validated source");
+        if source_node.param_outputs.contains(&connection) {
+            return true;
+        }
+        if !self.is_delay(source)
+            && !self.is_delay(target)
+            && self.path_without_delay_exists(target, source)
+        {
+            return false;
+        }
+        self.nodes
+            .get_mut(&source)
+            .expect("validated source")
+            .param_outputs
+            .insert(connection);
+        true
+    }
+
+    pub(crate) fn disconnect_param(
+        &mut self,
+        source: u64,
+        target: u64,
+        parameter: u8,
+        output: Option<u8>,
+    ) -> bool {
+        if output.is_some_and(|output| usize::from(output) >= self.output_count(source))
+            || self.parameter(target, parameter).is_none()
+        {
+            return false;
+        }
+        let Some(node) = self.nodes.get_mut(&source) else {
+            return false;
+        };
+        node.param_outputs.retain(|connection| {
+            !(connection.target == target
+                && connection.parameter == parameter
+                && output.is_none_or(|output| connection.output == output))
+        });
+        true
+    }
+
     fn is_delay(&self, id: u64) -> bool {
         self.nodes
             .get(&id)
@@ -1175,6 +1245,10 @@ impl WebAudioGraph {
                 .outputs
                 .iter()
                 .any(|connection| connection.destination == target)
+                || node
+                    .param_outputs
+                    .iter()
+                    .any(|connection| connection.target == target)
             {
                 return true;
             }
@@ -1182,6 +1256,11 @@ impl WebAudioGraph {
                 if !self.is_delay(connection.destination) && visited.insert(connection.destination)
                 {
                     pending.push(connection.destination);
+                }
+            }
+            for connection in &node.param_outputs {
+                if !self.is_delay(connection.target) && visited.insert(connection.target) {
+                    pending.push(connection.target);
                 }
             }
         }
@@ -1369,10 +1448,15 @@ impl WebAudioGraph {
                 if !matches!(node.kind, NodeKind::Delay { .. }) {
                     return None;
                 }
-                node.outputs
+                (node
+                    .outputs
                     .iter()
                     .any(|connection| self.path_exists(connection.destination, *id))
-                    .then_some(*id)
+                    || node
+                        .param_outputs
+                        .iter()
+                        .any(|connection| self.path_exists(connection.target, *id)))
+                .then_some(*id)
             })
             .collect()
     }
@@ -1389,12 +1473,21 @@ impl WebAudioGraph {
                     .outputs
                     .iter()
                     .any(|connection| connection.destination == target)
+                || node
+                    .param_outputs
+                    .iter()
+                    .any(|connection| connection.target == target)
             {
                 return true;
             }
             for connection in &node.outputs {
                 if visited.insert(connection.destination) {
                     pending.push(connection.destination);
+                }
+            }
+            for connection in &node.param_outputs {
+                if visited.insert(connection.target) {
+                    pending.push(connection.target);
                 }
             }
         }
@@ -1408,6 +1501,11 @@ impl WebAudioGraph {
             for connection in &node.outputs {
                 if !feedback_delays.contains(&connection.destination) {
                     *incoming.get_mut(&connection.destination)? += 1;
+                }
+            }
+            for connection in &node.param_outputs {
+                if !feedback_delays.contains(&connection.target) {
+                    *incoming.get_mut(&connection.target)? += 1;
                 }
             }
         }
@@ -1426,6 +1524,16 @@ impl WebAudioGraph {
                 *count = count.checked_sub(1)?;
                 if *count == 0 {
                     ready.insert(connection.destination);
+                }
+            }
+            for connection in &self.nodes.get(&id)?.param_outputs {
+                if feedback_delays.contains(&connection.target) {
+                    continue;
+                }
+                let count = incoming.get_mut(&connection.target)?;
+                *count = count.checked_sub(1)?;
+                if *count == 0 {
+                    ready.insert(connection.target);
                 }
             }
         }
@@ -1569,6 +1677,31 @@ impl WebAudioGraph {
         mixed
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn modulation_sum(
+        &self,
+        target: u64,
+        parameter: u8,
+        incoming: &HashMap<(u64, u8), Vec<IncomingConnection>>,
+        values: &[AudioFrame],
+        splitter_values: &HashMap<u64, AudioFrame>,
+        channel_counts: &[usize],
+    ) -> f64 {
+        let mut mono = [0.0_f64; MAX_CHANNELS];
+        for connection in incoming.get(&(target, parameter)).into_iter().flatten() {
+            let (source, channels) =
+                self.connection_frame(*connection, values, splitter_values, channel_counts);
+            mix_into(
+                &mut mono,
+                &source,
+                channels,
+                1,
+                ChannelInterpretation::Speakers,
+            );
+        }
+        mono[0]
+    }
+
     /// Renders interleaved stereo PCM at 48 kHz. Empty output means the graph has no
     /// started source and should not be added to the offline mix.
     #[cfg(test)]
@@ -1633,6 +1766,24 @@ impl WebAudioGraph {
                     });
             }
         }
+        let mut parameter_incoming = HashMap::<(u64, u8), Vec<IncomingConnection>>::new();
+        for (source, node) in &self.nodes {
+            for connection in &node.param_outputs {
+                if feedback_delays.contains(&connection.target) {
+                    return Err(
+                        "AudioParam modulation of a feedback DelayNode is unsupported".to_owned(),
+                    );
+                }
+                parameter_incoming
+                    .entry((connection.target, connection.parameter))
+                    .or_default()
+                    .push(IncomingConnection {
+                        source: *source,
+                        output: connection.output,
+                        input: 0,
+                    });
+            }
+        }
         let channel_counts = self.output_channel_counts();
         let max_id = usize::try_from(self.next_node).map_err(|_| "Web Audio node id overflow")?;
         let samples = (seconds * f64::from(SAMPLE_RATE)).round();
@@ -1671,6 +1822,7 @@ impl WebAudioGraph {
             }
         }
         let mut output = Vec::with_capacity(sample_count.saturating_mul(2));
+        let mut k_rate_modulation = HashMap::<(u64, u8), f64>::new();
         for index in 0..sample_count {
             #[allow(clippy::cast_precision_loss)]
             let time = index as f64 / f64::from(SAMPLE_RATE);
@@ -1686,9 +1838,8 @@ impl WebAudioGraph {
                 };
                 values[slot] = delayed_sample(
                     delay_lines.get(&id).expect("initialized delay"),
-                    delay_time,
+                    delay_time.value_at(time),
                     max_delay_seconds,
-                    time,
                     true,
                 );
             }
@@ -1723,7 +1874,15 @@ impl WebAudioGraph {
                             &splitter_values,
                             &channel_counts,
                         );
-                        let gain = gain.value_at(time);
+                        let gain = gain.value_at(time)
+                            + self.modulation_sum(
+                                id,
+                                GAIN_PARAM,
+                                &parameter_incoming,
+                                &values,
+                                &splitter_values,
+                                &channel_counts,
+                            );
                         for sample in frame.iter_mut().take(channels) {
                             *sample *= gain;
                         }
@@ -1736,7 +1895,15 @@ impl WebAudioGraph {
                     } => {
                         let mut frame = [0.0_f64; MAX_CHANNELS];
                         if start.is_some_and(|start| time >= start && time < *stop) {
-                            frame[0] = offset.value_at(time);
+                            frame[0] = offset.value_at(time)
+                                + self.modulation_sum(
+                                    id,
+                                    OFFSET_PARAM,
+                                    &parameter_incoming,
+                                    &values,
+                                    &splitter_values,
+                                    &channel_counts,
+                                );
                         }
                         frame
                     }
@@ -1764,9 +1931,17 @@ impl WebAudioGraph {
                                     2.0 * (2.0 * normalized.fract() - 1.0).abs() - 1.0
                                 }
                             };
+                            let frequency = frequency.value_at(time)
+                                + self.modulation_sum(
+                                    id,
+                                    FREQUENCY_PARAM,
+                                    &parameter_incoming,
+                                    &values,
+                                    &splitter_values,
+                                    &channel_counts,
+                                );
                             phases[slot] = (phase
-                                + std::f64::consts::TAU * frequency.value_at(time)
-                                    / f64::from(SAMPLE_RATE))
+                                + std::f64::consts::TAU * frequency / f64::from(SAMPLE_RATE))
                                 % std::f64::consts::TAU;
                         }
                         frame
@@ -1833,9 +2008,17 @@ impl WebAudioGraph {
                                     frame[channel] = first + (read(next) - first) * fraction;
                                 }
                             }
-                            buffer_positions[slot] = position
-                                + playback_rate.value_at(time) * sample_rate
-                                    / f64::from(SAMPLE_RATE);
+                            let playback_rate = playback_rate.value_at(time)
+                                + self.modulation_sum(
+                                    id,
+                                    PLAYBACK_RATE_PARAM,
+                                    &parameter_incoming,
+                                    &values,
+                                    &splitter_values,
+                                    &channel_counts,
+                                );
+                            buffer_positions[slot] =
+                                position + playback_rate * sample_rate / f64::from(SAMPLE_RATE);
                             buffer_consumed[slot] += 1.0 / f64::from(SAMPLE_RATE);
                         }
                         frame
@@ -1858,7 +2041,20 @@ impl WebAudioGraph {
                         let history = delay_lines.get_mut(&id).expect("initialized delay");
                         history.push_front(input);
                         history.pop_back();
-                        delayed_sample(history, delay_time, *max_delay_seconds, time, false)
+                        delayed_sample(
+                            history,
+                            delay_time.value_at(time)
+                                + self.modulation_sum(
+                                    id,
+                                    0,
+                                    &parameter_incoming,
+                                    &values,
+                                    &splitter_values,
+                                    &channel_counts,
+                                ),
+                            *max_delay_seconds,
+                            false,
+                        )
                     }
                     NodeKind::Biquad {
                         filter_type,
@@ -1879,9 +2075,33 @@ impl WebAudioGraph {
                         );
                         let coefficients = biquad_coefficients(
                             *filter_type,
-                            frequency.value_at(time),
-                            q.value_at(time),
-                            detune.value_at(time),
+                            frequency.value_at(time)
+                                + self.modulation_sum(
+                                    id,
+                                    FREQUENCY_PARAM,
+                                    &parameter_incoming,
+                                    &values,
+                                    &splitter_values,
+                                    &channel_counts,
+                                ),
+                            q.value_at(time)
+                                + self.modulation_sum(
+                                    id,
+                                    Q_PARAM,
+                                    &parameter_incoming,
+                                    &values,
+                                    &splitter_values,
+                                    &channel_counts,
+                                ),
+                            detune.value_at(time)
+                                + self.modulation_sum(
+                                    id,
+                                    DETUNE_PARAM,
+                                    &parameter_incoming,
+                                    &values,
+                                    &splitter_values,
+                                    &channel_counts,
+                                ),
                         );
                         let states = biquad_states.entry(id).or_insert([[0.0; 2]; MAX_CHANNELS]);
                         let mut filtered = [0.0_f64; MAX_CHANNELS];
@@ -1915,12 +2135,30 @@ impl WebAudioGraph {
                         );
                         #[allow(clippy::cast_precision_loss)]
                         let parameter_time = (index / 128 * 128) as f64 / f64::from(SAMPLE_RATE);
+                        let mut effective = |parameter: u8, value: &AudioParam| {
+                            let key = (id, parameter);
+                            let modulation = if index % 128 == 0 {
+                                let modulation = self.modulation_sum(
+                                    id,
+                                    parameter,
+                                    &parameter_incoming,
+                                    &values,
+                                    &splitter_values,
+                                    &channel_counts,
+                                );
+                                k_rate_modulation.insert(key, modulation);
+                                modulation
+                            } else {
+                                k_rate_modulation.get(&key).copied().unwrap_or(0.0)
+                            };
+                            value.value_at(parameter_time) + modulation
+                        };
                         let parameters = [
-                            threshold.value_at(parameter_time),
-                            knee.value_at(parameter_time),
-                            ratio.value_at(parameter_time),
-                            attack.value_at(parameter_time),
-                            release.value_at(parameter_time),
+                            effective(THRESHOLD_PARAM, threshold),
+                            effective(KNEE_PARAM, knee),
+                            effective(RATIO_PARAM, ratio),
+                            effective(ATTACK_PARAM, attack),
+                            effective(RELEASE_PARAM, release),
                         ];
                         let state = compressor_states
                             .get_mut(&id)
@@ -1960,7 +2198,16 @@ impl WebAudioGraph {
                             &splitter_values,
                             &channel_counts,
                         );
-                        let pan = pan.value_at(time).clamp(-1.0, 1.0);
+                        let pan = (pan.value_at(time)
+                            + self.modulation_sum(
+                                id,
+                                PAN_PARAM,
+                                &parameter_incoming,
+                                &values,
+                                &splitter_values,
+                                &channel_counts,
+                            ))
+                        .clamp(-1.0, 1.0);
                         if input_channels == 2 {
                             let x = if pan <= 0.0 { pan + 1.0 } else { pan };
                             let angle = x * std::f64::consts::FRAC_PI_2;
@@ -2141,12 +2388,11 @@ fn mix_into(
 /// an algebraic loop.
 fn delayed_sample(
     history: &VecDeque<AudioFrame>,
-    delay_time: &AudioParam,
+    delay_seconds: f64,
     max_delay_seconds: f64,
-    time: f64,
     recurrence_boundary: bool,
 ) -> AudioFrame {
-    let delay_seconds = delay_time.value_at(time).clamp(0.0, max_delay_seconds);
+    let delay_seconds = delay_seconds.clamp(0.0, max_delay_seconds);
     let minimum_frames = if recurrence_boundary { 1.0 } else { 0.0 };
     let frames = (delay_seconds * f64::from(SAMPLE_RATE)).max(minimum_frames);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -2203,8 +2449,9 @@ fn biquad_coefficients(filter_type: BiquadType, frequency: f64, q: f64, detune: 
 #[cfg(test)]
 mod tests {
     use super::{
-        BiquadType, CompressorCoefficients, CompressorState, MAX_CHANNELS, SAMPLE_RATE,
-        WebAudioGraph, biquad_coefficients, compressor_db_to_linear, compressor_linear_to_db,
+        BiquadType, CompressorCoefficients, CompressorState, FREQUENCY_PARAM, GAIN_PARAM,
+        MAX_CHANNELS, PAN_PARAM, SAMPLE_RATE, THRESHOLD_PARAM, WebAudioGraph, biquad_coefficients,
+        compressor_db_to_linear, compressor_linear_to_db,
     };
 
     #[test]
@@ -2435,6 +2682,108 @@ mod tests {
         assert!(graph.connect_ports(splitter, merger, 1, 1));
         assert!(graph.disconnect(splitter, Some(merger), Some(1), Some(1)));
         assert!(!graph.disconnect(splitter, Some(merger), Some(3), None));
+    }
+
+    #[test]
+    fn audio_param_modulation_adds_and_disconnects_constant_control_signal() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let carrier = graph.create_node(2).unwrap();
+        let modulator = graph.create_node(2).unwrap();
+        let gain = graph.create_node(1).unwrap();
+        assert!(graph.start_node(carrier, Some(0.0)));
+        assert!(graph.set_param_value(modulator, 2, 0.25));
+        assert!(graph.start_node(modulator, Some(0.0)));
+        assert!(graph.set_param_value(gain, 0, 0.5));
+        assert!(graph.connect(carrier, gain));
+        assert!(graph.connect(gain, 0));
+        assert!(graph.connect_param(modulator, gain, 0, GAIN_PARAM));
+        assert!(graph.connect_param(modulator, gain, 0, GAIN_PARAM));
+        let frame = 1.0 / f64::from(SAMPLE_RATE);
+        let modulated = graph.render(frame).unwrap();
+        assert!((f64::from(modulated[0]) - 0.75).abs() < 1e-7);
+        assert!((f64::from(modulated[1]) - 0.75).abs() < 1e-7);
+        assert!(graph.disconnect_param(modulator, gain, GAIN_PARAM, None));
+        let dry = graph.render(frame).unwrap();
+        assert!((f64::from(dry[0]) - 0.5).abs() < 1e-7);
+    }
+
+    #[test]
+    fn audio_param_modulation_downmixes_stereo_sources_and_sums_fan_in() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let carrier = graph.create_node(2).unwrap();
+        let stereo = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(stereo, 2, 1, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(stereo, 0, &[0.8]));
+        assert!(graph.set_buffer_channel(stereo, 1, &[0.4]));
+        assert!(graph.start_buffer(stereo, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let second = graph.create_node(2).unwrap();
+        assert!(graph.set_param_value(second, 2, -0.2));
+        assert!(graph.start_node(second, Some(0.0)));
+        assert!(graph.start_node(carrier, Some(0.0)));
+        let gain = graph.create_node(1).unwrap();
+        assert!(graph.set_param_value(gain, 0, 0.5));
+        assert!(graph.connect(carrier, gain));
+        assert!(graph.connect(gain, 0));
+        assert!(graph.connect_param(stereo, gain, 0, GAIN_PARAM));
+        assert!(graph.connect_param(second, gain, 0, GAIN_PARAM));
+        assert!(graph.connect_param(stereo, gain, 0, GAIN_PARAM));
+
+        let rendered = graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
+        let expected = 0.5 + 0.5 * (0.8 + 0.4) - 0.2;
+        assert!((f64::from(rendered[0]) - expected).abs() < 1e-7);
+    }
+
+    #[test]
+    fn audio_param_modulation_can_position_panner_and_rejects_zero_delay_cycles() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let carrier = graph.create_node(2).unwrap();
+        let pan_control = graph.create_node(2).unwrap();
+        let panner = graph.create_node(4).unwrap();
+        assert!(graph.start_node(carrier, Some(0.0)));
+        assert!(graph.set_param_value(pan_control, 2, 0.5));
+        assert!(graph.start_node(pan_control, Some(0.0)));
+        assert!(graph.connect(carrier, panner));
+        assert!(graph.connect(panner, 0));
+        assert!(graph.connect_param(pan_control, panner, 0, PAN_PARAM));
+        let frame = 1.0 / f64::from(SAMPLE_RATE);
+        let right = graph.render(frame).unwrap();
+        assert!((f64::from(right[0]) - 0.382_683_432_365_089_06).abs() < 1e-7);
+        assert!((f64::from(right[1]) - 0.923_879_532_511_286_7).abs() < 1e-7);
+
+        let oscillator = graph.create_node(0).unwrap();
+        let gain = graph.create_node(1).unwrap();
+        assert!(graph.connect(oscillator, gain));
+        assert!(!graph.connect_param(gain, oscillator, 0, FREQUENCY_PARAM));
+        assert!(!graph.connect_param(gain, gain, 0, GAIN_PARAM));
+    }
+
+    #[test]
+    fn audio_param_modulation_reaches_k_rate_compressor_threshold() {
+        let render_reduction = |threshold_modulation: Option<f64>| {
+            let mut graph = WebAudioGraph::default();
+            assert!(graph.create_context());
+            let source = graph.create_node(2).unwrap();
+            let compressor = graph.create_node(6).unwrap();
+            assert!(graph.start_node(source, Some(0.0)));
+            assert!(graph.connect(source, compressor));
+            assert!(graph.connect(compressor, 0));
+            if let Some(modulation) = threshold_modulation {
+                let control = graph.create_node(2).unwrap();
+                assert!(graph.set_param_value(control, 2, modulation));
+                assert!(graph.start_node(control, Some(0.0)));
+                assert!(graph.connect_param(control, compressor, 0, THRESHOLD_PARAM));
+            }
+            let _ = graph.render(0.2).unwrap();
+            graph.reduction(compressor)
+        };
+        let baseline = render_reduction(None);
+        let modulated = render_reduction(Some(20.0));
+        assert!(baseline < -1.0, "baseline {baseline}");
+        assert!(modulated > baseline + 1.0, "{modulated} versus {baseline}");
+        assert!(modulated <= 0.0, "modulated {modulated}");
     }
 
     #[test]

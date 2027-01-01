@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 84%** as of
+The management estimate toward the full stated objective is **about 85%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -364,8 +364,22 @@ predelay, monotonic curve and ratio4 slope0.25, linked gain, envelope convergenc
 different attack/release rates. Single/two-worker hashes matched. See
 [DynamicsCompressorNode](results/webaudio-dynamics-compressor.md). This moves the
 management planning estimate from about 83% to **about 84%**, without a new speed or
-token claim. Manual makeupGain, sidechain input, parameter modulation and exact browser
-sample parity remain open.
+token claim. Manual makeupGain, sidechain input and exact browser sample parity remain
+open.
+
+AudioNode-to-AudioParam edges now participate in Rust topology and cycle detection.
+Sources are speaker-downmixed to mono, fan-in summed and added to intrinsic schedules;
+a-rate values update per sample and compressor k-rate values use 128-frame snapshots.
+A release 160x90/19-frame fixture passed **11/11** checks: two LFOs modulated a 440Hz
+carrier into 420/460Hz sidebands at 0.174980/0.175002 and 400/480Hz at
+0.074996/0.074995, with carrier 0.499946. ConstantSource pan modulation produced
+1100Hz left/right amplitudes 0.382187/0.923729. Exact PCM cases cover fan-in, stereo
+downmix, disconnect, panner control, k-rate threshold reduction and zero-delay cycle
+rejection. Single/two-worker hashes matched. See
+[AudioParam modulation](results/webaudio-param-modulation.md). This moves the
+management planning estimate from about 84% to **about 85%**, without a new speed or
+token claim. Feedback-Delay parameter modulation, self-modulation and list-valued
+connect overloads remain open.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local
