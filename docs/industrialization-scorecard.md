@@ -24,13 +24,36 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 66%** as of
-2026-12-31. This is a planning estimate, not a conformance percentage. It weights core
+The management estimate toward the full stated objective is **about 67%** as of
+2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
-performance evidence (72%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (36%), and production operations (51%). The large remaining
+performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
+general browser breadth (38%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
+
+## End-to-end media-rich HyperFrames comparison
+
+A 640x360, 24 fps, 36-frame page now executes through both complete delivery paths with
+the same GSAP/DOM motion, Canvas 2D chart and text, local webfont, CSS PNG/SVG
+backgrounds, responsive `<picture>`/`srcset`, local H.264 video and delayed 440 Hz WAV
+mixed to stereo AAC. Three alternating fresh-process pairs at CRF 18, one worker and CPU
+rendering completed 6/6 with valid full video+audio decode. RenderWeave's median wall
+time was **769 ms** versus HyperFrames 0.10.81 at **8,048 ms**: **10.47x faster** and
+**90.44% lower wall time**. Every output was deterministic per arm; median size was
+**185,422 B** versus **225,156 B**, **17.65% fewer bytes**. Both preserved the requested
+440 Hz tone and silent edges; RenderWeave purity was 0.99999874 and active RMS
+0.01082155.
+
+The Chrome-reference comparison measured **SSIM 0.962336**, **PSNR 24.7445 dB**, mean
+absolute channel difference 4.315489 and 4.31% of RGB channels above sixteen levels.
+This is usable full-pipeline evidence and a real performance result, but it is below
+visual parity: Windows font masks, rounded clipping and video resampling remain visible.
+The checked-in fixture declares a block content box for `<picture>`; default inline
+layout for that wrapper and arbitrary media queries remain open. The benchmark invokes
+no model and makes no new token claim. See the
+[raw report](results/web-media-rich-benchmark.json) and
+[analysis](results/web-media-rich-benchmark.md).
 
 ## WebGL performance and conformance
 
@@ -289,6 +312,12 @@ for every candidate. A five-cell Chrome page was byte-identical across 29,952 RG
 channels (zero difference). Complex media queries, full sizes grammar and runtime
 `srcset` mutation remain open. See [responsive images](results/responsive-images.md).
 
+Decoded images and video frames that are displayed below intrinsic size now receive a
+separable Lanczos prefilter and cached Widget snapshot before Vello scene sampling. The
+media-rich page exercises PNG artwork, video downscaling, font loading and all media
+paths together; its complete result is recorded in the
+[end-to-end comparison](results/web-media-rich-benchmark.md).
+
 ## Open gates before calling the whole goal complete
 
 1. Extend unblended stencil admission to framebuffer objects and broaden quality corpora
@@ -298,7 +327,8 @@ channels (zero difference). Complex media queries, full sizes grammar and runtim
    ImageBitmap/OffscreenCanvas transfer semantics.
 3. General CSS/HTML/Canvas site compatibility with a pinned Chrome/font conformance
    corpus and repeated quality scores at larger resolutions.
-4. HyperFrames-scale multi-file, media-heavy compositions with network media, dynamic
+4. Extend the completed single-page media-rich comparison to multi-file HyperFrames
+   projects with network media, dynamic
    source-child collections/audio remixing, live Web Audio or richer automation,
    shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.

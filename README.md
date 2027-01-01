@@ -64,6 +64,14 @@ cargo run --release -q -p renderweave-cli -- render-html \
 - 单节点编辑、28/30 帧命中时约 **88.6 ms**，较完整重渲快约 **2.9×**。
 - 在预热后的 160×100 小任务对照中，RenderWeave CLI 中位耗时 **106 ms**，
   HyperFrames 为 **6,196 ms**；该比例受启动成本影响明显，不代表通用网页性能。
+- 新的 640×360、24 fps、36 帧媒体富页面把 GSAP/DOM、Canvas、Web 字体、PNG/SVG
+  背景、响应式图片、视频和 440 Hz 音频放入同一条成片流程。三轮交替新进程对照中，
+  RenderWeave 中位 **769 ms**，HyperFrames 0.10.81 为 **8,048 ms**，即 **10.47× /
+  降低 90.44% 墙钟**；两侧 3/3 完整解码，各自三轮输出哈希一致，文件小 **17.65%**。
+  Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
+  字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
+  详见[完整报告](docs/results/web-media-rich-benchmark.md)；管理完成度估计由约
+  **66% 调整为约 67%**。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
   该数据仅统计序列化载荷，不包含模型隐藏推理、工具包装和重试。
 - `deepseek-v4-pro` 经 Codex CLI 的五次真实单属性编辑试验全部成功：语义 patch 中位
@@ -956,6 +964,24 @@ HyperFrames and 284 ms for RenderWeave. Decoded SSIM was 0.9927 and average PSNR
 The ratio drops from the tiny fixture because startup is amortized. These results compare
 workflows, not identical authoring runtimes or quality-normalized codecs. Full protocol:
 [HyperFrames baseline](docs/results/hyperframes-baseline.md).
+
+#### Media-rich end-to-end comparison
+
+The checked-in 640x360, 24 fps, 36-frame page combines real GSAP/DOM motion, Canvas 2D,
+local webfonts, CSS PNG and SVG backgrounds, responsive picture sources, an H.264 video
+layer and delayed 440 Hz audio. Three alternating fresh-process pairs with one worker,
+CPU rendering and CRF 18 completed 6/6 and fully decoded both video and stereo AAC.
+
+| Metric | RenderWeave | HyperFrames 0.10.81 | Difference |
+|---|---:|---:|---|
+| Median external wall time | **769 ms** | 8,048 ms | **10.47x faster / 90.44% less** |
+| Output size, every run | **185,422 B** | 225,156 B | **17.65% smaller** |
+| Chrome-reference visual agreement | SSIM **0.962336**, PSNR **24.7445 dB** | reference | usable, below visual parity |
+
+Each arm produced one stable output hash across its three runs. Remaining visual error
+is concentrated in Windows text masks, rounded clipping and video resampling. This run
+does not invoke a model and adds no token percentage. Raw data and controls are in the
+[media-rich report](docs/results/web-media-rich-benchmark.md).
 
 #### Agent payload reduction
 

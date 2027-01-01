@@ -14,9 +14,10 @@ use blitz_dom::{CopyStyleGetters as _, IntrinsicSizes, Widget};
 use image::{
     ExtendedColorType, ImageEncoder,
     codecs::{jpeg::JpegEncoder, png::PngEncoder},
+    imageops::{FilterType, resize},
 };
 use kurbo::{Affine, Rect as KurboRect};
-use peniko::{Blob, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
+use peniko::{Blob, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality};
 use renderweave_glsl::{
     FragmentExecutor, Program as GlslProgram, Shader as GlslShader, ShaderError as GlslShaderError,
     ShaderStage, Texture2D, UniformValue,
@@ -4183,6 +4184,13 @@ struct DecodedImageWidget {
     width: u32,
     height: u32,
     pixels: Arc<Vec<u8>>,
+    prepared: Option<PreparedImage>,
+}
+
+struct PreparedImage {
+    width: u32,
+    height: u32,
+    pixels: Arc<Vec<u8>>,
 }
 
 impl Widget for DecodedImageWidget {
@@ -4207,23 +4215,83 @@ impl Widget for DecodedImageWidget {
         if self.width == 0 || self.height == 0 || width == 0 || height == 0 {
             return scene;
         }
-        let pixels: Arc<Vec<u8>> = Arc::clone(&self.pixels);
+        let (image_width, image_height, pixels) = self.prepared_pixels(styles, width, height);
         let erased: Arc<dyn AsRef<[u8]> + Send + Sync> = pixels;
         let image = ImageData {
             data: Blob::new(erased),
             format: ImageFormat::Rgba8,
             alpha_type: ImageAlphaType::AlphaPremultiplied,
-            width: self.width,
-            height: self.height,
+            width: image_width,
+            height: image_height,
         };
-        let brush = ImageBrush::new(image);
+        // Page images are commonly downscaled into cards and media frames. Vello's default
+        // bilinear hint aliases fine gradients at those reductions; the high-quality sampler
+        // is closer to Chrome's filtered image resampling while retaining the same CPU path.
+        let brush = ImageBrush::new(image).with_quality(ImageQuality::High);
         let transform =
-            media_object_transform(styles, width, height, self.width, self.height, scale);
+            media_object_transform(styles, width, height, image_width, image_height, scale);
         let clip = KurboRect::new(0.0, 0.0, f64::from(width), f64::from(height));
         scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
         scene.draw_image(brush.as_ref(), transform);
         scene.pop_layer();
         scene
+    }
+}
+
+impl DecodedImageWidget {
+    /// A GPU-style sampler has no mip pyramid here. When CSS displays a large source below its
+    /// intrinsic size, prefilter it once with a separable Lanczos filter before scene sampling.
+    /// This removes the aliasing that plain bilinear lookup produces on fine gradients and
+    /// mirrors the filtered downscaling browsers perform for media cards.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    fn prepared_pixels(
+        &mut self,
+        styles: &ComputedStyles,
+        container_width: u32,
+        container_height: u32,
+    ) -> (u32, u32, Arc<Vec<u8>>) {
+        let original = [self.width as f32, self.height as f32];
+        let fitted = media_object_size(
+            styles,
+            [container_width as f32, container_height as f32],
+            original,
+        );
+        let target_width = fitted[0].round() as u32;
+        let target_height = fitted[1].round() as u32;
+        let downscaled = target_width > 0
+            && target_height > 0
+            && target_width < self.width
+            && target_height < self.height;
+        if !downscaled {
+            return (self.width, self.height, Arc::clone(&self.pixels));
+        }
+        if self.prepared.as_ref().is_some_and(|prepared| {
+            prepared.width == target_width && prepared.height == target_height
+        }) {
+            let prepared = self.prepared.as_ref().expect("checked above");
+            return (
+                prepared.width,
+                prepared.height,
+                Arc::clone(&prepared.pixels),
+            );
+        }
+        let Some(rgba) =
+            image::RgbaImage::from_raw(self.width, self.height, self.pixels.as_ref().clone())
+        else {
+            return (self.width, self.height, Arc::clone(&self.pixels));
+        };
+        let resized = resize(&rgba, target_width, target_height, FilterType::Lanczos3);
+        let pixels = Arc::new(resized.into_raw());
+        self.prepared = Some(PreparedImage {
+            width: target_width,
+            height: target_height,
+            pixels: Arc::clone(&pixels),
+        });
+        (target_width, target_height, pixels)
     }
 }
 
@@ -4242,26 +4310,7 @@ fn media_object_transform(
 ) -> Affine {
     let container = [container_width as f32, container_height as f32];
     let object = [object_width as f32, object_height as f32];
-    let fit = match styles.clone_object_fit() {
-        ObjectFit::Fill => container,
-        ObjectFit::None => object,
-        ObjectFit::Cover => {
-            let factor = (container[0] / object[0]).max(container[1] / object[1]);
-            [object[0] * factor, object[1] * factor]
-        }
-        ObjectFit::Contain => {
-            let factor = (container[0] / object[0]).min(container[1] / object[1]);
-            [object[0] * factor, object[1] * factor]
-        }
-        ObjectFit::ScaleDown => {
-            if object[0] <= container[0] && object[1] <= container[1] {
-                object
-            } else {
-                let factor = (container[0] / object[0]).min(container[1] / object[1]);
-                [object[0] * factor, object[1] * factor]
-            }
-        }
-    };
+    let fit = media_object_size(styles, container, object);
     let position = styles.get_object_position();
     let available_x = (container[0] - fit[0]) / scale as f32;
     let available_y = (container[1] - fit[1]) / scale as f32;
@@ -4280,6 +4329,29 @@ fn media_object_transform(
         f64::from(offset_x),
         f64::from(offset_y),
     ])
+}
+
+fn media_object_size(styles: &ComputedStyles, container: [f32; 2], object: [f32; 2]) -> [f32; 2] {
+    match styles.clone_object_fit() {
+        ObjectFit::Fill => container,
+        ObjectFit::None => object,
+        ObjectFit::Cover => {
+            let factor = (container[0] / object[0]).max(container[1] / object[1]);
+            [object[0] * factor, object[1] * factor]
+        }
+        ObjectFit::Contain => {
+            let factor = (container[0] / object[0]).min(container[1] / object[1]);
+            [object[0] * factor, object[1] * factor]
+        }
+        ObjectFit::ScaleDown => {
+            if object[0] <= container[0] && object[1] <= container[1] {
+                object
+            } else {
+                let factor = (container[0] / object[0]).min(container[1] / object[1]);
+                [object[0] * factor, object[1] * factor]
+            }
+        }
+    }
 }
 
 impl Widget for CanvasWidget {
@@ -4327,6 +4399,7 @@ pub(crate) fn decoded_image_widget(
         width,
         height,
         pixels,
+        prepared: None,
     })
 }
 

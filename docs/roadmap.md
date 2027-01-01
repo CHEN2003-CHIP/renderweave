@@ -394,6 +394,16 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   cache hashes. Five 32x32 color candidates matched Chrome across 29,952 channels with
   zero difference. Evidence is in `docs/results/responsive-images.md`; arbitrary media
   queries and runtime srcset updates remain open.
+- The first media-rich end-to-end HyperFrames comparison now renders the same
+  640x360/24 fps/36-frame page through both complete pipelines: GSAP/DOM, Canvas 2D,
+  local webfont, CSS PNG/SVG backgrounds, responsive picture, H.264 video and delayed
+  440 Hz WAV in an AAC mix. Three alternating fresh processes completed 6/6; RenderWeave
+  median wall was 769 ms versus 8,048 ms (**10.47x**, 90.44% less), output was 17.65%
+  smaller, and each arm had a stable hash. Chrome-reference SSIM was 0.962336 and PSNR
+  24.7445 dB, usable but below visual parity. Image/video downscaling now has cached
+  Lanczos prefiltering in the Widget; the fixture explicitly sizes `<picture>`, so default
+  inline picture layout remains open. No model ran and no token result is added. Evidence
+  is in `docs/results/web-media-rich-benchmark.md`; management completion is about 67%.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes
@@ -452,8 +462,9 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 6. Chromium compatibility backend with pinned fonts/renderer and conformance corpus.
 7. Repeat the initial same-size HyperFrames comparison across larger fixtures and matched
    visual/codec quality, then add the pinned Chromium backend itself.
-8. Extend the matched MP4 TCO gate to multi-file, long and media-heavy compositions and
-   quality-normalized encoder settings; retain both cross-model result sets.
+8. Extend the completed media-rich rendering gate to multi-file, long and network-media
+   compositions plus a matched model edit-to-MP4 TCO run; retain both cross-model result
+   sets and the current render-only boundary.
 9. Extend the depth-aware resident GPU path with native stencil, depth attachments for
    offscreen targets, broader blend/mask states, asynchronous overlap and dedicated VRAM
    metrics; retain the CPU oracle and bounded visual-difference evidence for every slice.
