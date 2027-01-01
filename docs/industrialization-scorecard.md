@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 67%** as of
+The management estimate toward the full stated objective is **about 68%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (38%), and production operations (51%). The large remaining
+general browser breadth (39%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -239,7 +239,24 @@ video duration. A release 6-frame probe verified exact 0.6s video/audio duration
 440Hz track at requested 0.5 gain, an 880Hz track delayed to 0.2s, two-track overlap,
 silence outside both windows and repeat playback beyond the first source pass. See
 [HTML audio mixing](results/web-audio-mix.md). Live audio elements and Web Audio graphs
-remain open.
+remain open beyond initialization-time nodes.
+
+Runtime script audio is now connected to that mixer. HTMLAudioElement exposes
+src/volume/muted/loop/currentTime, Audio(src) creates a real element, and the worker
+reads connected audio/video nodes from the initialized Blitz DOM before mixing. A
+release 160x90, 12-frame probe created voice and looped bed nodes entirely from script;
+decoded AAC measured 660Hz amplitude 0.200008 after runtime currentTime=0.15,
+0.059993 on the bed's second loop pass, a 0.299952 bed/voice gain ratio, silent edges,
+and at most 0.00000124 amplitude on muted or detached tones. Single- and two-worker
+outputs were byte-identical. A raw-dependency alias also returned the verified warmed
+MP4 in 5 ms without executing the page, versus 166 ms cold, with identical bytes.
+Changing only the WAV bytes invalidated the alias and produced a different 18,570-byte
+output. The
+probe found and fixed an FFmpeg 9.1 case where
+all-delayed tracks truncated through amix; a stereo silence anchor now defines the
+timeline before the final exact-duration trim. See
+[runtime audio](results/runtime-audio-mix.md). Changes made later by timeline callbacks,
+automation and Web Audio graphs remain open.
 
 Static local `<video src>` markup now supplies deterministic offline video layers with
 poster, delay, source offset, visible duration, playback rate and loop controls. Release
@@ -267,14 +284,16 @@ the new file, swaps frame dimensions and decoder state, resets the clock and con
 at later samples. A release probe changed a 64x36 red clip to a 48x30 green clip while
 the reported width changed 64 to 48, clock continued 30/40 and a bad-source attempt left
 the old image intact while raising `error`. Script media literals enter dependency
-hashes. See [video source swap](results/video-source-swap.md). Dynamic audio remix for a
-source assigned after parsing remains open.
+hashes. See [video source swap](results/video-source-swap.md). A source assigned during
+initialization is now observed by the runtime audio snapshot; changes made later from
+the animation callback still do not alter the completed offline mix.
 
 Video nodes may also be created after parsing in an initially video-free document.
 Assigning local `src` constructs the Rust layer on demand and appending the node uses the
 normal compositor; a release probe verified layout, one each of
 `loadedmetadata/canplay/load`, dimensions 64x36, direct seek and subsequent playback.
-Runtime-created source audio is not remixed. See
+Runtime-created source audio connected during initialization is covered by the
+[runtime audio mix](results/runtime-audio-mix.md); timeline-time changes remain open. See
 [runtime video elements](results/video-runtime-create.md).
 
 Static `<video><source>` candidates are tried in DOM order with real FFprobe validation,
@@ -329,7 +348,8 @@ paths together; its complete result is recorded in the
    corpus and repeated quality scores at larger resolutions.
 4. Extend the completed single-page media-rich comparison to multi-file HyperFrames
    projects with network media, dynamic
-   source-child collections/audio remixing, live Web Audio or richer automation,
+   source-child collections, timeline-time audio source/gain changes, live Web Audio or
+   richer automation,
    shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback

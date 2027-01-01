@@ -2339,6 +2339,44 @@ class __RWVideoElement extends __RWImageElement {
     pause() { this.__paused = true; }
 }
 
+class __RWHTMLAudioElement extends __RWElement {
+    constructor(handle) {
+        super(handle);
+        this.__paused = true;
+    }
+    get src() { return this.getAttribute('src') || ''; }
+    set src(value) {
+        this.removeAttribute('data-offset');
+        this.setAttribute('src', String(value));
+    }
+    get volume() {
+        const value = Number(this.getAttribute('data-volume') ?? '1');
+        return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1;
+    }
+    set volume(value) {
+        value = Number(value);
+        if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError('audio volume must be within 0..=1');
+        this.setAttribute('data-volume', String(value));
+    }
+    get muted() { return this.hasAttribute('muted'); }
+    set muted(value) { if (value) this.setAttribute('muted', ''); else this.removeAttribute('muted'); }
+    get loop() { return this.hasAttribute('loop'); }
+    set loop(value) { if (value) this.setAttribute('loop', ''); else this.removeAttribute('loop'); }
+    get currentTime() {
+        const value = Number(this.getAttribute('data-offset') ?? '0');
+        return Number.isFinite(value) && value >= 0 ? value : 0;
+    }
+    set currentTime(value) {
+        value = Number(value);
+        if (!Number.isFinite(value) || value < 0) throw new TypeError('audio currentTime must be finite and non-negative');
+        this.setAttribute('data-offset', String(value));
+    }
+    get paused() { return this.__paused; }
+    play() { this.__paused = false; return Promise.resolve(); }
+    pause() { this.__paused = true; }
+    load() {}
+}
+
 const __rw_node_cache = new Map();
 function __rw_node(handle) {
     if (typeof handle !== 'number' || handle < 0) return null;
@@ -2348,7 +2386,7 @@ function __rw_node(handle) {
     let node = __rw_node_cache.get(handle);
     if (!node) {
         const tag = type === 1 ? (__rw_tag_name(handle) || '').toLowerCase() : '';
-        node = type === 1 ? (tag === 'canvas' ? new __RWCanvasElement(handle) : tag === 'img' ? new __RWImageElement(handle) : tag === 'video' ? new __RWVideoElement(handle) : new __RWElement(handle)) : new __RWNode(handle, type);
+        node = type === 1 ? (tag === 'canvas' ? new __RWCanvasElement(handle) : tag === 'img' ? new __RWImageElement(handle) : tag === 'video' ? new __RWVideoElement(handle) : tag === 'audio' ? new __RWHTMLAudioElement(handle) : new __RWElement(handle)) : new __RWNode(handle, type);
         __rw_node_cache.set(handle, node);
     }
     return node;
@@ -2461,6 +2499,12 @@ globalThis.ImageBitmap = __RWImageBitmap;
 globalThis.Image = __RWImage;
 globalThis.HTMLImageElement = __RWImageElement;
 globalThis.HTMLVideoElement = __RWVideoElement;
+globalThis.HTMLAudioElement = __RWHTMLAudioElement;
+globalThis.Audio = function(src) {
+    const element = document.createElement('audio');
+    if (arguments.length) element.src = String(src);
+    return element;
+};
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
 globalThis.WebGLBuffer = __RWWebGLBuffer;
 globalThis.WebGLTexture = __RWWebGLTexture;

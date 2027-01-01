@@ -70,8 +70,8 @@ cargo run --release -q -p renderweave-cli -- render-html \
   降低 90.44% 墙钟**；两侧 3/3 完整解码，各自三轮输出哈希一致，文件小 **17.65%**。
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
-  详见[完整报告](docs/results/web-media-rich-benchmark.md)；管理完成度估计由约
-  **66% 调整为约 67%**。
+  详见[完整报告](docs/results/web-media-rich-benchmark.md)。新增初始化期脚本音频
+  混音与全延迟音轨修复后，管理完成度估计达到约 **68%**。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
   该数据仅统计序列化载荷，不包含模型隐藏推理、工具包装和重试。
 - `deepseek-v4-pro` 经 Codex CLI 的五次真实单属性编辑试验全部成功：语义 patch 中位
@@ -731,6 +731,18 @@ tracks with the existing external `--audio`, pad silence to the video duration a
 one AAC stream. A release six-frame probe verified separate 440Hz/880Hz windows, a clean
 overlap, exact 0.6s picture/audio duration and looping after the first source pass.
 Evidence and limitations are in [web-audio-mix.md](docs/results/web-audio-mix.md).
+Initialization-time script audio now feeds the same timeline. HTMLAudioElement exposes
+volume/muted/loop/currentTime and Audio(src), while createElement('audio') plus
+appendChild creates real connected DOM nodes. A release 160x90, 12-frame probe created
+every source from script and decoded 660Hz at 0.200008 after a runtime currentTime seek,
+880Hz at 0.059993 on the bed's second loop pass, the requested 0.299952 amplitude ratio,
+silent edges, and no audible muted or detached tone. Single- and two-worker files were
+byte-identical. Its verified warm artifact-cache hit returned in 5 ms without executing
+the page, versus 166 ms cold, again with identical bytes; changing only the WAV bytes
+invalidated that alias. The test also exposed and
+fixed an FFmpeg 9.1 all-delayed amix
+truncation with an internal stereo silence anchor. Timeline-time mutation and Web Audio
+graphs remain open; see [runtime audio](docs/results/runtime-audio-mix.md).
 Static local `<video src>` elements now render as deterministic offline video layers
 with `poster`, delayed start, source offset, duration, playback-rate and loop controls.
 Rust probes the container with FFprobe, decodes changed timestamps through FFmpeg into

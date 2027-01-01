@@ -26,6 +26,7 @@ struct AudioTrack {
 pub(crate) struct PreparedAudio {
     pub(crate) options: EncodeOptions,
     temporary: Option<PathBuf>,
+    dependency_paths: Vec<PathBuf>,
 }
 
 impl Drop for PreparedAudio {
@@ -39,16 +40,19 @@ impl Drop for PreparedAudio {
 impl PreparedAudio {
     pub(crate) fn new(
         request: WebVideoRequest<'_>,
+        runtime_markup: &str,
         encode: &EncodeOptions,
         destination: &Path,
     ) -> Result<Self, EncodeError> {
-        let html_tracks = parse_audio_tracks(request.source, request.base_dir)?;
+        let html_tracks = parse_audio_tracks(runtime_markup, request.base_dir)?;
         if html_tracks.is_empty() {
             return Ok(Self {
                 options: encode.clone(),
                 temporary: None,
+                dependency_paths: Vec::new(),
             });
         }
+        let dependency_paths = html_tracks.iter().map(|track| track.path.clone()).collect();
         let mut tracks = html_tracks;
         if let Some(path) = &encode.audio {
             tracks.insert(
@@ -70,7 +74,12 @@ impl PreparedAudio {
         Ok(Self {
             options,
             temporary: Some(temporary),
+            dependency_paths,
         })
+    }
+
+    pub(crate) fn dependency_paths(&self) -> &[PathBuf] {
+        &self.dependency_paths
     }
 }
 
@@ -223,8 +232,13 @@ fn render_mixed_wav(
 
     let mut command = Command::new(ffmpeg);
     command.args(["-hide_banner", "-loglevel", "error", "-y"]);
-    let mut filters = Vec::new();
-    let mut labels = String::new();
+    // A zero-origin stereo anchor gives amix a defined timeline even when every audible
+    // track is delayed. Without it FFmpeg 9.1 can terminate one-input delayed graphs after
+    // the silence prefix and produce a truncated WAV. The final trim removes anchor excess.
+    let mut filters = vec![format!(
+        "anullsrc=r=48000:cl=stereo,atrim=duration={video_seconds:.6}[base]"
+    )];
+    let mut labels = String::from("[base]");
     let mut input_count = 0_u32;
     for track in tracks {
         let remaining = video_seconds * 1000.0 - track.start_ms as f64;
@@ -276,7 +290,8 @@ fn render_mixed_wav(
         ));
     }
     filters.push(format!(
-        "{labels}amix=inputs={input_count}:duration=longest:dropout_transition=0:normalize=0,apad=whole_dur={video_seconds:.6},atrim=duration={video_seconds:.6}[mixed]"
+        "{labels}amix=inputs={}:duration=longest:dropout_transition=0:normalize=0,apad=whole_dur={video_seconds:.6},atrim=duration={video_seconds:.6}[mixed]",
+        input_count + 1
     ));
     command
         .args(["-filter_complex", &filters.join(";"), "-map", "[mixed]"])

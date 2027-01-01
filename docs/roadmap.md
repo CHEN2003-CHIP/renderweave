@@ -334,6 +334,16 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   produced exact 0.6s H.264/AAC streams, verified 440Hz and 880Hz frequency windows,
   overlap, requested gain, silence padding and loop repetition. Evidence is in
   `docs/results/web-audio-mix.md`; no new performance or model-token claim.
+- Initialization-time runtime audio now joins that mix. HTMLAudioElement maps
+  volume/muted/loop/currentTime to offline controls, Audio(src) and
+  createElement('audio') produce real DOM nodes, and the engine snapshots connected
+  nodes after scripts initialize. A release 160x90, 12-frame probe created no static
+  audio tags yet decoded 660Hz at 0.200008 after currentTime=0.15, 880Hz at 0.059993
+  on the bed's second loop pass, a 0.299952 gain ratio, silent edges and at most
+  0.00000124 amplitude for muted/detached tones. One- and two-worker output bytes were
+  identical. It also fixed all-delayed amix truncation with an internal stereo silence
+  anchor. Evidence is in `docs/results/runtime-audio-mix.md`; changes inside
+  __rw_set_time, Web Audio graphs, playback-control gating and remote audio remain open.
 - Static local `<video src>` elements now render as offline video layers with poster,
   delayed start, source offset, duration, rate and loop controls; unmuted container audio
   enters the same mix path. A release probe decoded a red/blue H.264 source at seven
@@ -368,14 +378,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   A release 64x36 red to 48x30 green swap changed reported width 64 to 48, continued the
   clock 30/40px and preserved the old image across a missing-source attempt. Static
   script media literals join checkpoint hashes. Evidence is in
-  `docs/results/video-source-swap.md`; audio remixing for dynamically assigned sources
-  remains open.
+  `docs/results/video-source-swap.md`; initialization-time assignments now enter the
+  runtime audio snapshot, while changes made later from the animation callback remain open.
 - Initially video-free pages can now create, source and append video nodes from script.
   WebDocument retains media tools and creates a VideoLayer on first local `src`; a release
   probe verified rendering, one each of `loadedmetadata/canplay/load`, width 64x36,
   direct seek clock 40px and continuation to 60px. Evidence is in
-  `docs/results/video-runtime-create.md`; audio for runtime-created media remains static-mix
-  gap.
+  `docs/results/video-runtime-create.md`; initialization-time audio from runtime-created
+  media is covered by the audio snapshot, while timeline-time remixing remains open.
 - Static `<video><source src>` children are probed in DOM order with real FFprobe checks,
   allowing missing/corrupt local candidates to fall through to the first usable file;
   `<audio>` accepts direct or first local child source. A release probe skipped missing
@@ -403,7 +413,8 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   24.7445 dB, usable but below visual parity. Image/video downscaling now has cached
   Lanczos prefiltering in the Widget; the fixture explicitly sizes `<picture>`, so default
   inline picture layout remains open. No model ran and no token result is added. Evidence
-  is in `docs/results/web-media-rich-benchmark.md`; management completion is about 67%.
+  is in `docs/results/web-media-rich-benchmark.md`; management completion is now about
+  68% after the runtime audio stage.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

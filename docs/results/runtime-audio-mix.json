@@ -1,0 +1,204 @@
+{
+  "generated_at": "2027-01-01T02:08:17Z",
+  "schema": "renderweave.runtime-audio-mix-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "1.200000",
+    "nb_frames": "12"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "1.200000",
+    "nb_frames": "58"
+  },
+  "format": {
+    "duration": "1.200000",
+    "size": "18625"
+  },
+  "decoded_samples": 57600,
+  "decoded_duration_s": 1.2,
+  "spectral_windows": {
+    "before_start": {
+      "rms": 0.0,
+      "amplitude_220hz": 0.0,
+      "amplitude_330hz": 0.0,
+      "amplitude_440hz": 0.0,
+      "amplitude_660hz": 0.0,
+      "amplitude_880hz": 0.0
+    },
+    "voice_after_runtime_seek": {
+      "rms": 0.1414271742105484,
+      "amplitude_220hz": 7.870680016403938e-07,
+      "amplitude_330hz": 1.2362507335387543e-06,
+      "amplitude_440hz": 1.52807099087032e-06,
+      "amplitude_660hz": 0.20000821018316856,
+      "amplitude_880hz": 1.4029403377473533e-06
+    },
+    "voice_and_looped_bed": {
+      "rms": 0.14764276146888733,
+      "amplitude_220hz": 3.124152482658184e-07,
+      "amplitude_330hz": 1.1637053681110233e-06,
+      "amplitude_440hz": 1.5435897593067637e-06,
+      "amplitude_660hz": 0.19999522745797413,
+      "amplitude_880hz": 0.059988755467485104
+    },
+    "bed_second_pass_only": {
+      "rms": 0.04242132604122162,
+      "amplitude_220hz": 1.4607472375743332e-07,
+      "amplitude_330hz": 1.5275135381277126e-07,
+      "amplitude_440hz": 1.8102017327045247e-07,
+      "amplitude_660hz": 3.849137814708141e-07,
+      "amplitude_880hz": 0.05999279652497621
+    },
+    "after_end": {
+      "rms": 4.985265036339115e-07,
+      "amplitude_220hz": 4.382095587450163e-08,
+      "amplitude_330hz": 3.366240965479419e-08,
+      "amplitude_440hz": 6.739111233184388e-08,
+      "amplitude_660hz": 7.181720941526426e-08,
+      "amplitude_880hz": 6.052246322264953e-08
+    }
+  },
+  "forbidden_tone_max_amplitude": 1.2362507335387543e-06,
+  "bed_to_voice_amplitude_ratio": 0.2999516693341463,
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "silent_before_and_after": true,
+    "voice_seek_removed_440hz": true,
+    "loop_persisted_on_second_pass": true,
+    "volume_ratio": true,
+    "muted_and_removed_absent": true,
+    "sample_count": true,
+    "multi_worker_byte_identical": true,
+    "artifact_cache_alias_byte_identical": true,
+    "warm_cache_hit": true,
+    "audio_byte_change_invalidates_cache": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 18625,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 1062,
+    "fps": 10,
+    "frames": 12,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 18625,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 155,
+      "fps": 10,
+      "frames": 12,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "24fd1f3f53f1fe6e4fb07d1a972ef1be952bca64b1762517014a1d0f8177bf94",
+    "byte_identical_to_single_worker": true
+  },
+  "artifact_cache": {
+    "cold": {
+      "artifact_cache_hit": false,
+      "bytes": 18625,
+      "cache_hits": 0,
+      "cache_misses": 12,
+      "elapsed_ms": 166,
+      "fps": 10,
+      "frames": 12,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\output-cached.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 1
+    },
+    "warm": {
+      "artifact_cache_hit": true,
+      "bytes": 18625,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 5,
+      "fps": 10,
+      "frames": 12,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\output-cached.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 1
+    },
+    "warm_external_wall_ms_including_process_start": 92.78019999999998,
+    "cold_external_wall_ms_including_process_start": 245.74939999999978,
+    "sha256": "24fd1f3f53f1fe6e4fb07d1a972ef1be952bca64b1762517014a1d0f8177bf94",
+    "byte_identical_to_uncached": true,
+    "bed_wav_change": {
+      "receipt": {
+        "artifact_cache_hit": false,
+        "bytes": 18570,
+        "cache_hits": 0,
+        "cache_misses": 12,
+        "elapsed_ms": 170,
+        "fps": 10,
+        "frames": 12,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\runtime-audio-mix\\output-cached.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "b39d2a3a8d35aa010a2b6c7a4ffb98bb63c25b7b9ca199accaac584e76a80cf2",
+      "rejected_warm_alias": true,
+      "output_changed": true
+    }
+  },
+  "external_wall_ms_including_process_start": 1169.6331000000002,
+  "provenance": {
+    "created_with_document_create_element": "voice.wav",
+    "created_with_new_audio": [
+      "bed.wav",
+      "removed.wav"
+    ],
+    "src_replaced_before_append": "missing-before-replacement.wav -> voice.wav",
+    "runtime_volume": {
+      "voice": 0.5,
+      "bed": 0.25
+    },
+    "runtime_current_time_seconds": 0.15,
+    "runtime_loop": true,
+    "runtime_muted_excluded": "muted.wav (220 Hz)",
+    "detached_node_excluded": "removed.wav (330 Hz)",
+    "requested_delay_seconds": {
+      "voice": 0.2,
+      "bed": 0.6
+    },
+    "bed_visible_duration_seconds": 0.45
+  },
+  "boundary": "Initialization-time connected DOM is snapshotted before offline mixing. Runtime nodes and properties changed by __rw_set_time callbacks, automation curves, Web Audio graphs and cross-worker mutation logs are not claimed."
+}

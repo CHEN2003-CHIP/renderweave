@@ -3527,3 +3527,63 @@ fn canvas_arabic_text_uses_connected_glyph_shaping() {
     .unwrap();
     document.render_at_time(0.0).unwrap();
 }
+
+#[test]
+fn runtime_audio_elements_materialize_offline_mix_properties() {
+    let html = r#"<!doctype html><html><body><audio id="declarative" src="static.wav" data-volume="0.75"></audio><script>
+        const declarative = document.getElementById('declarative');
+        if (!(declarative instanceof HTMLAudioElement) || Math.abs(declarative.volume - 0.75) > 1e-6) {
+            throw new Error('static audio did not expose HTMLAudioElement volume');
+        }
+        const created = document.createElement('audio');
+        created.src = 'voice.wav';
+        created.volume = 0.25;
+        created.loop = true;
+        created.currentTime = 0.15;
+        created.src = 'replacement.wav';
+        if (created.currentTime !== 0) throw new Error('src replacement did not reset currentTime');
+        created.src = 'voice.wav';
+        created.currentTime = 0.15;
+        created.setAttribute('data-start', '0.2');
+        created.setAttribute('data-duration', '0.5');
+        document.body.appendChild(created);
+        const helper = new Audio('bed.wav');
+        helper.muted = true;
+        helper.muted = false;
+        document.body.appendChild(helper);
+        const removed = new Audio('removed.wav');
+        document.body.appendChild(removed);
+        document.body.removeChild(removed);
+        created.play();
+        if (created.paused) throw new Error('play did not update paused state');
+        created.pause();
+        if (!created.paused) throw new Error('pause did not update paused state');
+        if (!(helper instanceof HTMLAudioElement) || helper.src !== 'bed.wav') throw new Error('Audio constructor did not create an element');
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    document.render_at_time(0.0).unwrap();
+    document
+        .execute(
+            r#"
+            (() => {
+            const audio = document.querySelectorAll('audio');
+            if (audio.length !== 3) throw new Error('unexpected connected audio count: ' + audio.length);
+            const created = audio[1];
+            const outer = created.outerHTML;
+            for (const expected of ['src="voice.wav"', 'data-volume="0.25"', 'data-offset="0.15"', 'data-start="0.2"', 'data-duration="0.5"', 'loop=""']) {
+                if (!outer.includes(expected)) throw new Error('runtime audio omitted ' + expected + ': ' + outer);
+            }
+            if (audio[2].muted || audio[2].hasAttribute('muted')) throw new Error('setting muted=false retained the attribute');
+            if (audio.some(item => item.src === 'removed.wav')) throw new Error('removed audio remained connected');
+            })();
+            "#,
+        )
+        .unwrap();
+}

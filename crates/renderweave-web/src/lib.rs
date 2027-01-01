@@ -585,6 +585,29 @@ impl WebDocument {
         videos
     }
 
+    /// Serializes connected audio/video elements after document initialization so the
+    /// offline mixer observes script-created nodes and property-to-attribute mutations.
+    pub(crate) fn runtime_audio_markup(&self) -> String {
+        fn visit(document: &blitz_dom::BaseDocument, node_id: NodeId, markup: &mut String) {
+            let Some(node) = document.get_node(node_id) else {
+                return;
+            };
+            if node
+                .element_data()
+                .is_some_and(|element| matches!(&*element.name.local, "audio" | "video"))
+            {
+                markup.push_str(&node.outer_html());
+            }
+            for child in &node.children {
+                visit(document, *child, markup);
+            }
+        }
+
+        let mut markup = String::new();
+        visit(&self.document, self.document.root_node().id, &mut markup);
+        markup
+    }
+
     pub(crate) fn detach_image_widget(&mut self, handle: i64) {
         let Ok(handle) = u64::try_from(handle) else {
             return;

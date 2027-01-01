@@ -2569,6 +2569,11 @@ impl ScriptedWebDocument {
         self.diagnostics.borrow().clone()
     }
 
+    /// Returns connected audio/video markup after initialization scripts have run.
+    pub(crate) fn runtime_audio_markup(&self) -> String {
+        self.web.borrow().runtime_audio_markup()
+    }
+
     /// Executes script immediately in the document context.
     pub fn execute(&self, source: &str) -> Result<(), WebRenderError> {
         self.script.execute(source)?;

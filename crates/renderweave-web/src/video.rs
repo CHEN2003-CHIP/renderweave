@@ -293,6 +293,7 @@ fn publish_file(destination: &Path, source: &Path) -> Result<(), EncodeError> {
 struct FrameCheckpoints {
     cache: Option<RgbaCache>,
     base_key: [u8; 32],
+    dependencies: HashSet<PathBuf>,
     hits: AtomicU64,
     misses: AtomicU64,
 }
@@ -311,7 +312,7 @@ impl FrameCheckpoints {
             hasher.update(b"\0base-dir\0");
             hasher.update(base_dir.to_string_lossy().as_bytes());
         }
-        hash_page_dependencies(request.source, request.base_dir, &mut hasher);
+        let dependencies = hash_page_dependencies(request.source, request.base_dir, &mut hasher);
         hasher.update(request.width.to_le_bytes());
         hasher.update(request.height.to_le_bytes());
         hasher.update(request.fps.to_le_bytes());
@@ -323,6 +324,7 @@ impl FrameCheckpoints {
         Ok(Self {
             cache,
             base_key: hasher.finalize().into(),
+            dependencies,
             hits: AtomicU64::new(0),
             misses: AtomicU64::new(0),
         })
@@ -353,6 +355,11 @@ impl FrameCheckpoints {
         format!("{:x}", hasher.finalize())
     }
 
+    fn tracks_dependency(&self, path: &Path) -> bool {
+        let identity = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+        self.dependencies.contains(&identity)
+    }
+
     fn counts(&self) -> (u64, u64) {
         if self.cache.is_none() {
             return (0, 0);
@@ -368,7 +375,11 @@ static SCRIPT_MEDIA: OnceLock<Regex> = OnceLock::new();
 static CSS_URL: OnceLock<Regex> = OnceLock::new();
 static CSS_IMPORT: OnceLock<Regex> = OnceLock::new();
 
-fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sha256) {
+fn hash_page_dependencies(
+    source: &str,
+    base_dir: Option<&Path>,
+    hasher: &mut Sha256,
+) -> HashSet<PathBuf> {
     let document = Html::parse_document(source);
     let mut visited = HashSet::new();
     let script_selector = Selector::parse("script").expect("constant script selector");
@@ -415,15 +426,20 @@ fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sh
             hash_dependency(source_path, base_dir, false, hasher, &mut visited);
         }
     }
-    let script_media = SCRIPT_MEDIA.get_or_init(|| {
-        Regex::new(r#"(?i)['\"]([^'\"]+\.(?:mp4|m4v|mov|webm|mkv))['\"]"#)
-            .expect("constant script media literal regex")
-    });
-    for capture in script_media.captures_iter(source) {
-        if let Some(specifier) = capture.get(1) {
-            hash_dependency(specifier.as_str(), base_dir, false, hasher, &mut visited);
+    let audio_selector = Selector::parse("audio[src]").expect("constant audio selector");
+    for audio in document.select(&audio_selector) {
+        if let Some(source_path) = audio.value().attr("src") {
+            hash_dependency(source_path, base_dir, false, hasher, &mut visited);
         }
     }
+    let audio_source_selector =
+        Selector::parse("audio source[src]").expect("constant audio source selector");
+    for source_element in document.select(&audio_source_selector) {
+        if let Some(source_path) = source_element.value().attr("src") {
+            hash_dependency(source_path, base_dir, false, hasher, &mut visited);
+        }
+    }
+    hash_script_media(source, base_dir, hasher, &mut visited);
     hash_css_references(source, base_dir, hasher, &mut visited);
     let link_selector =
         Selector::parse("link[rel][href]").expect("constant stylesheet link selector");
@@ -435,6 +451,24 @@ fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sh
         });
         if is_stylesheet && let Some(href) = link.value().attr("href") {
             hash_css_reference(href, base_dir, true, hasher, &mut visited);
+        }
+    }
+    visited
+}
+
+fn hash_script_media(
+    source: &str,
+    base_dir: Option<&Path>,
+    hasher: &mut Sha256,
+    visited: &mut HashSet<PathBuf>,
+) {
+    let script_media = SCRIPT_MEDIA.get_or_init(|| {
+        Regex::new(r#"(?i)['\"]([^'\"]+\.(?:mp4|m4v|mov|webm|mkv|wav|mp3|m4a|aac|ogg|flac|opus|weba))['\"]"#)
+            .expect("constant script media literal regex")
+    });
+    for capture in script_media.captures_iter(source) {
+        if let Some(specifier) = capture.get(1) {
+            hash_dependency(specifier.as_str(), base_dir, false, hasher, visited);
         }
     }
 }
@@ -593,12 +627,22 @@ fn hash_dependency(
     if !visited.insert(identity.clone()) {
         return;
     }
+    let script_literal = module
+        || identity
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| matches!(extension, "js" | "mjs" | "cjs"));
     match fs::read(&identity) {
         Ok(bytes) => {
             hasher.update((bytes.len() as u64).to_le_bytes());
             hasher.update(&bytes);
-            if module {
-                hash_module_imports(&String::from_utf8_lossy(&bytes), base_dir, hasher, visited);
+            if script_literal {
+                let source = String::from_utf8_lossy(&bytes);
+                let script_base = identity.parent();
+                if module {
+                    hash_module_imports(&source, script_base, hasher, visited);
+                }
+                hash_script_media(&source, script_base, hasher, visited);
             }
         }
         Err(_) => {
@@ -636,12 +680,13 @@ pub fn encode_scripted_web(
             "chunk_frames must be positive".to_owned(),
         ));
     }
-    let prepared_audio = crate::audio::PreparedAudio::new(request, encode, destination)?;
-    let encode = &prepared_audio.options;
-    let checkpoints = Arc::new(FrameCheckpoints::new(request)?);
-    let artifact_cache = ArtifactCache::new(&checkpoints, request, encode)?;
     let started = Instant::now();
-    if let Some(cache) = &artifact_cache
+    let checkpoints = Arc::new(FrameCheckpoints::new(request)?);
+    // A raw-dependency artifact key is available without executing page script. A stored
+    // alias lets warm no-audio and runtime-audio jobs return before DOM initialization;
+    // the content-addressed mixed-audio key still protects the canonical cache entry.
+    let raw_artifact_cache = ArtifactCache::new(&checkpoints, request, encode)?;
+    if let Some(cache) = &raw_artifact_cache
         && cache.load(destination)?
     {
         let bytes = fs::metadata(destination)
@@ -660,8 +705,51 @@ pub fn encode_scripted_web(
             segments_created: 0,
         });
     }
+    // Run page initialization once before mixing. This observes connected nodes created by
+    // script and property changes on static media instead of trusting the original markup.
+    // The single-worker document is then reused for frame rendering.
+    let initial_document = if request.workers == 1 {
+        Some(open_scripted_document(request, &encode.ffmpeg)?)
+    } else {
+        None
+    };
+    let runtime_audio_markup = if let Some(document) = initial_document.as_ref() {
+        document.runtime_audio_markup()
+    } else {
+        open_scripted_document(request, &encode.ffmpeg)?.runtime_audio_markup()
+    };
+    let prepared_audio =
+        crate::audio::PreparedAudio::new(request, &runtime_audio_markup, encode, destination)?;
+    let raw_alias_cache = prepared_audio
+        .dependency_paths()
+        .iter()
+        .all(|path| checkpoints.tracks_dependency(path))
+        .then_some(raw_artifact_cache.as_ref())
+        .flatten();
+    let encode = &prepared_audio.options;
+    let artifact_cache = ArtifactCache::new(&checkpoints, request, encode)?;
+    if let Some(cache) = &artifact_cache
+        && cache.load(destination)?
+    {
+        store_raw_artifact_alias(raw_alias_cache, artifact_cache.as_ref(), destination)?;
+        let bytes = fs::metadata(destination)
+            .map_err(|error| EncodeError::FrameSource(error.to_string()))?
+            .len();
+        return Ok(WebVideoReport {
+            encode: EncodeReport {
+                frames: request.frames,
+                bytes,
+                elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            },
+            cache_hits: 0,
+            cache_misses: 0,
+            artifact_cache_hit: true,
+            segments_reused: 0,
+            segments_created: 0,
+        });
+    }
     if request.workers == 1 {
-        let mut document = None;
+        let mut document = initial_document;
         let mut source =
             |index| render_or_load(&mut document, index, request, &checkpoints, &encode.ffmpeg);
         let (encoded, segments_reused, segments_created) =
@@ -692,6 +780,7 @@ pub fn encode_scripted_web(
         if let Some(cache) = &artifact_cache {
             cache.store(destination)?;
         }
+        store_raw_artifact_alias(raw_alias_cache, artifact_cache.as_ref(), destination)?;
         let (cache_hits, cache_misses) = checkpoints.counts();
         return Ok(WebVideoReport {
             encode: encoded,
@@ -748,6 +837,7 @@ pub fn encode_scripted_web(
         if let Some(cache) = &artifact_cache {
             cache.store(destination)?;
         }
+        store_raw_artifact_alias(raw_alias_cache, artifact_cache.as_ref(), destination)?;
         let (cache_hits, cache_misses) = checkpoints.counts();
         Ok(WebVideoReport {
             encode: encoded,
@@ -775,18 +865,7 @@ fn render_or_load(
         checkpoints.misses.fetch_add(1, Ordering::Relaxed);
     }
     if document.is_none() {
-        *document = Some(
-            ScriptedWebDocument::new_with_base_dir_and_ffmpeg(
-                request.source,
-                WebRenderOptions {
-                    width: request.width,
-                    height: request.height,
-                },
-                request.base_dir,
-                ffmpeg,
-            )
-            .map_err(|error| EncodeError::FrameSource(error.to_string()))?,
-        );
+        *document = Some(open_scripted_document(request, ffmpeg)?);
     }
     let frame = render_frame(
         document.as_mut().expect("initialized document"),
@@ -795,6 +874,35 @@ fn render_or_load(
     )?;
     checkpoints.store(index, request.width, request.height, &frame)?;
     Ok(frame)
+}
+
+fn store_raw_artifact_alias(
+    raw: Option<&ArtifactCache>,
+    actual: Option<&ArtifactCache>,
+    destination: &Path,
+) -> Result<(), EncodeError> {
+    if let (Some(raw), Some(actual)) = (raw, actual)
+        && raw.key != actual.key
+    {
+        raw.store(destination)?;
+    }
+    Ok(())
+}
+
+fn open_scripted_document(
+    request: WebVideoRequest<'_>,
+    ffmpeg: &Path,
+) -> Result<ScriptedWebDocument, EncodeError> {
+    ScriptedWebDocument::new_with_base_dir_and_ffmpeg(
+        request.source,
+        WebRenderOptions {
+            width: request.width,
+            height: request.height,
+        },
+        request.base_dir,
+        ffmpeg,
+    )
+    .map_err(|error| EncodeError::FrameSource(error.to_string()))
 }
 
 fn render_frame(
@@ -1092,7 +1200,7 @@ mod tests {
     }
 
     #[test]
-    fn dependency_digest_tracks_recursive_modules_images_and_video_layers() {
+    fn dependency_digest_tracks_modules_media_and_audio_scripts() {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -1113,6 +1221,10 @@ mod tests {
         fs::write(root.join("poster.bin"), [7_u8, 8, 9]).unwrap();
         fs::write(root.join("dynamic.mp4"), [10_u8, 11, 12]).unwrap();
         fs::write(root.join("fallback.mp4"), [13_u8, 14, 15]).unwrap();
+        fs::write(root.join("voice.wav"), [40_u8, 41, 42]).unwrap();
+        fs::write(root.join("bed.wav"), [43_u8, 44, 45]).unwrap();
+        fs::write(root.join("dynamic.mp3"), [46_u8, 47, 48]).unwrap();
+        fs::write(root.join("runtime.js"), "const bed='bed.wav';").unwrap();
         fs::write(
             root.join("main.css"),
             "@import 'nested.css'; .hero { background: url(background.bin); }",
@@ -1128,10 +1240,10 @@ mod tests {
         fs::write(root.join("inline.png"), [26_u8, 27, 28]).unwrap();
         fs::write(root.join("density.png"), [30_u8, 31, 32]).unwrap();
         fs::write(root.join("picture.png"), [33_u8, 34, 35]).unwrap();
-        let source = r#"<link rel="stylesheet" href="main.css"><style>.inline { background-image: url('inline.png'); }</style><script type="module">import './dep.mjs';</script><img src="image.bin" srcset="density.png 1x, density.png 2x"><picture><source srcset="picture.png"></picture><video src="clip.bin" poster="poster.bin"><source src="fallback.mp4"></video><script>const nextMedia='dynamic.mp4';</script>"#;
+        let source = r#"<link rel="stylesheet" href="main.css"><style>.inline { background-image: url('inline.png'); }</style><script type="module">import './dep.mjs';</script><script src="runtime.js"></script><img src="image.bin" srcset="density.png 1x, density.png 2x"><picture><source srcset="picture.png"></picture><video src="clip.bin" poster="poster.bin"><source src="fallback.mp4"></video><audio src="voice.wav"></audio><script>const nextMedia='dynamic.mp4'; const nextAudio='dynamic.mp3';</script>"#;
         let digest = || {
             let mut hasher = Sha256::new();
-            hash_page_dependencies(source, Some(&root), &mut hasher);
+            let _ = hash_page_dependencies(source, Some(&root), &mut hasher);
             hasher.finalize()
         };
         let original = digest();
@@ -1178,6 +1290,15 @@ mod tests {
         assert_ne!(original, digest());
         fs::write(root.join("density.png"), [30_u8, 31, 32]).unwrap();
         fs::write(root.join("picture.png"), [33_u8, 34, 36]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("picture.png"), [33_u8, 34, 35]).unwrap();
+        fs::write(root.join("voice.wav"), [40_u8, 41, 43]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("voice.wav"), [40_u8, 41, 42]).unwrap();
+        fs::write(root.join("bed.wav"), [43_u8, 44, 46]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("bed.wav"), [43_u8, 44, 45]).unwrap();
+        fs::write(root.join("dynamic.mp3"), [46_u8, 47, 49]).unwrap();
         assert_ne!(original, digest());
         let _ = fs::remove_dir_all(root);
     }
