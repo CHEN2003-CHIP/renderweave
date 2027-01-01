@@ -80,6 +80,28 @@ fn element_siblings_preserve_gsap_reparent_position() {
 }
 
 #[test]
+fn inline_svg_fill_current_color_uses_inherited_color() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 20px; height: 20px; overflow: hidden; background: #000; }
+      .icon { width: 20px; height: 20px; color: #fff; }
+      svg { display: block; width: 20px; height: 20px; }
+    </style></head><body><div class="icon"><svg viewBox="0 0 10 10"><path d="M0 0H10V10H0Z" fill="currentColor"/></svg></div></body></html>"#;
+    let frame = render_static_html(
+        html,
+        WebRenderOptions {
+            width: 20,
+            height: 20,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        frame.pixel(10, 10),
+        Some([255, 255, 255, 255]),
+        "computed fill:currentcolor must not override the inherited current color"
+    );
+}
+
+#[test]
 fn replaced_image_widget_clips_to_css_border_radius() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 64px; height: 64px; overflow: hidden; background: #0000ff; }

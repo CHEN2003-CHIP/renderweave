@@ -57,12 +57,25 @@ fn computed_svg_style(style: &ComputedValues) -> String {
             output.push(';');
         }};
     }
+    macro_rules! current_color_property {
+        ($name:literal, $value:expr, $color:expr) => {{
+            let mut value = $value.to_css_string();
+            if value.eq_ignore_ascii_case("currentcolor") {
+                value = $color.to_css_string();
+            }
+            output.push_str($name);
+            output.push(':');
+            output.push_str(&value);
+            output.push(';');
+        }};
+    }
 
     let svg = style.get_inherited_svg();
-    property!("fill", svg.fill);
+    let current_color = style.clone_color();
+    current_color_property!("fill", svg.fill, current_color);
     property!("fill-opacity", svg.fill_opacity);
     property!("fill-rule", svg.fill_rule);
-    property!("stroke", svg.stroke);
+    current_color_property!("stroke", svg.stroke, current_color);
     property!("stroke-dasharray", svg.stroke_dasharray);
     property!("stroke-dashoffset", svg.stroke_dashoffset);
     property!("stroke-linecap", svg.stroke_linecap);

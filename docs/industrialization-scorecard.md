@@ -27,10 +27,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 81% (credible range 78%–84%)** under the four equally
-weighted dimensions requested for this project: capability coverage 80%, output quality
-80%, measured performance/token benefit 80%, and engineering maturity 84% (weighted
-average 81.0%). The old
+The current estimate is **about 82% (credible range 79%–85%)** under the four equally
+weighted dimensions requested for this project: capability coverage 81%, output quality
+81%, measured performance/token benefit 80%, and engineering maturity 85% (weighted
+average 81.75%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -93,6 +93,19 @@ measure percentage transforms, reads `nextElementSibling`, then restores it with
 24 dB. Caption fade-in, video color and the preview-only audio boundary remain disclosed.
 See the [vignelli acceptance](results/hyperframes-vignelli-acceptance.md). Official
 coverage is six of nine projects.
+
+The official `warm-grain` is the seventh external project. Seven exact-time frames from
+0.8s through 14.6s measure **33.5815–35.4964 dB PSNR** after compositing HyperFrames'
+straight RGBA captures over the declared cream background `rgb(245,240,224)`. The project
+adds canonical Outfit 400/700/900 and an Inter 600 supplemental face, both embedded with
+their OFL records and hashes. It also exposed an SVG serialization precedence bug: a
+computed `fill:currentcolor` overrode the already resolved inherited fill. The serializer
+now resolves computed fill and stroke current colors first, with a pixel regression for
+the Editing Skills icon. The named feTurbulence grain is not synthesized by the native
+SVG background path yet; the flat background-band residual is small (mean channel
+difference about 0.388, region PSNR about 53.4) and disclosed rather than counted as an
+implemented effect. See the [warm-grain acceptance](results/hyperframes-warm-grain-acceptance.md).
+Official coverage is seven of nine projects.
 
 ## End-to-end media-rich HyperFrames comparison
 

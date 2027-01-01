@@ -1,0 +1,343 @@
+{
+  "schema": "renderweave.hyperframes-warm-grain-acceptance.v1",
+  "generated_at": "2027-01-01T19:56:05Z",
+  "upstream": {
+    "repository": "https://github.com/heygen-com/hyperframes",
+    "commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
+    "path": "registry/examples/warm-grain",
+    "files_sha256": {
+      "compositions/captions.html": "11359a5cc7d8beebbd43b076ec17998a36688a92c9bd37e1688f1563fdfc5e6e",
+      "compositions/graphics.html": "745534ea11f5dca00ffba791b19a0fd9cf5f2d469fec2a5f523dbb92d1e3efcf",
+      "compositions/intro.html": "576b87aa4ba0edd1ed88f6427a5bfbf28ae57f33270a2111b9fc4b7204f8732b",
+      "index.html": "8794c9bfe873b44895a0112cfd392c997c44bb943147e9709dc7356ace0cf838",
+      "registry-item.json": "692fe82383ecf6afbce46db453323f8f1442a2ae1c815a3e326bbfa2cacd9e59"
+    }
+  },
+  "migration": {
+    "changes": [
+      "remote GSAP replaced by vendored gsap@3.14.2; duplicate nested loads removed",
+      "remote A-roll replaced by locally pinned MP4 with matching URL digest",
+      "__VIDEO_SRC__ and __VIDEO_DURATION__ filled with assets/a-roll.mp4 and 14.72",
+      "HyperFrames Inter/Outfit canonical families use embedded OFL faces"
+    ],
+    "nested_changes": {
+      "compositions/intro.html": [
+        "duplicate nested GSAP removed",
+        "video duration placeholders filled with 14.72"
+      ],
+      "compositions/graphics.html": [
+        "duplicate nested GSAP removed",
+        "video duration placeholders filled with 14.72"
+      ],
+      "compositions/captions.html": [
+        "duplicate nested GSAP removed",
+        "video duration placeholders filled with 14.72"
+      ]
+    },
+    "gsap_sha256": "c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280",
+    "video_sha256": "7a1943dcffd08baa22e117e05868097f9cb1a6a0c9e55de3a6bc681644dd7819",
+    "video_bytes": 9671596,
+    "fonts_sha256": {
+      "Inter-400.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
+      "Inter-600.woff2": "9afa1c4954c97584e2977b1dc4a50b4fd338566b7aa3253d8cbe5011dbcedd9c",
+      "Inter-700.woff2": "6f56409fd3d64bb85f7d070bce20749db2d66b6d63cec586cc22d1c761be2491",
+      "Inter-900.woff2": "d5c0ed7b8b5dde97d48b97947d740bbd8ad3ba9f2c5cc6b8280f16acba2d828e",
+      "Outfit-400.woff2": "71f028fd2349990b3f8aa643abe767e82e0f596be407ae66f0004ff164121bdb",
+      "Outfit-700.woff2": "5d5e3734089a74707292ce8a3e186def34cd63e33879f9ac3689a8d8da9d0706",
+      "Outfit-900.woff2": "090bdae2e8f2fdc962732c8f918d57c5501737c6826be989bcd770860ec19f85",
+      "LICENSE-Inter.txt": "5dd548d31a85f756e01d63e00d7faf1e324103ed3e9102fcbbabf2cc2db6dd39",
+      "LICENSE-Outfit.txt": "c676351bf8576b9aba743cd5eaa8c0e7ee0d51f805d720447b4df4ddb6a2e416"
+    },
+    "network_disabled": true
+  },
+  "renderweave": {
+    "binary_sha256": "a6d12471724115006c0a95fd526079614080dff41bbecdc191eb7e2025371cb8",
+    "renders": [
+      {
+        "time": 0.8,
+        "wall_seconds": 9.3125,
+        "receipt": {
+          "bytes": 1153800,
+          "elapsed_ms": 9001,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\renderweave-time0.8.png",
+          "pixel_hash_fnv64": "08f1c410fc62837e",
+          "time": 0.8,
+          "width": 1920
+        },
+        "image_sha256": "829086ede148c99faeb392c89ea3111a32902cef552c72774ae9246d06547bd7"
+      },
+      {
+        "time": 3.2,
+        "wall_seconds": 7.5299,
+        "receipt": {
+          "bytes": 1347470,
+          "elapsed_ms": 7337,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\renderweave-time3.2.png",
+          "pixel_hash_fnv64": "617148121431b2c1",
+          "time": 3.2,
+          "width": 1920
+        },
+        "image_sha256": "a9225c356cecb2d6539db35b31cd0f10a922c5cfc5e80ebf17375b1611d8469c"
+      },
+      {
+        "time": 5.8,
+        "wall_seconds": 7.8017,
+        "receipt": {
+          "bytes": 1324903,
+          "elapsed_ms": 7637,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\renderweave-time5.8.png",
+          "pixel_hash_fnv64": "ed359a9a0d0d8e16",
+          "time": 5.8,
+          "width": 1920
+        },
+        "image_sha256": "2f52f6bb466eb53fd042ba5c79782e9032ab28e2582d6623a52b2118baf1e8e1"
+      },
+      {
+        "time": 7.2,
+        "wall_seconds": 8.1168,
+        "receipt": {
+          "bytes": 1336844,
+          "elapsed_ms": 7923,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\renderweave-time7.2.png",
+          "pixel_hash_fnv64": "45a0e6399175c973",
+          "time": 7.2,
+          "width": 1920
+        },
+        "image_sha256": "e9a3d5dd7b95a54c981e8b21dee916ccf166d0b8708cf469218d37f24d7c02d0"
+      },
+      {
+        "time": 10.0,
+        "wall_seconds": 8.3514,
+        "receipt": {
+          "bytes": 1247684,
+          "elapsed_ms": 8172,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\renderweave-time10.0.png",
+          "pixel_hash_fnv64": "4848250fe73fd7a3",
+          "time": 10.0,
+          "width": 1920
+        },
+        "image_sha256": "28480bbf3646e23772dd7319cb1a4f3683d9b93483dd3d86e5812ba14a991452"
+      },
+      {
+        "time": 13.0,
+        "wall_seconds": 8.7448,
+        "receipt": {
+          "bytes": 1447350,
+          "elapsed_ms": 8572,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\renderweave-time13.0.png",
+          "pixel_hash_fnv64": "06b2bb704404fb8d",
+          "time": 13.0,
+          "width": 1920
+        },
+        "image_sha256": "14ab762782158e50d6882b7a3ac99a78e1069e41bc691a3ca18722de8cd877c7"
+      },
+      {
+        "time": 14.6,
+        "wall_seconds": 11.9176,
+        "receipt": {
+          "bytes": 2096342,
+          "elapsed_ms": 11758,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\warm-grain\\renderweave-time14.6.png",
+          "pixel_hash_fnv64": "1fd64c672f6572f9",
+          "time": 14.6,
+          "width": 1920
+        },
+        "image_sha256": "f6a56cc21be5aafaa8695bddfe1475fc0556a22a9677c08362770cc5564a1a87"
+      }
+    ]
+  },
+  "hyperframes_reference": {
+    "version": "0.10.81",
+    "command": "render --format png-sequence --start T-0.1 --end T+0.1 --fps 10 --workers 1 --no-browser-gpu --no-wait",
+    "end_exclusive": true,
+    "alpha_mode": "straight RGBA composited over the declared reference background",
+    "reference_background": {
+      "kind": "solid",
+      "rgb": [
+        245,
+        240,
+        224
+      ]
+    },
+    "frames": {
+      "0.8": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "ceec3e8222947974a9205af607fe7daf312f391b95562f2c43db81d2ac3b6a82"
+      },
+      "3.2": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "cf6f7eb991f7f2afe9ef874cb6072b4adfce1cb9ccda0206062f4e6918760977"
+      },
+      "5.8": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "cfdee9d64f19b6bdb9eec785a47cdf5c6b649e4d838e7ff9bdfd219f10c7227e"
+      },
+      "7.2": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "a5548a86cde829919f1143d023ded2a84759a7941cfc8a2f2d531a2fb822e814"
+      },
+      "10.0": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "ba76f4072b99f09a03622faf14285bf3a922a4e6a6b079ff61d483b2d4f73f0b"
+      },
+      "13.0": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "fd310702e4ac90e16644d96019113bdde1a66aa2473dd65887d2e97ccc692701"
+      },
+      "14.6": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "836cb0cd95674b4e22a56a2d5418d194c53b7da16d109c3c77efeb66924f1bf0"
+      }
+    }
+  },
+  "comparisons": {
+    "0.8": {
+      "mean_absolute_channel_difference": 2.5461592097101184,
+      "maximum_channel_difference": 104.94117647058823,
+      "rgb_psnr_db": 34.68867140760728,
+      "fraction_channels_over_16_levels": 0.0048009902263374486,
+      "regions": {
+        "grain_background": {
+          "mean_absolute_channel_difference": 0.38813208061002163,
+          "rgb_psnr_db": 53.46761085894697
+        },
+        "lower_band": {
+          "mean_absolute_channel_difference": 1.3769954646388467,
+          "rgb_psnr_db": 33.996485553384254
+        }
+      }
+    },
+    "3.2": {
+      "mean_absolute_channel_difference": 2.7067089208625803,
+      "maximum_channel_difference": 197.0,
+      "rgb_psnr_db": 34.23165523579085,
+      "fraction_channels_over_16_levels": 0.0033243312757201644,
+      "regions": {
+        "grain_background": {
+          "mean_absolute_channel_difference": 0.38871493736383406,
+          "rgb_psnr_db": 53.46023665035843
+        },
+        "lower_band": {
+          "mean_absolute_channel_difference": 0.39209521116138746,
+          "rgb_psnr_db": 53.39972559180246
+        }
+      }
+    },
+    "5.8": {
+      "mean_absolute_channel_difference": 2.5283124123749285,
+      "maximum_channel_difference": 144.0,
+      "rgb_psnr_db": 35.49635000327617,
+      "fraction_channels_over_16_levels": 0.002284111368312757,
+      "regions": {
+        "grain_background": {
+          "mean_absolute_channel_difference": 0.3889556100217864,
+          "rgb_psnr_db": 53.44467847573088
+        },
+        "lower_band": {
+          "mean_absolute_channel_difference": 3.102928235503604,
+          "rgb_psnr_db": 34.72739622529274
+        }
+      }
+    },
+    "7.2": {
+      "mean_absolute_channel_difference": 2.53952502168563,
+      "maximum_channel_difference": 143.0,
+      "rgb_psnr_db": 35.46907664423652,
+      "fraction_channels_over_16_levels": 0.0023051697530864198,
+      "regions": {
+        "grain_background": {
+          "mean_absolute_channel_difference": 0.38871493736383406,
+          "rgb_psnr_db": 53.46023665035843
+        },
+        "lower_band": {
+          "mean_absolute_channel_difference": 3.119716131431206,
+          "rgb_psnr_db": 34.70416252673458
+        }
+      }
+    },
+    "10.0": {
+      "mean_absolute_channel_difference": 2.7385146611242264,
+      "maximum_channel_difference": 121.0,
+      "rgb_psnr_db": 35.00250810680208,
+      "fraction_channels_over_16_levels": 0.002791923868312757,
+      "regions": {
+        "grain_background": {
+          "mean_absolute_channel_difference": 0.38816305827886693,
+          "rgb_psnr_db": 53.46724844298337
+        },
+        "lower_band": {
+          "mean_absolute_channel_difference": 0.49544625125691244,
+          "rgb_psnr_db": 50.91066162131435
+        }
+      }
+    },
+    "13.0": {
+      "mean_absolute_channel_difference": 2.730681298792667,
+      "maximum_channel_difference": 121.0,
+      "rgb_psnr_db": 35.03403401876468,
+      "fraction_channels_over_16_levels": 0.0026789158950617283,
+      "regions": {
+        "grain_background": {
+          "mean_absolute_channel_difference": 0.38816305827886693,
+          "rgb_psnr_db": 53.46724844298337
+        },
+        "lower_band": {
+          "mean_absolute_channel_difference": 0.49544625125691244,
+          "rgb_psnr_db": 50.91066162131435
+        }
+      }
+    },
+    "14.6": {
+      "mean_absolute_channel_difference": 3.988394959604212,
+      "maximum_channel_difference": 59.074509803921565,
+      "rgb_psnr_db": 33.58150438660866,
+      "fraction_channels_over_16_levels": 0.0025538515946502056,
+      "regions": {
+        "grain_background": {
+          "mean_absolute_channel_difference": 2.780674768518519,
+          "rgb_psnr_db": 35.25216485100836
+        },
+        "lower_band": {
+          "mean_absolute_channel_difference": 3.2069948676051605,
+          "rgb_psnr_db": 34.93324523024212
+        }
+      }
+    }
+  },
+  "minimum_rgb_psnr_db": 33.58150438660866,
+  "acceptance_threshold_db": 24.0,
+  "outcome": "accepted",
+  "verified": [
+    "1920x1080 mixed video, nested intro/graphics/captions and grain-overlay composition",
+    "Outfit 400/700/900 and Inter 400/600/700/900 canonical font faces",
+    "GSAP percentage positioning, back-out easing, scale, opacity and camera framing",
+    "47% circle, 62% pill, Editing Skills rounded rectangle and inherited currentColor SVG icon",
+    "exact RGB metrics after compositing HyperFrames straight RGBA over its reported cream background"
+  ],
+  "open_gaps": [
+    "two official registry projects remain",
+    "the native SVG background path does not yet synthesize the subtle feTurbulence grain; the flat cream background still scores above 53 dB by itself",
+    "this acceptance renders exact-time PNG previews and does not mux the A-roll audio into an MP4"
+  ]
+}

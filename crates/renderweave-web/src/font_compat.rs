@@ -17,10 +17,15 @@ use regex::Regex;
 use scraper::{Html, Selector};
 
 const INTER_400: &[u8] = include_bytes!("../../../assets/fonts/Inter-400.woff2");
+const INTER_600: &[u8] = include_bytes!("../../../assets/fonts/Inter-600.woff2");
 const INTER_700: &[u8] = include_bytes!("../../../assets/fonts/Inter-700.woff2");
 const INTER_900: &[u8] = include_bytes!("../../../assets/fonts/Inter-900.woff2");
+const OUTFIT_400: &[u8] = include_bytes!("../../../assets/fonts/Outfit-400.woff2");
+const OUTFIT_700: &[u8] = include_bytes!("../../../assets/fonts/Outfit-700.woff2");
+const OUTFIT_900: &[u8] = include_bytes!("../../../assets/fonts/Outfit-900.woff2");
 
-const FAMILIES: [&str; 4] = ["Inter", "Helvetica", "Helvetica Neue", "Arial"];
+const INTER_FAMILIES: [&str; 4] = ["Inter", "Helvetica", "Helvetica Neue", "Arial"];
+const OUTFIT_FAMILIES: [&str; 1] = ["Outfit"];
 
 /// Returns `source` with the deterministic `HyperFrames` font aliases when it is
 /// a composition document. Authored `@font-face` declarations for a family win
@@ -35,20 +40,23 @@ pub(crate) fn with_hyperframes_aliases<'a>(
 
     let authored = authored_font_face_families(source, base_dir);
     let mut css = String::new();
-    for family in FAMILIES {
-        if authored.contains(&normalize_family(family)) {
-            continue;
-        }
-        for (weight, bytes) in [(400, INTER_400), (700, INTER_700), (900, INTER_900)] {
-            css.push_str("@font-face{font-family:\"");
-            css.push_str(family);
-            css.push_str("\";src:url(\"data:font/woff2;base64,");
-            css.push_str(&base64::engine::general_purpose::STANDARD.encode(bytes));
-            css.push_str("\") format(\"woff2\");font-weight:");
-            css.push_str(&weight.to_string());
-            css.push_str(";font-style:normal;font-display:block}");
-        }
-    }
+    append_font_faces(
+        &mut css,
+        &authored,
+        &INTER_FAMILIES,
+        &[
+            (400, INTER_400),
+            (600, INTER_600),
+            (700, INTER_700),
+            (900, INTER_900),
+        ],
+    );
+    append_font_faces(
+        &mut css,
+        &authored,
+        &OUTFIT_FAMILIES,
+        &[(400, OUTFIT_400), (700, OUTFIT_700), (900, OUTFIT_900)],
+    );
     if css.is_empty() {
         return Cow::Borrowed(source);
     }
@@ -64,6 +72,28 @@ pub(crate) fn with_hyperframes_aliases<'a>(
     expanded.push_str(&style);
     expanded.push_str(&source[index..]);
     Cow::Owned(expanded)
+}
+
+fn append_font_faces(
+    css: &mut String,
+    authored: &HashSet<String>,
+    families: &[&str],
+    faces: &[(u16, &'static [u8])],
+) {
+    for &family in families {
+        if authored.contains(&normalize_family(family)) {
+            continue;
+        }
+        for &(weight, bytes) in faces {
+            css.push_str("@font-face{font-family:\"");
+            css.push_str(family);
+            css.push_str("\";src:url(\"data:font/woff2;base64,");
+            css.push_str(&base64::engine::general_purpose::STANDARD.encode(bytes));
+            css.push_str("\") format(\"woff2\");font-weight:");
+            css.push_str(&weight.to_string());
+            css.push_str(";font-style:normal;font-display:block}");
+        }
+    }
 }
 
 fn normalized_lowercase(source: &str) -> String {
@@ -163,7 +193,7 @@ mod tests {
         let original = expanded.find("<style>p{").expect("authored style");
         let body = expanded.find("<body>").expect("body");
         assert!(injected < original && original < body);
-        for family in FAMILIES {
+        for family in INTER_FAMILIES.into_iter().chain(OUTFIT_FAMILIES) {
             assert!(expanded.contains(&format!("font-family:\"{family}\"")));
         }
         assert!(expanded.contains("data:font/woff2;base64,"));
