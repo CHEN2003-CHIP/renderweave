@@ -27,9 +27,9 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 78% (credible range 75%–81%)** under the four equally
-weighted dimensions requested for this project: capability coverage 76%, output quality
-75%, measured performance/token benefit 80%, and engineering maturity 82%. The old
+The current estimate is **about 79% (credible range 76%–82%)** under the four equally
+weighted dimensions requested for this project: capability coverage 78%, output quality
+76%, measured performance/token benefit 80%, and engineering maturity 82%. The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -61,6 +61,14 @@ PSNR** against HyperFrames 0.10.81; the faster Logo transitions are the lower sa
 are retained. See the
 [product-promo acceptance](results/hyperframes-product-promo-acceptance.md). Official
 coverage is three of nine projects.
+
+The official `kinetic-type` is the fourth external project and the first real sparse-
+keyframe video corpus. Six frames from 0.5s through 13.7s measure **26.0180–38.2472 dB
+PSNR** against HyperFrames 0.10.81. Structure, typography and video timing match; dark
+frames remain uniformly brighter in the native decode path. The acceptance is frame
+preview only and does not claim final A-roll audio muxing. See the
+[kinetic-type acceptance](results/hyperframes-kinetic-type-acceptance.md). Official
+coverage is four of nine projects.
 
 ## End-to-end media-rich HyperFrames comparison
 

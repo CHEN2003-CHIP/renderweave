@@ -910,7 +910,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 
 ## Next engineering gates
 
-1. Run the remaining six official HyperFrames registry projects individually, recording the
+1. Run the remaining five official HyperFrames registry projects individually, recording the
    first missing platform capability, migrated project hash, reference frame and quality
    delta before adding another aggregate pass-rate claim.
 2. Turn the successful local GSAP/font migration recipe into documented, licensed project

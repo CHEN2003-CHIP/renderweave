@@ -53,6 +53,9 @@ Open Font License 1.1. Their complete license texts are stored beside the fonts 
 the fonts and licenses into generated test projects; the fonts are not embedded into
 the RenderWeave binary.
 
-The four Inter v21 files under `fixtures/fonts/inter` use the same SIL Open Font
+The seven Inter v21 files under `fixtures/fonts/inter` use the same SIL Open Font
 License 1.1; the complete text is in `OFL-Inter.txt`. They are likewise test-only
 assets and are not compiled into the product binary.
+
+The three Playfair Display v40 files under `fixtures/fonts/playfair-display` also use
+the SIL Open Font License 1.1; the complete text is in `OFL-PlayfairDisplay.txt`.
