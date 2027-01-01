@@ -369,15 +369,25 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   passed **14/14** checks: independent channels resampled to 660/1000 Hz, a 0.2s delay
   arrived at the expected time with 0.199979 amplitude, and 1 kHz lowpass/highpass
   responses matched second-order theory at 400/4000 Hz. One/two-worker SHA-256 matched.
-  Evidence is in `docs/results/webaudio-buffers-effects.md`; feedback cycles,
-  convolution, worklets and band-limited oscillator parity remain open.
+  Evidence is in `docs/results/webaudio-buffers-effects.md`; that slice left feedback
+  cycles open, which the next recurrence stage now closes for DelayNode graphs.
+- Web Audio feedback loops now accept cycles whenever every path crossing the new edge
+  includes a DelayNode; delay-free algebraic loops remain rejected. Cyclic delays read
+  stored output as recurrence boundaries, participate in one deterministic per-sample
+  schedule, and commit summed inputs afterward. A pure-script release fixture passed
+  **10/10** checks with seven decoded AAC echoes from 0.399930 to 0.006245 RMS through a
+  120ms delay and 0.5 feedback gain; adjacent amplitude ratios were 0.49897–0.50092.
+  Exact PCM cases cover one- and two-delay loops and the one-sample feedback minimum at
+  zero requested delay. One/two-worker SHA-256 matched. Evidence is in
+  `docs/results/webaudio-feedback-delay.md`; convolution, AudioWorklets, nonlinear
+  saturation and browser render-quantum parity remain open.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
   passed, including silence before delay arrival, expected equal-power stereo
   amplitudes and silence after the visible end. One/two-worker SHA-256 matched.
   Evidence is in `docs/results/webaudio-media-source.md`; HTML video-embedded audio,
-  remote streams, full media-event gating and feedback cycles remain open.
+  remote streams and full media-event gating remain open.
 - Static local `<video src>` elements now render as offline video layers with poster,
   delayed start, source offset, duration, rate and loop controls; unmuted container audio
   enters the same mix path. A release probe decoded a red/blue H.264 source at seven
@@ -449,7 +459,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 79% after pinned network media.
+  now about 80% after verified DelayNode feedback loops.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

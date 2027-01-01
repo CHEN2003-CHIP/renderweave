@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 79%** as of
+The management estimate toward the full stated objective is **about 80%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -285,14 +285,27 @@ components in the final AAC. The slice uses naive non-band-limited waveforms and
 convolution and Worklets. See
 [offline Web Audio graph](results/webaudio-graph.md).
 
-The graph now also includes bounded AudioBufferSource, non-feedback Delay and Biquad
+The graph added bounded AudioBufferSource, non-feedback Delay and Biquad
 filters. A no-input-audio release fixture passed 14/14 checks: two independent buffer
 channels resampled at 1.25x to expected tones, 0.2s delay produced silence before
 arrival and the expected 440Hz amplitude afterward, and lowpass/highpass responses at
 400/4000Hz matched second-order theory. One/two-worker SHA-256 matched. Supported
-filters are lowpass/highpass/bandpass/notch/allpass; feedback cycles, convolution and
-worklets remain open. See
+filters are lowpass/highpass/bandpass/notch/allpass; convolution and worklets remain
+open. See
 [Web Audio buffers and effects](results/webaudio-buffers-effects.md).
+
+The graph now also evaluates feedback cycles whenever a DelayNode breaks the recurrence.
+Delays on a cycle read stored history before the remaining schedule computes, then commit
+their summed current input afterward. A release 160x90/11-frame fixture sent a shaped
+pulse through a 120ms delay and Gain 0.5 return path and passed **10/10** checks. FFmpeg
+decoded seven AAC echoes with RMS 0.399930 through 0.006245 and adjacent amplitude
+ratios between 0.49897 and 0.50092; the delay-free gain cycle was rejected. Unit PCM
+tests additionally observe exact one- and two-delay recurrences and the one-sample
+minimum for a zero-requested-time feedback delay. Single/two-worker hashes matched.
+AudioWorklets, browser render-quantum parity and nonlinear saturation remain open. See
+[feedback delay](results/webaudio-feedback-delay.md). This verified addition moves the
+management planning estimate from about 79% to **about 80%**; it is not a conformance
+percentage or a generic speed/token claim.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local
@@ -457,7 +470,8 @@ paths together; its complete result is recorded in the
 4. Extend the completed single-page media-rich comparison to multi-file HyperFrames
    projects with network media, dynamic
    source-child collections, continuous sub-frame audio curves, full media-event parity,
-   band-limited waveform parity and broader Web Audio node/media-source graphs,
+   band-limited waveform parity and remaining Web Audio nodes (convolution, worklets,
+   nonlinear effects) and broader media-source graphs,
    shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback

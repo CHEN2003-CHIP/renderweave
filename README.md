@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **79%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace 与固定网络媒体后，管理完成度估计达到约 **80%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -764,21 +764,30 @@ render measured both synthesized oscillators and a local 990 Hz HTML track in fi
 Waveforms are not band-limited yet, and broader convolution and Worklet support remain
 open; see
 [Web Audio graph](docs/results/webaudio-graph.md).
-The graph now includes bounded stereo AudioBufferSource with fractional playbackRate,
+An earlier graph slice added bounded stereo AudioBufferSource with fractional playbackRate,
 non-feedback DelayNode and lowpass/highpass/bandpass/notch/allpass Biquad filters.
 Another no-input-audio release fixture passed **14/14** checks: two buffer channels
 resampled independently to 660/1000 Hz, a 0.2 s delay stayed silent until arrival and
 then measured 0.199979, and lowpass/highpass responses at 400/4000 Hz followed
-second-order theory. Single/two-worker SHA-256 matched. Feedback cycles, convolution
-and worklets remain open; see
+second-order theory. Single/two-worker SHA-256 matched; convolution and worklets remain
+open. See
 [buffers and effects](docs/results/webaudio-buffers-effects.md).
+Feedback cycles that cross a DelayNode now render as deterministic sample recurrences:
+the delayed output reads stored history first, then current graph inputs are summed and
+committed. A release 160x90/11-frame pure-script fixture sent a pulse around a 120 ms
+delay and Gain 0.5 return path, passed **10/10** checks, and measured seven decoded AAC
+echoes from 0.399930 down to 0.006245 RMS with adjacent amplitude ratios within
+0.49897–0.50092. Delay-free cycles remain rejected; a zero-requested-time feedback delay
+has a one-sample minimum. Unit PCM tests also cover exact single- and two-delay
+recurrences, and single/two-worker hashes match. AudioWorklets and browser render-quantum
+parity remain open; see [feedback delay](docs/results/webaudio-feedback-delay.md).
 AudioContext.createMediaElementSource can now route a real local HTML audio element
 through the Rust graph and remove it from the direct mix. A release 1.7-second fixture
 with a 440 Hz WAV passed 9/9 checks: the 0.1 s graph Delay produced
 silence before arrival, Gain 0.5 measured 0.070692 per channel through equal-power mono
 upmix, Gain 1.0 after Delay measured 0.141433, and the element stayed silent outside
 its visible window. Single/two-worker SHA-256 matched. HTML video-embedded audio,
-remote streams, media-event gating and feedback cycles remain open; see
+remote streams and media-event gating remain open; see
 [media element source](docs/results/webaudio-media-source.md).
 Static local `<video src>` elements now render as deterministic offline video layers
 with `poster`, delayed start, source offset, duration, playback-rate and loop controls.

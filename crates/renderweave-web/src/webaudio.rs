@@ -534,12 +534,26 @@ impl WebAudioGraph {
     }
 
     pub(crate) fn connect(&mut self, source: u64, destination: u64) -> bool {
-        if source == destination
-            || source == DESTINATION
+        if source == DESTINATION
             || !self.nodes.contains_key(&source)
             || !self.nodes.contains_key(&destination)
-            || self.path_exists(destination, source)
         {
+            return false;
+        }
+        let source_node = self.nodes.get(&source).expect("validated source");
+        if source_node.outputs.contains(&destination) {
+            return true;
+        }
+        if source == destination {
+            if !matches!(source_node.kind, NodeKind::Delay { .. }) {
+                return false;
+            }
+        } else if !self.is_delay(source)
+            && !self.is_delay(destination)
+            && self.path_without_delay_exists(destination, source)
+        {
+            // The new edge closes a cycle. Every return path must cross a DelayNode;
+            // otherwise a combinational (zero-delay) feedback loop would be created.
             return false;
         }
         self.nodes
@@ -548,6 +562,12 @@ impl WebAudioGraph {
             .outputs
             .insert(destination);
         true
+    }
+
+    fn is_delay(&self, id: u64) -> bool {
+        self.nodes
+            .get(&id)
+            .is_some_and(|node| matches!(node.kind, NodeKind::Delay { .. }))
     }
 
     pub(crate) fn disconnect(&mut self, source: u64, destination: Option<u64>) -> bool {
@@ -562,7 +582,10 @@ impl WebAudioGraph {
         true
     }
 
-    fn path_exists(&self, from: u64, target: u64) -> bool {
+    /// Finds a return path that would close an algebraic loop. Delays may be the
+    /// start or end of such a loop; this helper is only called when neither new-edge
+    /// endpoint is a delay, so every interior node of the returned path is checked.
+    fn path_without_delay_exists(&self, from: u64, target: u64) -> bool {
         let mut pending = vec![from];
         let mut visited = BTreeSet::new();
         while let Some(current) = pending.pop() {
@@ -573,7 +596,7 @@ impl WebAudioGraph {
                 return true;
             }
             for next in &node.outputs {
-                if visited.insert(*next) {
+                if !self.is_delay(*next) && visited.insert(*next) {
                     pending.push(*next);
                 }
             }
@@ -730,12 +753,51 @@ impl WebAudioGraph {
         true
     }
 
-    fn topological_order(&self) -> Option<Vec<u64>> {
+    /// Delays on a cycle are recurrence boundaries. Their output is read from
+    /// history before this sample's input is stored, so incoming edges to those
+    /// Delays must not participate in the per-sample dependency order.
+    fn feedback_delays(&self) -> BTreeSet<u64> {
+        self.nodes
+            .iter()
+            .filter_map(|(id, node)| {
+                if !matches!(node.kind, NodeKind::Delay { .. }) {
+                    return None;
+                }
+                node.outputs
+                    .iter()
+                    .any(|output| self.path_exists(*output, *id))
+                    .then_some(*id)
+            })
+            .collect()
+    }
+
+    fn path_exists(&self, from: u64, target: u64) -> bool {
+        let mut pending = vec![from];
+        let mut visited = BTreeSet::new();
+        while let Some(current) = pending.pop() {
+            let Some(node) = self.nodes.get(&current) else {
+                continue;
+            };
+            if current == target || node.outputs.contains(&target) {
+                return true;
+            }
+            for next in &node.outputs {
+                if visited.insert(*next) {
+                    pending.push(*next);
+                }
+            }
+        }
+        false
+    }
+
+    fn topological_order(&self, feedback_delays: &BTreeSet<u64>) -> Option<Vec<u64>> {
         let mut incoming: HashMap<u64, usize> =
             self.nodes.keys().map(|id| (*id, 0_usize)).collect();
         for node in self.nodes.values() {
             for output in &node.outputs {
-                *incoming.get_mut(output)? += 1;
+                if !feedback_delays.contains(output) {
+                    *incoming.get_mut(output)? += 1;
+                }
             }
         }
         let mut ready: BTreeSet<u64> = incoming
@@ -746,6 +808,9 @@ impl WebAudioGraph {
         while let Some(id) = ready.pop_first() {
             ordered.push(id);
             for output in &self.nodes.get(&id)?.outputs {
+                if feedback_delays.contains(output) {
+                    continue;
+                }
                 let count = incoming.get_mut(output)?;
                 *count = count.checked_sub(1)?;
                 if *count == 0 {
@@ -798,8 +863,9 @@ impl WebAudioGraph {
         if !active_source {
             return Ok(Vec::new());
         }
+        let feedback_delays = self.feedback_delays();
         let ordered = self
-            .topological_order()
+            .topological_order(&feedback_delays)
             .ok_or_else(|| "Web Audio graph contains a cycle".to_owned())?;
         let mut incoming: HashMap<u64, Vec<u64>> =
             self.nodes.keys().map(|id| (*id, Vec::new())).collect();
@@ -839,7 +905,28 @@ impl WebAudioGraph {
         for index in 0..sample_count {
             #[allow(clippy::cast_precision_loss)]
             let time = index as f64 / f64::from(SAMPLE_RATE);
+            for &id in &feedback_delays {
+                #[allow(clippy::cast_possible_truncation)]
+                let slot = id as usize;
+                let NodeKind::Delay {
+                    ref delay_time,
+                    max_delay_seconds,
+                } = self.nodes.get(&id).expect("feedback delay").kind
+                else {
+                    unreachable!("feedback delay must be a DelayNode");
+                };
+                values[slot] = delayed_sample(
+                    delay_lines.get(&id).expect("initialized delay"),
+                    delay_time,
+                    max_delay_seconds,
+                    time,
+                    true,
+                );
+            }
             for &id in &ordered {
+                if feedback_delays.contains(&id) {
+                    continue;
+                }
                 #[allow(clippy::cast_possible_truncation)]
                 let slot = id as usize;
                 let sample = match self.nodes.get(&id).expect("ordered node").kind {
@@ -1001,17 +1088,7 @@ impl WebAudioGraph {
                         let history = delay_lines.get_mut(&id).expect("initialized delay");
                         history.push_front(input);
                         history.pop_back();
-                        let delay_seconds = delay_time.value_at(time).clamp(0.0, max_delay_seconds);
-                        let frames = delay_seconds * f64::from(SAMPLE_RATE);
-                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                        let base = frames.floor() as usize;
-                        let fraction = frames - base as f64;
-                        let first = history.get(base).copied().unwrap_or([0.0; 2]);
-                        let next = history.get(base + 1).copied().unwrap_or(first);
-                        [
-                            first[0] + (next[0] - first[0]) * fraction,
-                            first[1] + (next[1] - first[1]) * fraction,
-                        ]
+                        delayed_sample(history, delay_time, max_delay_seconds, time, false)
                     }
                     NodeKind::Biquad {
                         filter_type,
@@ -1057,6 +1134,18 @@ impl WebAudioGraph {
                 };
                 values[slot] = sample;
             }
+            for &id in &feedback_delays {
+                let mut input = [0.0_f64; 2];
+                for source in &incoming[&id] {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let source = *source as usize;
+                    input[0] += values[source][0];
+                    input[1] += values[source][1];
+                }
+                let history = delay_lines.get_mut(&id).expect("initialized delay");
+                history.push_front(input);
+                history.pop_back();
+            }
             #[allow(clippy::cast_possible_truncation)]
             let left = values[DESTINATION as usize][0] as f32;
             #[allow(clippy::cast_possible_truncation)]
@@ -1065,6 +1154,36 @@ impl WebAudioGraph {
         }
         Ok(output)
     }
+}
+
+/// Reads a fractional delay line. A recurrence boundary is read before its
+/// current input is stored and has a minimum latency of one sample; this is what
+/// makes `DelayNode` feedback defined while a zero-delay feedback cycle remains
+/// an algebraic loop.
+fn delayed_sample(
+    history: &VecDeque<[f64; 2]>,
+    delay_time: &AudioParam,
+    max_delay_seconds: f64,
+    time: f64,
+    recurrence_boundary: bool,
+) -> [f64; 2] {
+    let delay_seconds = delay_time.value_at(time).clamp(0.0, max_delay_seconds);
+    let minimum_frames = if recurrence_boundary { 1.0 } else { 0.0 };
+    let frames = (delay_seconds * f64::from(SAMPLE_RATE)).max(minimum_frames);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let base = frames.floor() as usize;
+    let fraction = frames.fract();
+    let (first_index, next_index) = if recurrence_boundary {
+        (base - 1, base)
+    } else {
+        (base, base + 1)
+    };
+    let first = history.get(first_index).copied().unwrap_or([0.0; 2]);
+    let next = history.get(next_index).copied().unwrap_or(first);
+    [
+        first[0] + (next[0] - first[0]) * fraction,
+        first[1] + (next[1] - first[1]) * fraction,
+    ]
 }
 
 fn biquad_coefficients(filter_type: BiquadType, frequency: f64, q: f64, detune: f64) -> [f64; 5] {
@@ -1161,6 +1280,111 @@ mod tests {
         }
         assert!((rendered[1] - 0.1).abs() < 1e-6);
         assert!((rendered[3] - 0.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn delay_feedback_loop_renders_exponentially_decaying_echoes() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(source, 1, 1, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(source, 0, &[1.0]));
+        assert!(graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let delay = graph.create_delay(0.01).unwrap();
+        let feedback = graph.create_node(1).unwrap();
+        assert!(graph.set_param_value(delay, 0, 4.0 / f64::from(SAMPLE_RATE)));
+        assert!(graph.set_param_value(feedback, 0, 0.5));
+        assert!(graph.connect(source, delay));
+        assert!(graph.connect(delay, feedback));
+        assert!(graph.connect(feedback, delay));
+        assert!(graph.connect(delay, 0));
+        assert!(
+            graph.connect(feedback, delay),
+            "duplicate connect is idempotent"
+        );
+
+        let rendered = graph.render(20.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert_eq!(rendered.len(), 40);
+        for (frame, expected) in [(4, 1.0), (8, 0.5), (12, 0.25), (16, 0.125)] {
+            for channel in 0..2 {
+                assert!((rendered[frame * 2 + channel] - expected).abs() < 1e-7);
+            }
+        }
+    }
+
+    #[test]
+    fn feedback_delay_with_zero_requested_time_has_one_sample_latency() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(source, 1, 1, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(source, 0, &[1.0]));
+        assert!(graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let delay = graph.create_delay(0.01).unwrap();
+        assert!(graph.set_param_value(delay, 0, 0.0));
+        assert!(graph.connect(source, delay));
+        assert!(graph.connect(delay, delay));
+        assert!(graph.connect(delay, 0));
+        let rendered = graph.render(5.0 / f64::from(SAMPLE_RATE)).unwrap();
+        assert!(rendered[0].abs() < 1e-12);
+        assert!(
+            rendered[2..]
+                .iter()
+                .all(|sample| (*sample - 1.0).abs() < 1e-7),
+            "{rendered:?}"
+        );
+    }
+
+    #[test]
+    fn two_delay_feedback_cycle_uses_both_histories_as_state_boundaries() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(source, 1, 1, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(source, 0, &[1.0]));
+        assert!(graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let first_delay = graph.create_delay(0.01).unwrap();
+        let second_delay = graph.create_delay(0.01).unwrap();
+        let forward_gain = graph.create_node(1).unwrap();
+        let return_gain = graph.create_node(1).unwrap();
+        assert!(graph.set_param_value(first_delay, 0, 2.0 / f64::from(SAMPLE_RATE)));
+        assert!(graph.set_param_value(second_delay, 0, 3.0 / f64::from(SAMPLE_RATE)));
+        assert!(graph.set_param_value(forward_gain, 0, 0.5));
+        assert!(graph.set_param_value(return_gain, 0, 0.25));
+        assert!(graph.connect(source, first_delay));
+        assert!(graph.connect(first_delay, forward_gain));
+        assert!(graph.connect(forward_gain, second_delay));
+        assert!(graph.connect(second_delay, return_gain));
+        assert!(graph.connect(return_gain, first_delay));
+        assert!(graph.connect(first_delay, 0));
+
+        let rendered = graph.render(15.0 / f64::from(SAMPLE_RATE)).unwrap();
+        for sample in 0..15 {
+            let actual = f64::from(rendered[sample * 2]);
+            let wanted = match sample {
+                2 => 1.0,
+                7 => 0.125,
+                12 => 0.015_625,
+                _ => 0.0,
+            };
+            assert!(
+                (actual - wanted).abs() < 1e-7,
+                "frame {sample}: {rendered:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_new_edge_when_any_return_path_avoids_delay() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let first = graph.create_node(1).unwrap();
+        let second = graph.create_node(1).unwrap();
+        let delay = graph.create_delay(0.1).unwrap();
+        assert!(graph.connect(first, second));
+        assert!(graph.connect(first, delay));
+        assert!(graph.connect(delay, second));
+        assert!(!graph.connect(second, first));
     }
 
     #[test]

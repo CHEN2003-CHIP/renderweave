@@ -3606,6 +3606,12 @@ fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
         let cycleRejected = false;
         try { gain.connect(oscillator); } catch (error) { cycleRejected = true; }
         if (!cycleRejected) throw new Error('cycle was accepted');
+        const feedbackDelay = context.createDelay(0.1);
+        const feedbackGain = context.createGain();
+        feedbackDelay.delayTime.value = 0.01;
+        feedbackGain.gain.value = 0.5;
+        feedbackDelay.connect(feedbackGain).connect(feedbackDelay);
+        feedbackDelay.connect(feedbackDelay).connect(context.destination);
         globalThis.__audioGraphReady = true;
         globalThis.__oscillator = oscillator;
         globalThis.__gain = gain;

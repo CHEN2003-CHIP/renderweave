@@ -1,0 +1,99 @@
+{
+  "generated_at": "2027-01-01T05:06:36Z",
+  "schema": "renderweave.webaudio-feedback-delay-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "1.100000",
+    "nb_frames": "11"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "1.100000",
+    "nb_frames": "53"
+  },
+  "format": {
+    "duration": "1.100000",
+    "size": "8261"
+  },
+  "decoded_sample_frames": 52800,
+  "metrics": {
+    "pulse_delay_frames": 5760,
+    "feedback_gain": 0.5,
+    "pre_first_echo_rms": 0.0,
+    "echo_rms": [
+      0.39993035793304443,
+      0.20008711516857147,
+      0.10000166296958923,
+      0.05001531541347504,
+      0.024956317618489265,
+      0.012500988319516182,
+      0.006244645919650793
+    ],
+    "echo_rms_ratios": [
+      0.5003048935886725,
+      0.49979061812820275,
+      0.500144836878211,
+      0.4989735126565968,
+      0.5009147787995227,
+      0.49953217778004255
+    ]
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "delay_is_not_early": true,
+    "first_delayed_pulse_present": true,
+    "echoes_decay_by_feedback_gain": true,
+    "decoded_echoes_strictly_decay": true,
+    "delay_free_cycle_rejected": true,
+    "zero_delay_self_loop_accepted": true,
+    "multi_worker_byte_identical": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 8261,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 164,
+    "fps": 10,
+    "frames": 11,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-feedback-delay\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-feedback-delay\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 8261,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 174,
+      "fps": 10,
+      "frames": 11,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-feedback-delay\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-feedback-delay\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "3f5925495b5d9e179ee52f6a97ea0ff85255a0ff2884b4c93bff59cd8f944f25",
+    "byte_identical_to_single_worker": true
+  },
+  "external_wall_ms_including_process_start": 257.3387,
+  "boundary": "Single-delay feedback through a GainNode, fixed 120 ms delay and 0.5 feedback gain, plus a zero-requested-time self-loop in the same graph. The JavaScript page rejects a delay-free two-gain cycle before rendering. Arbitrary AudioWorklet feedback, channel-count changes, and browser-identical render-quantum behavior are not claimed."
+}
