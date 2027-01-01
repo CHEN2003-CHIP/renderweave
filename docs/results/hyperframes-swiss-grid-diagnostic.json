@@ -36,6 +36,18 @@
     }
   },
   "outcome": "not_accepted",
+  "font_experiments": {
+    "explicit_arial_family": {
+      "rgb_psnr_db": 19.091713238845426,
+      "caption_region_mean_absolute_difference": 37.42,
+      "note": "identical metrics to the original font stack"
+    },
+    "local_arimo_regular_bold": {
+      "rgb_psnr_db": 18.70102398854986,
+      "caption_region_mean_absolute_difference": 37.3967,
+      "note": "metric-compatible OFL faces did not restore bold caption metrics"
+    }
+  },
   "diagnosis": "At the correctly matched 4.9s frame, grid/card/video structure is close, but caption glyph metrics and clipping differ strongly (caption-region mean absolute difference 37.42); video decode color remains a smaller difference",
   "fixed_capability": "Scoped composition scripts now rewrite literal document.getElementById calls along with markup IDs"
 }

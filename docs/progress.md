@@ -27,7 +27,7 @@
 
 `swiss-grid` 官方模板需替换 `__VIDEO_SRC__/__VIDEO_DURATION__` 占位符才能执行。用已固定 A-roll 填写后，首次暴露 scoped script 的 `document.getElementById("caption-container")` 未随 markup ID 重命名，导致节点为空。现在字面量 `getElementById` 使用同一 ID 映射并有单元回归。
 
-修复后画面完整，但准确匹配4.9s参考后仍只有 **19.0917 dB**，低于24 dB，因此不计通过。该误差主要来自 caption 字体度量/裁剪（区域平均差37.42），视频区平均差2.43，并非源帧偏移。本轮同时发现 HyperFrames end 时间开区间会使旧 `T-0.2..T` 末帧落在 T-0.1，已把验收脚本改为 `T-0.1..T+0.1` 并重跑三个动态项目；准确目标帧使输出质量分由76%纠正为78%，综合完成度更新为约80%，官方通过数仍为4/9。下一步固定 Chrome 等价的无衬线字体度量。详见[Swiss Grid 诊断](results/hyperframes-swiss-grid-diagnostic.md)。
+修复后画面完整，但准确匹配4.9s参考后仍只有 **19.0917 dB**，低于24 dB，因此不计通过。该误差主要来自 caption 字体度量/裁剪（区域平均差37.42），视频区平均差2.43，并非源帧偏移。显式 Arial 指标不变、本地度量兼容 Arimo Regular/Bold 仅为18.70 dB，说明需检查动态文本的 computed font-weight/family 与 Parley 选面/合成粗体路径，而非继续替换字体名。本轮同时发现 HyperFrames end 时间开区间会使旧 `T-0.2..T` 末帧落在 T-0.1，已把验收脚本改为 `T-0.1..T+0.1` 并重跑三个动态项目；准确目标帧使输出质量分由76%纠正为78%，综合完成度更新为约80%，官方通过数仍为4/9。详见[Swiss Grid 诊断](results/hyperframes-swiss-grid-diagnostic.md)。
 
 ## 上一阶段：HyperFrames 官方 Kinetic Type 迁移
 

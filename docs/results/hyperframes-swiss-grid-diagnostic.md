@@ -16,6 +16,12 @@ scoped script 的该调用按同一 ID 映射重写，并新增单元回归。�
 但 caption 区平均绝对通道差达到37.42，主要来自字体字形宽度、字重/位置和右侧裁剪与
 Chrome字体回退不同。卡片区与网格区也有较小的字体/阴影误差。
 
+随后做了两项受控字体实验：把 Helvetica 显式替换为 Arial，指标完全不变；声明 OFL
+授权、度量兼容 Arial 的本地 Arimo Regular/Bold `@font-face` 后 PSNR 为18.70 dB，caption
+区平均差仍为37.40。结果否定了“只是字体名称映射错误”的假设，下一步应直接检查动态
+`.caption-text` 的 computed font-weight/family、字体选面和 Parley 合成粗体路径，而不是
+继续替换字体名称。
+
 本阶段保留为负向诊断和通用 `getElementById` 修复。官方通过数仍为 **4/9**，综合完成度
 保持约79%；下一步应固定与 Chrome 一致的无衬线字体度量或改进默认字体选择，并重新
 生成准确时间戳的参考帧，而不是降低全画面门槛。原始数值见
