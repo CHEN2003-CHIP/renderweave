@@ -294,6 +294,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         "local_external_import_maps": true,
                         "exact_and_prefix_mappings": true,
                         "scoped_mappings": true,
+                        "package_import_maps": true,
                         "dynamic_import": true,
                         "entry_and_dependency_integrity": true,
                         "integrity_algorithms": ["sha256", "sha384", "sha512"],
@@ -306,10 +307,6 @@ fn run(cli: Cli) -> Result<(), String> {
                     },
                 },
                 "unsupported": [
-                    {
-                        "id": "package_maps",
-                        "reason": "package imports entries are not resolved",
-                    },
                     {
                         "id": "remote_mapped_bare_modules",
                         "reason": "remote module graphs do not resolve mapped bare specifiers",

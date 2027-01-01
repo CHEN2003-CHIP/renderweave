@@ -17,11 +17,20 @@
 - `v0.1.0-rc.12` 是当前公开 GitHub prerelease，Linux、Windows、macOS 与 publish 均在 attempt 1 成功，公开归档通过 `SHA256SUMS`；解压的 Windows 二进制实际验证了 `renderweave.doctor.v1` 的能力/依赖自检。
 - 发行包新增零外部依赖的 `examples/web-importmap/`：inline import map 映射 `@demo/draw` 到相对 Canvas 模块；公开 RC10 二进制已将其渲染为 24 帧 H.264 示例。
 - 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域、动态映射与 SHA-2 SRI 完整性校验；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
+- 开发分支进一步支持本地 `#` package imports 的精确映射、最长尾斜杠前缀、作用域逐级回退到全局映射，以及静态和字面量动态 import；真实 Chrome 与 Rust 的模块结果、执行顺序和 80×40 最终图像素完全一致。mapped 模块也已纳入成片依赖摘要，修改或恢复文件会相应改变/恢复缓存键。该能力尚未进入公开安装包。
 - `rweave doctor` 现输出版本化的 `renderweave.doctor.v1` 自检合同：报告二进制版本与目标平台、已编译的渲染/媒体/模块能力、FFmpeg/`libx264`/AAC 就绪度和已知不支持边界；缺依赖时仍返回可机器处理的成功 JSON。
 - “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把 99% 解读成“任意项目直接替换”。
 - 剩余重点是兼容性覆盖、生产运维和更大范围的外部验证，而不是重写渲染主链。
 
-## 最新阶段：RC12 自检能力公开发布
+## 最新阶段：本地 package imports 与缓存失效
+
+模块解析器现支持 `#name` 精确映射、`#prefix/` 最长前缀映射、作用域按具体程度逐级查找并在无匹配时回退到全局映射。inline/本地外部 map、静态 import、字面量 `import()` 与 top-level `await` 共用解析器；被映射模块内的相对依赖按其真实文件位置解析。`renderweave.doctor.v1` 在源码构建中报告 `package_import_maps=true`，不再把 `package_maps` 列为不支持，仍保留远程 mapped graph 边界。公开 RC12 二进制早于本改动，因此其自检报告没有被改写。
+
+审计还发现并修复了一个会返回陈旧成片的缓存问题：Windows 已解析路径带 `\\?\` 前缀，旧摘要逻辑把它按 URL 的 `?` 截断，导致 mapped 模块虽能渲染却不进入 artifact cache 依赖键。现在解析后的本地路径不再经过 URL 拆分；全局精确、作用域精确和前缀目标被修改时摘要必变，恢复后摘要回到原值。
+
+[Chrome oracle](results/package-import-maps.md) 在真实 Chrome 与 Rust 上得到相同模块结果 `global|scoped:global|42`、相同执行顺序和相同 80×40 最终图；9,600 个 RGB 通道最大差为 0。相关回归为 CLI 2 个二进制单元 + 15 个集成测试、脚本边界 11/11、WebRuntime 68/68、WebRuntime 库单元 48/48，三包 all-targets 严格 Clippy 与格式检查通过。本阶段未调用模型，不新增性能、资源或 token 百分比，管理完成度保持 **约 99%**；剩余门槛仍是外部真实项目验收、运维恢复、稳定兼容窗口和更广浏览器覆盖，预计时间继续按 4–8 周滚动评估。
+
+## 上一阶段：RC12 自检能力公开发布
 
 `rweave doctor` 新增带版本号的 `renderweave.doctor.v1` JSON 合同，同时保留原有 FFmpeg 字段。报告现在包含 RenderWeave 与 `rweave` 的版本、目标 OS/架构、渲染/离线媒体/模块解析能力、输出就绪度和已知不支持边界；新增 `aac_available`，并与 `libx264_available` 一起按 FFmpeg 编码器名称列判断，避免把描述中的编码器名字误判为可用。
 

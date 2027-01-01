@@ -13,6 +13,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use renderweave_cache::RgbaCache;
 use renderweave_encode::{EncodeError, EncodeOptions, EncodeReport, encode_rgba_frames};
+use renderweave_script::ModuleImportMap;
 use scraper::{Html, Selector};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -592,6 +593,32 @@ static CANVAS_OBSERVATION_TOKEN: OnceLock<Regex> = OnceLock::new();
 static CSS_URL: OnceLock<Regex> = OnceLock::new();
 static CSS_IMPORT: OnceLock<Regex> = OnceLock::new();
 
+fn page_import_map(document: &Html, base_dir: Option<&Path>) -> ModuleImportMap {
+    let script_selector = Selector::parse("script").expect("constant script selector");
+    let mut import_map = ModuleImportMap::default();
+    for (index, script) in document.select(&script_selector).enumerate() {
+        let is_import_map = script
+            .value()
+            .attr("type")
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("importmap"));
+        if !is_import_map {
+            continue;
+        }
+        let inline = script.text().collect::<String>();
+        let label = format!("script[{index}] import map");
+        // Invalid maps fail during document construction. For cache hashing, retain every
+        // successfully parsed mapping and let the runtime report the structural error.
+        let _ = crate::dom::parse_import_map_element(
+            base_dir,
+            &label,
+            &inline,
+            script.value().attr("src"),
+            &mut import_map,
+        );
+    }
+    import_map
+}
+
 fn hash_page_dependencies(
     source: &str,
     base_dir: Option<&Path>,
@@ -600,24 +627,33 @@ fn hash_page_dependencies(
     let document = Html::parse_document(source);
     let mut visited = HashSet::new();
     let script_selector = Selector::parse("script").expect("constant script selector");
+    let import_map = page_import_map(&document, base_dir);
+    let import_map = Some(&import_map);
     for script in document.select(&script_selector) {
         let module = script
             .value()
             .attr("type")
             .is_some_and(|value| value.trim().eq_ignore_ascii_case("module"));
         if let Some(source_path) = script.value().attr("src") {
-            hash_dependency(source_path, base_dir, module, hasher, &mut visited);
+            hash_dependency(
+                source_path,
+                base_dir,
+                import_map,
+                module,
+                hasher,
+                &mut visited,
+            );
             continue;
         }
         if module {
             let text = script.text().collect::<String>();
-            hash_module_imports(&text, base_dir, hasher, &mut visited);
+            hash_module_imports(&text, base_dir, import_map, hasher, &mut visited);
         }
     }
     let image_selector = Selector::parse("img[src]").expect("constant image selector");
     for image in document.select(&image_selector) {
         if let Some(source_path) = image.value().attr("src") {
-            hash_dependency(source_path, base_dir, false, hasher, &mut visited);
+            hash_dependency(source_path, base_dir, None, false, hasher, &mut visited);
         }
     }
     let srcset_selector =
@@ -630,30 +666,30 @@ fn hash_page_dependencies(
     let video_selector = Selector::parse("video[src]").expect("constant video selector");
     for video in document.select(&video_selector) {
         if let Some(source_path) = video.value().attr("src") {
-            hash_dependency(source_path, base_dir, false, hasher, &mut visited);
+            hash_dependency(source_path, base_dir, None, false, hasher, &mut visited);
         }
         if let Some(poster_path) = video.value().attr("poster") {
-            hash_dependency(poster_path, base_dir, false, hasher, &mut visited);
+            hash_dependency(poster_path, base_dir, None, false, hasher, &mut visited);
         }
     }
     let video_source_selector =
         Selector::parse("video source[src]").expect("constant video source selector");
     for source_element in document.select(&video_source_selector) {
         if let Some(source_path) = source_element.value().attr("src") {
-            hash_dependency(source_path, base_dir, false, hasher, &mut visited);
+            hash_dependency(source_path, base_dir, None, false, hasher, &mut visited);
         }
     }
     let audio_selector = Selector::parse("audio[src]").expect("constant audio selector");
     for audio in document.select(&audio_selector) {
         if let Some(source_path) = audio.value().attr("src") {
-            hash_dependency(source_path, base_dir, false, hasher, &mut visited);
+            hash_dependency(source_path, base_dir, None, false, hasher, &mut visited);
         }
     }
     let audio_source_selector =
         Selector::parse("audio source[src]").expect("constant audio source selector");
     for source_element in document.select(&audio_source_selector) {
         if let Some(source_path) = source_element.value().attr("src") {
-            hash_dependency(source_path, base_dir, false, hasher, &mut visited);
+            hash_dependency(source_path, base_dir, None, false, hasher, &mut visited);
         }
     }
     hash_script_media(source, base_dir, hasher, &mut visited);
@@ -685,7 +721,7 @@ fn hash_script_media(
     });
     for capture in script_media.captures_iter(source) {
         if let Some(specifier) = capture.get(1) {
-            hash_dependency(specifier.as_str(), base_dir, false, hasher, visited);
+            hash_dependency(specifier.as_str(), base_dir, None, false, hasher, visited);
         }
     }
 }
@@ -701,7 +737,7 @@ fn hash_srcset(
     }
     for candidate in srcset.split(',') {
         if let Some(url) = candidate.split_ascii_whitespace().next() {
-            hash_dependency(url, base_dir, false, hasher, visited);
+            hash_dependency(url, base_dir, None, false, hasher, visited);
         }
     }
 }
@@ -787,6 +823,7 @@ fn hash_css_reference(
 fn hash_module_imports(
     source: &str,
     base_dir: Option<&Path>,
+    import_map: Option<&ModuleImportMap>,
     hasher: &mut Sha256,
     visited: &mut HashSet<PathBuf>,
 ) {
@@ -805,7 +842,22 @@ fn hash_module_imports(
         .chain(dynamic_import.captures_iter(source))
     {
         if let Some(specifier) = capture.get(1) {
-            hash_dependency(specifier.as_str(), base_dir, true, hasher, visited);
+            let specifier = specifier.as_str();
+            let is_relative = specifier.starts_with("./")
+                || specifier.starts_with("../")
+                || specifier.starts_with('/');
+            if let Some(mapped) = import_map.filter(|_| !is_relative).and_then(|mappings| {
+                mappings.resolve_mapped(base_dir.unwrap_or_else(|| Path::new(".")), specifier)
+            }) {
+                // Import-map targets are already resolved filesystem paths. Do not send
+                // them through URL fragment/query stripping: Windows verbatim paths begin
+                // with `\\?\`, and a literal `?` or `#` is valid in a local filename.
+                hasher.update(b"\0mapped-dependency\0");
+                hasher.update(mapped.to_string_lossy().as_bytes());
+                hash_dependency_path(&mapped, import_map, true, hasher, visited);
+            } else {
+                hash_dependency(specifier, base_dir, import_map, true, hasher, visited);
+            }
         }
     }
 }
@@ -813,6 +865,7 @@ fn hash_module_imports(
 fn hash_dependency(
     specifier: &str,
     base_dir: Option<&Path>,
+    import_map: Option<&ModuleImportMap>,
     module: bool,
     hasher: &mut Sha256,
     visited: &mut HashSet<PathBuf>,
@@ -840,7 +893,17 @@ fn hash_dependency(
     } else {
         PathBuf::from(clean)
     };
-    let identity = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    hash_dependency_path(&path, import_map, module, hasher, visited);
+}
+
+fn hash_dependency_path(
+    path: &Path,
+    import_map: Option<&ModuleImportMap>,
+    module: bool,
+    hasher: &mut Sha256,
+    visited: &mut HashSet<PathBuf>,
+) {
+    let identity = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if !visited.insert(identity.clone()) {
         return;
     }
@@ -857,7 +920,7 @@ fn hash_dependency(
                 let source = String::from_utf8_lossy(&bytes);
                 let script_base = identity.parent();
                 if module {
-                    hash_module_imports(&source, script_base, hasher, visited);
+                    hash_module_imports(&source, script_base, import_map, hasher, visited);
                 }
                 hash_script_media(&source, script_base, hasher, visited);
             }
@@ -1758,6 +1821,73 @@ mod tests {
         fs::write(root.join("bed.wav"), [43_u8, 44, 45]).unwrap();
         fs::write(root.join("dynamic.mp3"), [46_u8, 47, 49]).unwrap();
         assert_ne!(original, digest());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn dependency_digest_tracks_package_import_map_targets() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "renderweave-package-map-hash-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir_all(root.join("scoped")).unwrap();
+        fs::create_dir_all(root.join("package")).unwrap();
+        for (path, source) in [
+            ("mapped-global.mjs", "export const mapped = 'global';"),
+            ("scoped/mapped.mjs", "export const mapped = 'scoped';"),
+            (
+                "scoped/use.mjs",
+                "import '#entry'; export const used = true;",
+            ),
+            ("package/value.mjs", "export const value = 42;"),
+        ] {
+            fs::write(root.join(path), source).unwrap();
+        }
+        let source = r##"<script type="importmap">{"imports":{"#entry":"./mapped-global.mjs","#package/":"./package/"},"scopes":{"./scoped/":{"#entry":"./scoped/mapped.mjs"}}}</script><script type="module">import '#entry'; import './scoped/use.mjs'; import '#package/value.mjs';</script>"##;
+        let digest = || {
+            let mut hasher = Sha256::new();
+            let _ = hash_page_dependencies(source, Some(&root), &mut hasher);
+            hasher.finalize()
+        };
+        let original = digest();
+        let mut probe = Sha256::new();
+        let dependencies = hash_page_dependencies(source, Some(&root), &mut probe);
+        for mapped in [
+            "mapped-global.mjs",
+            "scoped/mapped.mjs",
+            "package/value.mjs",
+        ] {
+            assert!(
+                dependencies.contains(&fs::canonicalize(root.join(mapped)).unwrap()),
+                "missing mapped dependency {mapped}: {dependencies:?}"
+            );
+        }
+        for (path, replacement, original_source) in [
+            (
+                "mapped-global.mjs",
+                "export const mapped = 'changed';",
+                "export const mapped = 'global';",
+            ),
+            (
+                "scoped/mapped.mjs",
+                "export const mapped = 'changed';",
+                "export const mapped = 'scoped';",
+            ),
+            (
+                "package/value.mjs",
+                "export const value = 43;",
+                "export const value = 42;",
+            ),
+        ] {
+            fs::write(root.join(path), replacement).unwrap();
+            assert_ne!(original, digest(), "{path} must invalidate the digest");
+            fs::write(root.join(path), original_source).unwrap();
+            assert_eq!(original, digest(), "{path} restoration must be stable");
+        }
         let _ = fs::remove_dir_all(root);
     }
 }

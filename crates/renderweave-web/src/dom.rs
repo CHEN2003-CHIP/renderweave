@@ -3005,66 +3005,13 @@ impl ScriptedWebDocument {
                 continue;
             }
             let label = format!("script[{index}] import map");
-            let (mapping_base, source) = if let Some(source) = script.src.as_deref() {
-                let Some(path) = resolve_local_script(self.base_dir.as_deref(), source) else {
-                    return Err(WebRenderError::Resource(format!(
-                        "{label}: external map '{source}' is not a local file"
-                    )));
-                };
-                let serialized =
-                    fs::read_to_string(&path).map_err(|source| WebRenderError::ReadFile {
-                        path: path.clone(),
-                        source,
-                    })?;
-                (path.parent().map(Path::to_owned), serialized)
-            } else {
-                (self.base_dir.clone(), script.source.clone())
-            };
-            let mapping_base = mapping_base.as_deref();
-            let value: serde_json::Value = serde_json::from_str(&source)
-                .map_err(|error| WebRenderError::Resource(format!("{label}: {error}")))?;
-            let object = value.as_object().ok_or_else(|| {
-                WebRenderError::Resource(format!("{label}: expected a JSON object"))
-            })?;
-            if let Some(imports) = object.get("imports").and_then(serde_json::Value::as_object) {
-                resolved
-                    .imports
-                    .extend(parse_import_entries(mapping_base, &label, imports)?);
-            }
-            if let Some(scopes) = object.get("scopes").and_then(serde_json::Value::as_object) {
-                for (scope, mappings) in scopes {
-                    let mappings = mappings.as_object().ok_or_else(|| {
-                        WebRenderError::Resource(format!(
-                            "{label}: scope '{scope}' must be an object"
-                        ))
-                    })?;
-                    let scope = resolve_import_address(mapping_base, &label, scope)?;
-                    let parsed = parse_import_entries(mapping_base, &label, mappings)?;
-                    if let Some((_, existing)) = resolved
-                        .scopes
-                        .iter_mut()
-                        .find(|(existing_scope, _)| existing_scope == &scope)
-                    {
-                        existing.extend(parsed);
-                    } else {
-                        resolved.scopes.push((scope, parsed));
-                    }
-                }
-            }
-            if let Some(integrity) = object.get("integrity") {
-                let integrity = integrity.as_object().ok_or_else(|| {
-                    WebRenderError::Resource(format!("{label}: integrity must be an object"))
-                })?;
-                for (address, metadata) in integrity {
-                    let metadata = metadata.as_str().ok_or_else(|| {
-                        WebRenderError::Resource(format!(
-                            "{label}: integrity metadata for '{address}' must be a string"
-                        ))
-                    })?;
-                    let address = resolve_import_address(mapping_base, &label, address)?;
-                    resolved.integrity.insert(address, metadata.to_owned());
-                }
-            }
+            parse_import_map_element(
+                self.base_dir.as_deref(),
+                &label,
+                &script.source,
+                script.src.as_deref(),
+                &mut resolved,
+            )?;
         }
         Ok(resolved)
     }
@@ -3312,6 +3259,73 @@ impl ScriptedWebDocument {
 
 fn default_ffmpeg() -> PathBuf {
     std::env::var_os("RW_FFMPEG").map_or_else(|| PathBuf::from("ffmpeg"), PathBuf::from)
+}
+
+pub(crate) fn parse_import_map_element(
+    base_dir: Option<&Path>,
+    label: &str,
+    inline_source: &str,
+    external_source: Option<&str>,
+    resolved: &mut ModuleImportMap,
+) -> Result<(), WebRenderError> {
+    let (mapping_base, source) = if let Some(source) = external_source {
+        let Some(path) = resolve_local_script(base_dir, source) else {
+            return Err(WebRenderError::Resource(format!(
+                "{label}: external map '{source}' is not a local file"
+            )));
+        };
+        let serialized = fs::read_to_string(&path).map_err(|source| WebRenderError::ReadFile {
+            path: path.clone(),
+            source,
+        })?;
+        (path.parent().map(Path::to_owned), serialized)
+    } else {
+        (base_dir.map(Path::to_owned), inline_source.to_owned())
+    };
+    let mapping_base = mapping_base.as_deref();
+    let value: serde_json::Value = serde_json::from_str(&source)
+        .map_err(|error| WebRenderError::Resource(format!("{label}: {error}")))?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| WebRenderError::Resource(format!("{label}: expected a JSON object")))?;
+    if let Some(imports) = object.get("imports").and_then(serde_json::Value::as_object) {
+        resolved
+            .imports
+            .extend(parse_import_entries(mapping_base, label, imports)?);
+    }
+    if let Some(scopes) = object.get("scopes").and_then(serde_json::Value::as_object) {
+        for (scope, mappings) in scopes {
+            let mappings = mappings.as_object().ok_or_else(|| {
+                WebRenderError::Resource(format!("{label}: scope '{scope}' must be an object"))
+            })?;
+            let scope = resolve_import_address(mapping_base, label, scope)?;
+            let parsed = parse_import_entries(mapping_base, label, mappings)?;
+            if let Some((_, existing)) = resolved
+                .scopes
+                .iter_mut()
+                .find(|(existing_scope, _)| existing_scope == &scope)
+            {
+                existing.extend(parsed);
+            } else {
+                resolved.scopes.push((scope, parsed));
+            }
+        }
+    }
+    if let Some(integrity) = object.get("integrity") {
+        let integrity = integrity.as_object().ok_or_else(|| {
+            WebRenderError::Resource(format!("{label}: integrity must be an object"))
+        })?;
+        for (address, metadata) in integrity {
+            let metadata = metadata.as_str().ok_or_else(|| {
+                WebRenderError::Resource(format!(
+                    "{label}: integrity metadata for '{address}' must be a string"
+                ))
+            })?;
+            let address = resolve_import_address(mapping_base, label, address)?;
+            resolved.integrity.insert(address, metadata.to_owned());
+        }
+    }
+    Ok(())
 }
 
 fn resolve_import_address(

@@ -220,6 +220,51 @@ fn dynamic_import_uses_global_and_scoped_mappings_and_drains_its_promise() {
 }
 
 #[test]
+fn scoped_import_maps_fall_back_to_global_when_the_scope_has_no_match() {
+    let directory =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-packages");
+    let canonical = |path: &std::path::Path| {
+        std::fs::canonicalize(path)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let mut imports = std::collections::HashMap::new();
+    imports.insert(
+        "@app/value".to_owned(),
+        canonical(&directory.join("global-value.mjs")),
+    );
+    imports.insert(
+        "@app/fallback".to_owned(),
+        canonical(&directory.join("global-value.mjs")),
+    );
+    let mut scoped = std::collections::HashMap::new();
+    scoped.insert(
+        "@app/value".to_owned(),
+        canonical(&directory.join("scoped/value.mjs")),
+    );
+    let import_map = ModuleImportMap {
+        imports,
+        scopes: vec![(canonical(&directory.join("scoped")), scoped)],
+        integrity: std::collections::HashMap::new(),
+    };
+
+    let runtime = ScriptRuntime::new().unwrap();
+    runtime
+        .evaluate_module_with_import_map(
+            "fallback-entry.mjs",
+            "import { value as local } from '@app/value'; import { value as fallback } from '@app/fallback'; globalThis.__mappedFallback = `${local}:${fallback}`;",
+            &directory.join("scoped"),
+            &import_map,
+        )
+        .unwrap();
+    assert_eq!(
+        runtime.eval_json("__mappedFallback").unwrap(),
+        "scoped:global"
+    );
+}
+
+#[test]
 fn entry_module_integrity_is_checked_before_declaration() {
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/web/module-packages/scoped");

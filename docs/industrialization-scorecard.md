@@ -151,6 +151,16 @@ See [inline/external import maps](results/web-media-importmap-1080-benchmark.md)
 Inline/scoped/dynamic support entered in `v0.1.0-rc.8`; external maps and integrity are
 included from `v0.1.0-rc.9` onward.
 
+The source branch after RC12 adds local package-style `#` mappings, longest trailing-slash
+prefixes and scope-to-global fallback. The same fixture produced module result
+`global|scoped:global|42`, identical lifecycle order and byte-identical pixels in Chrome
+and RenderWeave; all 9,600 RGB channels had zero difference. Mapped dependencies are now
+part of the complete-video dependency digest. This also fixes a Windows verbatim-path bug
+that previously let an edited mapped module reuse a stale artifact-cache entry. CLI 2 + 15
+tests, script boundary 11/11, WebRuntime 68/68 and its 48 library tests pass, as does
+strict Clippy for those three packages. The published RC12 binary predates this change, and
+the planning estimate remains about 99%. See [package-import evidence](results/package-import-maps.md).
+
 The public `v0.1.0-rc.7` prerelease was the first produced by a successful four-job GitHub
 workflow: Linux x86_64, macOS aarch64 and Windows x86_64 each passed the complete
 workspace tests, built both product binaries, packaged and uploaded. All three

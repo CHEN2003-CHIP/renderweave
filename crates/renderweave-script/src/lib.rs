@@ -49,6 +49,51 @@ pub struct ModuleImportMap {
     pub integrity: HashMap<String, String>,
 }
 
+impl ModuleImportMap {
+    fn resolve_in(mappings: &HashMap<String, String>, name: &str) -> Option<PathBuf> {
+        if let Some(target) = mappings.get(name) {
+            return Some(PathBuf::from(target));
+        }
+        let (specifier, target) = mappings
+            .iter()
+            .filter(|(specifier, _)| {
+                specifier.ends_with('/') && name.starts_with(specifier.as_str())
+            })
+            .max_by_key(|(specifier, _)| specifier.len())?;
+        Some(normalize_path(
+            &Path::new(target).join(&name[specifier.len()..]),
+        ))
+    }
+
+    /// Resolves one non-relative specifier against the scopes of `importer`.
+    ///
+    /// Matching scopes are considered from most to least specific. A scope without a
+    /// matching exact or prefix entry falls through to the next scope and finally to the
+    /// global imports table. `None` means the specifier is unmapped.
+    pub fn resolve_mapped(&self, importer: &Path, name: &str) -> Option<PathBuf> {
+        let canonical_importer = fs::canonicalize(importer).ok().or_else(|| {
+            let parent = importer.parent()?;
+            Some(fs::canonicalize(parent).ok()?.join(importer.file_name()?))
+        });
+        let mut scopes = self
+            .scopes
+            .iter()
+            .filter(|(scope, _)| {
+                canonical_importer
+                    .as_deref()
+                    .is_some_and(|base| base.starts_with(scope))
+            })
+            .collect::<Vec<_>>();
+        scopes.sort_by_key(|(scope, _)| std::cmp::Reverse(scope.len()));
+        for (_, mappings) in scopes {
+            if let Some(target) = Self::resolve_in(mappings, name) {
+                return Some(target);
+            }
+        }
+        Self::resolve_in(&self.imports, name)
+    }
+}
+
 /// Isolated JavaScript context with an explicit virtual clock.
 ///
 /// `QuickJS` is the first low-memory adapter for deterministic DOM-independent script
@@ -404,41 +449,6 @@ struct ModuleResolver {
     import_map: ModuleImportMap,
 }
 
-impl ModuleResolver {
-    fn resolve_mapped(&self, base: &str, name: &str) -> Option<String> {
-        let base = Path::new(base);
-        let canonical_base = fs::canonicalize(base).ok().or_else(|| {
-            let parent = base.parent()?;
-            Some(fs::canonicalize(parent).ok()?.join(base.file_name()?))
-        });
-        let mappings = self
-            .import_map
-            .scopes
-            .iter()
-            .filter(|(scope, _)| {
-                canonical_base
-                    .as_deref()
-                    .is_some_and(|base| base.starts_with(scope))
-            })
-            .max_by_key(|(scope, _)| scope.len())
-            .map_or(&self.import_map.imports, |(_, mappings)| mappings);
-        if let Some(target) = mappings.get(name) {
-            return Some(target.clone());
-        }
-        let (specifier, target) = mappings
-            .iter()
-            .filter(|(specifier, _)| {
-                specifier.ends_with('/') && name.starts_with(specifier.as_str())
-            })
-            .max_by_key(|(specifier, _)| specifier.len())?;
-        Some(
-            normalize_path(&Path::new(target).join(&name[specifier.len()..]))
-                .to_string_lossy()
-                .into_owned(),
-        )
-    }
-}
-
 impl Resolver for ModuleResolver {
     fn resolve<'js>(
         &mut self,
@@ -461,8 +471,8 @@ impl Resolver for ModuleResolver {
             let parent = Path::new(base).parent().unwrap_or_else(|| Path::new("."));
             normalize_path(&parent.join(path))
         } else {
-            if let Some(target) = self.resolve_mapped(base, name) {
-                return Ok(target);
+            if let Some(target) = self.import_map.resolve_mapped(Path::new(base), name) {
+                return Ok(target.to_string_lossy().into_owned());
             }
             return Err(rquickjs::Error::new_loading(name));
         };

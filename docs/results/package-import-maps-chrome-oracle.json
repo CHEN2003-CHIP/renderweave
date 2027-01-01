@@ -1,0 +1,39 @@
+{
+  "generated_at": "2027-01-01T16:45:16Z",
+  "fixture": "fixtures/web/module-package-imports.html",
+  "fixture_sha256": "5694a8fa475f4038863914534dbdce2b1a35eb371403d147d1065aee7e09d4ec",
+  "viewport": [
+    80,
+    40
+  ],
+  "dpr": 1,
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "module_package_result": "global|scoped:global|42",
+  "module_package_order": "DOMContentLoaded,classic,fallback:global,math:42,package:scoped:global,root:global,scoped:scoped",
+  "rust_pixel": [
+    34,
+    197,
+    94
+  ],
+  "chrome_pixel": [
+    34,
+    197,
+    94
+  ],
+  "channels": 9600,
+  "mean_absolute_channel_difference": 0.0,
+  "maximum_channel_difference": 0,
+  "psnr_db": null,
+  "receipt": {
+    "bytes": 301,
+    "elapsed_ms": 45,
+    "height": 40,
+    "input": "E:\\\u684c\u9762\\ForGithub\\fixtures\\web\\module-package-imports.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\package-import-maps\\rust.png",
+    "pixel_hash_fnv64": "6bccaa4b2b1d3725",
+    "time": 0.0,
+    "width": 80
+  },
+  "external_wall_ms": 162.72330000000002,
+  "boundary": "Local exact and trailing-slash package imports, scoped fallback, static and literal dynamic .mjs imports. Remote modules/maps, JSON/CSS module attributes and npm-style package resolution are not claimed."
+}

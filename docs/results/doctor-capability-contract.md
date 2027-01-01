@@ -1,5 +1,12 @@
 # Doctor v1 capability self-report
 
+> Historical RC11/RC12 result: the published RC12 binary still reports `package_maps` as
+> unsupported. After RC12, the source branch implemented local package imports and changed
+> doctor to `capabilities.modules.package_import_maps=true` while retaining only
+> `remote_mapped_bare_modules`. See the [package-import evidence](package-import-maps.md).
+> The observations below are preserved for the shipped binary and are not rewritten as if
+> the later change had been present in RC12.
+
 Date: 2027-01-01. Scope: source branch `feat/highres-chrome-conformance`, after
 `v0.1.0-rc.11`; this report is not a claim that RC11 contains the change.
 

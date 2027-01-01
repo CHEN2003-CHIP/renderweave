@@ -121,7 +121,7 @@ as inert markup through `innerHTML` remain non-executing and are reported.
 
 Unsupported loading shapes are visible rather than silently ignored:
 
-- import maps, bare package specifiers, remote module URLs and JSON import attributes are
+- unmapped bare package specifiers, remote module URLs/maps and JSON import attributes are
   rejected explicitly;
 - remote `http(s)`/`data`/`blob` external scripts are not fetched and produce a diagnostic;
   missing local files return a typed `ReadFile` error;
@@ -129,7 +129,7 @@ Unsupported loading shapes are visible rather than silently ignored:
   dynamically appended/inserted classic scripts execute through the queue described
   above;
 
-Relative local ES modules are implemented through QuickJS's native module loader. Static
+Local ES modules are implemented through QuickJS's native module loader. Static
 `<script type="module">` elements are deferred until classic scripts finish and then run
 in document order before `DOMContentLoaded`. Relative `import` paths resolve from the
 importing module, shared dependencies load once, named/default exports and strict module
@@ -138,11 +138,20 @@ host queue. Inline modules use deterministic virtual entry filenames under the d
 directory. `module-loader.html` verifies an external graph, a second inline importer of
 the cached module, DOM mutation, final pixels and lifecycle order.
 
+Inline and local external import maps resolve exact and longest trailing-slash prefix
+entries, scopes from most to least specific with global fallback, and literal dynamic
+`import()` calls. Package-style `#name` and `#prefix/` keys use the same resolver. Targets
+must be local files; SHA-256/384/512 integrity metadata is checked before module source is
+declared for both imported and entry modules. Addresses in an external map resolve relative
+to that map file. `fixtures/web/module-package-imports.html` covers exact, prefix, scoped
+fallback, top-level await and dynamic package imports, with equal module results, execution
+order and final pixels in Chrome and RenderWeave.
+
 This is not yet the HTML parser's exact script lifecycle. Blitz has already built the
 complete DOM before scripts run, so parser-blocking `document.write` ordering, `defer`/
-`async` network scheduling and network module fetching are not modeled. Bare package
-specifiers, import maps, remote modules, JSON import attributes, WASM/native modules and
-web-worker module graphs are rejected explicitly. Those are next gates before
+`async` network scheduling and network module fetching are not modeled. Unmapped bare
+package specifiers, remote modules/maps, JSON/CSS module attributes, WASM/native modules
+and web-worker module graphs are rejected explicitly. Those are next gates before
 arbitrary-site compatibility.
 
 ## Canvas 2D adapter

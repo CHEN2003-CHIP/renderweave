@@ -1744,6 +1744,27 @@ fn import_maps_resolve_exact_and_prefix_modules_with_relative_children() {
 }
 
 #[test]
+fn package_import_maps_resolve_exact_prefix_scoped_and_dynamic_modules() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/web/module-package-imports.html");
+    let mut document = ScriptedWebDocument::from_file(
+        fixture,
+        WebRenderOptions {
+            width: 80,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            "if (__modulePackageResult !== 'global|scoped:global|42') throw new Error('wrong package import result: ' + __modulePackageResult); const actual = __modulePackageOrder.slice().sort().join(','); if (actual !== 'DOMContentLoaded,classic,fallback:global,math:42,package:scoped:global,root:global,scoped:scoped') throw new Error('wrong package import order: ' + actual)",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(20, 15), Some([34, 197, 94, 255]));
+}
+
+#[test]
 fn import_map_scopes_override_matching_modules_but_not_global_siblings() {
     let fixture =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-scopes.html");
