@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use renderweave_encode::{EncodeError, EncodeOptions, encode_scene};
+use renderweave_encode::{EncodeError, EncodeOptions, encode_rgba_frames, encode_scene};
 use renderweave_ir::{Canvas, Easing, FrameRate, Node, Rect, Scene, TimeUs, TranslateTrack};
 
 fn output(label: &str) -> PathBuf {
@@ -150,4 +150,34 @@ fn optional_external_audio_is_muxed_as_aac() {
         String::from_utf8_lossy(&probe.stderr)
     );
     assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "aac");
+}
+
+#[test]
+fn pipelined_frame_source_error_closes_ffmpeg_and_removes_temporary_output() {
+    if Command::new("ffmpeg").arg("-version").output().is_err() {
+        eprintln!("ffmpeg is not installed; pipeline failure assertion skipped");
+        return;
+    }
+    let destination = output("pipeline-error");
+    let error = encode_rgba_frames(
+        16,
+        16,
+        10,
+        1,
+        8,
+        &destination,
+        &EncodeOptions::default(),
+        |index| {
+            if index == 3 {
+                Err(EncodeError::FrameSource(
+                    "injected frame failure".to_owned(),
+                ))
+            } else {
+                Ok(vec![u8::try_from(index).unwrap(); 16 * 16 * 4])
+            }
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(error, EncodeError::FrameSource(_)));
+    assert!(!destination.exists());
 }

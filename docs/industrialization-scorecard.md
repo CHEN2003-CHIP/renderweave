@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 89%** as of
+The management estimate toward the full stated objective is **about 90%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -445,6 +445,17 @@ single-worker work to the measured video/encode bottleneck rather than claiming 
 micro-optimization win. See
 [render optimization audit](results/webaudio-render-optimization.md). The management
 estimate remains about89%; no capability or measured benefit was added by rejected code.
+
+The encoder boundary now overlaps single-worker frame sampling with an independently
+owned FFmpeg stdin writer through a bounded two-frame channel. A ten-pair AB/BA comparison
+between separately built baseline and pipelined release executables measured receipt
+median 2,888→2,864.5ms and paired median saving31.5ms; wall median decreased3,002→
+2,979.5ms. The candidate won8/10 pairs and every one of20 outputs had the same SHA-256.
+Worst-pair regressions are retained in the evidence. Encoder tests cover ordering,
+normal H.264/AAC and injected source failure cleanup. See
+[encoder pipeline optimization](results/encode-pipeline-optimization.md). This verified
+latency improvement moves the management planning estimate from about89% to
+**about90%**, without a token claim or hidden CRF/preset downgrade.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

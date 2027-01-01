@@ -432,17 +432,23 @@ where
         program: options.ffmpeg.clone(),
         source,
     })?;
-    let mut pipe_error = None;
     let mut source_error = None;
-    {
-        let Some(stdin) = child.stdin.as_mut() else {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = fs::remove_file(&temporary);
-            return Err(EncodeError::FramePipe(std::io::Error::other(
-                "FFmpeg stdin pipe was unavailable",
-            )));
-        };
+    let Some(mut stdin) = child.stdin.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = fs::remove_file(&temporary);
+        return Err(EncodeError::FramePipe(std::io::Error::other(
+            "FFmpeg stdin pipe was unavailable",
+        )));
+    };
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<u8>>(2);
+    let pipe_result = std::thread::scope(|scope| {
+        let writer = scope.spawn(move || -> std::io::Result<()> {
+            while let Ok(frame) = receiver.recv() {
+                stdin.write_all(&frame)?;
+            }
+            Ok(())
+        });
         for index in 0..frame_count {
             let frame = match frame_source(index) {
                 Ok(frame) if frame.len() == expected => frame,
@@ -458,18 +464,20 @@ where
                     break;
                 }
             };
-            if let Err(error) = stdin.write_all(&frame) {
-                pipe_error = Some(error);
+            if sender.send(frame).is_err() {
                 break;
             }
         }
-    }
-    drop(child.stdin.take());
+        drop(sender);
+        writer
+            .join()
+            .unwrap_or_else(|_| Err(std::io::Error::other("FFmpeg frame writer thread panicked")))
+    });
     let output = child.wait_with_output().map_err(|source| {
         let _ = fs::remove_file(&temporary);
         EncodeError::Wait(source)
     })?;
-    if let Some(source) = pipe_error {
+    if let Err(source) = pipe_result {
         let _ = fs::remove_file(&temporary);
         return Err(EncodeError::FramePipe(source));
     }
