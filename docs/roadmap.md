@@ -765,6 +765,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   1.20% from the prior build. Encoder tests passed 5/5 and CLI tests 15/15. No model
   ran, token results are unchanged and the management estimate advances to **about
   97%**.
+- Replaced images and video now resolve the CSS content box after border-style-aware
+  inset calculation. The old video widget applied object-fit to the 606x342 border box,
+  enlarged 320x180 content to 608x342 and drifted up to six pixels across the color-bar
+  boundaries. The corrected video region rose 19.71 to **22.51 dB**, the lower region
+  17.99 to **24.14 dB**, and unrelated regions stayed unchanged. Whole-frame SSIM rose
+  to **0.981848** and PSNR to **29.3880 dB**; median wall became **2,084 ms** versus
+  HyperFrames **10,196 ms** (**4.8925x / 79.56% lower**) with 16.09% smaller output.
+  Ten isolated binary pairs reduced receipt median 1,984 to **1,943 ms**, wall median
+  2,073.8 to **2,030.2 ms**, and bytes 0.43%; the new binary won 7/10 pairs on both
+  timers. The complete WebRuntime headless suite passed **63/63**. No model ran, token
+  results are unchanged and the management estimate advances to **about 98%**.
 
 ## Next engineering gates
 

@@ -1,0 +1,39 @@
+{
+  "schema": "renderweave.border-content-geometry.v1",
+  "fixture": "fixtures/web/media-rich/assets/clip.mp4",
+  "frame": 18,
+  "method": "Per-column median RGB across the content box rows, classified against the six source bar primaries. Crop origin is (1200, 650); content coordinates are relative to output x=1215.",
+  "source_runs": [
+    {"color": "red", "start": 0, "end": 53, "pixels": 54},
+    {"color": "green", "start": 54, "end": 107, "pixels": 54},
+    {"color": "yellow", "start": 108, "end": 159, "pixels": 52},
+    {"color": "blue", "start": 160, "end": 213, "pixels": 54},
+    {"color": "magenta", "start": 214, "end": 267, "pixels": 54},
+    {"color": "cyan", "start": 268, "end": 319, "pixels": 52}
+  ],
+  "hyperframes_runs": [
+    {"color": "red", "start": 0, "end": 98, "pixels": 99},
+    {"color": "green", "start": 99, "end": 201, "pixels": 103},
+    {"color": "yellow", "start": 202, "end": 298, "pixels": 97},
+    {"color": "blue", "start": 300, "end": 399, "pixels": 100},
+    {"color": "magenta", "start": 400, "end": 500, "pixels": 101},
+    {"color": "cyan", "start": 501, "end": 599, "pixels": 99}
+  ],
+  "before_runs": [
+    {"color": "red", "start": 0, "end": 98, "pixels": 99},
+    {"color": "green", "start": 99, "end": 202, "pixels": 104},
+    {"color": "yellow", "start": 203, "end": 300, "pixels": 98},
+    {"color": "blue", "start": 301, "end": 403, "pixels": 103},
+    {"color": "magenta", "start": 404, "end": 506, "pixels": 103},
+    {"color": "cyan", "start": 507, "end": 599, "pixels": 93}
+  ],
+  "after_runs": [
+    {"color": "red", "start": 1, "end": 102, "pixels": 102},
+    {"color": "green", "start": 103, "end": 202, "pixels": 100},
+    {"color": "yellow", "start": 203, "end": 300, "pixels": 98},
+    {"color": "blue", "start": 301, "end": 402, "pixels": 102},
+    {"color": "magenta", "start": 403, "end": 502, "pixels": 100},
+    {"color": "cyan", "start": 503, "end": 599, "pixels": 97}
+  ],
+  "interpretation": "The before path drifted right by as much as six pixels at the last bar transition. The after path is within two pixels of the scaled source throughout the content box; the first output pixel contains one edge-antialiased background sample."
+}

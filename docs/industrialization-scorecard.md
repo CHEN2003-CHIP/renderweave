@@ -27,10 +27,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 97%** as of
+The management estimate toward the full stated objective is **about 98%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
-Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (67%), measured
-performance evidence (82%), agent-edit/token workflow evidence (80%), HyperFrames and
+Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (68%), measured
+performance evidence (83%), agent-edit/token workflow evidence (80%), HyperFrames and
 general browser breadth (50%), and production operations (56%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
@@ -65,9 +65,9 @@ versus **9,910 ms**, **6.2445x** faster / 83.99% lower wall time, 18.55% smaller
 SSIM **0.970852** and RGB PSNR **26.3789 dB**. See the
 [720p report](results/web-media-rich-720-benchmark.md).
 
-The final 1920x1080 corpus completed 3/3 per arm with median **2,029 ms** versus
-**9,801 ms**, **4.8305x** faster / 79.30% lower wall time, 15.73% smaller output,
-SSIM **0.973586** and RGB PSNR **27.0092 dB**. The runner supports fail-closed
+The final 1920x1080 corpus completed 3/3 per arm with median **2,084 ms** versus
+**10,196 ms**, **4.8925x** faster / 79.56% lower wall time, 16.09% smaller output,
+SSIM **0.981848** and RGB PSNR **29.3880 dB**. The runner supports fail-closed
 completion, determinism, SSIM, PSNR, speedup and size thresholds and records executable
 hashes. This run passed all enabled requirements; a negative smoke run returned exit
 code 1. See the [1080p gate report](results/web-media-rich-1080-benchmark.md). No model
@@ -91,15 +91,26 @@ and output fell 1.20%. A controlled ten-pair binary run measured a +1.36% render
 receipt cost and +1.69% wall cost; the stage is retained as a quality and output-size
 improvement, not a speedup. Encoding tests passed 5/5 and CLI tests 15/15. See
 [explicit RGB-to-BT.709 conversion](results/web-media-color-conversion.md). The
-management estimate advances to about 97% without a new token claim.
+management estimate advanced to 97% without a new token claim.
+
+Replacement media now resolves the CSS content box inside borders instead of applying
+object-fit to the full border box. The old 606x342 video border box enlarged its source
+to 608x342 and produced a six-pixel color-bar drift. Video-region PSNR rose 19.71 to
+**22.51 dB**, the lower region rose 17.99 to **24.14 dB**, and unrelated regions stayed
+unchanged. Whole-frame SSIM rose to **0.981848** and PSNR to **29.3880 dB**.
+A ten-pair isolated binary run reduced receipt median 1,984 to **1,943 ms** (2.07%)
+and wall median 2,073.8 to **2,030.2 ms** (2.10%), with 7/10 pairs faster on both
+metrics and output 0.43% smaller. The full WebRuntime headless suite passed **63/63**.
+See [replaced-media geometry](results/web-media-replaced-content-box.md). The planning
+estimate advances to about 98% without a new token claim.
 
 The local Windows binary package verified all seven manifest entries, encoder discovery
 through `rweave doctor`, a 10-frame H.264 render from the packaged example, and an MCP
 initialize response from the packaged server. Rebuilding produced the same ZIP SHA-256;
 the non-empty tar.gz path also reproduced its hash. The tag workflow has not run on
 GitHub yet, so cross-platform publication remains unproven. That packaging stage did
-not advance the planning estimate; the separately verified sampler and color stages
-advance it to about 97%.
+not advance the planning estimate; the separately verified sampler, color and geometry
+stages advance it to about 98%.
 
 ## WebGL performance and conformance
 

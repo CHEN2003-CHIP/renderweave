@@ -4246,6 +4246,7 @@ impl Widget for DecodedImageWidget {
         }
     }
 
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn paint(
         &mut self,
         _render_ctx: &mut dyn RenderContext,
@@ -4258,7 +4259,14 @@ impl Widget for DecodedImageWidget {
         if self.width == 0 || self.height == 0 || width == 0 || height == 0 {
             return scene;
         }
-        let (image_width, image_height, pixels) = self.prepared_pixels(styles, width, height);
+        let content = media_content_box(styles, width, height, scale);
+        if content.width <= 0.0 || content.height <= 0.0 {
+            return scene;
+        }
+        let content_width = content.width.round().max(1.0) as u32;
+        let content_height = content.height.round().max(1.0) as u32;
+        let (image_width, image_height, pixels) =
+            self.prepared_pixels(styles, content_width, content_height);
         let erased: Arc<dyn AsRef<[u8]> + Send + Sync> = pixels;
         let image = ImageData {
             data: Blob::new(erased),
@@ -4272,13 +4280,82 @@ impl Widget for DecodedImageWidget {
         // browser-default bilinear sampler here avoids the softer bicubic minima produced
         // for close-to-native video and artwork without reintroducing aliasing.
         let brush = ImageBrush::new(image).with_quality(ImageQuality::Medium);
-        let transform =
-            media_object_transform(styles, width, height, image_width, image_height, scale);
-        let clip = media_clip_path(styles, width, height, scale);
-        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+        let transform = media_object_transform(
+            styles,
+            content_width,
+            content_height,
+            image_width,
+            image_height,
+            scale,
+            content.x,
+            content.y,
+        );
+        let clip = media_clip_path(
+            styles,
+            content.width,
+            content.height,
+            f64::from(width),
+            f64::from(height),
+            scale,
+        );
+        scene.push_clip_layer(
+            Fill::NonZero,
+            Affine::translate((content.x, content.y)),
+            &clip,
+        );
         scene.draw_image(brush.as_ref(), transform);
         scene.pop_layer();
         scene
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct MediaContentBox {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+fn media_border_widths_css(styles: &ComputedStyles) -> [f64; 4] {
+    let border = styles.get_border();
+    [
+        if border.border_top_style.none_or_hidden() {
+            0.0
+        } else {
+            border.border_top_width.0.to_f64_px()
+        },
+        if border.border_right_style.none_or_hidden() {
+            0.0
+        } else {
+            border.border_right_width.0.to_f64_px()
+        },
+        if border.border_bottom_style.none_or_hidden() {
+            0.0
+        } else {
+            border.border_bottom_width.0.to_f64_px()
+        },
+        if border.border_left_style.none_or_hidden() {
+            0.0
+        } else {
+            border.border_left_width.0.to_f64_px()
+        },
+    ]
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn media_content_box(
+    styles: &ComputedStyles,
+    width: u32,
+    height: u32,
+    scale: f64,
+) -> MediaContentBox {
+    let [top, right, bottom, left] = media_border_widths_css(styles);
+    MediaContentBox {
+        x: left * scale,
+        y: top * scale,
+        width: (f64::from(width) - (left + right) * scale).max(0.0),
+        height: (f64::from(height) - (top + bottom) * scale).max(0.0),
     }
 }
 
@@ -4336,36 +4413,48 @@ impl MediaClipRadii {
     }
 }
 
-#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-fn media_clip_path(styles: &ComputedStyles, width: u32, height: u32, scale: f64) -> BezPath {
-    let width = f64::from(width);
-    let height = f64::from(height);
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::too_many_arguments
+)]
+fn media_clip_path(
+    styles: &ComputedStyles,
+    width: f64,
+    height: f64,
+    border_box_width: f64,
+    border_box_height: f64,
+    scale: f64,
+) -> BezPath {
     let border = styles.get_border();
-    let resolve = |radius: &style::values::computed::BorderCornerRadius| {
+    let [border_top, border_right, border_bottom, border_left] = media_border_widths_css(styles);
+    let reference_width = CSSPixelLength::new((border_box_width / scale) as f32);
+    let reference_height = CSSPixelLength::new((border_box_height / scale) as f32);
+    let resolve = |radius: &style::values::computed::BorderCornerRadius,
+                   horizontal_border: f64,
+                   vertical_border: f64| {
         [
-            f64::from(
-                radius
-                    .0
-                    .width
-                    .0
-                    .resolve(CSSPixelLength::new(width as f32))
-                    .px(),
-            ) * scale,
-            f64::from(
-                radius
-                    .0
-                    .height
-                    .0
-                    .resolve(CSSPixelLength::new(height as f32))
-                    .px(),
-            ) * scale,
+            (f64::from(radius.0.width.0.resolve(reference_width).px()) - horizontal_border)
+                .max(0.0)
+                * scale,
+            (f64::from(radius.0.height.0.resolve(reference_height).px()) - vertical_border)
+                .max(0.0)
+                * scale,
         ]
     };
     let radii = MediaClipRadii {
-        top_left: resolve(&border.border_top_left_radius),
-        top_right: resolve(&border.border_top_right_radius),
-        bottom_right: resolve(&border.border_bottom_right_radius),
-        bottom_left: resolve(&border.border_bottom_left_radius),
+        top_left: resolve(&border.border_top_left_radius, border_left, border_top),
+        top_right: resolve(&border.border_top_right_radius, border_right, border_top),
+        bottom_right: resolve(
+            &border.border_bottom_right_radius,
+            border_right,
+            border_bottom,
+        ),
+        bottom_left: resolve(
+            &border.border_bottom_left_radius,
+            border_left,
+            border_bottom,
+        ),
     }
     .fit_to(width, height);
     let mut path = BezPath::new();
@@ -4503,7 +4592,8 @@ impl DecodedImageWidget {
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
-    clippy::cast_sign_loss
+    clippy::cast_sign_loss,
+    clippy::too_many_arguments
 )]
 fn media_object_transform(
     styles: &ComputedStyles,
@@ -4512,6 +4602,8 @@ fn media_object_transform(
     object_width: u32,
     object_height: u32,
     scale: f64,
+    origin_x: f64,
+    origin_y: f64,
 ) -> Affine {
     let container = [container_width as f32, container_height as f32];
     let object = [object_width as f32, object_height as f32];
@@ -4531,8 +4623,8 @@ fn media_object_transform(
         0.0,
         0.0,
         f64::from(fit[1] / object[1]),
-        f64::from(offset_x),
-        f64::from(offset_y),
+        f64::from(offset_x) + origin_x,
+        f64::from(offset_y) + origin_y,
     ])
 }
 

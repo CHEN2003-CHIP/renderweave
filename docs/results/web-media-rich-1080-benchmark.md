@@ -19,10 +19,10 @@ headless and software rendering.
 | Metric | RenderWeave | HyperFrames 0.10.81 | Result |
 |---|---:|---:|---|
 | Complete video+audio renders | 3 / 3 | 3 / 3 | every output fully decoded |
-| External wall median | **2,029 ms** | **9,801 ms** | **4.8305x faster**, **79.30% less time** |
-| Wall range | 2,028-2,060 ms | 9,652-9,895 ms | every sample retained |
-| Renderer receipt median | **1,917 ms** | n/a | includes H.264/AAC delivery |
-| Output size, every run | **582,822 B** | **691,575 B** | **15.73% smaller** |
+| External wall median | **2,084 ms** | **10,196 ms** | **4.8925x faster**, **79.56% less time** |
+| Wall range | 2,035-2,093 ms | 10,050-10,278 ms | every sample retained |
+| Renderer receipt median | **1,975 ms** | n/a | includes H.264/AAC delivery |
+| Output size, every run | **580,315 B** | **691,575 B** | **16.09% smaller** |
 | Output SHA-256 | identical 3 / 3 | identical 3 / 3 | deterministic per arm |
 | Active 440 Hz RMS | 0.01082155 | 0.01082366 | requested tone preserved |
 | 440 Hz purity | 0.99999874 | 0.99999980 | both above the 0.9 gate |
@@ -40,7 +40,10 @@ old and new RenderWeave binaries measured the renderer change directly; see
 [filtered bilinear sampling](web-media-bilinear-sampler.md). The final color-conversion
 change has its own 10-pair A/B and accepts a measured 1.36% receipt cost while
 improving visual error and reducing output bytes; see
-[explicit RGB-to-BT.709 conversion](web-media-color-conversion.md).
+[explicit RGB-to-BT.709 conversion](web-media-color-conversion.md). The final
+replacement content-box fix removes a six-pixel bar-boundary drift and raises video
+region PSNR from 19.71 to 22.51 dB; see
+[replaced-media geometry](web-media-replaced-content-box.md).
 
 ## Chrome visual agreement
 
@@ -48,16 +51,16 @@ FFmpeg decoded all RGB channels of all 36 frames from the first successful pair.
 
 | Metric | Result |
 |---|---:|
-| SSIM | **0.973586** |
-| RGB PSNR | **27.0092 dB** |
-| Mean absolute channel difference | **3.130190** |
-| Channels above 16 levels | 5,797,933 / 223,948,800 (2.589%) |
-| Per-frame PSNR range | 26.5269-27.9505 dB |
+| SSIM | **0.981848** |
+| RGB PSNR | **29.3880 dB** |
+| Mean absolute channel difference | **2.759204** |
+| Channels above 16 levels | 4,993,966 / 223,948,800 (2.230%) |
+| Per-frame PSNR range | 28.8717-30.7159 dB |
 | Maximum channel difference | 255 |
 
 The result is useful integration evidence and still visibly below pixel parity. A
 region and tile audit shows that high-contrast video scaling remains dominant: its
-region measured 19.71 dB while the Canvas chart measured 35.73 dB and the photo card
+region measured 22.51 dB while the Canvas chart measured 35.73 dB and the photo card
 33.75 dB. Window font masks are a smaller contributor on this page. An SSIM score
 above the gate does not establish equivalence for arbitrary pages, fonts, video
 scaling states or browser APIs. Raw region evidence is in the
@@ -77,10 +80,10 @@ This 1080p run required and passed:
 |---|---:|---:|
 | Complete renders, both arms | 3 / 3 each | passed |
 | Deterministic output per arm | one SHA-256 | passed |
-| SSIM | at least 0.95 | 0.973586 |
-| RGB PSNR | at least 24 dB | 27.0092 dB |
-| Wall-time speedup | at least 2x | 4.8305x |
-| Output-size reduction | at least 10% | 15.73% |
+| SSIM | at least 0.95 | 0.981848 |
+| RGB PSNR | at least 24 dB | 29.3880 dB |
+| Wall-time speedup | at least 2x | 4.8925x |
+| Output-size reduction | at least 10% | 16.09% |
 
 These are release thresholds for this declared corpus and renderer boundary. Each new
 corpus still needs its own baseline and threshold review.
@@ -101,7 +104,7 @@ node scripts/web_media_rich_benchmark.mjs \
 ```
 
 The measured release executable SHA-256 is
-`f787fc1c4e1c7b3367231f1db78b2658f35b5544a6933e4439ab0dabc7daf41c`.
+`f86a21fbb6244aecc7f600cee4a3bd86409412cdd565b7d07e476c4f255d293d`.
 The report also records the FFmpeg, FFprobe metadata and pinned browser executable hash.
 
 ## Token boundary and progress
@@ -109,6 +112,6 @@ The report also records the FFmpeg, FFprobe metadata and pinned browser executab
 No language model ran in this benchmark, so it adds no token percentage. Existing
 structured-edit trials remain the token evidence and are not generalized to this page.
 The original verified 1080p corpus and quality gate advanced the management planning
-estimate from about 94% to 95%; the filtered media sampler advances it to 96%, and the
-explicit color conversion advances it to **about 97%**. That estimate remains a
-planning index rather than a Chrome conformance percentage.
+estimate from about 94% to 95%; the filtered media sampler advanced it to 96%, explicit
+color conversion to 97%, and the replaced-content box fix to **about 98%**. That
+estimate remains a planning index rather than a Chrome conformance percentage.

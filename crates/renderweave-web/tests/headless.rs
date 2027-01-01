@@ -75,6 +75,50 @@ fn replaced_image_widget_clips_to_css_border_radius() {
     );
     assert_eq!(frame.pixel(32, 32), Some([255, 0, 0, 255]));
     assert_eq!(frame.pixel(20, 20), Some([255, 0, 0, 255]));
+    assert_eq!(
+        frame.pixel(14, 32),
+        Some([255, 0, 0, 255]),
+        "a border-style of none must not inset replacement content"
+    );
+}
+
+#[test]
+fn replaced_image_content_is_inset_by_the_css_border() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 96px; height: 64px; overflow: hidden; background: #0000ff; }
+      img {
+        display: block; box-sizing: border-box; width: 40px; height: 24px; margin: 10px;
+        border: 4px solid #000000;
+      }
+    </style></head><body>
+      <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAIAAAB2XpiaAAAAFUlEQVR4nGP4z8DA8J+BgeH///8MABzwBPw1qFalAAAAAElFTkSuQmCC">
+    </body></html>"#;
+    let frame = render_static_html(
+        html,
+        WebRenderOptions {
+            width: 96,
+            height: 64,
+        },
+    )
+    .unwrap();
+    assert_eq!(frame.pixel(8, 8), Some([0, 0, 255, 255]));
+    assert_eq!(frame.pixel(12, 20), Some([0, 0, 0, 255]));
+    let red = frame.pixel(18, 20).unwrap();
+    assert!(red[0] > 200 && red[1] < 64 && red[2] == 0, "{red:?}");
+    let green = frame.pixel(24, 20).unwrap();
+    assert!(
+        green[0] < 64 && green[1] > 200 && green[2] == 0,
+        "{green:?}"
+    );
+    let blue = frame.pixel(33, 20).unwrap();
+    assert!(blue[0] == 0 && blue[1] < 64 && blue[2] > 200, "{blue:?}");
+    let yellow = frame.pixel(42, 20).unwrap();
+    assert!(
+        yellow[0] > 200 && yellow[1] > 200 && yellow[2] == 0,
+        "{yellow:?}"
+    );
+    assert_eq!(frame.pixel(48, 20), Some([0, 0, 0, 255]));
+    assert_eq!(frame.pixel(42, 34), Some([0, 0, 255, 255]));
 }
 
 #[test]

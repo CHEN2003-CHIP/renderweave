@@ -76,11 +76,12 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.964672 / PSNR 24.8210 dB**，属于可用成片但尚未任意页面视觉等价；
   Windows 字体灰度和视频缩放仍是主要误差。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、非线性波形整形与过采样、编码帧流水线重叠、WebAudio 预检/混音与页面帧生产重叠、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace、固定网络媒体、音频探测绘制抑制、可观测/可取消/可恢复的运行控制、BT.709 编码契约、替换元素圆角裁剪、720p/1080p Chrome 与完整 HyperFrames 对照、过滤双线性媒体采样以及显式 RGB→BT.709 颜色转换后，管理完成度估计达到约 **97%**。当前按持续迭代估算约 **8–12 周进入受支持范围的工业 RC，3–5 个月形成可推广的受支持范围 1.0**；任意 Chrome 全量等价属于开放范围，不虚构固定完工日期。详见[进度与预计交付](docs/progress.md)。
+继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、非线性波形整形与过采样、编码帧流水线重叠、WebAudio 预检/混音与页面帧生产重叠、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace、固定网络媒体、音频探测绘制抑制、可观测/可取消/可恢复的运行控制、BT.709 编码契约、替换媒体内容盒与内圆角、720p/1080p Chrome 与完整 HyperFrames 对照、过滤双线性媒体采样以及显式 RGB→BT.709 颜色转换后，管理完成度估计达到约 **98%**。当前按持续迭代估算约 **8–12 周进入受支持范围的工业 RC，3–5 个月形成可推广的受支持范围 1.0**；任意 Chrome 全量等价属于开放范围，不虚构固定完工日期。详见[进度与预计交付](docs/progress.md)。
   877 ms 已包含动态音频预检成本；不同批次的环境速度不可直接当作配对性能结论。
-- 最终 1920×1080 媒体富语料完成三轮，RenderWeave 中位 **2,029 ms** 对 HyperFrames 0.10.81 **9,801 ms**，即 **4.83× / 降低 79.30% 墙钟**，成片小 **15.73%**，Chrome 参考 SSIM **0.973586 / PSNR 27.0092 dB**。基准脚本强制完整成片、确定性、最低 SSIM/PSNR、加速比和体积降幅并全部通过，报告记录最终二进制、FFmpeg 与固定 Chrome 的 SHA-256；详见 [1080p 发布门槛](docs/results/web-media-rich-1080-benchmark.md)。
+- 最终 1920×1080 媒体富语料完成三轮，RenderWeave 中位 **2,084 ms** 对 HyperFrames 0.10.81 **10,196 ms**，即 **4.89× / 降低 79.56% 墙钟**，成片小 **16.09%**，Chrome 参考 SSIM **0.981848 / PSNR 29.3880 dB**。基准脚本强制完整成片、确定性、最低 SSIM/PSNR、加速比和体积降幅并全部通过，报告记录最终二进制、FFmpeg 与固定 Chrome 的 SHA-256；详见 [1080p 发布门槛](docs/results/web-media-rich-1080-benchmark.md)。
 - 分区审计发现旧路径的主要误差在右下高对比视频，而非 Canvas 或字体。媒体现在按 CSS 默认过滤双线性语义准备与采样；10 组双二进制新输出对照组中，新路径回执中位 **2,073 → 1,889.5 ms（降低 8.85%）**、墙钟 **2,163.95 → 1,977.7 ms（降低 8.61%）**，两组均 **10/10** 更快且各自输出哈希完全一致。代价是照片区 PSNR 略降 0.19 dB、成片增 1.27%；完整边界见[采样器报告](docs/results/web-media-bilinear-sampler.md)。无模型调用，不新增 token 百分比，完成度约 **96%**。
 - RGB→BT.709 转换现于原生与 RGBA 编码入口统一为 `bilinear+accurate_rnd`。7 种过滤筛选否定了最近邻方案；最终路径相对上一版把 PSNR 再提高 0.0489 dB、平均绝对误差降低 3.90%、成片缩小 1.20%，Canvas 区 PSNR 从 35.47 升到 35.73 dB。受控对照测得回执慢 **1.36%**、墙钟慢 **1.69%**，因此只作为视觉与体积优化保留，不宣称提速。详见[颜色转换报告](docs/results/web-media-color-conversion.md)；无模型调用，完成度约 **97%**。
+- 替换图片/视频现按边框样式解析真实 CSS 内容盒。修正前视频被错误放大到约 608×342 后再裁入 606×342 边框盒，条带边界最多漂移 6 像素；修正后各过渡均在期望值 2 像素内。视频区 PSNR **19.71 → 22.51 dB**、右下区域 **17.99 → 24.14 dB**，其他区域保持不变；整片 PSNR 达 **29.3880 dB**。10 组受控对照回执降低 **2.07%**、墙钟降低 **2.10%**、成片再小 **0.43%**，两侧均 7/10 配对更快；完整 WebRuntime 回归 **63/63**。详见[内容盒报告](docs/results/web-media-replaced-content-box.md)；完成度约 **98%**。
 - 640×360、24 fps、72 帧完整 WebAudio 成片基准把双振荡器、双声道 FFT 卷积、动态压缩、4× 波形整形、LFO 声像/增益调制及 Canvas/GSAP 放入同一链路。5 轮交替实测中，单 Worker 中位 **2,933 ms**，双 Worker **1,493 ms**，即 **1.965× 墙钟收益 / 降低 49.10%**，RenderWeave 内部回执为 **2.033×**，10 份输出 SHA-256 完全一致。HyperFrames 0.10.81 五轮都输出了有效视频但 **0/5 含音频流**；同源墙钟 2.975× 仅是“完整成片对缺失音频的视频”的非等价比较，不计作同质量加速。首对视频 SSIM 0.739913，也未宣称视觉等价。本实验无模型调用，不新增 token 百分比；详见[完整报告](docs/results/webaudio-pipeline-benchmark.md)。
 - 单 Worker 优化审计测得完整 WebAudio 成本约 **418 ms / 14.7%**，卷积约占 135 ms、4×过采样约 73 ms、压缩约 48 ms；其余 **85.3%** 在视频采样与编码路径。256/512、512/1024 卷积分区及两种过采样环形/对称 FIR 候选均未改善五轮单 Worker 主指标，全部回退，未把噪声包装成收益；详见[优化审计](docs/results/webaudio-render-optimization.md)。
 - 无缓存 WebAudio 成片现在先启动页面帧生产，再与离线音频图计算/混音并行，音频和顺序帧就绪后才启动编码器；额外帧读前受约 32 MiB 有界预算约束。两个独立 release 二进制各做 10 组 AB/BA：单 Worker receipt 中位 **2,790.5 → 2,364 ms**、配对中位省 **421.5 ms（独立中位降15.28%）**，双 Worker **1,343 → 1,097.5 ms**、配对中位省 **260.5 ms（独立中位降18.28%）**；两组共40份输出哈希全同，20组receipt配对全部更快。缓存/检查点路径和逐帧探测顺序保持不变，详见[预检重叠报告](docs/results/webaudio-preflight-overlap.md)。
@@ -575,7 +576,7 @@ profiles or unrelated Chromium services:
   renderbuffers with completeness, masked clear, CPU fallback and deferred GPU writeback.
   Synchronous `GpuCompositor::render_with_state` now seeds and returns depth/stencil on
   every native draw without requiring deferred batching. The current release GPU suite
-  passes **21/21** and the deterministic headless suite passes **62/62**. Admission is
+  passes **21/21** and the deterministic headless suite passes **63/63**. Admission is
   opt-in for deferred or per-draw blended draws, full-mask unblended default-canvas
   stencil, and blended framebuffer stencil; unblended framebuffer stencil stays on CPU. See
   [three-native-stencil-benchmark.md](docs/results/three-native-stencil-benchmark.md).
@@ -680,13 +681,13 @@ profiles or unrelated Chromium services:
   transferToImageBitmap. Transfers now clear the source and produce immutable snapshots;
   createImageBitmap supports Canvas, ImageData and decoded Image sources, crop, resize and closed-source rejection. OffscreenCanvas
   and ImageBitmap remain accepted by drawImage, createPattern and WebGL texImage2D. The
-  current CPU suite passes **62/62**; evidence is in
+  current CPU suite passes **63/63**; evidence is in
   [offscreen-canvas.md](docs/results/offscreen-canvas.md).
   Canvas shadows now render through an isolated source coverage mask with offset and
   blur, native save/restore and validated state for rectangles, paths, strokes, text and
   drawImage, including bilinear subpixel offsets. A 96x96 shadow fixture against installed
   Chrome 159 measured **49.282 dB PSNR**, mean absolute channel difference **0.174588**
-  and maximum 28. The current CPU suite passes **62/62**. Large-blur approximation remains explicit
+  and maximum 28. The current CPU suite passes **63/63**. Large-blur approximation remains explicit
   limits; evidence is in [canvas-shadows.md](docs/results/canvas-shadows.md).
   Canvas CSS filters now execute ordered blur, brightness, contrast, grayscale, sepia,
   saturate, hue-rotate, invert, opacity and subpixel drop-shadow chains before shadows
@@ -1197,8 +1198,8 @@ Each arm produced one stable output hash across its three runs. Remaining visual
 is concentrated in Windows text masks and video resampling. The separate 1280x720
 variant measured RenderWeave **1,587 ms** versus HyperFrames **9,910 ms** (6.2445x),
 18.55% smaller output and SSIM **0.970852** in 3/3 complete runs. The final
-1920x1080 variant completed 3/3 per arm with a **2,029 ms** median versus **9,801 ms**
-(4.8305x), 15.73% smaller output, SSIM **0.973586** and PSNR **27.0092 dB**. That run enforced full
+1920x1080 variant completed 3/3 per arm with a **2,084 ms** median versus **10,196 ms**
+(4.8925x), 16.09% smaller output, SSIM **0.981848** and PSNR **29.3880 dB**. That run enforced full
 completion, deterministic hashes, SSIM >= 0.95, PSNR >= 24 dB, speedup >= 2x and size
 reduction >= 10%; all gate checks passed and a negative smoke returned exit code 1.
 These runs do not invoke a model and add no token percentage. Raw data and controls are
@@ -1213,6 +1214,10 @@ The final encoder color conversion adds a measured 1.36% receipt cost and 1.69% 
 cost in a controlled binary pair while reducing mean absolute RGB error 3.90% and
 output bytes 1.20%; it is reported as a visual and size tradeoff in the
 [color-conversion report](docs/results/web-media-color-conversion.md).
+Resolving replacement media inside the CSS border box raised video-region PSNR
+19.71 to **22.51 dB** while a controlled binary pair reduced renderer receipt median
+2.07%, wall median 2.10% and output bytes 0.43%; see the
+[content-box report](docs/results/web-media-replaced-content-box.md).
 
 #### Agent payload reduction
 
