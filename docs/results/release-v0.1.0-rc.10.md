@@ -41,3 +41,20 @@ tests and packaging on all three operating systems. RC10 remains a prerelease fo
 declared scope. Package maps, remote mapped modules/maps, broader production project
 acceptance and stable 1.0 remain open. No language model ran and token evidence is
 unchanged.
+
+## Published MCP acceptance
+
+The packaged `rweave-mcp.exe` was started in a fresh workspace restricted with `--root`.
+Over real newline-delimited stdio JSON-RPC it completed:
+
+1. `initialize`, reporting server `renderweave` version `0.1.0`;
+2. `tools/list`, exposing all 8 tools;
+3. atomic `patch_scene` changing only accent `fill`, with before/after revision and
+   dirty frames 0-9;
+4. `render_preview` to a 160x100, 743-byte PNG;
+5. `render_scene` to a valid 160x100 H.264 MP4 with 10 frames, 4,852 bytes and 79 ms
+   encoder receipt.
+
+FFprobe independently confirmed `h264`, 160x100 and `nb_frames=10`. The structured
+receipt, digest and probe output are in
+[the RC10 MCP acceptance JSON](release-v0.1.0-rc.10-mcp-acceptance.json). No model ran.

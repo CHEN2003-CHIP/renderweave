@@ -181,6 +181,9 @@ Attempt 1 completed Linux/Windows while macOS was cancelled waiting for runner
 allocation; standard rerun-failed-jobs attempt 2 recovered only macOS and publish.
 All downloaded archives matched `SHA256SUMS`, and the published Windows binary passed
 the entry-integrity preview. See [RC10 release](results/release-v0.1.0-rc.10.md).
+The packaged MCP server also passed real stdio acceptance: 8 tools, atomic patch,
+160x100 preview, and a 10-frame H.264 render confirmed by FFprobe. Raw receipt is in
+[RC10 MCP acceptance](results/release-v0.1.0-rc.10-mcp-acceptance.json).
 
 The downloaded RC7 Windows executable was then rerun through the 640x360, 1280x720 and
 1920x1080 media-rich corpora. All gates passed and all three JSON files bind the same

@@ -25,6 +25,8 @@
 
 三份公开归档重新下载后均通过 `SHA256SUMS`。下载解压的 RC10 Windows 二进制报告 `rweave 0.1.0`，并实际加载 `module-integrity.html`；入口与依赖 SHA-384 校验通过，输出 165 B、16×16 PNG，像素哈希 `51d88627df287325`，耗时 19 ms。
 
+同一发行包内的 `rweave-mcp.exe` 还在隔离 `--root` 工作区经真实 stdio JSON-RPC 完成 initialize、8 个工具枚举、原子 `patch_scene`、PNG 预览与 10 帧 H.264 渲染；FFprobe 确认输出为 160×100、10 帧 H.264，原始回执见 [MCP 发行验收](results/release-v0.1.0-rc.10-mcp-acceptance.json)。
+
 公开大小、完整 SHA-256、runner 取消/重跑证据与发布后检查见 [RC10 发布报告](results/release-v0.1.0-rc.10.md)。本阶段无模型调用，不新增 token 百分比；管理指数保持 **约 99%**。
 
 ## 上一阶段：RC9 三平台预发布

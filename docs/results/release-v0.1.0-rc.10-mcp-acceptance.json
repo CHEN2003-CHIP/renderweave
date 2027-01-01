@@ -1,0 +1,57 @@
+{
+  "binary_sha256": "31f33e163207dae98f4a244e9547917c03f4fe35e04b7f6841fd6c559109595a",
+  "server": {
+    "name": "renderweave",
+    "version": "0.1.0"
+  },
+  "tool_count": 8,
+  "patch_receipt": {
+    "before_revision": "0af3f8a3a9f0e7921155eb7178d081eb27422efd1fa3b2f6e579f9bb0e34a859",
+    "after_revision": "3e43945b831324099aa1b4270dbaccb572e9ccbee3d38962820e15cc141bb310",
+    "changed_fields": [
+      "fill"
+    ],
+    "dirty": {
+      "all_frames": false,
+      "frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "ranges": [
+        {
+          "start": 0,
+          "end": 10
+        }
+      ]
+    }
+  },
+  "preview_receipt": {
+    "bytes": 743,
+    "elapsed_ms": 0,
+    "frame": 4,
+    "frames": 10,
+    "height": 100,
+    "revision": "3e43945b831324099aa1b4270dbaccb572e9ccbee3d38962820e15cc141bb310",
+    "width": 160
+  },
+  "render_receipt": {
+    "bytes": 4852,
+    "elapsed_ms": 79,
+    "frames": 10
+  },
+  "probe": {
+    "codec_name": "h264",
+    "width": 160,
+    "height": 100,
+    "nb_frames": "10"
+  },
+  "output_bytes": 4852
+}
