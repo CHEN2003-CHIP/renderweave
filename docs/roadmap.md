@@ -796,6 +796,15 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   pipeline rather than adding a new renderer capability. Nested component graphs,
   ES-module components and remote production assets remain open. No model ran, token
   evidence is unchanged and the planning estimate stays about 98%.
+- A second modular fixture loads its animation entry as `type="module"` and imports an
+  exported Canvas chart function from a relative sibling module. Three paired runs
+  completed 3/3 per arm with RenderWeave median **2,017 ms** versus HyperFrames
+  **9,403 ms**, 15.80% smaller output, SSIM **0.982101** and PSNR **29.4738 dB**.
+  Complete-file SHA-256 again matches each product's inline and classic-script
+  controls exactly, covering deferred initialization, module exports and global GSAP
+  interoperability. Import maps, dynamic imports, cycles, arbitrary module workers,
+  nested component schemas and remote production modules remain open. No model ran,
+  token evidence is unchanged and the planning estimate stays about 98%.
 
 ## Next engineering gates
 

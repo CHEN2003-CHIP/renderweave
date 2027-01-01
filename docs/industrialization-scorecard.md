@@ -126,6 +126,16 @@ assets remain open. See [multi-file project](results/web-media-files-1080-benchm
 This validation adds no new rendering capability, so the planning estimate remains
 about 98%.
 
+The same project now also loads its animation entry as `type="module"`, importing an
+exported Canvas chart function from a relative sibling module. Three paired runs
+completed 3/3 per arm with RenderWeave median **2,017 ms** versus HyperFrames
+**9,403 ms**, 15.80% smaller output, SSIM **0.982101** and PSNR **29.4738 dB**. Each
+product's module output SHA-256 again equals its inline and classic-script controls
+exactly. Deferred module initialization, relative exports and global GSAP
+interoperability are covered; import maps, dynamic imports, cycles and remote modules
+remain open. See [ES-module project](results/web-media-modules-1080-benchmark.md). The
+planning estimate stays about 98%.
+
 The local Windows binary package verified all seven manifest entries, encoder discovery
 through `rweave doctor`, a 10-frame H.264 render from the packaged example, and an MCP
 initialize response from the packaged server. Rebuilding produced the same ZIP SHA-256;
