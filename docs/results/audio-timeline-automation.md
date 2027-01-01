@@ -87,10 +87,11 @@ not declare or mention audio skip it. The refreshed result is in the
 
 Changes are sampled immediately after each __rw_set_time call, matching the discrete
 frame timeline. Continuous sub-frame curves are quantized to rendered frames. Browser
-media events, buffering/network behavior, full playback-clock parity and Web Audio node
-graphs remain open. Script detection uses ordinary Audio/HTMLAudioElement/quoted-audio
-indicators; deliberately obfuscated audio construction without those indicators does
-not opt into preflight.
+media events, buffering/network behavior and full playback-clock parity remain open.
+The later [offline Web Audio graph report](webaudio-graph.md) covers a bounded basic
+node graph; broader Web Audio media-source/filter graphs remain open. Script detection
+uses ordinary Audio/HTMLAudioElement/AudioContext/quoted-audio indicators; deliberately
+obfuscated audio construction without those indicators does not opt into preflight.
 
 This stage adds no language-model call or token percentage. Raw measurements, receipts,
 cache invalidation, window checks and commands are in

@@ -2383,6 +2383,121 @@ class __RWHTMLAudioElement extends __RWElement {
     load() {}
 }
 
+class __RWAudioParam {
+    constructor(context, nodeId, which) {
+        this.context = context;
+        this.__nodeId = nodeId;
+        this.__which = which;
+    }
+    get value() { return __rw_webaudio_param_value(this.__nodeId, this.__which); }
+    set value(value) {
+        if (!__rw_webaudio_param_set(this.__nodeId, this.__which, Number(value))) throw new TypeError('invalid AudioParam value');
+    }
+    __schedule(kind, value, time, constant = 1) {
+        if (!__rw_webaudio_param_schedule(this.__nodeId, this.__which, kind, Number(time), Number(value), Number(constant))) throw new RangeError('invalid AudioParam schedule');
+        return this;
+    }
+    setValueAtTime(value, startTime) { return this.__schedule(0, value, startTime); }
+    linearRampToValueAtTime(value, endTime) { return this.__schedule(1, value, endTime); }
+    exponentialRampToValueAtTime(value, endTime) { return this.__schedule(2, value, endTime); }
+    setTargetAtTime(target, startTime, timeConstant) { return this.__schedule(3, target, startTime, timeConstant); }
+    cancelScheduledValues(startTime) {
+        if (!__rw_webaudio_param_cancel(this.__nodeId, this.__which, Number(startTime))) throw new RangeError('invalid cancel time');
+        return this;
+    }
+    cancelAndHoldAtTime(cancelTime) {
+        if (!__rw_webaudio_param_hold(this.__nodeId, this.__which, Number(cancelTime))) throw new RangeError('invalid cancel time');
+        return this;
+    }
+}
+
+class __RWAudioNode {
+    constructor(context, nodeId) {
+        this.context = context;
+        this.__nodeId = nodeId;
+    }
+    connect(destination) {
+        if (!destination || typeof destination.__nodeId !== 'number' || !__rw_webaudio_connect(this.__nodeId, destination.__nodeId)) throw new TypeError('cannot connect Web Audio nodes');
+        return destination;
+    }
+    disconnect(destination) {
+        const id = destination && typeof destination.__nodeId === 'number' ? destination.__nodeId : -1;
+        if (!__rw_webaudio_disconnect(this.__nodeId, id)) throw new TypeError('cannot disconnect Web Audio node');
+    }
+}
+
+class __RWAudioDestinationNode extends __RWAudioNode {}
+
+class __RWOscillatorNode extends __RWAudioNode {
+    constructor(context, nodeId) {
+        super(context, nodeId);
+        this.__type = 'sine';
+        this.frequency = new __RWAudioParam(context, nodeId, 1);
+        this.onended = null;
+    }
+    get type() { return this.__type; }
+    set type(value) {
+        value = String(value);
+        if (!__rw_webaudio_set_wave(this.__nodeId, value)) throw new TypeError('unsupported oscillator type');
+        this.__type = value;
+    }
+    start(when = this.context.currentTime) {
+        if (!__rw_webaudio_start(this.__nodeId, Number(when))) throw new Error('oscillator start time is invalid or already started');
+    }
+    stop(when = this.context.currentTime) {
+        if (!__rw_webaudio_stop(this.__nodeId, Number(when))) throw new Error('oscillator stop time is invalid');
+    }
+}
+
+class __RWConstantSourceNode extends __RWAudioNode {
+    constructor(context, nodeId) {
+        super(context, nodeId);
+        this.offset = new __RWAudioParam(context, nodeId, 2);
+        this.onended = null;
+    }
+    start(when = this.context.currentTime) {
+        if (!__rw_webaudio_start(this.__nodeId, Number(when))) throw new Error('constant source start time is invalid or already started');
+    }
+    stop(when = this.context.currentTime) {
+        if (!__rw_webaudio_stop(this.__nodeId, Number(when))) throw new Error('constant source stop time is invalid');
+    }
+}
+
+class __RWGainNode extends __RWAudioNode {
+    constructor(context, nodeId) {
+        super(context, nodeId);
+        this.gain = new __RWAudioParam(context, nodeId, 0);
+    }
+}
+
+class __RWAudioContext {
+    constructor() {
+        if (!__rw_webaudio_create_context()) throw new Error('only one AudioContext is supported per document');
+        this.destination = new __RWAudioDestinationNode(this, 0);
+        this.state = 'running';
+        this.sampleRate = 48000;
+    }
+    get currentTime() { return __rw_webaudio_current_time(); }
+    createOscillator() {
+        const id = __rw_webaudio_create_node(0);
+        if (id < 0) throw new Error('cannot create OscillatorNode');
+        return new __RWOscillatorNode(this, id);
+    }
+    createGain() {
+        const id = __rw_webaudio_create_node(1);
+        if (id < 0) throw new Error('cannot create GainNode');
+        return new __RWGainNode(this, id);
+    }
+    createConstantSource() {
+        const id = __rw_webaudio_create_node(2);
+        if (id < 0) throw new Error('cannot create ConstantSourceNode');
+        return new __RWConstantSourceNode(this, id);
+    }
+    resume() { this.state = 'running'; return Promise.resolve(); }
+    suspend() { this.state = 'suspended'; return Promise.resolve(); }
+    close() { this.state = 'closed'; return Promise.resolve(); }
+}
+
 const __rw_node_cache = new Map();
 function __rw_node(handle) {
     if (typeof handle !== 'number' || handle < 0) return null;
@@ -2511,6 +2626,14 @@ globalThis.Audio = function(src) {
     if (arguments.length) element.src = String(src);
     return element;
 };
+globalThis.AudioParam = __RWAudioParam;
+globalThis.AudioNode = __RWAudioNode;
+globalThis.AudioDestinationNode = __RWAudioDestinationNode;
+globalThis.OscillatorNode = __RWOscillatorNode;
+globalThis.GainNode = __RWGainNode;
+globalThis.ConstantSourceNode = __RWConstantSourceNode;
+globalThis.AudioContext = __RWAudioContext;
+globalThis.webkitAudioContext = __RWAudioContext;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
 globalThis.WebGLBuffer = __RWWebGLBuffer;
 globalThis.WebGLTexture = __RWWebGLTexture;

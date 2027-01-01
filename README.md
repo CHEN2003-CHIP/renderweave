@@ -71,7 +71,8 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音后，管理完成度估计达到约 **69%**。917 ms 已包含
+  继续加入帧采样时间线自动混音与离线 Web Audio 图后，管理完成度估计达到约 **70%**。
+  917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
   该数据仅统计序列化载荷，不包含模型隐藏推理、工具包装和重试。
@@ -750,8 +751,19 @@ fixture began with zero audio nodes and passed 19/19 checks for hook-created nod
 gain 0.5 to 1.0, mute/resume at the continuing source position, runtime seek,
 source replacement, second loop passes and removal. Single/two-worker hashes match.
 Its warmed artifact alias returned in 4 ms versus 209 ms cold, and changing swap-b.wav
-invalidated it. Sub-frame curves, full media-event/clock parity and Web Audio graphs
-remain open; see [audio timeline automation](docs/results/audio-timeline-automation.md).
+invalidated it. Sub-frame curves, full media-event/clock parity and advanced Web Audio
+graphs remain open; see [audio timeline automation](docs/results/audio-timeline-automation.md).
+Rust now renders a deterministic offline Web Audio graph. AudioContext,
+AudioParam, OscillatorNode, GainNode and ConstantSourceNode are forwarded by QuickJS
+to a Rust-owned topology; sine/square/sawtooth/triangle, start/stop, cycle rejection,
+linear/exponential/target automation and parameter cancellation feed synthesized stereo
+PCM into the same mix as HTML audio. A pure-script release fixture with no audio files
+passed **17/17** checks, including 440 Hz gain ramps, waveform harmonics, DC output from
+a source created at the 1.9 s hook and single/two-worker identical SHA-256. A second
+render measured both synthesized oscillators and a local 990 Hz HTML track in final AAC.
+Waveforms are not band-limited yet, and AudioBufferSource, filters/delay/convolution,
+media-element sources and Worklets remain open; see
+[Web Audio graph](docs/results/webaudio-graph.md).
 Static local `<video src>` elements now render as deterministic offline video layers
 with `poster`, delayed start, source offset, duration, playback-rate and loop controls.
 Rust probes the container with FFprobe, decodes changed timestamps through FFmpeg into

@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 69%** as of
+The management estimate toward the full stated objective is **about 70%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (40%), and production operations (51%). The large remaining
+general browser breadth (41%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -242,8 +242,8 @@ existing `--audio` input into one 48kHz stereo AAC stream and pads silence to th
 video duration. A release 6-frame probe verified exact 0.6s video/audio duration, a
 440Hz track at requested 0.5 gain, an 880Hz track delayed to 0.2s, two-track overlap,
 silence outside both windows and repeat playback beyond the first source pass. See
-[HTML audio mixing](results/web-audio-mix.md). Live audio elements and Web Audio graphs
-remain open beyond initialization-time nodes.
+[HTML audio mixing](results/web-audio-mix.md). Initialization-time and frame-sampled
+runtime nodes are covered below; the bounded offline Web Audio graph follows them.
 
 Runtime script audio is now connected to that mixer. HTMLAudioElement exposes
 src/volume/muted/loop/currentTime, Audio(src) creates a real element, and the worker
@@ -260,7 +260,7 @@ probe found and fixed an FFmpeg 9.1 case where
 all-delayed tracks truncated through amix; a stereo silence anchor now defines the
 timeline before the final exact-duration trim. See
 [runtime audio](results/runtime-audio-mix.md). Frame-sampled timeline changes are added
-next; continuous sub-frame automation and Web Audio graphs remain open.
+next; continuous sub-frame automation and advanced Web Audio graphs remain open.
 
 Frame-sampled runtime audio automation now enters that mixer. A probe document advances
 the explicit media clock without painting or decoding video RGBA, reads connected nodes
@@ -272,7 +272,18 @@ Single- and two-worker output SHA-256 matched. The dynamic cached fixture return
 4ms warm versus 209ms cold, and changing only one WAV invalidated the alias and changed
 the output from 34,142 to 34,201 bytes. See
 [audio timeline automation](results/audio-timeline-automation.md). Sub-frame curves,
-full media-event/playback parity and Web Audio node graphs remain open.
+full media-event/playback parity and advanced Web Audio graphs remain open.
+
+Deterministic Web Audio graph synthesis now joins that mix. QuickJS forwards graph
+creation and AudioParam schedules to a Rust-owned topology renderer. A pure-script page
+with no audio files measured all 17/17 checks for sine/square/sawtooth/triangle
+oscillators, ConstantSource, Gain, linear/exponential/target automation, start/stop,
+parameter getters, cycle rejection, temporary cleanup and a hook-created source using
+the advanced context clock. One- and two-worker outputs had identical SHA-256. A second
+render mixed the graph with a 990Hz local HTML audio element and measured both
+components in the final AAC. The slice uses naive non-band-limited waveforms and lacks
+AudioBufferSource, filters, delay/convolution, media-element sources and Worklets. See
+[offline Web Audio graph](results/webaudio-graph.md).
 
 Static local `<video src>` markup now supplies deterministic offline video layers with
 poster, delay, source offset, visible duration, playback rate and loop controls. Release
@@ -364,8 +375,8 @@ paths together; its complete result is recorded in the
    corpus and repeated quality scores at larger resolutions.
 4. Extend the completed single-page media-rich comparison to multi-file HyperFrames
    projects with network media, dynamic
-   source-child collections, continuous sub-frame audio curves, full media-event parity
-   and live Web Audio graphs,
+   source-child collections, continuous sub-frame audio curves, full media-event parity,
+   band-limited waveform parity and broader Web Audio node/media-source graphs,
    shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback

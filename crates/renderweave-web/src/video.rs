@@ -362,7 +362,9 @@ impl FrameCheckpoints {
 
     fn might_configure_audio(&self, source: &str) -> bool {
         let token = AUDIO_SCRIPT_TOKEN.get_or_init(|| {
-            Regex::new(r#"(?i)(?:\bAudio(?:Element)?\b|['\"]audio['\"])"#)
+            Regex::new(
+                r#"(?i)(?:\bAudio(?:Element|Context)?\b|webkitAudioContext|OfflineAudioContext|['\"]audio['\"])"#,
+            )
                 .expect("constant audio script token regex")
         });
         if token.is_match(source) {
@@ -740,14 +742,20 @@ pub fn encode_scripted_web(
             );
         }
     }
+    let web_audio_graph = probe_document.web_audio_graph();
     let initial_document = if request.workers == 1 && !timeline_audio_possible {
         Some(probe_document)
     } else {
         drop(probe_document);
         None
     };
-    let prepared_audio =
-        crate::audio::PreparedAudio::new(request, &runtime_audio_frames, encode, destination)?;
+    let prepared_audio = crate::audio::PreparedAudio::new(
+        request,
+        &runtime_audio_frames,
+        &web_audio_graph,
+        encode,
+        destination,
+    )?;
     let raw_alias_cache = prepared_audio
         .dependency_paths()
         .iter()

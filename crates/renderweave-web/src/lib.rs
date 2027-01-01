@@ -22,6 +22,7 @@ mod image_export;
 mod image_sources;
 mod video;
 mod video_layers;
+mod webaudio;
 
 pub use dom::ScriptedWebDocument;
 pub use image_export::encode_webp_rgba;

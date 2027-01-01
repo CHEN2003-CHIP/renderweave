@@ -3587,3 +3587,46 @@ fn runtime_audio_elements_materialize_offline_mix_properties() {
         )
         .unwrap();
 }
+
+#[test]
+fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
+    let html = r"<!doctype html><html><body><script>
+        const context = new AudioContext();
+        if (context.sampleRate !== 48000 || context.currentTime !== 0) throw new Error('context clock drifted');
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = 'triangle';
+        oscillator.frequency.setValueAtTime(220, 0);
+        oscillator.frequency.linearRampToValueAtTime(440, 0.5);
+        gain.gain.setValueAtTime(1, 0);
+        gain.gain.setTargetAtTime(0.25, 0.25, 0.1);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start(0);
+        oscillator.stop(1);
+        let cycleRejected = false;
+        try { gain.connect(oscillator); } catch (error) { cycleRejected = true; }
+        if (!cycleRejected) throw new Error('cycle was accepted');
+        globalThis.__audioGraphReady = true;
+        globalThis.__oscillator = oscillator;
+        globalThis.__gain = gain;
+        globalThis.__rw_set_time = seconds => { globalThis.__audioContextTime = context.currentTime; };
+    </script></body></html>";
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    document.sample_at_time(0.5).unwrap();
+    document
+        .execute(
+            r"
+            if (!globalThis.__audioGraphReady || globalThis.__audioContextTime !== 0.5) throw new Error('Web Audio clock did not follow explicit sampling');
+            if (globalThis.__oscillator.type !== 'triangle' || Math.abs(globalThis.__oscillator.frequency.value - 440) > 1e-6) throw new Error('oscillator parameter schedule drifted');
+            if (globalThis.__gain.gain.value < 0.31 || globalThis.__gain.gain.value > 0.32) throw new Error('gain target schedule drifted: ' + globalThis.__gain.gain.value);
+            ",
+        )
+        .unwrap();
+}

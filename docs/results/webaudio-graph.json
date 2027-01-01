@@ -1,0 +1,215 @@
+{
+  "generated_at": "2027-01-01T02:44:42Z",
+  "schema": "renderweave.webaudio-graph-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "2.100000",
+    "nb_frames": "21"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "2.100000",
+    "nb_frames": "100"
+  },
+  "format": {
+    "duration": "2.100000",
+    "size": "34429"
+  },
+  "decoded_samples": 100800,
+  "decoded_duration_s": 2.1,
+  "spectral_windows": {
+    "sine_initial_gain": {
+      "220": 2.0347966517798173e-06,
+      "330": 0.002193528167554409,
+      "440": 0.09989666736273589,
+      "550": 0.001701022078199065,
+      "660": 3.1053982268239306e-06,
+      "1320": 1.9331556850175184e-06,
+      "1650": 7.34467890099769e-05
+    },
+    "sine_linear_ramp_complete": {
+      "220": 3.095552503347821e-06,
+      "330": 1.455992048862399e-05,
+      "440": 0.30000771081669775,
+      "550": 2.1544197858736247e-05,
+      "660": 4.732211984411433e-06,
+      "1320": 1.271348961497316e-06,
+      "1650": 1.606965753625859e-07
+    },
+    "chirp_exponential_endpoint": {
+      "220": 9.470266347844938e-07,
+      "330": 1.0393833212560417e-06,
+      "440": 1.1842547829954966e-06,
+      "550": 1.3309380907292546e-06,
+      "660": 1.5491684947671025e-06,
+      "1320": 0.1999508952732028,
+      "1650": 2.8261965591446957e-06
+    },
+    "gain_target_decayed": {
+      "220": 1.2980764260938416e-05,
+      "330": 1.3800421965431443e-05,
+      "440": 1.4373736104165045e-05,
+      "550": 1.5255055302048807e-05,
+      "660": 1.675499381829015e-05,
+      "1320": 0.05264222451190052,
+      "1650": 2.261588621062419e-05
+    },
+    "square": {
+      "220": 0.12718340854884833,
+      "330": 4.396133888518415e-05,
+      "440": 2.4822009001103286e-05,
+      "550": 4.7711197290013805e-05,
+      "660": 0.04239969734901964,
+      "1320": 3.0145032735157545e-05,
+      "1650": 6.465227535632419e-05
+    },
+    "sawtooth": {
+      "220": 1.3948368169651805e-05,
+      "330": 0.06373823674066302,
+      "440": 3.141921214729921e-05,
+      "550": 5.060650689639691e-05,
+      "660": 0.031740389155924656,
+      "1320": 0.0159792968824166,
+      "1650": 0.012696716444010245
+    },
+    "triangle": {
+      "220": 1.0422192980965763e-05,
+      "330": 1.550178872240668e-05,
+      "440": 2.9176710449306877e-05,
+      "550": 0.08109203388426088,
+      "660": 1.4720148628379282e-05,
+      "1320": 4.510230143084414e-06,
+      "1650": 0.008989876310844292
+    },
+    "constant_source_dc": {
+      "220": 4.7981635900203105e-06,
+      "330": 3.0102403069499723e-06,
+      "440": 2.2020639501824987e-06,
+      "550": 1.736895928171482e-06,
+      "660": 1.4616875460112802e-06,
+      "1320": 7.0679598771656e-07,
+      "1650": 5.692388514551741e-07
+    }
+  },
+  "rms_windows": {
+    "sine_initial_gain": 0.07063821703195572,
+    "sine_linear_ramp_complete": 0.21213780343532562,
+    "chirp_exponential_endpoint": 0.1413867473602295,
+    "gain_target_decayed": 0.03723831847310066,
+    "square": 0.09972375631332397,
+    "sawtooth": 0.0575115829706192,
+    "triangle": 0.057759225368499756,
+    "constant_source_dc": 0.09996973723173141
+  },
+  "temporary_files_remaining": [],
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "sine_initial_gain": true,
+    "sine_linear_ramp": true,
+    "exponential_frequency_endpoint": true,
+    "gain_target": true,
+    "square_fundamental": true,
+    "square_third_harmonic": true,
+    "sawtooth_fundamental": true,
+    "sawtooth_second_harmonic": true,
+    "triangle_fundamental": true,
+    "triangle_third_harmonic": true,
+    "constant_source_dc": true,
+    "temporary_files_cleaned": true,
+    "multi_worker_byte_identical": true,
+    "html_audio_and_graph_mix": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 34429,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 207,
+    "fps": 10,
+    "frames": 21,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-graph\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-graph\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 34429,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 208,
+      "fps": 10,
+      "frames": 21,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-graph\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-graph\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "2a0eb2aed77aaa4c8c6244234ddaef0d8215dd488c9785d9194728e92168769a",
+    "byte_identical_to_single_worker": true
+  },
+  "html_audio_mix": {
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 34685,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 221,
+      "fps": 10,
+      "frames": 21,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-graph\\mixed.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\webaudio-graph\\mixed.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 1
+    },
+    "initial_440hz": 0.09986412489565227,
+    "html_bed_990hz_initial": 0.07076742541411848,
+    "square_220hz_with_bed": 0.12720565456122412,
+    "html_bed_990hz_with_square": 0.07071424521991536
+  },
+  "external_wall_ms_including_process_start": 294.3809,
+  "graph_contract": {
+    "sources": [
+      "sine",
+      "square",
+      "sawtooth",
+      "triangle",
+      "ConstantSource"
+    ],
+    "nodes": [
+      "OscillatorNode",
+      "GainNode",
+      "ConstantSourceNode",
+      "AudioDestinationNode"
+    ],
+    "automation": [
+      "setValueAtTime",
+      "linearRampToValueAtTime",
+      "exponentialRampToValueAtTime",
+      "setTargetAtTime"
+    ],
+    "constant_source_created_from___rw_set_time": 1.9,
+    "input_audio_files": 0
+  },
+  "boundary": "Offline deterministic sine/square/sawtooth/triangle oscillators, ConstantSource, Gain, destination, AudioParam schedules, start/stop and static graph topology. AudioBufferSource, biquad/convolution/delay nodes, channel splitters, media element sources, Worklets and dynamic topology history are not claimed."
+}

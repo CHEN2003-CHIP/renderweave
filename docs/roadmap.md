@@ -343,7 +343,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   0.00000124 amplitude for muted/detached tones. One- and two-worker output bytes were
   identical. It also fixed all-delayed amix truncation with an internal stereo silence
   anchor. Evidence is in `docs/results/runtime-audio-mix.md`; frame-sampled changes
-  inside __rw_set_time are covered next, while sub-frame curves, Web Audio graphs,
+  inside __rw_set_time are covered next, while sub-frame curves, advanced Web Audio graphs,
   playback-control gating and remote audio remain open.
 - Frame-sampled __rw_set_time audio automation now compiles stable DOM states into
   continuous audio segments. A probe advances media clocks without painting or decoding
@@ -353,7 +353,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   SHA-256 matches. Warm artifact cache returned in 4 ms versus 209 ms cold; editing one
   WAV invalidated the alias and changed output bytes. Evidence is in
   `docs/results/audio-timeline-automation.md`; continuous sub-frame curves, full
-  media-event parity and Web Audio graphs remain open.
+  media-event parity and advanced Web Audio graphs remain open.
+- A bounded offline Web Audio graph now renders inside Rust. QuickJS forwards
+  AudioContext/AudioParam/Oscillator/Gain/ConstantSource state to Rust for topological
+  48 kHz stereo synthesis, cycle rejection, parameter automation and deterministic WAV
+  output into the existing mixer. A no-input-file release fixture passed **17/17**
+  checks across four oscillator waveforms, gain/frequency automation, hook-created
+  constant source and temp cleanup; one/two-worker SHA-256 matched. A second render
+  measured both synthesized tones and a 990 Hz HTML audio track in final AAC. Evidence
+  is in `docs/results/webaudio-graph.md`. Naive waveforms are not band-limited;
+  AudioBufferSource, filters, delay/convolution, media-element sources and Worklets
+  remain open.
 - Static local `<video src>` elements now render as offline video layers with poster,
   delayed start, source offset, duration, rate and loop controls; unmuted container audio
   enters the same mix path. A release probe decoded a red/blue H.264 source at seven
@@ -425,7 +435,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 69% after frame-sampled audio automation.
+  now about 70% after the offline Web Audio graph stage.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

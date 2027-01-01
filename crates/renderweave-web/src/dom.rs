@@ -14,7 +14,10 @@ use base64::Engine as _;
 use renderweave_script::ScriptRuntime;
 use rquickjs::Function;
 
-use crate::{DocumentScript, WebDocument, WebFrame, WebRenderError, WebRenderOptions};
+use crate::{
+    DocumentScript, WebDocument, WebFrame, WebRenderError, WebRenderOptions,
+    webaudio::WebAudioGraph,
+};
 
 /// Experimental JavaScript-enabled document bridging `QuickJS` to Blitz DOM.
 ///
@@ -27,6 +30,7 @@ pub struct ScriptedWebDocument {
     diagnostics: Rc<RefCell<Vec<String>>>,
     pending_scripts: Rc<RefCell<VecDeque<u64>>>,
     base_dir: Option<PathBuf>,
+    webaudio: Rc<RefCell<WebAudioGraph>>,
 }
 
 impl ScriptedWebDocument {
@@ -89,6 +93,7 @@ impl ScriptedWebDocument {
         let diagnostic_state = Rc::clone(&diagnostics);
         let pending_scripts = Rc::new(RefCell::new(VecDeque::new()));
         let pending_script_state = Rc::clone(&pending_scripts);
+        let webaudio = Rc::new(RefCell::new(WebAudioGraph::default()));
 
         script.with_context(|context| {
             let globals = context.globals();
@@ -135,6 +140,169 @@ impl ScriptedWebDocument {
                             .push_back(handle.cast_unsigned());
                     }
                 })?,
+            )?;
+
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_create_context",
+                Function::new(context.clone(), move || -> bool {
+                    audio_state.borrow_mut().create_context()
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_current_time",
+                Function::new(context.clone(), move || -> f64 {
+                    audio_state.borrow().current_time()
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_create_node",
+                Function::new(context.clone(), move |kind: u8| -> i64 {
+                    audio_state
+                        .borrow_mut()
+                        .create_node(kind)
+                        .and_then(|id| i64::try_from(id).ok())
+                        .unwrap_or(-1)
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_set_wave",
+                Function::new(context.clone(), move |id: i64, wave: String| -> bool {
+                    id >= 0 && audio_state.borrow_mut().set_wave(id.cast_unsigned(), &wave)
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_start",
+                Function::new(context.clone(), move |id: i64, when: f64| -> bool {
+                    id >= 0
+                        && audio_state
+                            .borrow_mut()
+                            .start_node(id.cast_unsigned(), Some(when))
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_stop",
+                Function::new(context.clone(), move |id: i64, when: f64| -> bool {
+                    id >= 0
+                        && audio_state
+                            .borrow_mut()
+                            .stop_node(id.cast_unsigned(), Some(when))
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_connect",
+                Function::new(
+                    context.clone(),
+                    move |source: i64, destination: i64| -> bool {
+                        source >= 0
+                            && destination >= 0
+                            && audio_state
+                                .borrow_mut()
+                                .connect(source.cast_unsigned(), destination.cast_unsigned())
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_disconnect",
+                Function::new(
+                    context.clone(),
+                    move |source: i64, destination: i64| -> bool {
+                        source >= 0
+                            && audio_state.borrow_mut().disconnect(
+                                source.cast_unsigned(),
+                                (destination >= 0).then_some(destination.cast_unsigned()),
+                            )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_param_value",
+                Function::new(context.clone(), move |id: i64, which: u8| -> f64 {
+                    if id < 0 {
+                        return f64::NAN;
+                    }
+                    audio_state
+                        .borrow()
+                        .param_value(id.cast_unsigned(), which)
+                        .unwrap_or(f64::NAN)
+                })?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_param_set",
+                Function::new(
+                    context.clone(),
+                    move |id: i64, which: u8, value: f64| -> bool {
+                        id >= 0
+                            && audio_state.borrow_mut().set_param_value(
+                                id.cast_unsigned(),
+                                which,
+                                value,
+                            )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_param_schedule",
+                Function::new(
+                    context.clone(),
+                    move |id: i64,
+                          which: u8,
+                          kind: u8,
+                          time: f64,
+                          value: f64,
+                          time_constant: f64|
+                          -> bool {
+                        id >= 0
+                            && audio_state.borrow_mut().schedule_param(
+                                id.cast_unsigned(),
+                                which,
+                                kind,
+                                time,
+                                value,
+                                time_constant,
+                            )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_param_cancel",
+                Function::new(
+                    context.clone(),
+                    move |id: i64, which: u8, time: f64| -> bool {
+                        id >= 0
+                            && audio_state.borrow_mut().cancel_scheduled(
+                                id.cast_unsigned(),
+                                which,
+                                time,
+                            )
+                    },
+                )?,
+            )?;
+            let audio_state = Rc::clone(&webaudio);
+            globals.set(
+                "__rw_webaudio_param_hold",
+                Function::new(
+                    context.clone(),
+                    move |id: i64, which: u8, time: f64| -> bool {
+                        id >= 0
+                            && audio_state.borrow_mut().cancel_and_hold(
+                                id.cast_unsigned(),
+                                which,
+                                time,
+                            )
+                    },
+                )?,
             )?;
 
             let image_state = Rc::clone(&web);
@@ -2383,6 +2551,7 @@ impl ScriptedWebDocument {
             diagnostics,
             pending_scripts,
             base_dir: base_dir.map(Path::to_owned),
+            webaudio,
         };
         document.preload_markup_images();
         document.run_document_scripts()?;
@@ -2573,11 +2742,16 @@ impl ScriptedWebDocument {
         self.web.borrow().runtime_audio_nodes()
     }
 
+    pub(crate) fn web_audio_graph(&self) -> WebAudioGraph {
+        self.webaudio.borrow().clone()
+    }
+
     /// Samples script-visible audio/DOM state at one explicit timeline time without painting.
     pub(crate) fn sample_audio_state_at_time(
         &mut self,
         time_seconds: f64,
     ) -> Result<Vec<(i64, String)>, WebRenderError> {
+        self.webaudio.borrow_mut().set_current_time(time_seconds);
         self.web
             .borrow_mut()
             .prepare_audio_probe_time(time_seconds)?;
@@ -2605,6 +2779,7 @@ impl ScriptedWebDocument {
 
     /// Samples media, invokes the page's explicit-time hook, then renders one frame.
     pub fn sample_at_time(&mut self, time_seconds: f64) -> Result<WebFrame, WebRenderError> {
+        self.webaudio.borrow_mut().set_current_time(time_seconds);
         self.web.borrow_mut().prepare_media_time(time_seconds)?;
         self.execute(&format!(
             "if (typeof globalThis.__rw_set_time === 'function') globalThis.__rw_set_time({time_seconds:.9})"

@@ -12,7 +12,10 @@ use std::{
 use renderweave_encode::{EncodeError, EncodeOptions};
 use scraper::{Html, Selector};
 
-use crate::WebVideoRequest;
+use crate::{
+    WebVideoRequest,
+    webaudio::{SAMPLE_RATE, WebAudioGraph},
+};
 
 #[derive(Clone, Debug, PartialEq)]
 struct AudioTrack {
@@ -46,13 +49,13 @@ struct AudioRun {
 
 pub(crate) struct PreparedAudio {
     pub(crate) options: EncodeOptions,
-    temporary: Option<PathBuf>,
+    temporaries: Vec<PathBuf>,
     dependency_paths: Vec<PathBuf>,
 }
 
 impl Drop for PreparedAudio {
     fn drop(&mut self) {
-        if let Some(path) = &self.temporary {
+        for path in &self.temporaries {
             let _ = fs::remove_file(path);
         }
     }
@@ -62,19 +65,46 @@ impl PreparedAudio {
     pub(crate) fn new(
         request: WebVideoRequest<'_>,
         runtime_frames: &[Vec<(i64, String)>],
+        web_audio: &WebAudioGraph,
         encode: &EncodeOptions,
         destination: &Path,
     ) -> Result<Self, EncodeError> {
         let html_tracks = compile_runtime_audio(runtime_frames, request.fps, request.base_dir)?;
-        if html_tracks.is_empty() {
+        let duration_seconds = f64::from(request.frames) / f64::from(request.fps);
+        let web_audio_samples = web_audio
+            .render(duration_seconds)
+            .map_err(EncodeError::FrameSource)?;
+        let mut temporaries = Vec::new();
+        let web_audio_track = if web_audio_samples.is_empty() {
+            None
+        } else {
+            let path = temporary_path(destination, ".rw-webaudio", "wav")?;
+            if let Err(error) = write_webaudio_wav(&path, &web_audio_samples) {
+                let _ = fs::remove_file(&path);
+                return Err(error);
+            }
+            temporaries.push(path.clone());
+            Some(AudioTrack {
+                path,
+                start_ms: 0,
+                offset_ms: 0,
+                duration_ms: None,
+                volume: 1.0,
+                looped: false,
+            })
+        };
+        if html_tracks.is_empty() && web_audio_track.is_none() {
             return Ok(Self {
                 options: encode.clone(),
-                temporary: None,
+                temporaries,
                 dependency_paths: Vec::new(),
             });
         }
         let dependency_paths = html_tracks.iter().map(|track| track.path.clone()).collect();
         let mut tracks = html_tracks;
+        if let Some(track) = web_audio_track {
+            tracks.push(track);
+        }
         if let Some(path) = &encode.audio {
             tracks.insert(
                 0,
@@ -88,13 +118,21 @@ impl PreparedAudio {
                 },
             );
         }
-        let duration_seconds = f64::from(request.frames) / f64::from(request.fps);
-        let temporary = render_mixed_wav(&tracks, &encode.ffmpeg, destination, duration_seconds)?;
+        let mixed = match render_mixed_wav(&tracks, &encode.ffmpeg, destination, duration_seconds) {
+            Ok(path) => path,
+            Err(error) => {
+                for path in &temporaries {
+                    let _ = fs::remove_file(path);
+                }
+                return Err(error);
+            }
+        };
+        temporaries.push(mixed.clone());
         let mut options = encode.clone();
-        options.audio = Some(temporary.clone());
+        options.audio = Some(mixed);
         Ok(Self {
             options,
-            temporary: Some(temporary),
+            temporaries,
             dependency_paths,
         })
     }
@@ -102,6 +140,69 @@ impl PreparedAudio {
     pub(crate) fn dependency_paths(&self) -> &[PathBuf] {
         &self.dependency_paths
     }
+}
+
+fn temporary_path(
+    destination: &Path,
+    prefix: &str,
+    extension: &str,
+) -> Result<PathBuf, EncodeError> {
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|error| {
+        EncodeError::FrameSource(format!("cannot create audio temporary directory: {error}"))
+    })?;
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    Ok(parent.join(format!(
+        "{prefix}-{}-{nonce}.{extension}",
+        std::process::id()
+    )))
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+fn write_webaudio_wav(path: &Path, samples: &[f32]) -> Result<(), EncodeError> {
+    if !samples.len().is_multiple_of(2) {
+        return Err(EncodeError::FrameSource(
+            "Web Audio PCM must be interleaved stereo".to_owned(),
+        ));
+    }
+    let data_bytes = samples
+        .len()
+        .checked_mul(2)
+        .and_then(|bytes| u32::try_from(bytes).ok())
+        .ok_or_else(|| EncodeError::FrameSource("Web Audio PCM exceeds WAV limits".to_owned()))?;
+    let riff_bytes = data_bytes
+        .checked_add(36)
+        .ok_or_else(|| EncodeError::FrameSource("Web Audio WAV exceeds RIFF limits".to_owned()))?;
+    let mut output = Vec::with_capacity(44_usize.saturating_add(samples.len().saturating_mul(2)));
+    output.extend_from_slice(b"RIFF");
+    output.extend_from_slice(&riff_bytes.to_le_bytes());
+    output.extend_from_slice(b"WAVEfmt ");
+    output.extend_from_slice(&16_u32.to_le_bytes());
+    output.extend_from_slice(&1_u16.to_le_bytes());
+    output.extend_from_slice(&2_u16.to_le_bytes());
+    output.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
+    output.extend_from_slice(&(SAMPLE_RATE * 4).to_le_bytes());
+    output.extend_from_slice(&4_u16.to_le_bytes());
+    output.extend_from_slice(&16_u16.to_le_bytes());
+    output.extend_from_slice(b"data");
+    output.extend_from_slice(&data_bytes.to_le_bytes());
+    for sample in samples {
+        let value = (f64::from(*sample).clamp(-1.0, 1.0) * 32_767.0).round() as i16;
+        output.extend_from_slice(&value.to_le_bytes());
+    }
+    fs::write(path, output).map_err(|error| {
+        EncodeError::FrameSource(format!("cannot write Web Audio render: {error}"))
+    })
 }
 
 #[allow(
