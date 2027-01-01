@@ -2569,9 +2569,22 @@ impl ScriptedWebDocument {
         self.diagnostics.borrow().clone()
     }
 
-    /// Returns connected audio/video markup after initialization scripts have run.
-    pub(crate) fn runtime_audio_markup(&self) -> String {
-        self.web.borrow().runtime_audio_markup()
+    pub(crate) fn runtime_audio_nodes(&self) -> Vec<(i64, String)> {
+        self.web.borrow().runtime_audio_nodes()
+    }
+
+    /// Samples script-visible audio/DOM state at one explicit timeline time without painting.
+    pub(crate) fn sample_audio_state_at_time(
+        &mut self,
+        time_seconds: f64,
+    ) -> Result<Vec<(i64, String)>, WebRenderError> {
+        self.web
+            .borrow_mut()
+            .prepare_audio_probe_time(time_seconds)?;
+        self.execute(&format!(
+            "if (typeof globalThis.__rw_set_time === 'function') globalThis.__rw_set_time({time_seconds:.9})"
+        ))?;
+        Ok(self.web.borrow().runtime_audio_nodes())
     }
 
     /// Executes script immediately in the document context.

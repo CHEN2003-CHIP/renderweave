@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 68%** as of
+The management estimate toward the full stated objective is **about 69%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (39%), and production operations (51%). The large remaining
+general browser breadth (40%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -39,8 +39,8 @@ the same GSAP/DOM motion, Canvas 2D chart and text, local webfont, CSS PNG/SVG
 backgrounds, responsive `<picture>`/`srcset`, local H.264 video and delayed 440 Hz WAV
 mixed to stereo AAC. Three alternating fresh-process pairs at CRF 18, one worker and CPU
 rendering completed 6/6 with valid full video+audio decode. RenderWeave's median wall
-time was **769 ms** versus HyperFrames 0.10.81 at **8,048 ms**: **10.47x faster** and
-**90.44% lower wall time**. Every output was deterministic per arm; median size was
+time was **917 ms** versus HyperFrames 0.10.81 at **7,689 ms**: **8.39x faster** and
+**88.07% lower wall time**. Every output was deterministic per arm; median size was
 **185,422 B** versus **225,156 B**, **17.65% fewer bytes**. Both preserved the requested
 440 Hz tone and silent edges; RenderWeave purity was 0.99999874 and active RMS
 0.01082155.
@@ -54,6 +54,10 @@ layout for that wrapper and arbitrary media queries remain open. The benchmark i
 no model and makes no new token claim. See the
 [raw report](results/web-media-rich-benchmark.json) and
 [analysis](results/web-media-rich-benchmark.md).
+
+The refreshed number includes the frame-sampled dynamic-audio preflight described
+below. RenderWeave rose 769 to 917 ms (+148 ms / 19.2%) on this audible page. This is a
+measured correctness tradeoff, not omitted overhead.
 
 ## WebGL performance and conformance
 
@@ -255,8 +259,20 @@ output. The
 probe found and fixed an FFmpeg 9.1 case where
 all-delayed tracks truncated through amix; a stereo silence anchor now defines the
 timeline before the final exact-duration trim. See
-[runtime audio](results/runtime-audio-mix.md). Changes made later by timeline callbacks,
-automation and Web Audio graphs remain open.
+[runtime audio](results/runtime-audio-mix.md). Frame-sampled timeline changes are added
+next; continuous sub-frame automation and Web Audio graphs remain open.
+
+Frame-sampled runtime audio automation now enters that mixer. A probe document advances
+the explicit media clock without painting or decoding video RGBA, reads connected nodes
+after each __rw_set_time call, and compiles unchanged runs into continuous segments.
+A release 160x90, 23-frame page started with zero audio nodes and measured all 19/19
+checks across hook-created nodes, gain 0.5 to 1.0, mute/resume at the continuing source
+position, runtime seek to 0.4s, source replacement reset, second loop passes and removal.
+Single- and two-worker output SHA-256 matched. The dynamic cached fixture returned in
+4ms warm versus 209ms cold, and changing only one WAV invalidated the alias and changed
+the output from 34,142 to 34,201 bytes. See
+[audio timeline automation](results/audio-timeline-automation.md). Sub-frame curves,
+full media-event/playback parity and Web Audio node graphs remain open.
 
 Static local `<video src>` markup now supplies deterministic offline video layers with
 poster, delay, source offset, visible duration, playback rate and loop controls. Release
@@ -348,8 +364,8 @@ paths together; its complete result is recorded in the
    corpus and repeated quality scores at larger resolutions.
 4. Extend the completed single-page media-rich comparison to multi-file HyperFrames
    projects with network media, dynamic
-   source-child collections, timeline-time audio source/gain changes, live Web Audio or
-   richer automation,
+   source-child collections, continuous sub-frame audio curves, full media-event parity
+   and live Web Audio graphs,
    shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
 5. Production operations: crash-safe encoder resume, observability, adapter fallback

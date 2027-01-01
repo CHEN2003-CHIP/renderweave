@@ -16,8 +16,8 @@ and environment details.
 | Metric | RenderWeave | HyperFrames 0.10.81 | Result |
 |---|---:|---:|---|
 | Successful complete renders | 3 / 3 | 3 / 3 | no failed or rejected run |
-| External process wall, median | **769 ms** | **8,048 ms** | **10.47x faster**, **90.44% less time** |
-| Wall-time range | 740–1,080 ms | 7,734–13,571 ms | slower outliers retained on both arms |
+| External process wall, median | **917 ms** | **7,689 ms** | **8.39x faster**, **88.07% less time** |
+| Wall-time range | 910–923 ms | 7,682–12,660 ms | slower Chrome outlier retained |
 | Output size, every run | **185,422 B** | **225,156 B** | **17.65% fewer bytes** |
 | Video / audio | H.264 / stereo AAC 48 kHz | H.264 / stereo AAC 48 kHz | 36 frames, 1.5 s, full decode |
 | Output bytes, SHA-256 | identical in 3 / 3 | identical in 3 / 3 | deterministic per arm |
@@ -30,6 +30,13 @@ the gain is the page runtime, browser replacement, frame pipeline and orchestrat
 does not include a native Rust video codec. HyperFrames includes Node, pinned Chrome
 headless shell, capture, audio and FFmpeg work. All outputs were new files; RenderWeave
 had no frame or artifact cache directory.
+
+This refresh includes the later frame-sampled runtime-audio preflight. RenderWeave's
+median rose from the earlier 769 ms snapshot to 917 ms: **+148 ms / 19.2%** on this
+page with an audible track, while it still delivered in under one second. The preflight
+records timeline-time audio mutations without decoding video frames twice; pages with
+no audio nodes or audio-capable scripts skip it. The slowdown is reported as the cost
+of deterministic dynamic-audio correctness rather than hidden as an unchanged number.
 
 ## Visual agreement
 

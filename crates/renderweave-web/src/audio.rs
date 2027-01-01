@@ -1,6 +1,7 @@
 //! Declarative offline audio timeline mixing for scripted Web video.
 
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
     fs,
     path::{Path, PathBuf},
@@ -23,6 +24,26 @@ struct AudioTrack {
     looped: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct AudioElementState {
+    path: Option<PathBuf>,
+    start_ms: u64,
+    offset_ms: u64,
+    duration_ms: Option<u64>,
+    volume: f32,
+    looped: bool,
+    muted: bool,
+    source_revision: u64,
+    seek_revision: u64,
+}
+
+struct AudioRun {
+    state: AudioElementState,
+    start_frame: usize,
+    epoch_ms: u64,
+    base_offset_ms: u64,
+}
+
 pub(crate) struct PreparedAudio {
     pub(crate) options: EncodeOptions,
     temporary: Option<PathBuf>,
@@ -40,11 +61,11 @@ impl Drop for PreparedAudio {
 impl PreparedAudio {
     pub(crate) fn new(
         request: WebVideoRequest<'_>,
-        runtime_markup: &str,
+        runtime_frames: &[Vec<(i64, String)>],
         encode: &EncodeOptions,
         destination: &Path,
     ) -> Result<Self, EncodeError> {
-        let html_tracks = parse_audio_tracks(runtime_markup, request.base_dir)?;
+        let html_tracks = compile_runtime_audio(runtime_frames, request.fps, request.base_dir)?;
         if html_tracks.is_empty() {
             return Ok(Self {
                 options: encode.clone(),
@@ -83,54 +104,217 @@ impl PreparedAudio {
     }
 }
 
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
+fn frame_boundary_ms(frame_index: usize, fps: u32) -> u64 {
+    let numerator = (frame_index as u128) * 1000 + u128::from(fps) / 2;
+    u64::try_from(numerator / u128::from(fps)).unwrap_or(u64::MAX)
+}
+
+fn compile_runtime_audio(
+    frames: &[Vec<(i64, String)>],
+    fps: u32,
+    base_dir: Option<&Path>,
+) -> Result<Vec<AudioTrack>, EncodeError> {
+    if frames.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut frame_states = Vec::with_capacity(frames.len());
+    let mut handles = BTreeSet::new();
+    for frame in frames {
+        let mut states = BTreeMap::new();
+        for (handle, markup) in frame {
+            if let Some(state) = parse_audio_element_state(markup, base_dir)? {
+                handles.insert(*handle);
+                states.insert(*handle, state);
+            }
+        }
+        frame_states.push(states);
+    }
+
+    let mut tracks = Vec::new();
+    for handle in handles {
+        let mut run: Option<AudioRun> = None;
+        let mut previous: Option<(AudioElementState, u64, u64)> = None;
+        for index in 0..=frame_states.len() {
+            let current = frame_states
+                .get(index)
+                .and_then(|states| states.get(&handle).cloned());
+            if index == frame_states.len() {
+                if let Some(finished) = run.take() {
+                    append_audio_run(finished, index, frame_states.len(), fps, &mut tracks);
+                }
+                break;
+            }
+            let Some(state) = current else {
+                if let Some(finished) = run.take() {
+                    append_audio_run(finished, index, frame_states.len(), fps, &mut tracks);
+                }
+                previous = None;
+                continue;
+            };
+            let boundary_ms = frame_boundary_ms(index, fps);
+            let reset = previous.as_ref().is_none_or(|(old, _, _)| {
+                old.path != state.path
+                    || old.start_ms != state.start_ms
+                    || old.offset_ms != state.offset_ms
+                    || old.source_revision != state.source_revision
+                    || old.seek_revision != state.seek_revision
+            });
+            let (epoch_ms, base_offset_ms) = if reset {
+                (boundary_ms, state.offset_ms)
+            } else {
+                let (_, epoch_ms, base_offset_ms) = previous.as_ref().expect("checked not reset");
+                (*epoch_ms, *base_offset_ms)
+            };
+            if run.as_ref().is_none_or(|active| active.state != state) {
+                if let Some(finished) = run.take() {
+                    append_audio_run(finished, index, frame_states.len(), fps, &mut tracks);
+                }
+                run = Some(AudioRun {
+                    state: state.clone(),
+                    start_frame: index,
+                    epoch_ms,
+                    base_offset_ms,
+                });
+            }
+            previous = Some((state, epoch_ms, base_offset_ms));
+        }
+    }
+    Ok(tracks)
+}
+
 #[allow(clippy::cast_precision_loss)]
+fn append_audio_run(
+    run: AudioRun,
+    end_frame: usize,
+    total_frames: usize,
+    fps: u32,
+    tracks: &mut Vec<AudioTrack>,
+) {
+    let state = run.state;
+    let Some(path) = state.path else {
+        return;
+    };
+    if state.muted
+        || state.volume == 0.0
+        || state.duration_ms == Some(0)
+        || end_frame <= run.start_frame
+    {
+        return;
+    }
+    let video_end_ms = frame_boundary_ms(total_frames, fps);
+    let run_start_ms = frame_boundary_ms(run.start_frame, fps);
+    let run_end_ms = frame_boundary_ms(end_frame, fps).min(video_end_ms);
+    let visible_start_ms = run_start_ms.max(state.start_ms);
+    let visible_end_ms = state
+        .duration_ms
+        .map_or(run_end_ms, |duration| {
+            run_end_ms.min(state.start_ms.saturating_add(duration))
+        })
+        .min(video_end_ms);
+    if visible_end_ms <= visible_start_ms {
+        return;
+    }
+    let playback_origin_ms = run.epoch_ms.max(state.start_ms);
+    let elapsed_ms = visible_start_ms.saturating_sub(playback_origin_ms);
+    tracks.push(AudioTrack {
+        path,
+        start_ms: visible_start_ms,
+        offset_ms: run.base_offset_ms.saturating_add(elapsed_ms),
+        duration_ms: Some(visible_end_ms - visible_start_ms),
+        volume: state.volume,
+        looped: state.looped,
+    });
+}
+
+#[allow(clippy::cast_precision_loss)]
+#[cfg(test)]
 fn parse_audio_tracks(
     source: &str,
     base_dir: Option<&Path>,
 ) -> Result<Vec<AudioTrack>, EncodeError> {
+    Ok(parse_audio_element_states(source, base_dir)?
+        .into_iter()
+        .filter_map(|state| {
+            if state.muted || state.volume == 0.0 || state.duration_ms == Some(0) {
+                return None;
+            }
+            Some(AudioTrack {
+                path: state.path?,
+                start_ms: state.start_ms,
+                offset_ms: state.offset_ms,
+                duration_ms: state.duration_ms,
+                volume: state.volume,
+                looped: state.looped,
+            })
+        })
+        .collect())
+}
+
+fn parse_audio_element_state(
+    markup: &str,
+    base_dir: Option<&Path>,
+) -> Result<Option<AudioElementState>, EncodeError> {
+    Ok(parse_audio_element_states(markup, base_dir)?
+        .into_iter()
+        .next())
+}
+
+fn parse_audio_element_states(
+    source: &str,
+    base_dir: Option<&Path>,
+) -> Result<Vec<AudioElementState>, EncodeError> {
     let document = Html::parse_document(source);
     let selector = Selector::parse("audio, video").map_err(|error| {
         EncodeError::FrameSource(format!("cannot parse audio selector: {error:?}"))
     })?;
-    let mut tracks = Vec::new();
+    let mut states = Vec::new();
     for element in document.select(&selector) {
         let attributes = element.value();
-        if attributes.attr("muted").is_some() {
-            continue;
-        }
-        let Some(source) = audio_source_candidates(element).into_iter().next() else {
-            continue;
-        };
-        let source = source.as_str();
-        let lower = source.to_ascii_lowercase();
-        if lower.starts_with("http:")
-            || lower.starts_with("https:")
-            || lower.starts_with("//")
-            || lower.starts_with("blob:")
-            || lower.starts_with("data:")
-        {
-            return Err(EncodeError::FrameSource(format!(
-                "HTML audio source must be a local file: {source}"
-            )));
-        }
-        let path = Path::new(source);
-        let path = if path.is_absolute() {
-            path.to_owned()
-        } else {
-            base_dir.unwrap_or_else(|| Path::new(".")).join(path)
+        let source = audio_source_candidates(element).into_iter().next();
+        let muted = attributes.attr("muted").is_some();
+        let path = match source.as_deref() {
+            Some(source) => {
+                let lower = source.to_ascii_lowercase();
+                if lower.starts_with("http:")
+                    || lower.starts_with("https:")
+                    || lower.starts_with("//")
+                    || lower.starts_with("blob:")
+                    || lower.starts_with("data:")
+                {
+                    if !muted {
+                        return Err(EncodeError::FrameSource(format!(
+                            "HTML audio source must be a local file: {source}"
+                        )));
+                    }
+                    None
+                } else {
+                    let path = Path::new(source);
+                    Some(if path.is_absolute() {
+                        path.to_owned()
+                    } else {
+                        base_dir.unwrap_or_else(|| Path::new(".")).join(path)
+                    })
+                }
+            }
+            None => None,
         };
         let start_ms = attribute_time_ms(attributes, "start")?.unwrap_or(0);
         let offset_ms = attribute_time_ms(attributes, "offset")?.unwrap_or(0);
         let duration_ms = attribute_time_ms(attributes, "duration")?;
-        if duration_ms == Some(0) {
-            continue;
-        }
         let volume = attributes
             .attr("data-volume")
             .map(str::parse::<f32>)
             .transpose()
             .map_err(|_| {
-                EncodeError::FrameSource(format!("invalid data-volume on audio {source}"))
+                EncodeError::FrameSource(format!(
+                    "invalid data-volume on audio {}",
+                    source.as_deref().unwrap_or("<none>")
+                ))
             })?
             .unwrap_or(1.0);
         if !volume.is_finite() || !(0.0..=4.0).contains(&volume) {
@@ -138,19 +322,30 @@ fn parse_audio_tracks(
                 "audio data-volume must be finite and within 0..=4: {volume}"
             )));
         }
-        if volume == 0.0 {
-            continue;
-        }
-        tracks.push(AudioTrack {
+        let revision = |name: &str| -> Result<u64, EncodeError> {
+            attributes
+                .attr(name)
+                .map(|value| {
+                    value.parse::<u64>().map_err(|_| {
+                        EncodeError::FrameSource(format!("invalid {name} value: {value}"))
+                    })
+                })
+                .transpose()
+                .map(Option::unwrap_or_default)
+        };
+        states.push(AudioElementState {
             path,
             start_ms,
             offset_ms,
             duration_ms,
             volume,
             looped: attributes.attr("loop").is_some(),
+            muted,
+            source_revision: revision("data-rw-source-revision")?,
+            seek_revision: revision("data-rw-seek-revision")?,
         });
     }
-    Ok(tracks)
+    Ok(states)
 }
 
 fn audio_source_candidates(element: scraper::ElementRef<'_>) -> Vec<String> {
@@ -315,8 +510,16 @@ fn render_mixed_wav(
 
 #[cfg(test)]
 mod tests {
-    use super::{AudioTrack, parse_audio_tracks};
+    use super::{AudioTrack, compile_runtime_audio, parse_audio_tracks};
     use std::path::Path;
+
+    fn compile(markup: &[&str]) -> Vec<AudioTrack> {
+        let frames = markup
+            .iter()
+            .map(|state| vec![(7, (*state).to_owned())])
+            .collect::<Vec<_>>();
+        compile_runtime_audio(&frames, 10, Some(Path::new("assets"))).unwrap()
+    }
 
     #[test]
     fn parses_declarative_audio_timeline_attributes() {
@@ -358,6 +561,100 @@ mod tests {
         );
         assert!(
             parse_audio_tracks("<audio src=\"a.wav\" data-start=\"-1\"></audio>", None).is_err()
+        );
+    }
+
+    #[test]
+    fn compiles_gain_mute_and_resume_as_piecewise_audio() {
+        let frames = [
+            r#"<audio src="a.wav" data-volume="0.5" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="a.wav" data-volume="0.5" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="a.wav" data-volume="1" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="a.wav" data-volume="1" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="a.wav" data-volume="1" muted data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="a.wav" data-volume="1" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="a.wav" data-volume="1" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="a.wav" data-volume="1" data-rw-source-revision="1"></audio>"#,
+        ];
+        assert_eq!(
+            compile(&frames),
+            vec![
+                AudioTrack {
+                    path: Path::new("assets/a.wav").to_owned(),
+                    start_ms: 0,
+                    offset_ms: 0,
+                    duration_ms: Some(200),
+                    volume: 0.5,
+                    looped: false,
+                },
+                AudioTrack {
+                    path: Path::new("assets/a.wav").to_owned(),
+                    start_ms: 200,
+                    offset_ms: 200,
+                    duration_ms: Some(200),
+                    volume: 1.0,
+                    looped: false,
+                },
+                AudioTrack {
+                    path: Path::new("assets/a.wav").to_owned(),
+                    start_ms: 500,
+                    offset_ms: 500,
+                    duration_ms: Some(300),
+                    volume: 1.0,
+                    looped: false,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn compiles_source_replacements_and_runtime_seeks_from_their_epoch() {
+        let frames = [
+            r#"<audio src="a.wav" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="a.wav" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="b.wav" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="b.wav" data-rw-source-revision="1"></audio>"#,
+            r#"<audio src="b.wav" data-offset="0.1" data-rw-source-revision="1" data-rw-seek-revision="1"></audio>"#,
+            r#"<audio src="b.wav" data-offset="0.1" data-rw-source-revision="1" data-rw-seek-revision="1"></audio>"#,
+            r#"<audio src="b.wav" data-rw-source-revision="2"></audio>"#,
+            r#"<audio src="b.wav" data-rw-source-revision="2"></audio>"#,
+        ];
+        assert_eq!(
+            compile(&frames),
+            vec![
+                AudioTrack {
+                    path: Path::new("assets/a.wav").to_owned(),
+                    start_ms: 0,
+                    offset_ms: 0,
+                    duration_ms: Some(200),
+                    volume: 1.0,
+                    looped: false,
+                },
+                AudioTrack {
+                    path: Path::new("assets/b.wav").to_owned(),
+                    start_ms: 200,
+                    offset_ms: 0,
+                    duration_ms: Some(200),
+                    volume: 1.0,
+                    looped: false,
+                },
+                AudioTrack {
+                    path: Path::new("assets/b.wav").to_owned(),
+                    start_ms: 400,
+                    offset_ms: 100,
+                    duration_ms: Some(200),
+                    volume: 1.0,
+                    looped: false,
+                },
+                AudioTrack {
+                    path: Path::new("assets/b.wav").to_owned(),
+                    start_ms: 600,
+                    offset_ms: 0,
+                    duration_ms: Some(200),
+                    volume: 1.0,
+                    looped: false,
+                },
+            ]
         );
     }
 }

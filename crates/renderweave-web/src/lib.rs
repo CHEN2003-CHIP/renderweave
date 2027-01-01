@@ -496,6 +496,18 @@ impl WebDocument {
         Ok(())
     }
 
+    pub(crate) fn prepare_audio_probe_time(
+        &mut self,
+        time_seconds: f64,
+    ) -> Result<(), WebRenderError> {
+        validate_time(time_seconds)?;
+        for video in &mut self.videos {
+            video.set_audio_probe_time(time_seconds);
+        }
+        self.animation_time = time_seconds;
+        Ok(())
+    }
+
     pub(crate) fn video_timeline_state(&self, handle: i64) -> Option<(f64, f64, bool)> {
         self.videos
             .iter()
@@ -585,27 +597,31 @@ impl WebDocument {
         videos
     }
 
-    /// Serializes connected audio/video elements after document initialization so the
-    /// offline mixer observes script-created nodes and property-to-attribute mutations.
-    pub(crate) fn runtime_audio_markup(&self) -> String {
-        fn visit(document: &blitz_dom::BaseDocument, node_id: NodeId, markup: &mut String) {
+    /// Serializes connected audio/video elements with stable handles for timeline sampling.
+    pub(crate) fn runtime_audio_nodes(&self) -> Vec<(i64, String)> {
+        fn visit(
+            document: &blitz_dom::BaseDocument,
+            node_id: NodeId,
+            nodes: &mut Vec<(i64, String)>,
+        ) {
             let Some(node) = document.get_node(node_id) else {
                 return;
             };
             if node
                 .element_data()
                 .is_some_and(|element| matches!(&*element.name.local, "audio" | "video"))
+                && let Ok(handle) = i64::try_from(node_id.as_u64())
             {
-                markup.push_str(&node.outer_html());
+                nodes.push((handle, node.outer_html()));
             }
             for child in &node.children {
-                visit(document, *child, markup);
+                visit(document, *child, nodes);
             }
         }
 
-        let mut markup = String::new();
-        visit(&self.document, self.document.root_node().id, &mut markup);
-        markup
+        let mut nodes = Vec::new();
+        visit(&self.document, self.document.root_node().id, &mut nodes);
+        nodes
     }
 
     pub(crate) fn detach_image_widget(&mut self, handle: i64) {

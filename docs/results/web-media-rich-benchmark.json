@@ -1,6 +1,6 @@
 {
   "schema": "renderweave.web-media-rich-benchmark.v1",
-  "generated_at": "2027-01-01T01:23:21.150Z",
+  "generated_at": "2027-01-01T02:29:17.829Z",
   "scope": "End-to-end software-rendered MP4 with DOM/GSAP, Canvas 2D, local webfont, CSS PNG and SVG backgrounds, responsive picture sources, local H.264 video and local WAV audio.",
   "token_claim": null,
   "token_note": "This render benchmark invokes no language model and makes no new token claim. Existing measured model workflow results remain separate.",
@@ -142,10 +142,10 @@
       "attempted": 3,
       "completed": 3,
       "success_rate": 1,
-      "median_wall_ms": 769,
-      "minimum_wall_ms": 740,
-      "maximum_wall_ms": 1080,
-      "median_renderer_elapsed_ms": 657,
+      "median_wall_ms": 917,
+      "minimum_wall_ms": 910,
+      "maximum_wall_ms": 923,
+      "median_renderer_elapsed_ms": 805,
       "median_bytes": 185422,
       "median_audio_active_rms": 0.01082154738544363,
       "median_audio_440hz_purity": 0.999998739841396
@@ -154,9 +154,9 @@
       "attempted": 3,
       "completed": 3,
       "success_rate": 1,
-      "median_wall_ms": 8048,
-      "minimum_wall_ms": 7734,
-      "maximum_wall_ms": 13571,
+      "median_wall_ms": 7689,
+      "minimum_wall_ms": 7682,
+      "maximum_wall_ms": 12660,
       "median_renderer_elapsed_ms": null,
       "median_bytes": 225156,
       "median_audio_active_rms": 0.010823656755257928,
@@ -164,8 +164,8 @@
     }
   },
   "comparison": {
-    "wall_time_speedup": 10.4655,
-    "wall_time_reduction_percent": 90.44,
+    "wall_time_speedup": 8.385,
+    "wall_time_reduction_percent": 88.07,
     "output_size_reduction_percent": 17.65,
     "ssim": 0.962336,
     "score_basis": "HyperFrames 0.10.81 decoded RGB is the reference; RenderWeave is the candidate",
@@ -221,7 +221,7 @@
       "repetition": 1,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 1080,
+      "wall_ms": 923,
       "success": true,
       "stdout_log": "target/bench/media-rich-web/renderweave/run-01/stdout.log",
       "stderr_log": "target/bench/media-rich-web/renderweave/run-01/stderr.log",
@@ -250,7 +250,7 @@
         "tone_440hz_amplitude": 0.015303959792916579,
         "tone_440hz_purity": 0.999998739841396
       },
-      "renderer_elapsed_ms": 957,
+      "renderer_elapsed_ms": 807,
       "renderer_reported_bytes": 185422
     },
     {
@@ -258,7 +258,7 @@
       "repetition": 1,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 13571,
+      "wall_ms": 12660,
       "success": true,
       "stdout_log": "target/bench/media-rich-web/hyperframes/run-01/stdout.log",
       "stderr_log": "target/bench/media-rich-web/hyperframes/run-01/stderr.log",
@@ -293,7 +293,7 @@
       "repetition": 2,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 7734,
+      "wall_ms": 7682,
       "success": true,
       "stdout_log": "target/bench/media-rich-web/hyperframes/run-02/stdout.log",
       "stderr_log": "target/bench/media-rich-web/hyperframes/run-02/stderr.log",
@@ -328,7 +328,7 @@
       "repetition": 2,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 740,
+      "wall_ms": 910,
       "success": true,
       "stdout_log": "target/bench/media-rich-web/renderweave/run-02/stdout.log",
       "stderr_log": "target/bench/media-rich-web/renderweave/run-02/stderr.log",
@@ -357,7 +357,7 @@
         "tone_440hz_amplitude": 0.015303959792916579,
         "tone_440hz_purity": 0.999998739841396
       },
-      "renderer_elapsed_ms": 642,
+      "renderer_elapsed_ms": 801,
       "renderer_reported_bytes": 185422
     },
     {
@@ -365,7 +365,7 @@
       "repetition": 3,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 769,
+      "wall_ms": 917,
       "success": true,
       "stdout_log": "target/bench/media-rich-web/renderweave/run-03/stdout.log",
       "stderr_log": "target/bench/media-rich-web/renderweave/run-03/stderr.log",
@@ -394,7 +394,7 @@
         "tone_440hz_amplitude": 0.015303959792916579,
         "tone_440hz_purity": 0.999998739841396
       },
-      "renderer_elapsed_ms": 657,
+      "renderer_elapsed_ms": 805,
       "renderer_reported_bytes": 185422
     },
     {
@@ -402,7 +402,7 @@
       "repetition": 3,
       "exit_code": 0,
       "signal": null,
-      "wall_ms": 8048,
+      "wall_ms": 7689,
       "success": true,
       "stdout_log": "target/bench/media-rich-web/hyperframes/run-03/stdout.log",
       "stderr_log": "target/bench/media-rich-web/hyperframes/run-03/stderr.log",

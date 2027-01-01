@@ -2343,10 +2343,14 @@ class __RWHTMLAudioElement extends __RWElement {
     constructor(handle) {
         super(handle);
         this.__paused = true;
+        this.__sourceRevision = 0;
+        this.__seekRevision = 0;
     }
     get src() { return this.getAttribute('src') || ''; }
     set src(value) {
+        this.__sourceRevision += 1;
         this.removeAttribute('data-offset');
+        this.setAttribute('data-rw-source-revision', String(this.__sourceRevision));
         this.setAttribute('src', String(value));
     }
     get volume() {
@@ -2369,6 +2373,8 @@ class __RWHTMLAudioElement extends __RWElement {
     set currentTime(value) {
         value = Number(value);
         if (!Number.isFinite(value) || value < 0) throw new TypeError('audio currentTime must be finite and non-negative');
+        this.__seekRevision += 1;
+        this.setAttribute('data-rw-seek-revision', String(this.__seekRevision));
         this.setAttribute('data-offset', String(value));
     }
     get paused() { return this.__paused; }

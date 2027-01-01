@@ -1,0 +1,376 @@
+{
+  "generated_at": "2027-01-01T02:29:38Z",
+  "schema": "renderweave.audio-timeline-automation-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "video": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 160,
+    "height": 90,
+    "duration": "2.300000",
+    "nb_frames": "23"
+  },
+  "audio": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "48000",
+    "channels": 2,
+    "duration": "2.300000",
+    "nb_frames": "109"
+  },
+  "format": {
+    "duration": "2.300000",
+    "size": "34142"
+  },
+  "decoded_samples": 110400,
+  "decoded_duration_s": 2.3,
+  "spectral_windows": {
+    "initial_gain_half": {
+      "rms": 0.14140455424785614,
+      "amplitude_330hz": 1.8030977633934617e-05,
+      "amplitude_440hz": 0.19997384865520262,
+      "amplitude_550hz": 2.0633419768434476e-05,
+      "amplitude_660hz": 6.625807436566944e-06,
+      "amplitude_880hz": 3.675190442491414e-06,
+      "amplitude_990hz": 3.365650084528253e-06,
+      "amplitude_1320hz": 1.5309063062831039e-06
+    },
+    "gain_changed_to_one": {
+      "rms": 0.28281962871551514,
+      "amplitude_330hz": 5.669874730005762e-06,
+      "amplitude_440hz": 1.3056441677310809e-05,
+      "amplitude_550hz": 0.39996704720530774,
+      "amplitude_660hz": 3.089799045045853e-05,
+      "amplitude_880hz": 3.5907904258776937e-06,
+      "amplitude_990hz": 2.331630871996572e-06,
+      "amplitude_1320hz": 1.2922455538929884e-06
+    },
+    "muted_at_source_position_600ms": {
+      "rms": 3.041729314645636e-06,
+      "amplitude_330hz": 9.04982801761781e-08,
+      "amplitude_440hz": 1.5825268093561913e-07,
+      "amplitude_550hz": 2.9062271044664484e-07,
+      "amplitude_660hz": 2.82796789899324e-07,
+      "amplitude_880hz": 1.1486553866708016e-07,
+      "amplitude_990hz": 2.3328869533139253e-07,
+      "amplitude_1320hz": 1.5615532488073604e-07
+    },
+    "resumed_at_source_position_800ms": {
+      "rms": 0.28280460834503174,
+      "amplitude_330hz": 3.7214208213699815e-05,
+      "amplitude_440hz": 3.8264659178671837e-05,
+      "amplitude_550hz": 3.601730794624245e-05,
+      "amplitude_660hz": 0.39994583565492825,
+      "amplitude_880hz": 1.4241545842647567e-05,
+      "amplitude_990hz": 9.205776820426145e-06,
+      "amplitude_1320hz": 4.262823373044053e-06
+    },
+    "created_second_source": {
+      "rms": 0.1131456047296524,
+      "amplitude_330hz": 0.1600120101976129,
+      "amplitude_440hz": 1.3675214303936812e-05,
+      "amplitude_550hz": 2.817192384795098e-06,
+      "amplitude_660hz": 1.2334751933662505e-06,
+      "amplitude_880hz": 2.3509390342204382e-07,
+      "amplitude_990hz": 1.0820069295122756e-06,
+      "amplitude_1320hz": 1.0853581823058259e-07
+    },
+    "seek_restarted_at_400ms": {
+      "rms": 0.11316488683223724,
+      "amplitude_330hz": 6.726829456290476e-07,
+      "amplitude_440hz": 2.2319736402314548e-06,
+      "amplitude_550hz": 2.548388599045862e-06,
+      "amplitude_660hz": 3.5827960267655984e-06,
+      "amplitude_880hz": 0.1600392376936382,
+      "amplitude_990hz": 6.889038740974928e-06,
+      "amplitude_1320hz": 1.2758338545191674e-06
+    },
+    "seek_continued_to_600ms": {
+      "rms": 0.11311064660549164,
+      "amplitude_330hz": 1.8511565135395827e-06,
+      "amplitude_440hz": 3.598292294409803e-07,
+      "amplitude_550hz": 4.978254822632225e-07,
+      "amplitude_660hz": 6.951658631453451e-07,
+      "amplitude_880hz": 8.30950329717664e-06,
+      "amplitude_990hz": 0.1599625520662194,
+      "amplitude_1320hz": 8.911019662580195e-07
+    },
+    "created_loop_first_pass": {
+      "rms": 0.07070065289735794,
+      "amplitude_330hz": 6.327311745887204e-07,
+      "amplitude_440hz": 1.5419487257409862e-06,
+      "amplitude_550hz": 3.295311626452193e-06,
+      "amplitude_660hz": 0.09998578148141407,
+      "amplitude_880hz": 1.169507073754712e-06,
+      "amplitude_990hz": 2.016891556042903e-06,
+      "amplitude_1320hz": 8.767989481697108e-07
+    },
+    "loop_second_pass_at_1700ms": {
+      "rms": 0.07069696485996246,
+      "amplitude_330hz": 1.71333274986469e-06,
+      "amplitude_440hz": 2.6176264206065144e-06,
+      "amplitude_550hz": 7.2805047245057725e-06,
+      "amplitude_660hz": 0.0999805749323127,
+      "amplitude_880hz": 1.2273452602584422e-06,
+      "amplitude_990hz": 3.6054375207767127e-06,
+      "amplitude_1320hz": 4.686563072546432e-06
+    },
+    "source_swap_reset_to_swap_b": {
+      "rms": 0.07073105871677399,
+      "amplitude_330hz": 1.5817596121688146e-06,
+      "amplitude_440hz": 1.3430048495858597e-06,
+      "amplitude_550hz": 1.1148622591354096e-06,
+      "amplitude_660hz": 1.3591929248520025e-06,
+      "amplitude_880hz": 2.464038087702113e-06,
+      "amplitude_990hz": 1.4315893920406343e-06,
+      "amplitude_1320hz": 0.100028768599892
+    },
+    "new_source_loop_at_2000ms": {
+      "rms": 0.07070013135671616,
+      "amplitude_330hz": 8.437032355024998e-07,
+      "amplitude_440hz": 5.542344893675922e-07,
+      "amplitude_550hz": 9.637439129674599e-07,
+      "amplitude_660hz": 1.2286380921061708e-06,
+      "amplitude_880hz": 1.1001354588197491e-06,
+      "amplitude_990hz": 1.7062745780713058e-06,
+      "amplitude_1320hz": 0.09998503686148462
+    },
+    "after_final_removal": {
+      "rms": 1.2185787454654928e-05,
+      "amplitude_330hz": 4.363118419595591e-07,
+      "amplitude_440hz": 4.382038671429019e-07,
+      "amplitude_550hz": 9.143565209451262e-07,
+      "amplitude_660hz": 7.042448784652884e-07,
+      "amplitude_880hz": 1.8186370505954798e-06,
+      "amplitude_990hz": 5.678309645574167e-07,
+      "amplitude_1320hz": 1.0610354771112874e-06
+    }
+  },
+  "window_checks": {
+    "initial_gain_half": {
+      "passed": true,
+      "target_hz": 440,
+      "target_amplitude": 0.19997384865520262,
+      "expected_amplitude": 0.2,
+      "largest_other_frequency_amplitude": 2.0633419768434476e-05
+    },
+    "gain_changed_to_one": {
+      "passed": true,
+      "target_hz": 550,
+      "target_amplitude": 0.39996704720530774,
+      "expected_amplitude": 0.4,
+      "largest_other_frequency_amplitude": 3.089799045045853e-05
+    },
+    "muted_at_source_position_600ms": {
+      "passed": true,
+      "rms": 3.041729314645636e-06
+    },
+    "resumed_at_source_position_800ms": {
+      "passed": true,
+      "target_hz": 660,
+      "target_amplitude": 0.39994583565492825,
+      "expected_amplitude": 0.4,
+      "largest_other_frequency_amplitude": 3.8264659178671837e-05
+    },
+    "created_second_source": {
+      "passed": true,
+      "target_hz": 330,
+      "target_amplitude": 0.1600120101976129,
+      "expected_amplitude": 0.16,
+      "largest_other_frequency_amplitude": 1.3675214303936812e-05
+    },
+    "seek_restarted_at_400ms": {
+      "passed": true,
+      "target_hz": 880,
+      "target_amplitude": 0.1600392376936382,
+      "expected_amplitude": 0.16,
+      "largest_other_frequency_amplitude": 6.889038740974928e-06
+    },
+    "seek_continued_to_600ms": {
+      "passed": true,
+      "target_hz": 990,
+      "target_amplitude": 0.1599625520662194,
+      "expected_amplitude": 0.16,
+      "largest_other_frequency_amplitude": 8.30950329717664e-06
+    },
+    "created_loop_first_pass": {
+      "passed": true,
+      "target_hz": 660,
+      "target_amplitude": 0.09998578148141407,
+      "expected_amplitude": 0.1,
+      "largest_other_frequency_amplitude": 3.295311626452193e-06
+    },
+    "loop_second_pass_at_1700ms": {
+      "passed": true,
+      "target_hz": 660,
+      "target_amplitude": 0.0999805749323127,
+      "expected_amplitude": 0.1,
+      "largest_other_frequency_amplitude": 7.2805047245057725e-06
+    },
+    "source_swap_reset_to_swap_b": {
+      "passed": true,
+      "target_hz": 1320,
+      "target_amplitude": 0.100028768599892,
+      "expected_amplitude": 0.1,
+      "largest_other_frequency_amplitude": 2.464038087702113e-06
+    },
+    "new_source_loop_at_2000ms": {
+      "passed": true,
+      "target_hz": 1320,
+      "target_amplitude": 0.09998503686148462,
+      "expected_amplitude": 0.1,
+      "largest_other_frequency_amplitude": 1.7062745780713058e-06
+    },
+    "after_final_removal": {
+      "passed": true,
+      "rms": 1.2185787454654928e-05
+    }
+  },
+  "checks": {
+    "video_stream": true,
+    "audio_stream": true,
+    "sample_count": true,
+    "initial_gain_half": true,
+    "gain_changed_to_one": true,
+    "muted_at_source_position_600ms": true,
+    "resumed_at_source_position_800ms": true,
+    "created_second_source": true,
+    "seek_restarted_at_400ms": true,
+    "seek_continued_to_600ms": true,
+    "created_loop_first_pass": true,
+    "loop_second_pass_at_1700ms": true,
+    "source_swap_reset_to_swap_b": true,
+    "new_source_loop_at_2000ms": true,
+    "after_final_removal": true,
+    "multi_worker_byte_identical": true,
+    "warm_artifact_hit": true,
+    "warm_artifact_byte_identical": true,
+    "audio_content_change_invalidates_alias": true
+  },
+  "receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 34142,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 199,
+    "fps": 10,
+    "frames": 23,
+    "height": 90,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\page.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "multi_worker": {
+    "workers": 2,
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 34142,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 207,
+      "fps": 10,
+      "frames": 23,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\output-workers2.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 2
+    },
+    "sha256": "02f3d2060c4018edcf73b31be4b712b4b6fe2762663065d7d1df82284c9ab376",
+    "byte_identical_to_single_worker": true
+  },
+  "artifact_cache": {
+    "cold": {
+      "artifact_cache_hit": false,
+      "bytes": 34142,
+      "cache_hits": 0,
+      "cache_misses": 23,
+      "elapsed_ms": 209,
+      "fps": 10,
+      "frames": 23,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\output-cached.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 1
+    },
+    "warm": {
+      "artifact_cache_hit": true,
+      "bytes": 34142,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 4,
+      "fps": 10,
+      "frames": 23,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\output-cached.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 1
+    },
+    "cold_external_wall_ms_including_process_start": 301.55300000000005,
+    "warm_external_wall_ms_including_process_start": 92.50179999999997,
+    "sha256": "02f3d2060c4018edcf73b31be4b712b4b6fe2762663065d7d1df82284c9ab376",
+    "byte_identical_to_uncached": true,
+    "changed_swap_b": {
+      "receipt": {
+        "artifact_cache_hit": false,
+        "bytes": 34201,
+        "cache_hits": 0,
+        "cache_misses": 23,
+        "elapsed_ms": 219,
+        "fps": 10,
+        "frames": 23,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\audio-timeline-automation\\output-cached.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "11ddcf659e5590a3f70fe87b57369a8dd7c88af9ce06440df3ff75191a194872",
+      "rejected_warm_alias": true,
+      "output_changed": true
+    }
+  },
+  "external_wall_ms_including_process_start": 277.0893,
+  "timeline_contract": {
+    "sampling": "23 frames at 10 fps, state read immediately after each __rw_set_time call",
+    "initial_audio_nodes": 0,
+    "dynamic_create": {
+      "voice": 0.0,
+      "seek": 0.9,
+      "looped": 1.5
+    },
+    "gain_600_to_one": 0.3,
+    "mute_resume": [
+      0.6,
+      0.8
+    ],
+    "runtime_seek": {
+      "at": 1.1,
+      "source_seconds": 0.4
+    },
+    "source_swap": {
+      "at": 1.8,
+      "from": "swap-a.wav",
+      "to": "swap-b.wav"
+    },
+    "removals": {
+      "voice": 0.9,
+      "seek": 1.5,
+      "looped": 2.1
+    }
+  },
+  "boundary": "Frame-sampled __rw_set_time mutations are supported. Continuous between-frame automation, browser playback clock/events and Web Audio graphs are not claimed."
+}

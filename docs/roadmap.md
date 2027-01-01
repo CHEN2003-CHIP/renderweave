@@ -342,8 +342,18 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   on the bed's second loop pass, a 0.299952 gain ratio, silent edges and at most
   0.00000124 amplitude for muted/detached tones. One- and two-worker output bytes were
   identical. It also fixed all-delayed amix truncation with an internal stereo silence
-  anchor. Evidence is in `docs/results/runtime-audio-mix.md`; changes inside
-  __rw_set_time, Web Audio graphs, playback-control gating and remote audio remain open.
+  anchor. Evidence is in `docs/results/runtime-audio-mix.md`; frame-sampled changes
+  inside __rw_set_time are covered next, while sub-frame curves, Web Audio graphs,
+  playback-control gating and remote audio remain open.
+- Frame-sampled __rw_set_time audio automation now compiles stable DOM states into
+  continuous audio segments. A probe advances media clocks without painting or decoding
+  video RGBA twice. The release 160x90/23-frame fixture began with zero audio nodes and
+  passed **19/19** checks across hook creation, gain 0.5->1, mute/resume at continuing
+  source time, runtime seek, src replacement, loop repeats and removal. Single/two-worker
+  SHA-256 matches. Warm artifact cache returned in 4 ms versus 209 ms cold; editing one
+  WAV invalidated the alias and changed output bytes. Evidence is in
+  `docs/results/audio-timeline-automation.md`; continuous sub-frame curves, full
+  media-event parity and Web Audio graphs remain open.
 - Static local `<video src>` elements now render as offline video layers with poster,
   delayed start, source offset, duration, rate and loop controls; unmuted container audio
   enters the same mix path. A release probe decoded a red/blue H.264 source at seven
@@ -408,13 +418,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   640x360/24 fps/36-frame page through both complete pipelines: GSAP/DOM, Canvas 2D,
   local webfont, CSS PNG/SVG backgrounds, responsive picture, H.264 video and delayed
   440 Hz WAV in an AAC mix. Three alternating fresh processes completed 6/6; RenderWeave
-  median wall was 769 ms versus 8,048 ms (**10.47x**, 90.44% less), output was 17.65%
+  median wall was 917 ms versus 7,689 ms (**8.39x**, 88.07% less), output was 17.65%
   smaller, and each arm had a stable hash. Chrome-reference SSIM was 0.962336 and PSNR
   24.7445 dB, usable but below visual parity. Image/video downscaling now has cached
   Lanczos prefiltering in the Widget; the fixture explicitly sizes `<picture>`, so default
   inline picture layout remains open. No model ran and no token result is added. Evidence
-  is in `docs/results/web-media-rich-benchmark.md`; management completion is now about
-  68% after the runtime audio stage.
+  is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
+  audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
+  now about 69% after frame-sampled audio automation.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

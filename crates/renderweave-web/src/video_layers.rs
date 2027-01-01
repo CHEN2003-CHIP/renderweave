@@ -248,6 +248,10 @@ impl VideoLayer {
         Ok(Some(frame))
     }
 
+    pub(crate) fn set_audio_probe_time(&mut self, seconds: f64) {
+        self.timeline_seconds = seconds;
+    }
+
     pub(crate) fn timeline_state(&self) -> (f64, f64, bool) {
         let current = self
             .source_time_ms(self.timeline_seconds)

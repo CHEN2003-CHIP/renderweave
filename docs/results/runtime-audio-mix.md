@@ -79,13 +79,14 @@ returns a real connected-capable element. play(), pause() and paused maintain th
 script-visible flag, but playback promises are not used to gate the deterministic
 offline timeline.
 
-This stage snapshots connected nodes after initialization, before mixing. Changing a
-source, gain, mute or connection later from __rw_set_time, automating volume over
-time, full HTML media-event/clock behavior, MediaElementAudioSourceNode and Web Audio
-graphs remain open. Remote sources are still rejected. The stage adds no language-model
-call, token percentage or general performance claim.
+This stage snapshots connected nodes after initialization, before mixing. The later
+[frame-sampled automation report](audio-timeline-automation.md) covers source, gain,
+mute, seek and connection changes from __rw_set_time. Continuous sub-frame curves, full
+HTML media-event/clock behavior, MediaElementAudioSourceNode and Web Audio graphs
+remain open. Remote sources are still rejected. The stage adds no language-model call,
+token percentage or general performance claim.
 
-Raw values, exact commands, receipts and all nine checks are in
+Raw values, exact commands, receipts and all twelve checks are in
 [runtime-audio-mix.json](runtime-audio-mix.json). Reproduce with:
 
 ~~~sh

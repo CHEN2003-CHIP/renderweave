@@ -66,12 +66,13 @@ cargo run --release -q -p renderweave-cli -- render-html \
   HyperFrames 为 **6,196 ms**；该比例受启动成本影响明显，不代表通用网页性能。
 - 新的 640×360、24 fps、36 帧媒体富页面把 GSAP/DOM、Canvas、Web 字体、PNG/SVG
   背景、响应式图片、视频和 440 Hz 音频放入同一条成片流程。三轮交替新进程对照中，
-  RenderWeave 中位 **769 ms**，HyperFrames 0.10.81 为 **8,048 ms**，即 **10.47× /
-  降低 90.44% 墙钟**；两侧 3/3 完整解码，各自三轮输出哈希一致，文件小 **17.65%**。
+  RenderWeave 中位 **917 ms**，HyperFrames 0.10.81 为 **7,689 ms**，即 **8.39× /
+  降低 88.07% 墙钟**；两侧 3/3 完整解码，各自三轮输出哈希一致，文件小 **17.65%**。
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
-  详见[完整报告](docs/results/web-media-rich-benchmark.md)。新增初始化期脚本音频
-  混音与全延迟音轨修复后，管理完成度估计达到约 **68%**。
+  详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
+  继续加入帧采样时间线自动混音后，管理完成度估计达到约 **69%**。917 ms 已包含
+  动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
   该数据仅统计序列化载荷，不包含模型隐藏推理、工具包装和重试。
 - `deepseek-v4-pro` 经 Codex CLI 的五次真实单属性编辑试验全部成功：语义 patch 中位
@@ -739,10 +740,18 @@ every source from script and decoded 660Hz at 0.200008 after a runtime currentTi
 silent edges, and no audible muted or detached tone. Single- and two-worker files were
 byte-identical. Its verified warm artifact-cache hit returned in 5 ms without executing
 the page, versus 166 ms cold, again with identical bytes; changing only the WAV bytes
-invalidated that alias. The test also exposed and
-fixed an FFmpeg 9.1 all-delayed amix
-truncation with an internal stereo silence anchor. Timeline-time mutation and Web Audio
-graphs remain open; see [runtime audio](docs/results/runtime-audio-mix.md).
+invalidated that alias. The test also exposed and fixed an FFmpeg 9.1 all-delayed amix
+truncation with an internal stereo silence anchor. See
+[runtime audio](docs/results/runtime-audio-mix.md).
+Frame-sampled timeline automation now runs __rw_set_time on a probe document without
+painting or decoding a second set of video frames, snapshots connected nodes after every
+hook, and compiles stable runs into continuous audio segments. A release 2.3-second
+fixture began with zero audio nodes and passed 19/19 checks for hook-created nodes,
+gain 0.5 to 1.0, mute/resume at the continuing source position, runtime seek,
+source replacement, second loop passes and removal. Single/two-worker hashes match.
+Its warmed artifact alias returned in 4 ms versus 209 ms cold, and changing swap-b.wav
+invalidated it. Sub-frame curves, full media-event/clock parity and Web Audio graphs
+remain open; see [audio timeline automation](docs/results/audio-timeline-automation.md).
 Static local `<video src>` elements now render as deterministic offline video layers
 with `poster`, delayed start, source offset, duration, playback-rate and loop controls.
 Rust probes the container with FFprobe, decodes changed timestamps through FFmpeg into
@@ -986,7 +995,7 @@ CPU rendering and CRF 18 completed 6/6 and fully decoded both video and stereo A
 
 | Metric | RenderWeave | HyperFrames 0.10.81 | Difference |
 |---|---:|---:|---|
-| Median external wall time | **769 ms** | 8,048 ms | **10.47x faster / 90.44% less** |
+| Median external wall time | **917 ms** | 7,689 ms | **8.39x faster / 88.07% less** |
 | Output size, every run | **185,422 B** | 225,156 B | **17.65% smaller** |
 | Chrome-reference visual agreement | SSIM **0.962336**, PSNR **24.7445 dB** | reference | usable, below visual parity |
 

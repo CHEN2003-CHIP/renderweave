@@ -360,6 +360,22 @@ impl FrameCheckpoints {
         self.dependencies.contains(&identity)
     }
 
+    fn might_configure_audio(&self, source: &str) -> bool {
+        let token = AUDIO_SCRIPT_TOKEN.get_or_init(|| {
+            Regex::new(r#"(?i)(?:\bAudio(?:Element)?\b|['\"]audio['\"])"#)
+                .expect("constant audio script token regex")
+        });
+        if token.is_match(source) {
+            return true;
+        }
+        self.dependencies.iter().any(|path| {
+            path.extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| matches!(extension, "js" | "mjs" | "cjs"))
+                && fs::read_to_string(path).is_ok_and(|script| token.is_match(&script))
+        })
+    }
+
     fn counts(&self) -> (u64, u64) {
         if self.cache.is_none() {
             return (0, 0);
@@ -372,6 +388,7 @@ impl FrameCheckpoints {
 }
 
 static SCRIPT_MEDIA: OnceLock<Regex> = OnceLock::new();
+static AUDIO_SCRIPT_TOKEN: OnceLock<Regex> = OnceLock::new();
 static CSS_URL: OnceLock<Regex> = OnceLock::new();
 static CSS_IMPORT: OnceLock<Regex> = OnceLock::new();
 
@@ -705,21 +722,32 @@ pub fn encode_scripted_web(
             segments_created: 0,
         });
     }
-    // Run page initialization once before mixing. This observes connected nodes created by
-    // script and property changes on static media instead of trusting the original markup.
-    // The single-worker document is then reused for frame rendering.
-    let initial_document = if request.workers == 1 {
-        Some(open_scripted_document(request, &encode.ffmpeg)?)
+    // Initialize one probe document, then sample the same __rw_set_time hook used by
+    // rendering to compile frame-accurate gain/source/connection changes. Pages without
+    // audio nodes or audio-capable scripts keep the single-worker document for rendering.
+    let mut probe_document = open_scripted_document(request, &encode.ffmpeg)?;
+    let initial_audio_present = !probe_document.runtime_audio_nodes().is_empty();
+    let timeline_audio_possible =
+        initial_audio_present || checkpoints.might_configure_audio(request.source);
+    let mut runtime_audio_frames = Vec::new();
+    if timeline_audio_possible {
+        for index in 0..request.frames {
+            let seconds = f64::from(index) / f64::from(request.fps);
+            runtime_audio_frames.push(
+                probe_document
+                    .sample_audio_state_at_time(seconds)
+                    .map_err(|error| EncodeError::FrameSource(error.to_string()))?,
+            );
+        }
+    }
+    let initial_document = if request.workers == 1 && !timeline_audio_possible {
+        Some(probe_document)
     } else {
+        drop(probe_document);
         None
     };
-    let runtime_audio_markup = if let Some(document) = initial_document.as_ref() {
-        document.runtime_audio_markup()
-    } else {
-        open_scripted_document(request, &encode.ffmpeg)?.runtime_audio_markup()
-    };
     let prepared_audio =
-        crate::audio::PreparedAudio::new(request, &runtime_audio_markup, encode, destination)?;
+        crate::audio::PreparedAudio::new(request, &runtime_audio_frames, encode, destination)?;
     let raw_alias_cache = prepared_audio
         .dependency_paths()
         .iter()
