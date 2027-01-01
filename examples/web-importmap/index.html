@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>RenderWeave import-map Canvas example</title>
+  <style>
+    html, body { margin: 0; width: 640px; height: 360px; overflow: hidden; background: #08111f; }
+    canvas { display: block; width: 640px; height: 360px; }
+  </style>
+  <script type="importmap">
+    {"imports":{"@demo/draw":"./draw.mjs"}}
+  </script>
+</head>
+<body>
+  <canvas id="stage" width="640" height="360"></canvas>
+  <script type="module">
+    import { draw } from '@demo/draw';
+    const canvas = document.getElementById('stage');
+    globalThis.__rw_set_time = seconds => draw(canvas, seconds);
+  </script>
+</body>
+</html>

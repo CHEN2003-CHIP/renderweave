@@ -15,11 +15,18 @@
 - 同一 1080p 场景已拆成 HTML、独立 CSS、独立经典 JavaScript 和本地媒体资产目录；Rust 与 HyperFrames 的多文件成片哈希都与各自内联版本完全相同，证明目录化组织没有改变字体、背景、Canvas、视频或音频结果。
 - 同一场景的入口已改为 `type="module"` 并相对 import 独立 `chart.js`；两侧 ES 模块成片哈希再次与内联及经典脚本版本完全相同，覆盖延迟初始化与模块导出函数。
 - `v0.1.0-rc.10` 是当前公开 GitHub prerelease，包含依赖与入口模块 integrity、外部 import maps 与完整模块解析能力；Linux/Windows 首轮成功，macOS 在只重跑失败 job 的 attempt 2 成功，公开归档通过 `SHA256SUMS` 校验。
+- 发行包新增零外部依赖的 `examples/web-importmap/`：inline import map 映射 `@demo/draw` 到相对 Canvas 模块；公开 RC10 二进制已将其渲染为 24 帧 H.264 示例。
 - 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域、动态映射与 SHA-2 SRI 完整性校验；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
 - “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把 99% 解读成“任意项目直接替换”。
 - 剩余重点是兼容性覆盖、生产运维和更大范围的外部验证，而不是重写渲染主链。
 
-## 最新阶段：RC10 发布与 runner 恢复
+## 最新阶段：发行包模块快速开始示例
+
+新增 `examples/web-importmap/index.html` 与 `draw.mjs`，不使用 GSAP、网络或额外依赖；inline map 将 `@demo/draw` 映射为相对模块，模块通过 `__rw_set_time` 绘制确定性 Canvas 动画。公开下载的 RC10 Windows 二进制实际输出 24 帧、640×360 H.264，80,145 B，编码回执 196 ms，FFprobe 确认完整 24 帧。
+
+`package_release.py` 现递归打包整个示例目录。本地 Windows 打包 dry run 得到 10 个归档条目和 9 项内部 manifest；`INSTALL.md` 已加入从解压包运行模块示例的命令。RC10 公开包早于该示例加入，下一 RC 将包含。证据见 [快速开始示例报告](results/rc10-quickstart-importmap-example.md)。本阶段无模型调用，不新增 token 百分比；管理指数保持约 99%。
+
+## 上一阶段：RC10 发布与 runner 恢复
 
 `v0.1.0-rc.10` 由 [Release 工作流 53153854508](https://github.com/CHEN2003-CHIP/renderweave/actions/runs/53153854508) 的 attempt 2 成功发布。首轮 Linux/Windows 完整成功；macOS 未取得 hosted runner，在排队 15 分钟后被 GitHub `cancelled`，未执行任何测试或构建。使用标准 `rerun-failed-jobs` 仅重跑 macOS 与被阻塞的 publish job，保留 Linux/Windows 产物。macOS 随后取得 runner，通过 WebRuntime 67/67、脚本边界 10/10、release 构建与上传，最终 publish 成功。
 

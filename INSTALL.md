@@ -61,6 +61,21 @@ On Windows use `bin\rweave.exe`; on a missing FFmpeg dependency, pass
 `--ffmpeg C:\path\to\ffmpeg.exe`. The command prints a JSON receipt only after the
 complete output has been published.
 
+The package also includes a dependency-free ES-module/import-map Canvas example:
+
+```sh
+./bin/rweave render-web \
+  --input examples/web-importmap/index.html \
+  --output module-demo.mp4 \
+  --width 640 --height 360 --fps 24 --frames 24 \
+  --ffmpeg /path/to/ffmpeg
+```
+
+`index.html` maps the bare specifier `@demo/draw` to `./draw.mjs` with an inline
+import map; the module draws a deterministic animated Canvas frame through
+`globalThis.__rw_set_time`. This produces a 24-frame, video-only H.264 MP4 and is a
+direct smoke test of the packaged module runtime.
+
 The verified rendering scope is broader than this small native-HTML example. See the
 packaged README for scripted web video, Canvas 2D, WebGL, audio, caching, resumable
 rendering and measured evidence. Unsupported pages return typed errors; this binary is

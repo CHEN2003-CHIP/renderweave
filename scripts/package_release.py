@@ -122,6 +122,9 @@ def main() -> None:
         for document in DOCUMENTS:
             copy_release_file(ROOT / document, stage / document)
         copy_release_file(ROOT / "fixtures/html/poster.html", stage / "examples/poster.html")
+        example_root = ROOT / "examples/web-importmap"
+        for source in sorted(path for path in example_root.rglob("*") if path.is_file()):
+            copy_release_file(source, stage / "examples/web-importmap" / source.relative_to(example_root))
 
         manifest_files = []
         for path in sorted(item for item in stage.rglob("*") if item.is_file()):

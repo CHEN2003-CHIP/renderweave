@@ -185,6 +185,14 @@ The packaged MCP server also passed real stdio acceptance: 8 tools, atomic patch
 160x100 preview, and a 10-frame H.264 render confirmed by FFprobe. Raw receipt is in
 [RC10 MCP acceptance](results/release-v0.1.0-rc.10-mcp-acceptance.json).
 
+The next binary package adds a dependency-free `examples/web-importmap/` quickstart:
+inline map `@demo/draw -> ./draw.mjs`, explicit-time Canvas rendering, and installation
+instructions. The published RC10 Windows binary rendered it to 24 frames at 640x360,
+80,145 bytes, confirmed by FFprobe. A packaging dry run included 10 archive entries and
+nine manifest files. RC10 archives predate the example; it will ship in the next RC.
+See [quickstart example](results/rc10-quickstart-importmap-example.md). No token claim
+changes.
+
 The downloaded RC7 Windows executable was then rerun through the 640x360, 1280x720 and
 1920x1080 media-rich corpora. All gates passed and all three JSON files bind the same
 executable hash. Observed medians were **821 / 1,412 / 1,966 ms** versus HyperFrames

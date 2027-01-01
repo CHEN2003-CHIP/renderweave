@@ -881,6 +881,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   10,855 ms. Ratios remain batch-dependent. All three JSON files bind executable
   `31f33e163207dae98f4a244e9547917c03f4fe35e04b7f6841fd6c559109595a`.
   No model ran and token evidence is unchanged.
+- A zero-dependency `examples/web-importmap/` quickstart now ships in the packaging
+  tree. The published RC10 Windows executable rendered its inline `@demo/draw` module
+  to a 24-frame 640x360 H.264 MP4 (80,145 bytes, FFprobe verified). Packaging dry run
+  contained 10 archive entries and nine manifest files. RC10 archives predate this
+  addition; next RC includes it. No model ran and token evidence is unchanged.
 
 ## Next engineering gates
 
