@@ -1,0 +1,251 @@
+{
+  "schema": "renderweave.media-binary-ab.v1",
+  "generated_at": "2027-01-01T10:57:52.012731+00:00",
+  "scope": "Two release binaries, one fresh-output alternating complete 1920x1080 H.264/AAC render per observation. Timings include product process startup and delivery but exclude post-measurement full decode and hashing.",
+  "host": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "architecture": "AMD64",
+    "processor": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD"
+  },
+  "controls": {
+    "fixture": "E:\\\u684c\u9762\\ForGithub\\fixtures\\web\\media-rich-1080",
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "frames": 36,
+    "duration_seconds": 1.5,
+    "pairs": 10,
+    "workers": 1,
+    "codec": "h264/libx264",
+    "crf": 18,
+    "preset": "medium",
+    "audio": "aac stereo 48000 Hz",
+    "order": "candidate/baseline on odd pairs, baseline/candidate on even pairs; fresh output paths"
+  },
+  "binaries": {
+    "baseline": {
+      "path": "E:\\\u684c\u9762\\ForGithub\\target\\dist-final-verify\\renderweave-v0.1.0-windows-x86_64\\bin\\rweave.exe",
+      "sha256": "7c0920856b23350ae0d01ce38a67e77f7016065254a7320a0c95fda08f7ab50d"
+    },
+    "candidate": {
+      "path": "E:\\\u684c\u9762\\ForGithub\\target\\release\\rweave.exe",
+      "sha256": "c67893c8ca370426f67110563d6a705de674cb2ffc1420d3c0978b117a08afbb"
+    }
+  },
+  "summary": {
+    "baseline": {
+      "count": 10,
+      "median_wall_ms": 2163.95,
+      "median_receipt_ms": 2073.0,
+      "minimum_wall_ms": 2126.7,
+      "maximum_wall_ms": 2263.6,
+      "unique_hashes": 1,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "bytes": 582548
+    },
+    "candidate": {
+      "count": 10,
+      "median_wall_ms": 1977.7,
+      "median_receipt_ms": 1889.5,
+      "minimum_wall_ms": 1952.5,
+      "maximum_wall_ms": 2000.2,
+      "unique_hashes": 1,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "bytes": 589922
+    }
+  },
+  "paired_receipt_savings_ms": {
+    "median": 180.5,
+    "minimum": 154,
+    "maximum": 316
+  },
+  "paired_wall_savings_ms": {
+    "median": 188.69999999999993,
+    "minimum": 145.60000000000014,
+    "maximum": 311.0999999999999
+  },
+  "paired_receipt_candidate_faster": 10,
+  "paired_wall_candidate_faster": 10,
+  "runs": [
+    {
+      "arm": "candidate",
+      "name": "candidate-1",
+      "wall_ms": 1964.5,
+      "receipt_ms": 1880,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-1",
+      "wall_ms": 2161.4,
+      "receipt_ms": 2056,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-2",
+      "wall_ms": 2145.8,
+      "receipt_ms": 2061,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "candidate",
+      "name": "candidate-2",
+      "wall_ms": 2000.2,
+      "receipt_ms": 1902,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    },
+    {
+      "arm": "candidate",
+      "name": "candidate-3",
+      "wall_ms": 1977.2,
+      "receipt_ms": 1891,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-3",
+      "wall_ms": 2257.5,
+      "receipt_ms": 2175,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-4",
+      "wall_ms": 2145.7,
+      "receipt_ms": 2057,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "candidate",
+      "name": "candidate-4",
+      "wall_ms": 1991.2,
+      "receipt_ms": 1903,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    },
+    {
+      "arm": "candidate",
+      "name": "candidate-5",
+      "wall_ms": 1955.6,
+      "receipt_ms": 1874,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-5",
+      "wall_ms": 2166.5,
+      "receipt_ms": 2073,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-6",
+      "wall_ms": 2126.7,
+      "receipt_ms": 2044,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "candidate",
+      "name": "candidate-6",
+      "wall_ms": 1971.8,
+      "receipt_ms": 1884,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    },
+    {
+      "arm": "candidate",
+      "name": "candidate-7",
+      "wall_ms": 1990.5,
+      "receipt_ms": 1908,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-7",
+      "wall_ms": 2169.9,
+      "receipt_ms": 2076,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-8",
+      "wall_ms": 2262.6,
+      "receipt_ms": 2183,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "candidate",
+      "name": "candidate-8",
+      "wall_ms": 1991.9,
+      "receipt_ms": 1899,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    },
+    {
+      "arm": "candidate",
+      "name": "candidate-9",
+      "wall_ms": 1952.5,
+      "receipt_ms": 1859,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-9",
+      "wall_ms": 2263.6,
+      "receipt_ms": 2175,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "baseline",
+      "name": "baseline-10",
+      "wall_ms": 2158.7,
+      "receipt_ms": 2073,
+      "bytes": 582548,
+      "sha256": "cae9134747a41713a13f43812c0bda28437a87fe2b0822e05b10a86d34d5e542",
+      "decoded": true
+    },
+    {
+      "arm": "candidate",
+      "name": "candidate-10",
+      "wall_ms": 1978.2,
+      "receipt_ms": 1888,
+      "bytes": 589922,
+      "sha256": "475ad1c13be6b58e4b424485df8ba76d026f82217dfa2c3b449fa9a33e29099c",
+      "decoded": true
+    }
+  ]
+}

@@ -27,10 +27,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 95%** as of
+The management estimate toward the full stated objective is **about 96%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
-Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (65%), measured
-performance evidence (80%), agent-edit/token workflow evidence (80%), HyperFrames and
+Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (66%), measured
+performance evidence (81%), agent-edit/token workflow evidence (80%), HyperFrames and
 general browser breadth (50%), and production operations (56%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
@@ -65,20 +65,31 @@ versus **9,910 ms**, **6.2445x** faster / 83.99% lower wall time, 18.55% smaller
 SSIM **0.970852** and RGB PSNR **26.3789 dB**. See the
 [720p report](results/web-media-rich-720-benchmark.md).
 
-The 1920x1080 corpus completed 3/3 per arm with median **2,289 ms** versus
-**12,864 ms**, **5.6199x** faster / 82.21% lower wall time, 15.77% smaller output,
-SSIM **0.973217** and RGB PSNR **26.9335 dB**. The runner now supports fail-closed
+The refreshed 1920x1080 corpus completed 3/3 per arm with median **1,985 ms** versus
+**9,495 ms**, **4.7834x** faster / 79.09% lower wall time, 14.70% smaller output,
+SSIM **0.973271** and RGB PSNR **26.9603 dB**. The runner supports fail-closed
 completion, determinism, SSIM, PSNR, speedup and size thresholds and records executable
 hashes. This run passed all enabled requirements; a negative smoke run returned exit
 code 1. See the [1080p gate report](results/web-media-rich-1080-benchmark.md). No model
 ran, so token claims do not change.
 
+A region audit localized the dominant 1080p error to high-contrast video rather than
+font masks. Filtered bilinear media preparation raised whole-frame PSNR by 0.0268 dB
+and video-region PSNR by 0.04 dB while lowering photo-region PSNR by 0.19 dB and
+increasing output bytes by 1.27%. In a controlled ten-pair two-binary run, renderer
+receipt median fell 2,073 to 1,889.5 ms (8.85%) and external wall median fell
+2,163.95 to 1,977.7 ms (8.61%); the candidate won 10/10 receipt and wall pairs. See
+[filtered bilinear sampling](results/web-media-bilinear-sampler.md). The deterministic
+headless suite passed 62/62 and the management estimate advances to about 96%. No model
+ran, so this stage adds no token percentage.
+
 The local Windows binary package verified all seven manifest entries, encoder discovery
 through `rweave doctor`, a 10-frame H.264 render from the packaged example, and an MCP
 initialize response from the packaged server. Rebuilding produced the same ZIP SHA-256;
 the non-empty tar.gz path also reproduced its hash. The tag workflow has not run on
-GitHub yet, so cross-platform publication remains unproven and the management estimate
-stays at about 95% until that evidence exists.
+GitHub yet, so cross-platform publication remains unproven. That packaging stage did
+not advance the planning estimate; the separately verified sampler stage advances it
+to about 96%.
 
 ## WebGL performance and conformance
 
@@ -130,7 +141,7 @@ first frame compiled pipelines. Performance is always reported at the measured b
 
 ## Canvas2D and visual quality
 
-The deterministic CPU WebRuntime headless suite passes **59/59**. Coverage added around
+The deterministic CPU WebRuntime headless suite passes **62/62**. Coverage added around
 the existing Blitz/TinySkia renderer includes:
 
 - source-rectangle drawImage, Canvas/Image patterns, repeat-x/y/no-repeat spread,

@@ -19,10 +19,10 @@ headless and software rendering.
 | Metric | RenderWeave | HyperFrames 0.10.81 | Result |
 |---|---:|---:|---|
 | Complete video+audio renders | 3 / 3 | 3 / 3 | every output fully decoded |
-| External wall median | **2,289 ms** | **12,864 ms** | **5.6199x faster**, **82.21% less time** |
-| Wall range | 2,209-2,624 ms | 9,518-16,691 ms | every sample retained |
-| Renderer receipt median | **2,184 ms** | n/a | includes H.264/AAC delivery |
-| Output size, every run | **582,548 B** | **691,575 B** | **15.77% smaller** |
+| External wall median | **1,985 ms** | **9,495 ms** | **4.7834x faster**, **79.09% less time** |
+| Wall range | 1,967-1,985 ms | 9,473-10,532 ms | every sample retained |
+| Renderer receipt median | **1,865 ms** | n/a | includes H.264/AAC delivery |
+| Output size, every run | **589,922 B** | **691,575 B** | **14.70% smaller** |
 | Output SHA-256 | identical 3 / 3 | identical 3 / 3 | deterministic per arm |
 | Active 440 Hz RMS | 0.01082155 | 0.01082366 | requested tone preserved |
 | 440 Hz purity | 0.99999874 | 0.99999980 | both above the 0.9 gate |
@@ -32,32 +32,41 @@ gain therefore covers the Rust script, DOM, Canvas, media and orchestration pipe
 relative to Node, Chrome capture and HyperFrames orchestration. It is not a native Rust
 codec claim or a general website speed claim.
 
+HyperFrames varied substantially across benchmark batches: the preceding bicubic
+baseline batch measured a 12,864 ms median with a 9,518-16,691 ms range, while this
+filtered-bilinear batch measured 9,495 ms with a 9,473-10,532 ms range. Cross-batch
+wall ratios are not treated as sampler gains. A separate alternating 10-pair run of the
+old and new RenderWeave binaries measured the renderer change directly; see
+[filtered bilinear sampling](web-media-bilinear-sampler.md).
+
 ## Chrome visual agreement
 
 FFmpeg decoded all RGB channels of all 36 frames from the first successful pair.
 
 | Metric | Result |
 |---|---:|
-| SSIM | **0.973217** |
-| RGB PSNR | **26.9335 dB** |
-| Mean absolute channel difference | 3.258164 |
-| Channels above 16 levels | 5,839,649 / 223,948,800 (2.608%) |
-| Per-frame PSNR range | 26.4444-27.8669 dB |
+| SSIM | **0.973271** |
+| RGB PSNR | **26.9603 dB** |
+| Mean absolute channel difference | 3.257089 |
+| Channels above 16 levels | 5,818,471 / 223,948,800 (2.598%) |
+| Per-frame PSNR range | 26.4744-27.9032 dB |
 | Maximum channel difference | 255 |
 
-The result is useful integration evidence and still visibly below pixel parity. Windows
-Chrome's font mask and high-contrast video edges remain the dominant differences. An
-SSIM score above the gate does not establish equivalence for arbitrary pages, fonts,
-video scaling states or browser APIs.
+The result is useful integration evidence and still visibly below pixel parity. A
+region and tile audit shows that high-contrast video scaling remains dominant: its
+region measured 19.65 dB while the Canvas chart measured 35.47 dB and the photo card
+33.76 dB. Window font masks are a smaller contributor on this page. An SSIM score
+above the gate does not establish equivalence for arbitrary pages, fonts, video
+scaling states or browser APIs. Raw region evidence is in the
+[region audit](web-media-rich-1080-region-diff.json).
 
 ## Enforced release gate
 
 The benchmark now accepts numeric thresholds and exits non-zero when a requirement
 fails. A negative smoke run with a missing comparison arm and an impossible SSIM target
 returned exit code 1 and wrote `release_gate.passed: false`; the raw evidence is generated
-under `target/bench` and intentionally is not committed. The wide HyperFrames wall-time
-spread (9,518-16,691 ms) is retained and reported; this single-host result is not a
-general throughput claim.
+under `target/bench` and intentionally is not committed. HyperFrames wall-time spread is
+retained in both batches; this single-host result is not a general throughput claim.
 
 This 1080p run required and passed:
 
@@ -65,10 +74,10 @@ This 1080p run required and passed:
 |---|---:|---:|
 | Complete renders, both arms | 3 / 3 each | passed |
 | Deterministic output per arm | one SHA-256 | passed |
-| SSIM | at least 0.95 | 0.973217 |
-| RGB PSNR | at least 24 dB | 26.9335 dB |
-| Wall-time speedup | at least 2x | 5.6199x |
-| Output-size reduction | at least 10% | 15.77% |
+| SSIM | at least 0.95 | 0.973271 |
+| RGB PSNR | at least 24 dB | 26.9603 dB |
+| Wall-time speedup | at least 2x | 4.7834x |
+| Output-size reduction | at least 10% | 14.70% |
 
 These are release thresholds for this declared corpus and renderer boundary. Each new
 corpus still needs its own baseline and threshold review.
@@ -89,13 +98,14 @@ node scripts/web_media_rich_benchmark.mjs \
 ```
 
 The measured release executable SHA-256 is
-`7c0920856b23350ae0d01ce38a67e77f7016065254a7320a0c95fda08f7ab50d`.
+`c67893c8ca370426f67110563d6a705de674cb2ffc1420d3c0978b117a08afbb`.
 The report also records the FFmpeg, FFprobe metadata and pinned browser executable hash.
 
 ## Token boundary and progress
 
 No language model ran in this benchmark, so it adds no token percentage. Existing
 structured-edit trials remain the token evidence and are not generalized to this page.
-The verified 1080p corpus and enforced quality gate advance the management planning
-estimate from about **94% to about 95%**. That estimate remains a planning index rather
-than a Chrome conformance percentage.
+The original verified 1080p corpus and quality gate advanced the management planning
+estimate from about 94% to 95%; the filtered media sampler advances it to **about
+96%**. That estimate remains a planning index rather than a Chrome conformance
+percentage.

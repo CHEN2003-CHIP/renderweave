@@ -4267,10 +4267,11 @@ impl Widget for DecodedImageWidget {
             width: image_width,
             height: image_height,
         };
-        // Page images are commonly downscaled into cards and media frames. Vello's default
-        // bilinear hint aliases fine gradients at those reductions; the high-quality sampler
-        // is closer to Chrome's filtered image resampling while retaining the same CPU path.
-        let brush = ImageBrush::new(image).with_quality(ImageQuality::High);
+        // CSS `image-rendering: auto` uses filtered bilinear magnification. Downscaled
+        // media is prefiltered with Lanczos in `prepared_pixels`, so retaining the
+        // browser-default bilinear sampler here avoids the softer bicubic minima produced
+        // for close-to-native video and artwork without reintroducing aliasing.
+        let brush = ImageBrush::new(image).with_quality(ImageQuality::Medium);
         let transform =
             media_object_transform(styles, width, height, image_width, image_height, scale);
         let clip = media_clip_path(styles, width, height, scale);
@@ -4439,10 +4440,10 @@ fn add_media_corner(
 }
 
 impl DecodedImageWidget {
-    /// A GPU-style sampler has no mip pyramid here. When CSS displays a large source below its
-    /// intrinsic size, prefilter it once with a separable Lanczos filter before scene sampling.
-    /// This removes the aliasing that plain bilinear lookup produces on fine gradients and
-    /// mirrors the filtered downscaling browsers perform for media cards.
+    /// Prepare media once at its CSS display size. Downscaling uses a separable Lanczos
+    /// filter to avoid aliasing; magnification uses the triangular filter corresponding to
+    /// the browser's filtered bilinear sampling. Scene sampling then operates close to 1:1
+    /// instead of repeating a multi-tap kernel for every output pixel.
     #[allow(
         clippy::cast_precision_loss,
         clippy::cast_possible_truncation,
@@ -4462,11 +4463,10 @@ impl DecodedImageWidget {
         );
         let target_width = fitted[0].round() as u32;
         let target_height = fitted[1].round() as u32;
-        let downscaled = target_width > 0
+        let prepared_size = target_width > 0
             && target_height > 0
-            && target_width < self.width
-            && target_height < self.height;
-        if !downscaled {
+            && (target_width != self.width || target_height != self.height);
+        if !prepared_size {
             return (self.width, self.height, Arc::clone(&self.pixels));
         }
         if self.prepared.as_ref().is_some_and(|prepared| {
@@ -4484,7 +4484,12 @@ impl DecodedImageWidget {
         else {
             return (self.width, self.height, Arc::clone(&self.pixels));
         };
-        let resized = resize(&rgba, target_width, target_height, FilterType::Lanczos3);
+        let filter = if target_width < self.width || target_height < self.height {
+            FilterType::Lanczos3
+        } else {
+            FilterType::Triangle
+        };
+        let resized = resize(&rgba, target_width, target_height, filter);
         let pixels = Arc::new(resized.into_raw());
         self.prepared = Some(PreparedImage {
             width: target_width,

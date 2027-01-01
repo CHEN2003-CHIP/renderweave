@@ -743,6 +743,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   tag-only workflow runs the full workspace suite before publishing Linux, Windows and
   macOS artifacts. GitHub runner publication remains to be exercised by the first
   controlled tag, so the management estimate stays at about 95%.
+- Region-level 1080p analysis localized the dominant remaining error to high-contrast
+  video rather than fonts. Replaced media now prepares pixels at CSS display size with
+  Lanczos3 reductions and triangular enlargements, then uses filtered bilinear scene
+  sampling. SSIM rose 0.973217 to **0.973271**, PSNR 26.9335 to **26.9603 dB**, and
+  video-region PSNR 19.61 to **19.65 dB**; photo-region PSNR fell 33.95 to 33.76 dB and
+  output grew 1.27%, both retained. Ten AB/BA pairs of the old and new release binaries
+  reduced receipt median 2,073 to **1,889.5 ms** (8.85%) and wall median 2,163.95 to
+  **1,977.7 ms** (8.61%); the candidate was faster in 10/10 receipts and 10/10 walls.
+  Headless WebRuntime passed **62/62**. Raw reports and reusable region/binary audit
+  scripts are checked in; no model ran, token results do not change and the management
+  planning estimate advances to **about 96%**.
 
 ## Next engineering gates
 

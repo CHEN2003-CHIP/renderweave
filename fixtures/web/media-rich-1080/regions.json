@@ -1,0 +1,13 @@
+{
+  "schema": "renderweave.region-map.v1",
+  "regions": [
+    {"name": "brand-and-title", "x": 60, "y": 55, "width": 1140, "height": 315},
+    {"name": "subtitle", "x": 60, "y": 370, "width": 1140, "height": 85},
+    {"name": "canvas-chart", "x": 60, "y": 455, "width": 960, "height": 400},
+    {"name": "badge-and-gutter", "x": 1020, "y": 455, "width": 180, "height": 190},
+    {"name": "photo-card", "x": 1200, "y": 55, "width": 660, "height": 390},
+    {"name": "video", "x": 1200, "y": 630, "width": 660, "height": 330},
+    {"name": "footer-and-caption", "x": 60, "y": 930, "width": 1140, "height": 110},
+    {"name": "right-footer", "x": 1200, "y": 960, "width": 660, "height": 80}
+  ]
+}
