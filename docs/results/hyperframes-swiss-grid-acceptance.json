@@ -1,0 +1,258 @@
+{
+  "schema": "renderweave.hyperframes-swiss-grid-acceptance.v1",
+  "generated_at": "2027-01-01T19:04:30Z",
+  "upstream": {
+    "repository": "https://github.com/heygen-com/hyperframes",
+    "commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
+    "path": "registry/examples/swiss-grid",
+    "files_sha256": {
+      "assets/swiss-grid.svg": "710b2ff8208d15a7d30c987d041942769e4565390c458a4162860d6bad914a28",
+      "compositions/captions.html": "db68318682f477c733daa8afe53ea405c32452f18437b5274d219f97dd43e62d",
+      "compositions/graphics.html": "625b6e23b4d4fedd9f2308ebde78484205e3e0d0d46bddc25747b6dbac20219c",
+      "compositions/intro.html": "7e080b82826e0b5a7033bcecef7b82f7a25a29b5a58eee0f6adb3d16ff4914f4",
+      "index.html": "d1b8bdaabf1ffce1d835366deef2c453ce353a00ac4daf7612c358afd5dfae83",
+      "registry-item.json": "2aa36f3cf023eba521fe7bee7036efaf8d02fcc5b3456c356cf7d51f1632fd68"
+    }
+  },
+  "migration": {
+    "changes": [
+      "remote GSAP replaced by vendored gsap@3.14.2; duplicate nested loads removed",
+      "remote A-roll replaced by locally pinned MP4 with matching URL digest",
+      "__VIDEO_SRC__ and __VIDEO_DURATION__ filled with assets/a-roll.mp4 and 14.72",
+      "HyperFrames font aliases use the embedded deterministic Inter faces"
+    ],
+    "nested_changes": {
+      "compositions/intro.html": [
+        "duplicate nested GSAP removed",
+        "duration placeholder filled with 14.72"
+      ],
+      "compositions/graphics.html": [
+        "duplicate nested GSAP removed",
+        "duration placeholder filled with 14.72"
+      ],
+      "compositions/captions.html": [
+        "duplicate nested GSAP removed",
+        "duration placeholder filled with 14.72"
+      ]
+    },
+    "gsap_sha256": "c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280",
+    "video_sha256": "7a1943dcffd08baa22e117e05868097f9cb1a6a0c9e55de3a6bc681644dd7819",
+    "video_bytes": 9671596,
+    "font_faces_sha256": {
+      "Inter-400.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
+      "Inter-700.woff2": "6f56409fd3d64bb85f7d070bce20749db2d66b6d63cec586cc22d1c761be2491",
+      "Inter-900.woff2": "d5c0ed7b8b5dde97d48b97947d740bbd8ad3ba9f2c5cc6b8280f16acba2d828e",
+      "LICENSE-Inter.txt": "5dd548d31a85f756e01d63e00d7faf1e324103ed3e9102fcbbabf2cc2db6dd39"
+    },
+    "network_disabled": true
+  },
+  "renderweave": {
+    "binary_sha256": "373d87c59a714769ac7b40d761ded9923fae4e2d6768e73c8633ac42e09da044",
+    "renders": [
+      {
+        "time": 1.5,
+        "wall_seconds": 9.1071,
+        "receipt": {
+          "bytes": 101455,
+          "elapsed_ms": 8814,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\renderweave-time1.5.png",
+          "pixel_hash_fnv64": "15575419aecb2f7d",
+          "time": 1.5,
+          "width": 1920
+        },
+        "image_sha256": "5c977e254260986e242551edcc56f70906b289260ebf81a3a87baccd645df48b"
+      },
+      {
+        "time": 2.8,
+        "wall_seconds": 9.7759,
+        "receipt": {
+          "bytes": 901866,
+          "elapsed_ms": 9585,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\renderweave-time2.8.png",
+          "pixel_hash_fnv64": "873c3f1d363901cb",
+          "time": 2.8,
+          "width": 1920
+        },
+        "image_sha256": "3221185b26600b43fff575205d353f5ed47a81295b0eecc441e316ff6182a28a"
+      },
+      {
+        "time": 4.9,
+        "wall_seconds": 11.1165,
+        "receipt": {
+          "bytes": 996282,
+          "elapsed_ms": 10929,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\renderweave-time4.9.png",
+          "pixel_hash_fnv64": "ebe900de49bfda09",
+          "time": 4.9,
+          "width": 1920
+        },
+        "image_sha256": "4cbcb2aaf72eacdd9d8bdae9e3c049b1081357d1736913a1bb3a5377d4d3c298"
+      },
+      {
+        "time": 9.4,
+        "wall_seconds": 10.5518,
+        "receipt": {
+          "bytes": 897587,
+          "elapsed_ms": 10376,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\renderweave-time9.4.png",
+          "pixel_hash_fnv64": "726002b5d26de414",
+          "time": 9.4,
+          "width": 1920
+        },
+        "image_sha256": "4b3316a1fa3f5a37be2f4781022f36d4f97ac3266e13f7f8010cdc1ea298d8bb"
+      },
+      {
+        "time": 13.0,
+        "wall_seconds": 11.0688,
+        "receipt": {
+          "bytes": 865341,
+          "elapsed_ms": 10890,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\swiss-grid\\renderweave-time13.0.png",
+          "pixel_hash_fnv64": "5fed878d6356a831",
+          "time": 13.0,
+          "width": 1920
+        },
+        "image_sha256": "40eb593009f7c640ddfb9b37f29e34a9edb4ac23a26a02ffd9e971ed02e4d954"
+      }
+    ]
+  },
+  "hyperframes_reference": {
+    "version": "0.10.81",
+    "command": "render --format png-sequence --start T-0.1 --end T+0.1 --fps 10 --workers 1 --no-browser-gpu --no-wait",
+    "end_exclusive": true,
+    "frames": {
+      "1.5": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "e1357215deefd2a192299205c811819b798f289db3faaaf2d8fd30c52e85d6d2"
+      },
+      "2.8": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "c4ebc3c3f584612945e5af0520306c5ee19543eed4d61f6c0e1f17726243d67b"
+      },
+      "4.9": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "844a64cb32c719e300d06fd732f5c080b725de85fb66aa80d222167ae788ce95"
+      },
+      "9.4": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "3d2f296a0eba3a251a7ad8b1f063f5794be3a64d5537988944a72a9ab17fdd73"
+      },
+      "13.0": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "9c348de3d44600963233ec142d04173470a9a3cb5a3f2bb167d10e5b35fed4a0"
+      }
+    }
+  },
+  "comparisons": {
+    "1.5": {
+      "mean_absolute_channel_difference": 1.1771621013374485,
+      "maximum_channel_difference": 235,
+      "rgb_psnr_db": 25.30024017474963,
+      "fraction_channels_over_16_levels": 0.010013824588477367,
+      "regions": {
+        "caption": {
+          "mean_absolute_channel_difference": 1.6532171201814059,
+          "rgb_psnr_db": 27.66070389644929
+        },
+        "video": {
+          "mean_absolute_channel_difference": 0.08113357440280518,
+          "rgb_psnr_db": 45.03271422696935
+        }
+      }
+    },
+    "2.8": {
+      "mean_absolute_channel_difference": 1.1063292502572017,
+      "maximum_channel_difference": 232,
+      "rgb_psnr_db": 32.61308856440737,
+      "fraction_channels_over_16_levels": 0.004583654835390947,
+      "regions": {
+        "caption": {
+          "mean_absolute_channel_difference": 2.305890376984127,
+          "rgb_psnr_db": 25.915416044518118
+        },
+        "video": {
+          "mean_absolute_channel_difference": 2.263206223975455,
+          "rgb_psnr_db": 38.6653330563252
+        }
+      }
+    },
+    "4.9": {
+      "mean_absolute_channel_difference": 1.4290012538580248,
+      "maximum_channel_difference": 232,
+      "rgb_psnr_db": 29.613978067344032,
+      "fraction_channels_over_16_levels": 0.006303530092592592,
+      "regions": {
+        "caption": {
+          "mean_absolute_channel_difference": 2.6694975907029477,
+          "rgb_psnr_db": 25.258243862837944
+        },
+        "video": {
+          "mean_absolute_channel_difference": 2.4361653517422748,
+          "rgb_psnr_db": 37.956838748920056
+        }
+      }
+    },
+    "9.4": {
+      "mean_absolute_channel_difference": 1.0465761638374487,
+      "maximum_channel_difference": 232,
+      "rgb_psnr_db": 33.648671155965964,
+      "fraction_channels_over_16_levels": 0.003605806327160494,
+      "regions": {
+        "caption": {
+          "mean_absolute_channel_difference": 1.815263605442177,
+          "rgb_psnr_db": 28.436998476217088
+        },
+        "video": {
+          "mean_absolute_channel_difference": 0.46633190883190884,
+          "rgb_psnr_db": 30.577936445818942
+        }
+      }
+    },
+    "13.0": {
+      "mean_absolute_channel_difference": 0.9514763374485596,
+      "maximum_channel_difference": 232,
+      "rgb_psnr_db": 35.13935037049356,
+      "fraction_channels_over_16_levels": 0.0012745949074074074,
+      "regions": {
+        "caption": {
+          "mean_absolute_channel_difference": 0.7848019416099773,
+          "rgb_psnr_db": 43.00018975903203
+        },
+        "video": {
+          "mean_absolute_channel_difference": 0.4626446416831032,
+          "rgb_psnr_db": 30.578730403827635
+        }
+      }
+    }
+  },
+  "minimum_rgb_psnr_db": 25.30024017474963,
+  "acceptance_threshold_db": 24.0,
+  "outcome": "accepted",
+  "verified": [
+    "scoped getElementById rewrites and dynamically created caption nodes",
+    "root-size video motion and nested intro/graphics/caption timelines",
+    "HyperFrames Helvetica/Arial family mapping to bundled Inter 400/700/900",
+    "weight 900 statistics, weight 300 labels and weight 700 uppercase captions",
+    "text-transform, negative letter spacing, clipping and fixed A-roll composition"
+  ],
+  "open_gaps": [
+    "four official registry projects remain",
+    "weight 300 currently resolves to the bundled 400 face instead of the lighter web face",
+    "this acceptance renders exact-time PNG previews and does not mux the A-roll audio into an MP4"
+  ]
+}

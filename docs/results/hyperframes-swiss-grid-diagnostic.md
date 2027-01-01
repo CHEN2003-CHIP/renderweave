@@ -1,5 +1,8 @@
 # HyperFrames Swiss Grid 迁移诊断
 
+> 历史负向记录：字体兼容层加入后，同一项目的准确时间验收已升至 25.30–35.14 dB，
+> 见 [Swiss Grid 验收](hyperframes-swiss-grid-acceptance.md)。本文保留修复前证据。
+
 `swiss-grid` 是官方仓库中带 `__VIDEO_SRC__/__VIDEO_DURATION__` 占位符的模板，不能原样
 执行。诊断用已固定哈希的 A-roll MP4 和 14.72s 时长填入占位符，再本地化 GSAP 与三个
 scene 的重复引用。该替换仅用于发现平台能力，不计为未经修改的官方项目通过。

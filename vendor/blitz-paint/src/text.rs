@@ -333,6 +333,45 @@ pub(crate) fn draw_glyph_run(
     if font_size <= 0.0 || color.components[3] <= 0.0 {
         return;
     }
+    if std::env::var_os("RW_FONT_DIAGNOSTICS").is_some() {
+        use skrifa::MetadataProvider as _;
+        use skrifa::string::StringId;
+
+        let font = run.font();
+        let font_ref = skrifa::FontRef::from_index(font.data.as_ref(), font.index).ok();
+        let name = |id| {
+            font_ref
+                .as_ref()
+                .and_then(|font_ref| {
+                    font_ref
+                        .localized_strings(id)
+                        .english_or_first()
+                        .map(|name| name.to_string())
+                })
+                .unwrap_or_default()
+        };
+        let face_weight = font_ref
+            .as_ref()
+            .map(|font_ref| {
+                skrifa::attribute::Attributes::new(font_ref)
+                    .weight
+                    .value()
+            })
+            .unwrap_or_default();
+        eprintln!(
+            "RW_FONT run: blob={} index={} family={:?} subfamily={:?} face_weight={} requested={:?} synthesis={:?} size={} coords={} glyphs={}",
+            font.data.id(),
+            font.index,
+            name(StringId::FAMILY_NAME),
+            name(StringId::SUBFAMILY_NAME),
+            face_weight,
+            run.font_attrs(),
+            run.synthesis(),
+            font_size,
+            run.normalized_coords().len(),
+            glyph_run.positioned_glyphs().count(),
+        );
+    }
     let glyph_xform = run
         .synthesis()
         .skew()

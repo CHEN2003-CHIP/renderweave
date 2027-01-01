@@ -28,8 +28,9 @@ Linux, Windows and macOS binary artifacts.
 ## Delivery estimate
 
 The current estimate is **about 80% (credible range 77%–83%)** under the four equally
-weighted dimensions requested for this project: capability coverage 78%, output quality
-78%, measured performance/token benefit 80%, and engineering maturity 82%. The old
+weighted dimensions requested for this project: capability coverage 79%, output quality
+79%, measured performance/token benefit 80%, and engineering maturity 83% (unrounded
+average 80.25%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -69,6 +70,18 @@ frames remain uniformly brighter in the native decode path. The acceptance is fr
 preview only and does not claim final A-roll audio muxing. See the
 [kinetic-type acceptance](results/hyperframes-kinetic-type-acceptance.md). Official
 coverage is four of nine projects.
+
+The official `swiss-grid` is the fifth external project. Five exact-time frames from 1.5s
+through 13.0s measure **25.3002–35.1394 dB PSNR** after fixing remote GSAP/video
+dependencies with the same hashed-asset rule as Kinetic Type. CSSOM inspection showed that
+HyperFrames remaps Helvetica, Helvetica Neue and Arial to bundled Inter faces before
+Chromium renders. RenderWeave now embeds the same unmodified OFL Inter 400/700/900
+WOFF2 inputs for composition documents, preserves authored `@font-face` precedence,
+leaves ordinary HTML on the host browser font path, and emits an opt-in selected-face
+trace with `RW_FONT_DIAGNOSTICS=1`. The 4.9s caption-region mean channel difference fell
+from 37.42 to 2.67. Weight 300 still resolves to the 400 face and remains the main
+typographic gap. See the [swiss-grid acceptance](results/hyperframes-swiss-grid-acceptance.md).
+Official coverage is five of nine projects.
 
 ## End-to-end media-rich HyperFrames comparison
 

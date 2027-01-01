@@ -4,7 +4,7 @@
 
 当前阶段：`feat/highres-chrome-conformance`
 
-管理完成度估计：**约 80%（合理区间 77%–83%）**
+管理完成度估计：**约 80%（合理区间 77%–83%）**，四维为能力覆盖 **79%**、输出质量 **79%**、性能与 token **80%**、工程化成熟度 **83%**。
 
 这里按用户指定的四个维度等权评估：能力覆盖、输出质量、性能与 token 收益、工程化成熟度。旧报告中的“约 99%”是内部路线图贴近度，已废止；它会让读者把大量固定语料成果误当成真实 HyperFrames 项目的高替换率。现行评分及证据见[工业化记分卡](industrialization-scorecard.md)。
 
@@ -19,15 +19,19 @@
 - 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域、动态映射与 SHA-2 SRI 完整性校验；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
 - 开发分支进一步支持本地 `#` package imports 的精确映射、最长尾斜杠前缀、作用域逐级回退到全局映射，以及静态和字面量动态 import；真实 Chrome 与 Rust 的模块结果、执行顺序和 80×40 最终图像素完全一致。mapped 模块也已纳入成片依赖摘要，修改或恢复文件会相应改变/恢复缓存键。该能力尚未进入公开安装包。
 - `rweave doctor` 现输出版本化的 `renderweave.doctor.v1` 自检合同：报告二进制版本与目标平台、已编译的渲染/媒体/模块能力、FFmpeg/`libx264`/AAC 就绪度和已知不支持边界；缺依赖时仍返回可机器处理的成功 JSON。
-- 官方 HyperFrames registry 提交 `b458ab3` 的 `nyt-graph`、`decision-tree`、`product-promo` 与 `kinetic-type` 均完成本地化渲染。准确目标时间下前三项为 **24.74–52.03 dB**；kinetic-type 六个时间点为 **29.45–48.13 dB**，真实稀疏关键帧视频、七组字体和 graphics 时间线可执行。覆盖为 9 个官方项目中的 4 个。
+- 官方 HyperFrames registry 提交 `b458ab3` 的 `nyt-graph`、`decision-tree`、`product-promo`、`kinetic-type` 与 `swiss-grid` 均完成本地化渲染。准确目标时间下 Swiss Grid 五个阶段为 **25.30–35.14 dB**，覆盖 A-roll、三个嵌套 scene、动态字幕与确定性字体；HyperFrames 字体族映射和固定视频口径见验收报告。覆盖为 9 个官方项目中的 5 个。
 - “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把约 80% 解读成“任意项目直接替换”。
 - 剩余重点是兼容性覆盖、生产运维和更大范围的外部验证，而不是重写渲染主链。
 
-## 最新阶段：Swiss Grid 负向诊断与 getElementById 作用域修复
+## 最新阶段：Swiss Grid 验收与确定性字体族兼容
 
-`swiss-grid` 官方模板需替换 `__VIDEO_SRC__/__VIDEO_DURATION__` 占位符才能执行。用已固定 A-roll 填写后，首次暴露 scoped script 的 `document.getElementById("caption-container")` 未随 markup ID 重命名，导致节点为空。现在字面量 `getElementById` 使用同一 ID 映射并有单元回归。
+`swiss-grid` 官方模板固定 9.7MB A-roll、GSAP 3.14.2 并填入 14.72 秒时长后，第一次运行暴露 scoped script 的 `document.getElementById("caption-container")` 未随模板 ID 重命名；该通用问题已修复。旧字体实验只达到 19.0917 dB，但最终绘制 run 证实 Parley 已正确选中系统 Arial Bold，继续改本机字体名称不能解决差异。
 
-修复后画面完整，但准确匹配4.9s参考后仍只有 **19.0917 dB**，低于24 dB，因此不计通过。该误差主要来自 caption 字体度量/裁剪（区域平均差37.42），视频区平均差2.43，并非源帧偏移。动态节点 computed style 已确认是700字重、`Helvetica, Arial, sans-serif`、72px；显式 Arial 指标不变、本地 Arimo Regular/Bold 仅为18.70 dB，故范围缩小到 Parley/Blitz 的实际字体族回退、粗体选面与文本栅格化。HyperFrames end 开区间问题已修正并重跑三个动态项目；准确目标帧使输出质量分由76%纠正为78%，综合完成度约80%，官方通过数仍为4/9。详见[Swiss Grid 诊断](results/hyperframes-swiss-grid-diagnostic.md)。
+读取 HyperFrames 页面 CSSOM 后确认其在编译阶段把 Helvetica、Helvetica Neue 与 Arial 映射到随包提供的 Inter，并注入 `@font-face`；原始 HTML 在普通浏览器中则会落到宿主系统字体。现在 composition 文档会自动注册 HyperFrames 同源的 Inter 400/700/900 WOFF2，作者已有同族声明仍优先，普通 HTML 的系统字体规则不变。三份字体及 SIL OFL 1.1 许可随二进制嵌入，DOM 与 Canvas 共用注册路径；`RW_FONT_DIAGNOSTICS=1` 可输出最终 face、字重、合成和字形数。
+
+准确目标时间的五个阶段为 **25.3002 / 32.6131 / 29.6140 / 33.6487 / 35.1394 dB**，全部高于24 dB；4.9s 的 caption 区平均差从37.42降到2.67。最低点仍是 intro 标题阶段，原因是 300 字重暂由 400 face 承担；视频色彩路径差、完整字重的可变字体和 A-roll 音频成片仍是后续工作。本阶段没有模型调用，不新增受控性能或 token 收益；官方覆盖从4/9增至 **5/9**，四维更新为79/79/80/83%，等权平均80.25%，仍报告约 **80%（77%–83%）**。详见[Swiss Grid 验收](results/hyperframes-swiss-grid-acceptance.md)。
+
+回归为 WebRuntime 库单元54/54、headless72/72、CLI二进制单元2/2与集成15/15、真实GSAP 2/2，严格Clippy通过。Product Promo 4s与Kinetic Type 0.5s重渲染SHA-256和旧验收逐字节相同，证明外部`fonts.css`的作者字体仍优先。
 
 ## 上一阶段：HyperFrames 官方 Kinetic Type 迁移
 
@@ -273,22 +277,22 @@ WebAudio 逐帧探测只需要收集音频状态，但此前仍会执行时间�
 
 ## 预计多久完成
 
-按当前每阶段交付速度、四个官方项目通过但仍只覆盖 4/9 的实测结果滚动估算：
+按当前每阶段交付速度、五个官方项目通过但仍只覆盖 5/9 的实测结果滚动估算：
 
 | 时间 | 目标出口 |
 |---|---|
-| 未来 0–2 周 | 逐个运行其余五个官方 registry 示例，记录第一个真实缺口、固定依赖与参比帧，不先报总通过率 |
+| 未来 0–2 周 | 逐个运行其余四个官方 registry 示例，记录第一个真实缺口、固定依赖与参比帧，不先报总通过率 |
 | 未来 2–6 周 | 修复剩余示例中最常见的阻断项，把外部项目原始帧、质量和资源哈希接入 CI/发行检查 |
 | 未来 6–12 周 | 用安装包完成外部项目安装、升级、恢复和稳定窗口验证；冻结声明能力清单后形成初步可推广 1.0 |
 
-当前公开候选仍是 `v0.1.0-rc.12`，本轮修复尚未进入安装包。按上述剩余工作和风险，**初步可推广完成预计还需约 6–12 周的持续验证与修复**；四个官方项目已通过本地化视觉对照，但另外五个项目、视频音频成片和真实安装包升级/恢复仍是主要未知量。它只针对声明的受支持范围，不包含任意 Chrome 等价。
+当前公开候选仍是 `v0.1.0-rc.12`，本轮修复尚未进入安装包。按上述剩余工作和风险，**初步可推广完成预计还需约 6–12 周的持续验证与修复**；五个官方项目已通过本地化视觉对照，但另外四个项目、视频音频成片和真实安装包升级/恢复仍是主要未知量。它只针对声明的受支持范围，不包含任意 Chrome 等价。
 
 任意网页与完整 Chrome 渲染等价属于开放范围，当前证据不足以给出可信的固定完工日期。项目会继续缩短受支持范围与通用浏览器之间的差距，并用每阶段的新语料和回归结果调整上述估计。
 
 ## 下一阶段顺序
 
-1. 修复 inline SVG 的作者样式展示属性，并把字体固定、授权记录和离线复现纳入官方项目迁移。
-2. 逐个运行其余 8 个官方 registry 项目；每个项目记录第一个失败、修复、参考帧质量和最终通过/失败，不先报总通过率。
+1. 逐个运行其余 4 个官方 registry 项目；优先记录 Outfit/Nunito/Playfair 等 canonical 字体与 WebGL 项目的第一个阻断项。
+2. 每个项目记录第一个失败、修复、参考帧质量和最终通过/失败，不先报总通过率；补齐更完整字重与可变字体策略。
 3. 把官方项目验收门槛接入发行流程，重新用公开安装包验证 TLS、SVG、GSAP 和 doctor 字段。
 4. 扩充外部项目的升级、取消、恢复与字体/媒体组合，再更新四项综合完成度和稳定日期。
 5. 通过新的完整能力集合合并下一次候选发布，不因内部小提交单独增加 RC 编号。

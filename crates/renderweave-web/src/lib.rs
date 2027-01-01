@@ -21,6 +21,7 @@ mod canvas;
 mod composition;
 mod css_fonts;
 mod dom;
+mod font_compat;
 mod image_export;
 mod image_sources;
 mod video;
@@ -208,7 +209,8 @@ impl WebDocument {
         validate_options(options)?;
         let viewport = Viewport::new(options.width, options.height, 1.0, ColorScheme::Light);
         let net_provider = Arc::new(assets::LocalAssetProvider::new(base_dir));
-        let bridged_source = bridge_svg_css_properties(source);
+        let compat_source = font_compat::with_hyperframes_aliases(source, base_dir);
+        let bridged_source = bridge_svg_css_properties(&compat_source);
         let mut document = HtmlDocument::from_html(
             &bridged_source,
             DocumentConfig {
@@ -222,7 +224,7 @@ impl WebDocument {
         document.resolve(0.0);
         let renderer = VelloCpuImageRenderer::new(options.width, options.height);
         let canvas_fonts = Arc::new(canvas::CanvasFontRegistry::default());
-        css_fonts::register_canvas_fonts(source, base_dir, &canvas_fonts);
+        css_fonts::register_canvas_fonts(&compat_source, base_dir, &canvas_fonts);
         let markup_image_sources = image_sources::select_markup_sources(source, options.width);
         Ok(Self {
             document,
