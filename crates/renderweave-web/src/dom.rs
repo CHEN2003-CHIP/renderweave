@@ -2725,13 +2725,32 @@ impl ScriptedWebDocument {
 
         let external = script.src.is_some();
         let code = if let Some(source) = script.src.as_deref() {
-            let Some(path) = resolve_local_script(self.base_dir.as_deref(), source) else {
-                self.diagnostics.borrow_mut().push(format!(
-                    "{label} external source '{source}' was skipped: only local file scripts are supported"
-                ));
-                return Ok(false);
-            };
-            fs::read_to_string(&path).map_err(|source| WebRenderError::ReadFile { path, source })?
+            let lower = source.trim().to_ascii_lowercase();
+            if lower.starts_with("http://") || lower.starts_with("https://") {
+                match crate::assets::load_reference(source, None) {
+                    Ok(bytes) => String::from_utf8(bytes).map_err(|_| {
+                        WebRenderError::Resource(format!(
+                            "remote classic script is not UTF-8: {source}"
+                        ))
+                    })?,
+                    Err(error) if error.starts_with("network resource fetching is disabled:") => {
+                        self.diagnostics.borrow_mut().push(format!(
+                            "{label} external source '{source}' was skipped: only local file scripts are supported"
+                        ));
+                        return Ok(false);
+                    }
+                    Err(error) => return Err(WebRenderError::Resource(error)),
+                }
+            } else {
+                let Some(path) = resolve_local_script(self.base_dir.as_deref(), source) else {
+                    self.diagnostics.borrow_mut().push(format!(
+                        "{label} external source '{source}' was skipped: only local file scripts are supported"
+                    ));
+                    return Ok(false);
+                };
+                fs::read_to_string(&path)
+                    .map_err(|source| WebRenderError::ReadFile { path, source })?
+            }
         } else {
             script.source.clone()
         };
@@ -2761,6 +2780,31 @@ impl ScriptedWebDocument {
         label: &str,
     ) -> Result<bool, WebRenderError> {
         let external = script.src.is_some();
+        if let Some(source) = script.src.as_deref()
+            && (source.trim().starts_with("http://") || source.trim().starts_with("https://"))
+        {
+            let graph = match crate::assets::remote_module_graph(source.trim()) {
+                Ok(graph) => graph,
+                Err(error) if error.starts_with("network resource fetching is disabled:") => {
+                    self.diagnostics.borrow_mut().push(format!(
+                        "{label} module source '{source}' was skipped: only local file modules are supported"
+                    ));
+                    return Ok(false);
+                }
+                Err(error) => return Err(WebRenderError::Resource(error)),
+            };
+            let canonical = blitz_traits::net::Url::parse(source.trim())
+                .map_err(|error| {
+                    WebRenderError::Resource(format!("invalid remote module URL: {error}"))
+                })?
+                .to_string();
+            self.script.evaluate_remote_module(&canonical, &graph)?;
+            self.script.execute(&format!(
+                "var __rw_loaded_module = __rw_node({}); if (__rw_loaded_module) __rw_loaded_module.dispatchEvent(new Event('load'));",
+                script.handle
+            ))?;
+            return Ok(true);
+        }
         let (entry_name, base_dir, source) = if let Some(source) = script.src.as_deref() {
             let Some(path) = resolve_local_script(self.base_dir.as_deref(), source) else {
                 self.diagnostics.borrow_mut().push(format!(
@@ -2945,11 +2989,20 @@ fn decode_image_source(
                 "non-base64 image data URLs are not decoded yet".to_owned(),
             ));
         }
-    } else if lower.starts_with("http:")
-        || lower.starts_with("https:")
-        || lower.starts_with("//")
-        || lower.starts_with("blob:")
-    {
+    } else if lower.starts_with("http:") || lower.starts_with("https:") {
+        match crate::assets::load_reference(source, base_dir) {
+            Ok(bytes) => bytes,
+            Err(error) if error.starts_with("network resource fetching is disabled:") => {
+                return Err((
+                    -1,
+                    format!(
+                        "image source '{source}' requires network/blob fetching, which is unsupported"
+                    ),
+                ));
+            }
+            Err(error) => return Err((-1, error)),
+        }
+    } else if lower.starts_with("//") || lower.starts_with("blob:") {
         return Err((
             -1,
             format!("image source '{source}' requires network/blob fetching, which is unsupported"),

@@ -1,0 +1,168 @@
+{
+  "generated_at": "2027-01-01T03:44:51Z",
+  "schema": "renderweave.remote-script-cache-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "server_requests": [
+    "/classic.js",
+    "/entry.mjs",
+    "/dep.mjs",
+    "/classic.js",
+    "/entry.mjs",
+    "/dep.mjs"
+  ],
+  "checks": {
+    "all_three_remote_scripts_fetched": true,
+    "classic_executed_red": true,
+    "remote_module_and_dependency_executed_green": true,
+    "offline_warm_succeeds": true,
+    "offline_warm_no_server_requests": true,
+    "offline_warm_artifact_hit": true,
+    "offline_warm_hash_identical": true,
+    "refresh_classic_blue": true,
+    "refresh_module_dependency_orange": true,
+    "refresh_invalidates_artifact": true,
+    "refresh_changes_hash": true,
+    "refreshed_offline_hit": true,
+    "refreshed_offline_hash_identical": true,
+    "default_policy_skips_remote_scripts": true
+  },
+  "runs": {
+    "cold_v1": {
+      "receipt": {
+        "artifact_cache_hit": false,
+        "bytes": 1902,
+        "cache_hits": 0,
+        "cache_misses": 1,
+        "elapsed_ms": 270,
+        "fps": 1,
+        "frames": 1,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\remote-scripts\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\remote-scripts\\cold-v1.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "0119c8e2382147e5610f86939ff361e79ed16d62b8ad3b23e3f9f7a755fdb1c9",
+      "classic_pixel": [
+        220,
+        39,
+        39
+      ],
+      "module_pixel": [
+        19,
+        199,
+        68
+      ],
+      "external_wall_ms": 362.60909999999996
+    },
+    "warm_v1_offline": {
+      "receipt": {
+        "artifact_cache_hit": true,
+        "bytes": 1902,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "elapsed_ms": 5,
+        "fps": 1,
+        "frames": 1,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\remote-scripts\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\remote-scripts\\warm-v1-offline.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "0119c8e2382147e5610f86939ff361e79ed16d62b8ad3b23e3f9f7a755fdb1c9",
+      "classic_pixel": [
+        220,
+        39,
+        39
+      ],
+      "module_pixel": [
+        19,
+        199,
+        68
+      ],
+      "external_wall_ms": 97.11979999999987
+    },
+    "refresh_v2": {
+      "receipt": {
+        "artifact_cache_hit": false,
+        "bytes": 1898,
+        "cache_hits": 0,
+        "cache_misses": 1,
+        "elapsed_ms": 147,
+        "fps": 1,
+        "frames": 1,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\remote-scripts\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\remote-scripts\\refresh-v2.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "6dea7271dec30a84fb3808df9351965973dc854978b919b8e8e82befa2eb38bc",
+      "classic_pixel": [
+        38,
+        78,
+        218
+      ],
+      "module_pixel": [
+        229,
+        139,
+        28
+      ],
+      "external_wall_ms": 231.2421
+    },
+    "warm_v2_offline": {
+      "receipt": {
+        "artifact_cache_hit": true,
+        "bytes": 1898,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "elapsed_ms": 5,
+        "fps": 1,
+        "frames": 1,
+        "height": 90,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\remote-scripts\\page.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\remote-scripts\\warm-v2-offline.mp4",
+        "segments_created": 0,
+        "segments_reused": 0,
+        "width": 160,
+        "workers": 1
+      },
+      "sha256": "6dea7271dec30a84fb3808df9351965973dc854978b919b8e8e82befa2eb38bc",
+      "classic_pixel": [
+        38,
+        78,
+        218
+      ],
+      "module_pixel": [
+        229,
+        139,
+        28
+      ],
+      "external_wall_ms": 88.91880000000008
+    }
+  },
+  "disabled_run": {
+    "returncode": 0,
+    "stderr": "",
+    "pixels": [
+      [
+        17,
+        17,
+        17
+      ],
+      [
+        17,
+        17,
+        17
+      ]
+    ]
+  },
+  "boundary": "Verified remote classic script plus remote ES module static relative import graph from pinned cache. Dynamic import, import attributes, bare packages, remote source maps, workers and streaming fetch are not claimed."
+}

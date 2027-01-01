@@ -64,9 +64,11 @@ digest is the cache filename and URLs participate in dependency metadata.
 
 The verified slice is remote CSS plus a CSS-relative PNG through Blitz. The provider is
 also used by other CSS image/font fetches and image references, but those are not
-separately claimed here. Remote classic/module scripts, HTML audio/video/network
-streams, HTTP redirects, service workers and dynamic runtime fetch() are not supported
-by this stage. Compression negotiation follows ureq's native-tls defaults; only the
+separately claimed here. The later
+[remote script report](remote-script-cache.md) adds pinned classic and ES module
+execution. HTML audio/video/network streams, HTTP redirects, service workers and
+dynamic runtime fetch() are not supported by this stage. Compression negotiation
+follows ureq's native-tls defaults; only the
 decoded response body is pinned.
 
 This stage adds no model call or token result. Raw receipts, hashes, pixels and errors

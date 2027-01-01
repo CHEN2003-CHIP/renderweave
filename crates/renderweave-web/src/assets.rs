@@ -1,7 +1,7 @@
 //! Deterministic local resource provider for Blitz CSS image layers.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
@@ -376,6 +376,121 @@ fn pin_network_url(
             visited,
             depth + 1,
         )?;
+    }
+    let path = url.path().to_ascii_lowercase();
+    let javascript = Path::new(&path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| matches!(extension, "js" | "mjs" | "cjs"));
+    if depth < 8 && javascript {
+        scan_module_text(
+            &String::from_utf8_lossy(&bytes),
+            &url,
+            network,
+            hasher,
+            visited,
+            depth + 1,
+        )?;
+    }
+    Ok(())
+}
+
+fn scan_module_text(
+    source: &str,
+    base_url: &Url,
+    network: &NetworkConfig,
+    hasher: &mut Sha256,
+    visited: &mut HashSet<String>,
+    depth: usize,
+) -> Result<(), String> {
+    static STATIC_IMPORT: OnceLock<Regex> = OnceLock::new();
+    static DYNAMIC_IMPORT: OnceLock<Regex> = OnceLock::new();
+    let static_import = STATIC_IMPORT.get_or_init(|| {
+        Regex::new(r#"(?m)(?:import|export)\s+(?:[^;'\"]*?\s+from\s+)?['\"]([^'\"]+)['\"]"#)
+            .expect("constant remote static import regex")
+    });
+    let dynamic_import = DYNAMIC_IMPORT.get_or_init(|| {
+        Regex::new(r#"(?m)import\s*\(\s*['\"]([^'\"]+)['\"]\s*\)"#)
+            .expect("constant remote dynamic import regex")
+    });
+    for capture in static_import
+        .captures_iter(source)
+        .chain(dynamic_import.captures_iter(source))
+    {
+        let Some(specifier) = capture.get(1) else {
+            continue;
+        };
+        let specifier = specifier.as_str();
+        let resolved = if specifier.starts_with("http://") || specifier.starts_with("https://") {
+            Url::parse(specifier)
+        } else if specifier.starts_with("./") || specifier.starts_with("../") {
+            base_url.join(specifier)
+        } else {
+            return Err(format!(
+                "remote module uses an unsupported bare specifier: {specifier}"
+            ));
+        }
+        .map_err(|error| format!("invalid remote module specifier {specifier}: {error}"))?;
+        pin_network_url(resolved.as_str(), None, network, hasher, visited, depth)?;
+    }
+    Ok(())
+}
+
+/// Loads an already pinned remote ES-module graph into canonical URL -> source text.
+pub(crate) fn remote_module_graph(entry: &str) -> Result<HashMap<String, String>, String> {
+    let network = NetworkConfig::from_environment()?
+        .ok_or_else(|| format!("network resource fetching is disabled: {entry}"))?;
+    let entry = Url::parse(entry)
+        .map_err(|error| format!("invalid remote module entry {entry}: {error}"))?;
+    let mut graph = HashMap::new();
+    let mut visited = HashSet::new();
+    collect_remote_module(&entry, &network, &mut graph, &mut visited)?;
+    Ok(graph)
+}
+
+fn collect_remote_module(
+    url: &Url,
+    network: &NetworkConfig,
+    graph: &mut HashMap<String, String>,
+    visited: &mut HashSet<String>,
+) -> Result<(), String> {
+    static STATIC_IMPORT: OnceLock<Regex> = OnceLock::new();
+    static DYNAMIC_IMPORT: OnceLock<Regex> = OnceLock::new();
+    let canonical = url.to_string();
+    if !visited.insert(canonical.clone()) {
+        return Ok(());
+    }
+    let bytes = network.fetch(url)?;
+    let source =
+        String::from_utf8(bytes).map_err(|_| format!("remote module is not UTF-8: {canonical}"))?;
+    graph.insert(canonical.clone(), source.clone());
+    let static_import = STATIC_IMPORT.get_or_init(|| {
+        Regex::new(r#"(?m)(?:import|export)\s+(?:[^;'\"]*?\s+from\s+)?['\"]([^'\"]+)['\"]"#)
+            .expect("constant graph static import regex")
+    });
+    let dynamic_import = DYNAMIC_IMPORT.get_or_init(|| {
+        Regex::new(r#"(?m)import\s*\(\s*['\"]([^'\"]+)['\"]\s*\)"#)
+            .expect("constant graph dynamic import regex")
+    });
+    for capture in static_import
+        .captures_iter(&source)
+        .chain(dynamic_import.captures_iter(&source))
+    {
+        let Some(specifier) = capture.get(1) else {
+            continue;
+        };
+        let specifier = specifier.as_str();
+        let resolved = if specifier.starts_with("http://") || specifier.starts_with("https://") {
+            Url::parse(specifier)
+        } else if specifier.starts_with("./") || specifier.starts_with("../") {
+            url.join(specifier)
+        } else {
+            return Err(format!(
+                "remote module uses an unsupported bare specifier: {specifier}"
+            ));
+        }
+        .map_err(|error| format!("invalid remote module specifier {specifier}: {error}"))?;
+        collect_remote_module(&resolved, network, graph, visited)?;
     }
     Ok(())
 }

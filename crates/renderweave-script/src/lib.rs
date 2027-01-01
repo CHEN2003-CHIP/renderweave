@@ -9,6 +9,7 @@ use rquickjs::loader::{ImportAttributes, Loader, Resolver};
 use rquickjs::{Context, Ctx, Module, Runtime};
 use serde_json::Value;
 use thiserror::Error;
+use url::Url;
 
 /// Script engine, conversion or virtual-clock failure.
 #[derive(Debug, Error)]
@@ -197,6 +198,65 @@ impl ScriptRuntime {
         self.drain_jobs()
     }
 
+    /// Evaluates a pinned remote ES module graph. Resolver canonicalizes HTTP(S) and
+    /// relative specifiers; the loader can only return sources in the supplied map.
+    pub fn evaluate_remote_module(
+        &self,
+        entry_url: &str,
+        sources: &HashMap<String, String>,
+    ) -> Result<(), ScriptError> {
+        let entry = Url::parse(entry_url)
+            .map_err(|error| ScriptError::Module {
+                module: entry_url.to_owned(),
+                message: error.to_string(),
+            })?
+            .to_string();
+        let Some(source) = sources.get(&entry) else {
+            return Err(ScriptError::Module {
+                module: entry,
+                message: "entry module was not pinned".to_owned(),
+            });
+        };
+        self.runtime.set_loader(
+            RemoteModuleResolver,
+            RemoteModuleLoader {
+                sources: sources.clone(),
+            },
+        );
+        let result = self.context.with(|context| {
+            let module = match Module::declare(context.clone(), entry.as_str(), source.as_str()) {
+                Ok(module) => module,
+                Err(rquickjs::Error::Exception) => {
+                    return Err(ScriptError::Module {
+                        module: entry.clone(),
+                        message: format!("{:?}", context.catch()),
+                    });
+                }
+                Err(error) => return Err(ScriptError::Engine(error)),
+            };
+            let (_evaluated, promise) = match module.eval() {
+                Ok(evaluated) => evaluated,
+                Err(rquickjs::Error::Exception) => {
+                    return Err(ScriptError::Module {
+                        module: entry.clone(),
+                        message: format!("{:?}", context.catch()),
+                    });
+                }
+                Err(error) => return Err(ScriptError::Engine(error)),
+            };
+            match promise.finish::<()>() {
+                Ok(()) => Ok(()),
+                Err(rquickjs::Error::Exception) => Err(ScriptError::Module {
+                    module: entry.clone(),
+                    message: format!("{:?}", context.catch()),
+                }),
+                Err(error) => Err(ScriptError::Engine(error)),
+            }
+        });
+        result?;
+        self.drain_jobs()
+    }
+
     /// Runs a closure with the underlying `QuickJS` context for host API registration.
     pub fn with_context<R>(
         &self,
@@ -340,6 +400,55 @@ impl Loader for LocalModuleLoader {
         }
         let source = fs::read(name).map_err(|_| rquickjs::Error::new_loading(name))?;
         Module::declare(context.clone(), name, source)
+    }
+}
+
+struct RemoteModuleResolver;
+
+impl Resolver for RemoteModuleResolver {
+    fn resolve<'js>(
+        &mut self,
+        _ctx: &Ctx<'js>,
+        base: &str,
+        name: &str,
+        attributes: Option<ImportAttributes<'js>>,
+    ) -> rquickjs::Result<String> {
+        if attributes.is_some() {
+            return Err(rquickjs::Error::new_loading(name));
+        }
+        let base = Url::parse(base).map_err(|_| rquickjs::Error::new_loading(name))?;
+        let resolved = if name.starts_with("http://") || name.starts_with("https://") {
+            Url::parse(name)
+        } else {
+            base.join(name)
+        }
+        .map_err(|_| rquickjs::Error::new_loading(name))?;
+        if !matches!(resolved.scheme(), "http" | "https") {
+            return Err(rquickjs::Error::new_loading(name));
+        }
+        Ok(resolved.to_string())
+    }
+}
+
+struct RemoteModuleLoader {
+    sources: HashMap<String, String>,
+}
+
+impl Loader for RemoteModuleLoader {
+    fn load<'js>(
+        &mut self,
+        context: &Ctx<'js>,
+        name: &str,
+        attributes: Option<ImportAttributes<'js>>,
+    ) -> rquickjs::Result<Module<'js, rquickjs::module::Declared>> {
+        if attributes.is_some() {
+            return Err(rquickjs::Error::new_loading(name));
+        }
+        let source = self
+            .sources
+            .get(name)
+            .ok_or_else(|| rquickjs::Error::new_loading(name))?;
+        Module::declare(context.clone(), name, source.as_str())
     }
 }
 

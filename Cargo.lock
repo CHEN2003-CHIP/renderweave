@@ -2814,6 +2814,7 @@ dependencies = [
  "rquickjs",
  "serde_json",
  "thiserror",
+ "url",
 ]
 
 [[package]]

@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 73%** as of
+The management estimate toward the full stated objective is **about 74%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (44%), and production operations (51%). The large remaining
+general browser breadth (45%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -369,6 +369,16 @@ and its relative PNG, reproduced red pixels and artifact hash with the server re
 checks passed, including disallowed-host rejection and corrupted-cache rejection.
 Remote scripts, media streams and runtime fetch remain open. See
 [network assets](results/network-asset-cache.md).
+
+Allowlisted pinned assets now execute as remote classic scripts and remote ES module
+graphs. Relative HTTP(S) imports are canonicalized and recursively pinned; the QuickJS
+loader can return only sources from that fixed graph. A release fixture fetched a
+classic script plus an entry module and its dependency, rendered distinctive pixel
+regions, reproduced both with the server returning 503, and invalidated output after
+explicit refresh changed script content. All 14/14 checks passed and offline runs made
+zero requests. Default no-policy execution was rejected. Dynamic-import execution,
+import attributes, bare packages, workers and WebAssembly remain open. See
+[remote scripts](results/remote-script-cache.md).
 
 Blitz DOM `@font-face` now consumes TTF/OTF, WOFF and WOFF2 from the same local
 provider; enabling `wuff` adds WOFF1/WOFF2 decompression before Parley registration. TTF,

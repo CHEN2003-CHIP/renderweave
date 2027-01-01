@@ -110,6 +110,9 @@ pub enum WebRenderError {
         #[source]
         source: std::io::Error,
     },
+    /// A pinned or local script resource could not be loaded or validated.
+    #[error("script resource failed: {0}")]
+    Resource(String),
     /// A local video or poster could not be probed, decoded or sampled.
     #[error("video layer failed: {0}")]
     Video(String),
