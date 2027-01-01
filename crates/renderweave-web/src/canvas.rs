@@ -9054,12 +9054,25 @@ fn resolve_system_font(
         style,
         ..fontdb::Query::default()
     };
+    let sans_serif_query = fontdb::Query {
+        families: &[fontdb::Family::SansSerif],
+        weight: fontdb::Weight(parsed.weight),
+        style,
+        ..fontdb::Query::default()
+    };
     let face = database.query(&query).or_else(|| {
-        database.query(&fontdb::Query {
-            families: &[fontdb::Family::SansSerif],
-            weight: fontdb::Weight(parsed.weight),
-            style,
-            ..fontdb::Query::default()
+        database.query(&sans_serif_query).or_else(|| {
+            ["Liberation Sans", "DejaVu Sans", "Noto Sans"]
+                .into_iter()
+                .find_map(|family| {
+                    database.query(&fontdb::Query {
+                        families: &[fontdb::Family::Name(family)],
+                        weight: fontdb::Weight(parsed.weight),
+                        style,
+                        ..fontdb::Query::default()
+                    })
+                })
+                .or_else(|| database.faces().next().map(|installed| installed.id))
         })
     })?;
     let (bytes, face_index) =
