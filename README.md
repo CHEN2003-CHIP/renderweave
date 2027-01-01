@@ -58,6 +58,11 @@ cargo run --release -q -p renderweave-cli -- render-html \
 
 上面的命令会在内存中完成 HTML/CSS 编译、校验、光栅化和编码，不生成中间 Scene 文件。
 
+推送 `v*` 版本标签会先运行 workspace 测试，再构建并发布 Linux、Windows 和 macOS
+的 `rweave` / `rweave-mcp` 二进制包、逐包 SHA-256 与合并校验清单。下载用户可先运行
+`bin/rweave doctor`，再直接渲染包内示例；校验、解压和 MCP 配置见
+[二进制安装说明](INSTALL.md)。
+
 **实测收益（均与具体测试场景绑定）**
 
 - 1080p、30 帧缓存基准：内存热缓存约 **44.8 ms**，较复用缓冲重渲快约 **5.8×**。
@@ -1065,6 +1070,11 @@ cd renderweave
 cargo build --release -p renderweave-cli
 ./target/release/rweave doctor
 ```
+
+Version tags build downloadable `rweave` and `rweave-mcp` archives for Linux, Windows
+and macOS after the workspace tests pass. Every archive has a sidecar SHA-256 and an
+internal per-file manifest. See [binary installation](INSTALL.md) for verification,
+first-render and MCP setup without a source build.
 
 #### HTML → MP4 in one command
 

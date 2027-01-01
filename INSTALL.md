@@ -1,0 +1,87 @@
+# Install a RenderWeave binary package
+
+Release archives contain the `rweave` command and the `rweave-mcp` stdio server, their
+licences and notices, a short HTML example, and `release-manifest.json`. The archive
+name declares its platform and CPU architecture.
+
+RenderWeave invokes FFmpeg for final H.264/AAC delivery. Install FFmpeg and FFprobe with
+`libx264` and AAC support, or pass an explicit executable path to `rweave`. The binary
+does not bundle FFmpeg.
+
+## Verify and extract
+
+Download the archive and its adjacent `.sha256` file from the same release.
+Replace `X.Y.Z` in the following examples with that release version.
+
+Linux:
+
+```sh
+sha256sum -c renderweave-vX.Y.Z-linux-x86_64.tar.gz.sha256
+tar -xzf renderweave-vX.Y.Z-linux-x86_64.tar.gz
+```
+
+macOS:
+
+```sh
+ARCH=aarch64 # use x86_64 on an Intel Mac
+shasum -a 256 -c "renderweave-vX.Y.Z-macos-$ARCH.tar.gz.sha256"
+tar -xzf "renderweave-vX.Y.Z-macos-$ARCH.tar.gz"
+```
+
+The actual filename states the runner architecture, `x86_64` or `aarch64` for tar.gz
+packages and `x86_64` for the current Windows package.
+
+Windows PowerShell:
+
+```powershell
+$archive = "renderweave-vX.Y.Z-windows-x86_64.zip"
+$expected = (Get-Content "$archive.sha256").Split(" ")[0]
+$actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne $expected) { throw "RenderWeave archive checksum mismatch" }
+Expand-Archive $archive
+```
+
+The release job also publishes one combined `SHA256SUMS` file. Each archive contains
+`release-manifest.json` with the SHA-256 and byte size of every packaged file.
+
+## Run the first render
+
+From the extracted directory, confirm encoder discovery and render the included
+example:
+
+```sh
+./bin/rweave doctor
+./bin/rweave render-html \
+  --input examples/poster.html \
+  --output poster.mp4 \
+  --width 640 --height 360 --fps 24 --duration-us 1000000
+```
+
+On Windows use `bin\rweave.exe`; on a missing FFmpeg dependency, pass
+`--ffmpeg C:\path\to\ffmpeg.exe`. The command prints a JSON receipt only after the
+complete output has been published.
+
+The verified rendering scope is broader than this small native-HTML example. See the
+packaged README for scripted web video, Canvas 2D, WebGL, audio, caching, resumable
+rendering and measured evidence. Unsupported pages return typed errors; this binary is
+not a general Chrome replacement.
+
+## Configure MCP
+
+Point an MCP client at `bin/rweave-mcp` (or `bin\rweave-mcp.exe`) and restrict file
+operations to a project with `--root`:
+
+```json
+{
+  "mcpServers": {
+    "renderweave": {
+      "command": "/absolute/path/to/renderweave/bin/rweave-mcp",
+      "args": ["--root", "/absolute/path/to/project"]
+    }
+  }
+}
+```
+
+The server uses newline-delimited JSON-RPC over standard input and output. It supports
+compact scene edits, inspection, preview and MP4 rendering without asking the model to
+rewrite the complete scene.

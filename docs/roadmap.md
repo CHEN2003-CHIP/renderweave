@@ -736,6 +736,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   `docs/results/web-media-rich-1080-benchmark.md`; no model ran, token results are
   unchanged and the management planning estimate advances from about 94% to **about
   95%**.
+- Binary packaging now emits versioned `rweave`/`rweave-mcp` ZIP or tar.gz artifacts,
+  sidecar SHA-256 files and an internal per-file manifest. The Windows package verified
+  all seven manifest entries, `rweave doctor`, a packaged example render and packaged
+  MCP initialize; repeated ZIP and non-empty tar.gz builds reproduced their hashes. A
+  tag-only workflow runs the full workspace suite before publishing Linux, Windows and
+  macOS artifacts. GitHub runner publication remains to be exercised by the first
+  controlled tag, so the management estimate stays at about 95%.
 
 ## Next engineering gates
 

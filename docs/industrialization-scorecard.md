@@ -21,6 +21,9 @@ to a fixture and report; it is not a general website or HyperFrames replacement 
 All production crates forbid unsafe Rust. GPU resources, CPU conformance and cache
 ownership stay inside their named crates; evidence fixtures live under `fixtures/web`,
 reproduction scripts under `scripts`, raw JSON and human reports under `docs/results`.
+`scripts/package_release.py` builds deterministic archive layouts with per-file
+manifests, and the tag-only release workflow runs the workspace suite before publishing
+Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
@@ -69,6 +72,13 @@ completion, determinism, SSIM, PSNR, speedup and size thresholds and records exe
 hashes. This run passed all enabled requirements; a negative smoke run returned exit
 code 1. See the [1080p gate report](results/web-media-rich-1080-benchmark.md). No model
 ran, so token claims do not change.
+
+The local Windows binary package verified all seven manifest entries, encoder discovery
+through `rweave doctor`, a 10-frame H.264 render from the packaged example, and an MCP
+initialize response from the packaged server. Rebuilding produced the same ZIP SHA-256;
+the non-empty tar.gz path also reproduced its hash. The tag workflow has not run on
+GitHub yet, so cross-platform publication remains unproven and the management estimate
+stays at about 95% until that evidence exists.
 
 ## WebGL performance and conformance
 
