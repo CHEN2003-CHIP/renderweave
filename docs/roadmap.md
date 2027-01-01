@@ -861,13 +861,20 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   declaration as well as imported modules. WebRuntime passes **67/67**, script
   boundary **10/10**, strict Clippy. Dependency integrity is in RC9; entry validation is
   after RC9. Package maps and remote mapped modules/maps remain open.
-- `v0.1.0-rc.9` is the current public prerelease. Release run 53151137158 completed all
+- `v0.1.0-rc.9` was the previous public prerelease. Release run 53151137158 completed all
   Linux x86_64, macOS aarch64, Windows x86_64 and publish jobs with WebRuntime **67/67**
   and script boundary **9/9**. All three downloaded archives matched `SHA256SUMS`; the
   published Windows binary verified the SHA-384 module-integrity fixture and emitted
   the expected preview. RC9 contains external import maps and SHA-2 integrity. Package
   maps, remote mapped modules/maps and broader external-project acceptance remain open.
   No model ran and token evidence is unchanged.
+- `v0.1.0-rc.10` is now the current public prerelease and adds entry-module SRI
+  validation. Attempt 1 completed Linux/Windows; GitHub cancelled macOS after 15 minutes
+  waiting for runner allocation. Standard `rerun-failed-jobs` attempt 2 reran only macOS
+  and publish, both succeeded. All downloaded archives matched `SHA256SUMS`; the
+  published Windows binary passed the entry-integrity fixture and emitted the expected
+  preview. WebRuntime is 67/67 and script boundary 10/10. No model ran and token
+  evidence is unchanged.
 
 ## Next engineering gates
 
