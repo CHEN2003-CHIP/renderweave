@@ -467,6 +467,15 @@ fully reverted. See [WebFrame ownership optimization](results/web-frame-copy-opt
 The planning estimate stays about90% because this is an incremental latency improvement
 rather than a new capability and no model token result changes.
 
+A Canvas 2D source ablation on the same visual workload attributed roughly355ms of
+directional receipt time to actual path construction/stroking and text rendering.
+Batching287 moveTo/lineTo calls into one native append preserved byte-identical output
+but regressed ten-pair receipt median from2,774.5ms to2,805.5ms, paired median+27.5ms;
+wall paired median regressed+33ms. The candidate was reverted because most cost is real
+vector geometry/raster work rather than host-call count. See
+[Canvas paint audit](results/canvas2d-paint-audit.md). The management estimate remains
+about90%; subsequent work targets path rasterization or reuse of unchanged Canvas pixels.
+
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local
 440Hz WAV, applied Gain 0.5 then 1.0, inserted a 0.1s Delay and passed 9/9 checks.

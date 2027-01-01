@@ -78,6 +78,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
 - 单 Worker 优化审计测得完整 WebAudio 成本约 **418 ms / 14.7%**，卷积约占 135 ms、4×过采样约 73 ms、压缩约 48 ms；其余 **85.3%** 在视频采样与编码路径。256/512、512/1024 卷积分区及两种过采样环形/对称 FIR 候选均未改善五轮单 Worker 主指标，全部回退，未把噪声包装成收益；详见[优化审计](docs/results/webaudio-render-optimization.md)。
 - 单 Worker 编码路径改为最多缓存 2 帧的有界写入流水线，让下一帧采样与 FFmpeg stdin/编码背压重叠；不改变 preset、CRF、像素或帧顺序。同一时段 10 组 AB/BA 双二进制配对中，流水线在 **8/10** 组更快，receipt 中位 **2,888 → 2,864.5 ms**、配对中位节省 **31.5 ms（约1.1%）**，墙钟中位 **3,002 → 2,979.5 ms**，20份输出 SHA-256 全部一致；最坏单组回退也已披露，详见[编码流水线报告](docs/results/encode-pipeline-optimization.md)。
 - WebFrame 到编码线程改为所有权转移，消除每帧 921,600 字节、72帧共约66.4 MB 的二次复制与分配。10组双二进制配对中 receipt 中位 **2,867.5 → 2,832.5 ms**、配对中位节省 **28.5 ms（约1%）**，9/10组更快；墙钟配对中位节省26.5 ms，20份输出哈希完全一致。直调时间钩子的后续实验因独立中位无改善且尾部离群而回退，详见[WebFrame 优化](docs/results/web-frame-copy-optimization.md)。
+- Canvas 2D 消融把约355 ms可移除成本定位到真实路径构造/stroke与文字绘制；10组配对否定了“把287个moveTo/lineTo合并成一次native调用”的候选，候选receipt中位反而慢 **27.5 ms**、墙钟慢33 ms，已全部回退。该负结果说明瓶颈是矢量构建/栅格化而非跨语言调用次数，详见[Canvas绘制审计](docs/results/canvas2d-paint-audit.md)。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
   该数据仅统计序列化载荷，不包含模型隐藏推理、工具包装和重试。
 - `deepseek-v4-pro` 经 Codex CLI 的五次真实单属性编辑试验全部成功：语义 patch 中位

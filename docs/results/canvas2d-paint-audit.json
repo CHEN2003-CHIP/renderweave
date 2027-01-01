@@ -1,0 +1,39 @@
+{
+  "schema": "renderweave.canvas2d-paint-audit.v1",
+  "generated_at": "2027-01-01T08:43:47Z",
+  "scope": "Directional source ablation on the fixed no-audio 640x360/72-frame composition; one fresh process per variant.",
+  "receipts": {
+    "full": {
+      "elapsed_ms": 2406,
+      "bytes": 195869
+    },
+    "no-stroke": {
+      "elapsed_ms": 2269,
+      "bytes": 69307
+    },
+    "no-path-vertices": {
+      "elapsed_ms": 2232,
+      "bytes": 69307
+    },
+    "no-stroke-or-vertices": {
+      "elapsed_ms": 2229,
+      "bytes": 69307
+    },
+    "no-fill-rect": {
+      "elapsed_ms": 2538,
+      "bytes": 191556
+    },
+    "no-fill-text": {
+      "elapsed_ms": 2276,
+      "bytes": 188880
+    },
+    "no-canvas-ops": {
+      "elapsed_ms": 2051,
+      "bytes": 62265
+    }
+  },
+  "batch_experiment": {
+    "raw": "docs/results/canvas-line-batch-rejected.json",
+    "decision": "Rejected and reverted: paired receipt median regressed by 27.5 ms and six of ten pairs were slower."
+  }
+}

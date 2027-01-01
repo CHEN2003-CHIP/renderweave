@@ -505,6 +505,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   baseline2,777ms with a+108ms outlier—and was fully reverted. Evidence is in
   `docs/results/web-frame-copy-optimization.md`; further gains require reducing actual
   Canvas/DOM paint and encoder work rather than ownership overhead.
+- Canvas 2D ablation measured roughly355ms of removable draw work in waveform
+  construction/stroking and text. A queued moveTo/lineTo batch candidate preserved exact
+  output hashes but regressed the ten-pair single-worker receipt median2,774.5→2,805.5ms
+  and wall median2,882.5→2,908.5ms; it was reverted. Evidence is in
+  `docs/results/canvas2d-paint-audit.md`; optimization focus is now actual vector
+  rasterization or reuse of unchanged Canvas surfaces, not host-call batching.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
