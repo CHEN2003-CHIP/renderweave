@@ -57,6 +57,12 @@ example:
   --width 640 --height 360 --fps 24 --duration-us 1000000
 ```
 
+`rweave doctor` emits `renderweave.doctor.v1` JSON. Besides FFmpeg, `libx264` and AAC
+availability, it reports the binary's version, target OS/architecture, compiled rendering
+and module capabilities, and known unsupported boundaries. Missing FFmpeg is a normal
+preflight result with a successful exit, so installers and agents can present a concrete
+remediation instead of parsing stderr.
+
 On Windows use `bin\rweave.exe`; on a missing FFmpeg dependency, pass
 `--ffmpeg C:\path\to\ffmpeg.exe`. The command prints a JSON receipt only after the
 complete output has been published.

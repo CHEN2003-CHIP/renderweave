@@ -13,9 +13,15 @@ Requirements:
 - CRF from 0 through 51; the default is 18 with the `medium` preset.
 - Optional `--audio input.wav` is muxed as AAC and trimmed to the video duration.
 
-Run `rweave doctor [--ffmpeg PATH]` to inspect executable availability, the FFmpeg
-version line and whether the build exposes `libx264`. Missing dependencies are reported
-as JSON diagnostics with a successful doctor exit, suitable for agent preflight checks.
+Run `rweave doctor [--ffmpeg PATH]` for the machine-readable `renderweave.doctor.v1`
+preflight report. It identifies the binary version and target platform, summarizes the
+compiled rendering and module capabilities, lists known unsupported module boundaries,
+and checks the FFmpeg version plus the `libx264` and `aac` encoder rows. Missing
+dependencies are reported as JSON diagnostics with a successful doctor exit, suitable
+for agent installation checks. The original `ffmpeg_available`, `ffmpeg_version`,
+`libx264_available` and `ffmpeg` fields remain available; `aac_available` is additive.
+These flags describe the installed dependency and declared Rust capability subset, not
+arbitrary Chrome or HyperFrames compatibility.
 
 ```sh
 rweave encode --scene poster.scene.json --output poster.mp4 \

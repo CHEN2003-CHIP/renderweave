@@ -17,10 +17,19 @@
 - `v0.1.0-rc.11` 是当前公开 GitHub prerelease，已把模块快速开始示例打入三平台归档；Linux/Windows 首轮、macOS attempt 2 和 publish 全部成功，公开归档通过 `SHA256SUMS`。
 - 发行包新增零外部依赖的 `examples/web-importmap/`：inline import map 映射 `@demo/draw` 到相对 Canvas 模块；公开 RC10 二进制已将其渲染为 24 帧 H.264 示例。
 - 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域、动态映射与 SHA-2 SRI 完整性校验；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
+- `rweave doctor` 现输出版本化的 `renderweave.doctor.v1` 自检合同：报告二进制版本与目标平台、已编译的渲染/媒体/模块能力、FFmpeg/`libx264`/AAC 就绪度和已知不支持边界；缺依赖时仍返回可机器处理的成功 JSON。
 - “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把 99% 解读成“任意项目直接替换”。
 - 剩余重点是兼容性覆盖、生产运维和更大范围的外部验证，而不是重写渲染主链。
 
-## 最新阶段：RC11 模块示例发行
+## 最新阶段：Doctor v1 能力与边界自检
+
+`rweave doctor` 新增带版本号的 `renderweave.doctor.v1` JSON 合同，同时保留原有 FFmpeg 字段。报告现在包含 RenderWeave 与 `rweave` 的版本、目标 OS/架构、渲染/离线媒体/模块解析能力、输出就绪度和已知不支持边界；新增 `aac_available`，并与 `libx264_available` 一起按 FFmpeg 编码器名称列判断，避免把描述中的编码器名字误判为可用。
+
+缺失 FFmpeg 时，自检仍以成功退出返回完整 JSON，并把依赖就绪度标为 false；本机 FFmpeg 9.1 正向返回 FFmpeg、`libx264` 与 AAC 均可用。CLI 包运行 2 项二进制单元测试与 15 项集成测试，全部通过；`cargo clippy -p renderweave-cli --all-targets -- -D warnings` 通过。全 workspace 的 all-targets 严格 Clippy 仍被既有的 `renderweave-glsl/tests/gpu.rs:1332` 105/100 行测试函数阻断，本阶段没有把它写成全仓通过。
+
+这提升的是安装诊断、能力透明度和机器可读边界，不改变渲染吞吐、模型调用或 token 证据，因此管理完成度保持 **约 99%**。改动位于 RC11 之后，将由下一个预发布携带；证据与字段语义见 [Doctor v1 报告](results/doctor-capability-contract.md)与[编码文档](encoding.md)。
+
+## 上一阶段：RC11 模块示例发行
 
 `v0.1.0-rc.11` 由 [Release 工作流 53158383145](https://github.com/CHEN2003-CHIP/renderweave/actions/runs/53158383145) 的 attempt 2 成功发布。首轮 Linux/Windows 成功；macOS 等待 runner 15 分钟后取消，只重跑失败 job 的 attempt 2 在等待约 5 分钟后取得 runner，完成 WebRuntime 67/67、脚本边界 10/10、release 构建和上传，publish 最后成功。
 

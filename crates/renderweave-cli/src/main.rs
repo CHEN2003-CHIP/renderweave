@@ -20,6 +20,33 @@ use serde_json::{Value, json};
 
 const RAW_MAGIC: &[u8; 8] = b"RWFRAW01";
 const PIXEL_FORMAT_RGBA8: u32 = 1;
+const DOCTOR_REPORT_SCHEMA: &str = "renderweave.doctor.v1";
+
+fn encoder_availability(output: &str) -> (bool, bool) {
+    let has = |name: &str| {
+        output
+            .lines()
+            .any(|line| line.split_whitespace().nth(1) == Some(name))
+    };
+    (has("libx264"), has("aac"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encoder_availability;
+
+    #[test]
+    fn parses_ffmpeg_encoder_rows_by_name_column() {
+        let output = "Encoders:\n V....D libx264   libx264 H.264 codec\n A....D aac   AAC\n";
+        assert_eq!(encoder_availability(output), (true, true));
+    }
+
+    #[test]
+    fn does_not_treat_descriptions_as_encoder_names() {
+        let output = "Encoders:\n V....D mpeg4   mentions libx264 in description\n";
+        assert_eq!(encoder_availability(output), (false, false));
+    }
+}
 
 #[derive(Parser)]
 #[command(
@@ -217,24 +244,81 @@ fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
         Command::Doctor { ffmpeg } => {
             let version_output = std::process::Command::new(&ffmpeg).arg("-version").output();
-            let (available, version, libx264) = match version_output {
+            let (available, version, libx264, aac) = match version_output {
                 Ok(output) if output.status.success() => {
                     let text = String::from_utf8_lossy(&output.stdout);
                     let version = text.lines().next().map(str::to_owned);
-                    let encoders = std::process::Command::new(&ffmpeg)
+                    let (libx264, aac) = std::process::Command::new(&ffmpeg)
                         .args(["-hide_banner", "-encoders"])
                         .output()
-                        .is_ok_and(|encoders| {
-                            String::from_utf8_lossy(&encoders.stdout).contains("libx264")
+                        .map_or((false, false), |encoders| {
+                            if !encoders.status.success() {
+                                return (false, false);
+                            }
+                            let text = String::from_utf8_lossy(&encoders.stdout);
+                            encoder_availability(&text)
                         });
-                    (true, version, encoders)
+                    (true, version, libx264, aac)
                 }
-                _ => (false, None, false),
+                _ => (false, None, false, false),
             };
             print_json(&json!({
+                "report_schema": DOCTOR_REPORT_SCHEMA,
+                "product": {
+                    "name": "RenderWeave",
+                    "binary": "rweave",
+                    "version": env!("CARGO_PKG_VERSION"),
+                },
+                "target": {
+                    "os": std::env::consts::OS,
+                    "arch": std::env::consts::ARCH,
+                },
+                // These describe capabilities compiled into this binary. They are
+                // intentionally narrower than full browser or HyperFrames support;
+                // `unsupported` below is part of the machine-readable contract.
+                "capabilities": {
+                    "rendering": {
+                        "dom_css": true,
+                        "canvas_2d": true,
+                        "webgl": true,
+                        "glsl": true,
+                        "deterministic_frame_sampling": true,
+                    },
+                    "media": {
+                        "offline_web_audio": true,
+                        "offline_video_layers": true,
+                    },
+                    "modules": {
+                        "relative_es_modules": true,
+                        "inline_import_maps": true,
+                        "local_external_import_maps": true,
+                        "exact_and_prefix_mappings": true,
+                        "scoped_mappings": true,
+                        "dynamic_import": true,
+                        "entry_and_dependency_integrity": true,
+                        "integrity_algorithms": ["sha256", "sha384", "sha512"],
+                    },
+                    "outputs": {
+                        "raw_rgba": true,
+                        "png_preview": true,
+                        "h264_mp4_ready": libx264,
+                        "aac_audio_ready": aac,
+                    },
+                },
+                "unsupported": [
+                    {
+                        "id": "package_maps",
+                        "reason": "package imports entries are not resolved",
+                    },
+                    {
+                        "id": "remote_mapped_bare_modules",
+                        "reason": "remote module graphs do not resolve mapped bare specifiers",
+                    },
+                ],
                 "ffmpeg_available": available,
                 "ffmpeg_version": version,
                 "libx264_available": libx264,
+                "aac_available": aac,
                 "ffmpeg": ffmpeg,
             }))
         }

@@ -892,6 +892,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   to a 24-frame 640x360 H.264 MP4 (80,145 bytes, FFprobe verified). Packaging dry run
   contained 10 archive entries and nine manifest files. RC10 archives predate this
   addition; next RC includes it. No model ran and token evidence is unchanged.
+- `rweave doctor` now emits versioned `renderweave.doctor.v1` JSON with product/target
+  identity, compiled rendering/media/module capabilities, FFmpeg/`libx264`/AAC readiness,
+  and explicit `package_maps` plus `remote_mapped_bare_modules` boundaries. Encoder rows
+  are parsed by name, with positive and negative unit regressions, and the CLI suite passes
+  2 binary unit plus 15 integration tests with package-scoped strict Clippy. Full
+  workspace all-targets Clippy still stops on an unrelated existing 105-line test. This
+  improves install preflight after RC11; no throughput or token claim changed and the
+  planning index remains about 99%. See `docs/results/doctor-capability-contract.md`.
 
 ## Next engineering gates
 

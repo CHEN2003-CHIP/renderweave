@@ -637,8 +637,36 @@ fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
         .unwrap();
     assert!(output.status.success());
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["report_schema"], "renderweave.doctor.v1");
+    assert_eq!(report["product"]["name"], "RenderWeave");
+    assert_eq!(report["product"]["binary"], "rweave");
+    assert_eq!(report["product"]["version"], env!("CARGO_PKG_VERSION"));
+    assert!(!report["target"]["os"].as_str().unwrap().is_empty());
+    assert!(!report["target"]["arch"].as_str().unwrap().is_empty());
+    assert_eq!(report["capabilities"]["rendering"]["canvas_2d"], true);
+    assert_eq!(report["capabilities"]["modules"]["scoped_mappings"], true);
+    assert_eq!(
+        report["capabilities"]["modules"]["integrity_algorithms"],
+        serde_json::json!(["sha256", "sha384", "sha512"])
+    );
+    let unsupported = report["unsupported"].as_array().unwrap();
+    assert!(unsupported.iter().any(|item| item["id"] == "package_maps"));
+    assert!(
+        unsupported
+            .iter()
+            .any(|item| item["id"] == "remote_mapped_bare_modules")
+    );
     assert_eq!(report["ffmpeg_available"], false);
     assert!(report["ffmpeg_version"].is_null());
+    assert_eq!(
+        report["capabilities"]["outputs"]["h264_mp4_ready"],
+        false
+    );
+    assert_eq!(
+        report["capabilities"]["outputs"]["aac_audio_ready"],
+        false
+    );
+    assert_eq!(report["aac_available"], false);
 }
 
 #[test]
