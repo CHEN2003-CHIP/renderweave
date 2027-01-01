@@ -10,6 +10,7 @@ const OFFSET_PARAM: u8 = 2;
 const Q_PARAM: u8 = 3;
 const DETUNE_PARAM: u8 = 4;
 const PLAYBACK_RATE_PARAM: u8 = 5;
+const PAN_PARAM: u8 = 6;
 
 #[derive(Clone, Copy, Debug)]
 enum BiquadType {
@@ -198,6 +199,9 @@ enum NodeKind {
         q: AudioParam,
         detune: AudioParam,
     },
+    StereoPanner {
+        pan: AudioParam,
+    },
     MediaElementSource {
         element: i64,
     },
@@ -272,6 +276,9 @@ impl WebAudioGraph {
                 looped: false,
                 loop_start_seconds: 0.0,
                 loop_end_seconds: 0.0,
+            },
+            4 => NodeKind::StereoPanner {
+                pan: AudioParam::new(0.0),
             },
             5 => NodeKind::Biquad {
                 filter_type: BiquadType::Lowpass,
@@ -635,7 +642,8 @@ impl WebAudioGraph {
                 FREQUENCY_PARAM,
             )
             | (NodeKind::Biquad { q: gain, .. }, Q_PARAM)
-            | (NodeKind::Biquad { detune: gain, .. }, DETUNE_PARAM) => Some(gain),
+            | (NodeKind::Biquad { detune: gain, .. }, DETUNE_PARAM)
+            | (NodeKind::StereoPanner { pan: gain }, PAN_PARAM) => Some(gain),
             _ => None,
         }
     }
@@ -671,7 +679,8 @@ impl WebAudioGraph {
                 FREQUENCY_PARAM,
             )
             | (NodeKind::Biquad { q: gain, .. }, Q_PARAM)
-            | (NodeKind::Biquad { detune: gain, .. }, DETUNE_PARAM) => Some(gain),
+            | (NodeKind::Biquad { detune: gain, .. }, DETUNE_PARAM)
+            | (NodeKind::StereoPanner { pan: gain }, PAN_PARAM) => Some(gain),
             _ => None,
         }
     }
@@ -821,6 +830,51 @@ impl WebAudioGraph {
         (ordered.len() == self.nodes.len()).then_some(ordered)
     }
 
+    /// Propagates the small set of channel-layout producers through nodes that
+    /// preserve their input layout. Mono paths remain mono until a stereo source,
+    /// media input, or `StereoPanner` produces two channels. This matters because
+    /// the `StereoPanner` equal-power law differs for mono and stereo inputs.
+    fn stereo_outputs(&self) -> BTreeSet<u64> {
+        let mut stereo: BTreeSet<u64> = self
+            .nodes
+            .iter()
+            .filter_map(|(id, node)| {
+                matches!(
+                    node.kind,
+                    NodeKind::BufferSource { ref channels, .. } if channels.len() > 1
+                )
+                .then_some(*id)
+                .or_else(|| matches!(node.kind, NodeKind::StereoPanner { .. }).then_some(*id))
+                // Decoded media inputs currently arrive as interleaved stereo PCM.
+                .or_else(|| matches!(node.kind, NodeKind::MediaElementSource { .. }).then_some(*id))
+            })
+            .collect();
+        loop {
+            let previous = stereo.len();
+            let current = stereo.clone();
+            for source in current {
+                let Some(node) = self.nodes.get(&source) else {
+                    continue;
+                };
+                for output in &node.outputs {
+                    if self.nodes.get(output).is_some_and(|node| {
+                        matches!(
+                            node.kind,
+                            NodeKind::Gain { .. }
+                                | NodeKind::Delay { .. }
+                                | NodeKind::Biquad { .. }
+                        )
+                    }) {
+                        stereo.insert(*output);
+                    }
+                }
+            }
+            if stereo.len() == previous {
+                return stereo;
+            }
+        }
+    }
+
     /// Renders interleaved stereo PCM at 48 kHz. Empty output means the graph has no
     /// started source and should not be added to the offline mix.
     #[cfg(test)]
@@ -857,6 +911,7 @@ impl WebAudioGraph {
             NodeKind::Gain { .. }
             | NodeKind::Delay { .. }
             | NodeKind::Biquad { .. }
+            | NodeKind::StereoPanner { .. }
             | NodeKind::Destination => false,
             NodeKind::MediaElementSource { .. } => true,
         });
@@ -877,6 +932,7 @@ impl WebAudioGraph {
                     .push(*source);
             }
         }
+        let stereo_outputs = self.stereo_outputs();
         let max_id = usize::try_from(self.next_node).map_err(|_| "Web Audio node id overflow")?;
         let samples = (seconds * f64::from(SAMPLE_RATE)).round();
         if !samples.is_finite() || samples <= 0.0 || samples > 2_147_483_648.0 {
@@ -1121,6 +1177,33 @@ impl WebAudioGraph {
                         }
                         filtered
                     }
+                    NodeKind::StereoPanner { ref pan } => {
+                        let mut input = [0.0_f64; 2];
+                        for source in &incoming[&id] {
+                            #[allow(clippy::cast_possible_truncation)]
+                            let source = *source as usize;
+                            input[0] += values[source][0];
+                            input[1] += values[source][1];
+                        }
+                        let pan = pan.value_at(time).clamp(-1.0, 1.0);
+                        let stereo_input = incoming[&id]
+                            .iter()
+                            .any(|source| stereo_outputs.contains(source));
+                        if stereo_input {
+                            let x = if pan <= 0.0 { pan + 1.0 } else { pan };
+                            let angle = x * std::f64::consts::FRAC_PI_2;
+                            let gain_left = angle.cos();
+                            let gain_right = angle.sin();
+                            if pan <= 0.0 {
+                                [input[0] + input[1] * gain_left, input[1] * gain_right]
+                            } else {
+                                [input[0] * gain_left, input[1] + input[0] * gain_right]
+                            }
+                        } else {
+                            let angle = (pan + 1.0) * std::f64::consts::FRAC_PI_4;
+                            [input[0] * angle.cos(), input[0] * angle.sin()]
+                        }
+                    }
                     NodeKind::MediaElementSource { element } => inputs
                         .get(&element)
                         .and_then(|samples| {
@@ -1280,6 +1363,82 @@ mod tests {
         }
         assert!((rendered[1] - 0.1).abs() < 1e-6);
         assert!((rendered[3] - 0.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn stereo_panner_uses_equal_power_for_mono_and_clamps_pan() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(2).unwrap();
+        let panner = graph.create_node(4).unwrap();
+        assert!(graph.start_node(source, Some(0.0)));
+        assert!(graph.connect(source, panner));
+        assert!(graph.connect(panner, 0));
+        let frame = 1.0 / f64::from(SAMPLE_RATE);
+        for (pan, expected) in [
+            (-3.0, [1.0, 0.0]),
+            (-1.0, [1.0, 0.0]),
+            (-0.5, [0.923_879_532_511_286_7, 0.382_683_432_365_089_06]),
+            (0.0, [std::f64::consts::FRAC_1_SQRT_2; 2]),
+            (0.5, [0.382_683_432_365_089_06, 0.923_879_532_511_286_7]),
+            (1.0, [0.0, 1.0]),
+            (3.0, [0.0, 1.0]),
+        ] {
+            assert!(graph.set_param_value(panner, 6, pan));
+            let rendered = graph.render(frame).unwrap();
+            assert!((f64::from(rendered[0]) - expected[0]).abs() < 1e-7);
+            assert!((f64::from(rendered[1]) - expected[1]).abs() < 1e-7);
+        }
+    }
+
+    #[test]
+    fn stereo_panner_preserves_mid_and_crossfeeds_stereo_input_by_spec() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(3).unwrap();
+        assert!(graph.configure_buffer(source, 2, 1, f64::from(SAMPLE_RATE)));
+        assert!(graph.set_buffer_channel(source, 0, &[0.8]));
+        assert!(graph.set_buffer_channel(source, 1, &[0.4]));
+        assert!(graph.start_buffer(source, Some(0.0), 0.0, None, false, 0.0, 0.0));
+        let panner = graph.create_node(4).unwrap();
+        assert!(graph.connect(source, panner));
+        assert!(graph.connect(panner, 0));
+        let frame = 1.0 / f64::from(SAMPLE_RATE);
+        let half_power = std::f64::consts::FRAC_1_SQRT_2;
+        for (pan, expected) in [
+            (-1.0, [1.2, 0.0]),
+            (-0.5, [0.8 + 0.4 * half_power, 0.4 * half_power]),
+            (0.0, [0.8, 0.4]),
+            (0.5, [0.8 * half_power, 0.4 + 0.8 * half_power]),
+            (1.0, [0.0, 1.2]),
+        ] {
+            assert!(graph.set_param_value(panner, 6, pan));
+            let rendered = graph.render(frame).unwrap();
+            assert!((f64::from(rendered[0]) - expected[0]).abs() < 1e-7);
+            assert!((f64::from(rendered[1]) - expected[1]).abs() < 1e-7);
+        }
+    }
+
+    #[test]
+    fn stereo_panner_automation_is_sample_accurate_and_keeps_mono_power_constant() {
+        let mut graph = WebAudioGraph::default();
+        assert!(graph.create_context());
+        let source = graph.create_node(2).unwrap();
+        let panner = graph.create_node(4).unwrap();
+        assert!(graph.start_node(source, Some(0.0)));
+        assert!(graph.set_param_value(panner, 6, -1.0));
+        assert!(graph.schedule_param(panner, 6, 1, 4.0 / f64::from(SAMPLE_RATE), 1.0, 1.0));
+        assert!(graph.connect(source, panner));
+        assert!(graph.connect(panner, 0));
+        let rendered = graph.render(5.0 / f64::from(SAMPLE_RATE)).unwrap();
+        for (frame, pan) in [-1.0, -0.5, 0.0, 0.5, 1.0].into_iter().enumerate() {
+            let angle = (pan + 1.0) * std::f64::consts::FRAC_PI_4;
+            let left = f64::from(rendered[frame * 2]);
+            let right = f64::from(rendered[frame * 2 + 1]);
+            assert!((left - angle.cos()).abs() < 1e-7, "frame {frame}");
+            assert!((right - angle.sin()).abs() < 1e-7, "frame {frame}");
+            assert!((left * left + right * right - 1.0).abs() < 1e-7);
+        }
     }
 
     #[test]

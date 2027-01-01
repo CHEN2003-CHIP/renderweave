@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 80%** as of
+The management estimate toward the full stated objective is **about 81%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -306,6 +306,20 @@ AudioWorklets, browser render-quantum parity and nonlinear saturation remain ope
 [feedback delay](results/webaudio-feedback-delay.md). This verified addition moves the
 management planning estimate from about 79% to **about 80%**; it is not a conformance
 percentage or a generic speed/token claim.
+
+StereoPannerNode now runs the W3C mono equal-power and stereo crossfeed algorithms in
+Rust, driven by the same AudioParam schedules. Channel-layout flags propagate through
+Gain, Delay and Biquad without confusing mono equal-power panning with stereo
+crossfeed. A release 160x90/46-frame pure-script fixture passed **22/22** checks. Mono
+center measured 0.282801 on both sides against theoretical 0.282843; hard pans produced
+0.399992/0.399990 on the selected side and zero on the other. A stereo 660/1320Hz buffer
+stayed independent at center and combined both signals at either hard pan. A linear
+sweep moved left/right RMS from 0.271680/0.078319 to 0.078233/0.271820 while combined
+power measured 0.079944 versus 0.080007. Exact PCM tests cover all five stereo branches,
+mono pan positions and out-of-range clamping; single/two-worker hashes matched. See
+[StereoPannerNode](results/webaudio-stereo-panner.md). This moves the management
+planning estimate from about 80% to **about 81%**, without making a new speed or token
+claim. Splitters/mergers, PannerNode/HRTF and layouts above two channels remain open.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

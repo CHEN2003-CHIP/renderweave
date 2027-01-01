@@ -2547,6 +2547,13 @@ class __RWDelayNode extends __RWAudioNode {
     }
 }
 
+class __RWStereoPannerNode extends __RWAudioNode {
+    constructor(context, nodeId) {
+        super(context, nodeId);
+        this.pan = new __RWAudioParam(context, nodeId, 6);
+    }
+}
+
 class __RWBiquadFilterNode extends __RWAudioNode {
     constructor(context, nodeId) {
         super(context, nodeId);
@@ -2606,6 +2613,11 @@ class __RWAudioContext {
         const id = __rw_webaudio_create_delay(maxDelayTime);
         if (id < 0) throw new RangeError('unsupported DelayNode maxDelayTime');
         return new __RWDelayNode(this, id, maxDelayTime);
+    }
+    createStereoPanner() {
+        const id = __rw_webaudio_create_node(4);
+        if (id < 0) throw new Error('cannot create StereoPannerNode');
+        return new __RWStereoPannerNode(this, id);
     }
     createBiquadFilter() {
         const id = __rw_webaudio_create_node(5);
@@ -2839,6 +2851,7 @@ globalThis.ConstantSourceNode = __RWConstantSourceNode;
 globalThis.AudioBuffer = __RWAudioBuffer;
 globalThis.AudioBufferSourceNode = __RWAudioBufferSourceNode;
 globalThis.DelayNode = __RWDelayNode;
+globalThis.StereoPannerNode = __RWStereoPannerNode;
 globalThis.BiquadFilterNode = __RWBiquadFilterNode;
 globalThis.MediaElementAudioSourceNode = __RWMediaElementAudioSourceNode;
 globalThis.AudioContext = __RWAudioContext;

@@ -381,6 +381,18 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   zero requested delay. One/two-worker SHA-256 matched. Evidence is in
   `docs/results/webaudio-feedback-delay.md`; convolution, AudioWorklets, nonlinear
   saturation and browser render-quantum parity remain open.
+- StereoPannerNode now separates channel-layout propagation from sample values and
+  implements the W3C mono equal-power and stereo crossfeed branches in Rust, with pan
+  driven by the existing AudioParam schedules. A pure-script 160x90/46-frame release
+  fixture passed **22/22** checks: mono center measured 0.282801 per side, hard pans
+  measured 0.399992/0.399990 on the selected side with zero opposite, and a stereo
+  660/1320Hz buffer combined both channels at hard pan while staying independent at
+  center. Automated pan moved left/right RMS from 0.271680/0.078319 to
+  0.078233/0.271820 and kept combined power at 0.079944/0.080007. Exact PCM tests cover
+  every branch, out-of-range clamping and constant unit power across five automated
+  samples; one/two-worker SHA-256 matched. Evidence is in
+  `docs/results/webaudio-stereo-panner.md`; splitter/merger, PannerNode/HRTF and layouts
+  above two channels remain open.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
@@ -459,7 +471,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 80% after verified DelayNode feedback loops.
+  now about 81% after verified stereo channel routing.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

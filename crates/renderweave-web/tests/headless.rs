@@ -3593,6 +3593,10 @@ fn webaudio_wrappers_build_graph_and_evaluate_parameters_at_context_time() {
     let html = r"<!doctype html><html><body><script>
         const context = new AudioContext();
         if (context.sampleRate !== 48000 || context.currentTime !== 0) throw new Error('context clock drifted');
+        const panner = context.createStereoPanner();
+        if (!(panner instanceof StereoPannerNode) || panner.pan.value !== 0) throw new Error('StereoPannerNode creation drifted');
+        panner.pan.value = -0.25;
+        if (Math.abs(panner.pan.value + 0.25) > 1e-7) throw new Error('StereoPanner pan AudioParam drifted');
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         oscillator.type = 'triangle';
