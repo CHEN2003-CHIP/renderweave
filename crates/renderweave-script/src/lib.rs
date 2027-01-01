@@ -36,6 +36,15 @@ pub enum ScriptError {
     },
 }
 
+/// Local browser-style ES-module import mappings.
+#[derive(Clone, Debug, Default)]
+pub struct ModuleImportMap {
+    /// Global exact or trailing-slash prefix mappings to normalized local paths.
+    pub imports: HashMap<String, String>,
+    /// Scope-local path prefixes and their mappings. More specific scopes win.
+    pub scopes: Vec<(String, HashMap<String, String>)>,
+}
+
 /// Isolated JavaScript context with an explicit virtual clock.
 ///
 /// `QuickJS` is the first low-memory adapter for deterministic DOM-independent script
@@ -157,7 +166,7 @@ impl ScriptRuntime {
         source: &str,
         base_dir: &Path,
     ) -> Result<(), ScriptError> {
-        self.evaluate_module_with_imports(name, source, base_dir, &HashMap::new())
+        self.evaluate_module_with_import_map(name, source, base_dir, &ModuleImportMap::default())
     }
 
     /// Evaluates an ES module graph with browser-style bare and prefix import mappings.
@@ -165,16 +174,16 @@ impl ScriptRuntime {
     /// Map keys are module specifiers and values are normalized local module paths.
     /// Relative imports remain relative to their importing file. Import map targets cannot
     /// use JSON attributes or native/remote modules.
-    pub fn evaluate_module_with_imports(
+    pub fn evaluate_module_with_import_map(
         &self,
         name: &str,
         source: &str,
         base_dir: &Path,
-        imports: &HashMap<String, String>,
+        import_map: &ModuleImportMap,
     ) -> Result<(), ScriptError> {
         self.runtime.set_loader(
             ModuleResolver {
-                imports: imports.clone(),
+                import_map: import_map.clone(),
             },
             LocalModuleLoader,
         );
@@ -378,7 +387,38 @@ impl ScriptRuntime {
 
 #[derive(Default)]
 struct ModuleResolver {
-    imports: HashMap<String, String>,
+    import_map: ModuleImportMap,
+}
+
+impl ModuleResolver {
+    fn resolve_mapped(&self, base: &str, name: &str) -> Option<String> {
+        let canonical_base = fs::canonicalize(base).ok();
+        let mappings = self
+            .import_map
+            .scopes
+            .iter()
+            .filter(|(scope, _)| {
+                canonical_base
+                    .as_deref()
+                    .is_some_and(|base| base.starts_with(scope))
+            })
+            .max_by_key(|(scope, _)| scope.len())
+            .map_or(&self.import_map.imports, |(_, mappings)| mappings);
+        if let Some(target) = mappings.get(name) {
+            return Some(target.clone());
+        }
+        let (specifier, target) = mappings
+            .iter()
+            .filter(|(specifier, _)| {
+                specifier.ends_with('/') && name.starts_with(specifier.as_str())
+            })
+            .max_by_key(|(specifier, _)| specifier.len())?;
+        Some(
+            normalize_path(&Path::new(target).join(&name[specifier.len()..]))
+                .to_string_lossy()
+                .into_owned(),
+        )
+    }
 }
 
 impl Resolver for ModuleResolver {
@@ -403,20 +443,8 @@ impl Resolver for ModuleResolver {
             let parent = Path::new(base).parent().unwrap_or_else(|| Path::new("."));
             normalize_path(&parent.join(path))
         } else {
-            if let Some(target) = self.imports.get(name) {
-                return Ok(target.clone());
-            }
-            let prefix = self
-                .imports
-                .iter()
-                .filter(|(specifier, _)| {
-                    specifier.ends_with('/') && name.starts_with(specifier.as_str())
-                })
-                .max_by_key(|(specifier, _)| specifier.len());
-            if let Some((specifier, target)) = prefix {
-                let suffix = &name[specifier.len()..];
-                let joined = Path::new(target).join(suffix);
-                return Ok(normalize_path(&joined).to_string_lossy().into_owned());
+            if let Some(target) = self.resolve_mapped(base, name) {
+                return Ok(target);
             }
             return Err(rquickjs::Error::new_loading(name));
         };

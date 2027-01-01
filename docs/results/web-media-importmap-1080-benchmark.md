@@ -18,12 +18,14 @@ imports continue to resolve relative to `chart.js` rather than the document root
 The document processor now collects inline `<script type="importmap">` declarations
 before module execution. Local targets are normalized to absolute files. The module
 resolver handles exact bare mappings and longest matching `/` prefix mappings while
-preserving existing relative import behavior. Unmapped bare names continue to fail
-explicitly.
+preserving existing relative import behavior. Scoped mappings match the importing
+module against normalized canonical scope paths; the most specific scope wins and only
+its own mappings shadow global entries. Unmapped bare names continue to fail explicitly.
 
-The checked-in regression also covers an exact mapped helper and a prefix-mapped module
-that imports a relative child. Both execute before `DOMContentLoaded`, and the module
-update paints the expected frame.
+The checked-in regressions also cover an exact mapped helper, a prefix-mapped module
+that imports a relative child, and conflicting global/scoped mappings of the same bare
+specifier. Modules execute before `DOMContentLoaded`, and the visual fixture paints the
+expected frame.
 
 ## Result
 
@@ -59,9 +61,9 @@ inline controls are [module project](web-media-modules-1080-benchmark.md) and
 
 ## Scope
 
-This maps inline local `imports` entries, including exact and trailing-slash prefix
-forms. Scoped mappings, external import-map files, integrity metadata, package maps and
-remote mapped modules are rejected or remain outside this gate. The complete
-WebRuntime headless suite passes **64 / 64** and strict Clippy passes. The change is on
+This maps inline local `imports` and `scopes` entries, including exact and trailing-slash
+prefix forms with most-specific scope selection. External import-map files, integrity
+metadata, package maps and remote mapped modules remain outside this gate. The complete
+WebRuntime headless suite passes **65 / 65** and strict Clippy passes. The change is on
 the feature branch after `v0.1.0-rc.7` and is not claimed to be in that published
 prerelease. No language model ran, so token evidence does not change.

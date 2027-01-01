@@ -1744,6 +1744,25 @@ fn import_maps_resolve_exact_and_prefix_modules_with_relative_children() {
 }
 
 #[test]
+fn import_map_scopes_override_matching_modules_but_not_global_siblings() {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-scopes.html");
+    let document = ScriptedWebDocument::from_file(
+        fixture,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            "const actual = __moduleScopeOrder.slice().sort().join(','); if (actual !== 'DOMContentLoaded,classic,entry,global:global,scoped:scoped') throw new Error('wrong scoped module order: ' + actual)",
+        )
+        .unwrap();
+}
+
+#[test]
 fn webgl_canvas_resize_reallocates_depth_and_stencil_buffers() {
     let html = r"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }

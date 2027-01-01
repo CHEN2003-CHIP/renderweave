@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><style>
+  html, body { margin: 0; width: 100%; height: 100%; background: #000; }
+</style></head><body>
+  <script>
+    globalThis.__moduleScopeOrder = ['classic'];
+    document.addEventListener('DOMContentLoaded', () => __moduleScopeOrder.push('DOMContentLoaded'));
+  </script>
+  <script type="importmap">
+    {
+      "imports": {
+        "@app/value": "./module-packages/global-value.mjs"
+      },
+      "scopes": {
+        "./module-packages/scoped/": {
+          "@app/value": "./module-packages/scoped/value.mjs"
+        }
+      }
+    }
+  </script>
+  <script type="module">
+    import './module-packages/scoped/entry.mjs';
+    import './module-packages/global-entry.mjs';
+    __moduleScopeOrder.push('entry');
+  </script>
+</body></html>

@@ -21,11 +21,11 @@
 
 ## 最新阶段：Inline import map 模块解析
 
-模块加载器现解析模块执行前的 inline `<script type="importmap">`，将本地 `imports` 地址规范化后传入 QuickJS Resolver，支持精确裸说明符与最长尾斜杠前缀映射。相对 import 仍以当前模块文件为基准，未映射裸模块继续显式失败；外部 import map 与非空 scopes 返回明确不支持错误。
+模块加载器现解析模块执行前的 inline `<script type="importmap">`，将本地 `imports` 与 `scopes` 地址规范化后传入 QuickJS Resolver，支持精确裸说明符、最长尾斜杠前缀映射和按导入方路径选择最具体作用域。相对 import 仍以当前模块文件为基准，未映射裸模块继续显式失败；外部 import map 返回明确不支持错误。
 
 新增真实 1080p `media-rich-importmap` 夹具，`assets/app.js` 使用 `@app/chart.js`，通过 `@app/ → ./assets/` 映射加载独立 Canvas 模块。三轮两侧 3/3 完整成片，RenderWeave 中位 **2,052 ms** 对 HyperFrames **9,336 ms**，即 **4.5497x / 降低 78.02%**；双方模块化输出 SHA-256 再次与各自内联控制完全相同，SSIM **0.982101**、PSNR **29.4738 dB**、音频与所有门槛保持一致。
 
-完整 WebRuntime headless 回归 **64/64**、严格 Clippy 通过。该能力位于 `v0.1.0-rc.7` 之后的特性分支，未倒填为已发布 RC 功能。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md) 与[原始数据](results/web-media-importmap-1080-benchmark.json)。本阶段无模型调用，不新增 token 百分比；管理指数保持 **约 99%**。
+新增作用域回归让同一 `@app/value` 在匹配目录解析为 scoped 模块、在兄弟目录解析为全局模块。完整 WebRuntime headless 回归 **65/65**、严格 Clippy 通过。该能力位于 `v0.1.0-rc.7` 之后的特性分支，未倒填为已发布 RC 功能。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md) 与[原始数据](results/web-media-importmap-1080-benchmark.json)。本阶段无模型调用，不新增 token 百分比；管理指数保持 **约 99%**。
 
 ## 上一阶段：三平台公开预发布
 

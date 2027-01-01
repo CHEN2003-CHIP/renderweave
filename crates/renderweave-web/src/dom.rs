@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use base64::Engine as _;
-use renderweave_script::ScriptRuntime;
+use renderweave_script::{ModuleImportMap, ScriptRuntime};
 use rquickjs::Function;
 
 use crate::{
@@ -29,7 +29,7 @@ pub struct ScriptedWebDocument {
     script: ScriptRuntime,
     diagnostics: Rc<RefCell<Vec<String>>>,
     pending_scripts: Rc<RefCell<VecDeque<u64>>>,
-    import_map: RefCell<HashMap<String, String>>,
+    import_map: RefCell<ModuleImportMap>,
     base_dir: Option<PathBuf>,
     webaudio: Rc<RefCell<WebAudioGraph>>,
 }
@@ -2931,7 +2931,7 @@ impl ScriptedWebDocument {
             script,
             diagnostics,
             pending_scripts,
-            import_map: RefCell::new(HashMap::new()),
+            import_map: RefCell::new(ModuleImportMap::default()),
             base_dir: base_dir.map(Path::to_owned),
             webaudio,
         };
@@ -2991,8 +2991,8 @@ impl ScriptedWebDocument {
     fn document_import_map(
         &self,
         scripts: &[DocumentScript],
-    ) -> Result<HashMap<String, String>, WebRenderError> {
-        let mut resolved = HashMap::new();
+    ) -> Result<ModuleImportMap, WebRenderError> {
+        let mut resolved = ModuleImportMap::default();
         for (index, script) in scripts.iter().enumerate() {
             if !script
                 .script_type
@@ -3015,40 +3015,32 @@ impl ScriptedWebDocument {
             let object = value.as_object().ok_or_else(|| {
                 WebRenderError::Resource(format!("{label}: expected a JSON object"))
             })?;
-            if object
-                .get("scopes")
-                .and_then(serde_json::Value::as_object)
-                .is_some_and(|scopes| !scopes.is_empty())
-            {
-                return Err(WebRenderError::Resource(format!(
-                    "{label}: scopes are not supported"
-                )));
+            if let Some(imports) = object.get("imports").and_then(serde_json::Value::as_object) {
+                resolved.imports.extend(parse_import_entries(
+                    self.base_dir.as_deref(),
+                    &label,
+                    imports,
+                )?);
             }
-            let Some(imports) = object.get("imports").and_then(serde_json::Value::as_object) else {
-                continue;
-            };
-            for (specifier, address) in imports {
-                let address = address.as_str().ok_or_else(|| {
-                    WebRenderError::Resource(format!(
-                        "{label}: address for '{specifier}' must be a string"
-                    ))
-                })?;
-                if specifier.is_empty() || address.is_empty() {
-                    return Err(WebRenderError::Resource(format!(
-                        "{label}: empty module specifier or address"
-                    )));
-                }
-                let Some(path) = resolve_local_script(self.base_dir.as_deref(), address) else {
-                    return Err(WebRenderError::Resource(format!(
-                        "{label}: import map address '{address}' is not a local file"
-                    )));
-                };
-                let canonical =
-                    fs::canonicalize(&path).map_err(|source| WebRenderError::ReadFile {
-                        path: path.clone(),
-                        source,
+            if let Some(scopes) = object.get("scopes").and_then(serde_json::Value::as_object) {
+                for (scope, mappings) in scopes {
+                    let mappings = mappings.as_object().ok_or_else(|| {
+                        WebRenderError::Resource(format!(
+                            "{label}: scope '{scope}' must be an object"
+                        ))
                     })?;
-                resolved.insert(specifier.clone(), canonical.to_string_lossy().into_owned());
+                    let scope = resolve_import_address(self.base_dir.as_deref(), &label, scope)?;
+                    let parsed = parse_import_entries(self.base_dir.as_deref(), &label, mappings)?;
+                    if let Some((_, existing)) = resolved
+                        .scopes
+                        .iter_mut()
+                        .find(|(existing_scope, _)| existing_scope == &scope)
+                    {
+                        existing.extend(parsed);
+                    } else {
+                        resolved.scopes.push((scope, parsed));
+                    }
+                }
             }
         }
         Ok(resolved)
@@ -3193,7 +3185,7 @@ impl ScriptedWebDocument {
         if source.trim().is_empty() {
             return Ok(false);
         }
-        self.script.evaluate_module_with_imports(
+        self.script.evaluate_module_with_import_map(
             &entry_name,
             &source,
             &base_dir,
@@ -3297,6 +3289,48 @@ impl ScriptedWebDocument {
 
 fn default_ffmpeg() -> PathBuf {
     std::env::var_os("RW_FFMPEG").map_or_else(|| PathBuf::from("ffmpeg"), PathBuf::from)
+}
+
+fn resolve_import_address(
+    base_dir: Option<&Path>,
+    label: &str,
+    address: &str,
+) -> Result<String, WebRenderError> {
+    let Some(path) = resolve_local_script(base_dir, address) else {
+        return Err(WebRenderError::Resource(format!(
+            "{label}: import map address '{address}' is not a local file"
+        )));
+    };
+    let canonical = fs::canonicalize(&path).map_err(|source| WebRenderError::ReadFile {
+        path: path.clone(),
+        source,
+    })?;
+    Ok(canonical.to_string_lossy().into_owned())
+}
+
+fn parse_import_entries(
+    base_dir: Option<&Path>,
+    label: &str,
+    entries: &serde_json::Map<String, serde_json::Value>,
+) -> Result<HashMap<String, String>, WebRenderError> {
+    let mut resolved = HashMap::new();
+    for (specifier, address) in entries {
+        let address = address.as_str().ok_or_else(|| {
+            WebRenderError::Resource(format!(
+                "{label}: address for '{specifier}' must be a string"
+            ))
+        })?;
+        if specifier.is_empty() || address.is_empty() {
+            return Err(WebRenderError::Resource(format!(
+                "{label}: empty module specifier or address"
+            )));
+        }
+        resolved.insert(
+            specifier.clone(),
+            resolve_import_address(base_dir, label, address)?,
+        );
+    }
+    Ok(resolved)
 }
 
 fn resolve_local_script(base_dir: Option<&Path>, source: &str) -> Option<PathBuf> {
