@@ -636,6 +636,17 @@ struct CanvasInner {
     next_pattern_id: u32,
     webgl: WebGlState,
     gpu_blend: NativeGpuBlendState,
+    text_paths: HashMap<CanvasTextPathKey, Path>,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct CanvasTextPathKey {
+    font: String,
+    text: String,
+    origin_x_bits: u32,
+    origin_y_bits: u32,
+    letter_spacing_bits: u32,
+    word_spacing_bits: u32,
 }
 
 struct PixelBuffer(Vec<u8>);
@@ -3851,6 +3862,7 @@ impl CanvasInner {
             next_pattern_id: 1,
             webgl: WebGlState::new(width, height),
             gpu_blend: NativeGpuBlendState::default(),
+            text_paths: HashMap::new(),
         })
     }
 
@@ -5041,9 +5053,26 @@ impl CanvasSurface {
             "bottom" | "ideographic" => descent,
             _ => 0.0,
         };
-        let Some(path) = build_glyph_outline(&face, &glyphs, parsed.px, origin_x, baseline_y)
-        else {
-            return 0;
+        let key = CanvasTextPathKey {
+            font: font_spec,
+            text: text.to_owned(),
+            origin_x_bits: origin_x.to_bits(),
+            origin_y_bits: baseline_y.to_bits(),
+            letter_spacing_bits: letter_spacing.to_bits(),
+            word_spacing_bits: word_spacing.to_bits(),
+        };
+        let path = if let Some(path) = inner.text_paths.get(&key) {
+            path.clone()
+        } else {
+            let Some(path) = build_glyph_outline(&face, &glyphs, parsed.px, origin_x, baseline_y)
+            else {
+                return 0;
+            };
+            if inner.text_paths.len() >= 256 {
+                inner.text_paths.clear();
+            }
+            inner.text_paths.insert(key, path.clone());
+            path
         };
         inner.prepare_pattern_paints();
         inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {

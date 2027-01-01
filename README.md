@@ -79,6 +79,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
 - 单 Worker 编码路径改为最多缓存 2 帧的有界写入流水线，让下一帧采样与 FFmpeg stdin/编码背压重叠；不改变 preset、CRF、像素或帧顺序。同一时段 10 组 AB/BA 双二进制配对中，流水线在 **8/10** 组更快，receipt 中位 **2,888 → 2,864.5 ms**、配对中位节省 **31.5 ms（约1.1%）**，墙钟中位 **3,002 → 2,979.5 ms**，20份输出 SHA-256 全部一致；最坏单组回退也已披露，详见[编码流水线报告](docs/results/encode-pipeline-optimization.md)。
 - WebFrame 到编码线程改为所有权转移，消除每帧 921,600 字节、72帧共约66.4 MB 的二次复制与分配。10组双二进制配对中 receipt 中位 **2,867.5 → 2,832.5 ms**、配对中位节省 **28.5 ms（约1%）**，9/10组更快；墙钟配对中位节省26.5 ms，20份输出哈希完全一致。直调时间钩子的后续实验因独立中位无改善且尾部离群而回退，详见[WebFrame 优化](docs/results/web-frame-copy-optimization.md)。
 - Canvas 2D 消融把约355 ms可移除成本定位到真实路径构造/stroke与文字绘制；10组配对否定了“把287个moveTo/lineTo合并成一次native调用”的候选，候选receipt中位反而慢 **27.5 ms**、墙钟慢33 ms，已全部回退。该负结果说明瓶颈是矢量构建/栅格化而非跨语言调用次数，详见[Canvas绘制审计](docs/results/canvas2d-paint-audit.md)。
+- Canvas 固定文本的 glyph outline 现按字体、文本、位置与字距进行每画布有界缓存（最多256项），命中后仍执行原有 tiny-skia fill 与 stem-darkening stroke。10组配对中 receipt 中位 **2,793 → 2,784.5 ms**、配对中位省15 ms，7/10组更快；墙钟配对中位省18 ms，20份输出哈希完全一致。收益仅针对重复文本，缓存未命中仍需创建轮廓，详见[Canvas文本轮廓缓存](docs/results/canvas-text-path-cache.md)。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
   该数据仅统计序列化载荷，不包含模型隐藏推理、工具包装和重试。
 - `deepseek-v4-pro` 经 Codex CLI 的五次真实单属性编辑试验全部成功：语义 patch 中位

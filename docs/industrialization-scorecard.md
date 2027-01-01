@@ -476,6 +476,14 @@ vector geometry/raster work rather than host-call count. See
 [Canvas paint audit](results/canvas2d-paint-audit.md). The management estimate remains
 about90%; subsequent work targets path rasterization or reuse of unchanged Canvas pixels.
 
+Repeated Canvas text now reuses a bounded per-surface glyph outline Path keyed by font,
+text, final origin and spacing; fill and darkening stroke still run through the original
+tiny-skia path. Ten AB/BA pairs measured receipt median2,793→2,784.5ms, paired median
+saving15ms and7/10 receipt wins, with wall paired median saving18ms and identical hashes
+across20 outputs. Raw evidence is in
+[Canvas text path cache](results/canvas-text-path-cache.md). This is a repeat-text-specific
+latency improvement, and the estimate remains about90%.
+
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local
 440Hz WAV, applied Gain 0.5 then 1.0, inserted a 0.1s Delay and passed 9/9 checks.

@@ -511,6 +511,13 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   and wall median2,882.5→2,908.5ms; it was reverted. Evidence is in
   `docs/results/canvas2d-paint-audit.md`; optimization focus is now actual vector
   rasterization or reuse of unchanged Canvas surfaces, not host-call batching.
+- Canvas fillText now caches up to256 final-coordinate glyph Paths per surface, keyed by
+  font, text, origin and spacing. Cached hits avoid repeated shaping/outline construction
+  while retaining identical tiny-skia fill and stem-darkening operations. Ten AB/BA pairs
+  measured receipt median2,793→2,784.5ms, paired median saving15ms,7/10 receipt wins,
+  wall paired median saving18ms and identical hashes across20 outputs. Evidence is in
+  `docs/results/canvas-text-path-cache.md`; this only benefits repeated text, while the
+  changing waveform path still requires vector rasterization work.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
