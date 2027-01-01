@@ -37,7 +37,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes pkg-config libfontconfig1-dev
+          sudo apt-get install --yes pkg-config libfontconfig1-dev fonts-dejavu-core
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
@@ -62,7 +62,7 @@ jobs:
       - name: Install FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ffmpeg pkg-config libfontconfig1-dev
+          sudo apt-get install --yes ffmpeg pkg-config libfontconfig1-dev fonts-dejavu-core
           ffmpeg -version
       - name: Encode and decode H.264
         run: cargo test --locked -p renderweave-encode --test encode -- --nocapture
@@ -95,7 +95,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes pkg-config libfontconfig1-dev
+          sudo apt-get install --yes pkg-config libfontconfig1-dev fonts-dejavu-core
       - name: Fetch pinned external distribution
         run: |
           mkdir -p /tmp/gsap
