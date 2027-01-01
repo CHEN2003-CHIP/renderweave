@@ -131,6 +131,8 @@ CSS background-image URLs resolve only through the deterministic local asset pro
 HTTP/HTTPS are rejected. See [`results/css-local-assets.md`](results/css-local-assets.md).
 DOM CSS `@font-face` accepts local/data TTF/OTF/WOFF/WOFF2 and registers faces with
 Parley; see [`results/webfont.md`](results/webfont.md).
+Canvas 2D also resolves static CSS @font-face registrations from a per-document registry
+before system fonts; see [`results/canvas-webfonts.md`](results/canvas-webfonts.md).
 `cache_dir` adds two verified layers: RGBA frame checkpoints resume rendering after
 interruption, while completed MP4+SHA-256 artifacts make unchanged reruns a fast verified
 copy. Source or encoder configuration changes invalidate their keys; artifact hits and

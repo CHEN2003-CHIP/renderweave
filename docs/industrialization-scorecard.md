@@ -277,8 +277,11 @@ Blitz DOM `@font-face` now consumes TTF/OTF, WOFF and WOFF2 from the same local
 provider; enabling `wuff` adds WOFF1/WOFF2 decompression before Parley registration. TTF,
 WOFF, WOFF2 and data-URL WOFF2 for DejaVu Sans produced one identical Rust RGBA hash,
 while WOFF2 was 65.89% smaller than TTF. Chrome's heavier Windows glyph mask limits that
-comparison to 24.093 dB, recorded explicitly as a platform raster boundary. Canvas
-`@font-face` remains separate. See [DOM webfonts](results/webfont.md).
+comparison to 24.093 dB, recorded explicitly as a platform raster boundary. See
+[DOM webfonts](results/webfont.md). A per-document Canvas registry separately loads the
+same static CSS font formats before system fallback: four formats produced one Canvas
+hash distinct from fallback, while the same heavier Chrome mask yielded 21.977 dB. See
+[Canvas webfonts](results/canvas-webfonts.md).
 
 ## Open gates before calling the whole goal complete
 

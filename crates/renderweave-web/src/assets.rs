@@ -74,6 +74,35 @@ fn load_url(url: &Url, base_dir: &Path) -> Result<Vec<u8>, String> {
     }
 }
 
+pub(crate) fn load_reference(specifier: &str, base_dir: Option<&Path>) -> Result<Vec<u8>, String> {
+    let specifier = specifier.trim();
+    let lower = specifier.to_ascii_lowercase();
+    if lower.starts_with("data:") {
+        return decode_data_url(specifier);
+    }
+    if lower.starts_with("http:") || lower.starts_with("https:") {
+        return Err(format!(
+            "network resource fetching is disabled: {specifier}"
+        ));
+    }
+    if let Ok(url) = Url::parse(specifier) {
+        if url.scheme() == "file" {
+            let path = url
+                .to_file_path()
+                .map_err(|()| format!("invalid file URL: {url}"))?;
+            return read_limited(&path);
+        }
+        return Err(format!("unsupported resource URL: {specifier}"));
+    }
+    let path = specifier
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .replace("%20", " ");
+    let base_dir = base_dir.unwrap_or_else(|| Path::new("."));
+    read_limited(&base_dir.join(path))
+}
+
 fn read_limited(path: &Path) -> Result<Vec<u8>, String> {
     let metadata = fs::metadata(path)
         .map_err(|error| format!("failed to stat resource {}: {error}", path.display()))?;

@@ -16,6 +16,7 @@ use thiserror::Error;
 mod assets;
 mod audio;
 mod canvas;
+mod css_fonts;
 mod dom;
 mod image_export;
 mod video;
@@ -159,6 +160,7 @@ pub struct WebDocument {
     animation_time: f64,
     needs_resolve: bool,
     canvases: HashMap<u64, Arc<canvas::CanvasSurface>>,
+    canvas_fonts: Arc<canvas::CanvasFontRegistry>,
     images: HashMap<u32, DecodedImage>,
     next_image_id: u32,
     element_images: HashMap<u64, u32>,
@@ -199,6 +201,8 @@ impl WebDocument {
         );
         document.resolve(0.0);
         let renderer = VelloCpuImageRenderer::new(options.width, options.height);
+        let canvas_fonts = Arc::new(canvas::CanvasFontRegistry::default());
+        css_fonts::register_canvas_fonts(source, base_dir, &canvas_fonts);
         Ok(Self {
             document,
             renderer,
@@ -206,6 +210,7 @@ impl WebDocument {
             animation_time: 0.0,
             needs_resolve: false,
             canvases: HashMap::new(),
+            canvas_fonts,
             images: HashMap::new(),
             next_image_id: 1,
             element_images: HashMap::new(),
@@ -325,7 +330,9 @@ impl WebDocument {
         if !is_canvas {
             return false;
         }
-        let Some(surface) = canvas::CanvasSurface::new(width, height).map(Arc::new) else {
+        let Some(surface) =
+            canvas::CanvasSurface::new(width, height, Arc::clone(&self.canvas_fonts)).map(Arc::new)
+        else {
             return false;
         };
         self.document

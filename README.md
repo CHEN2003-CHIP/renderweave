@@ -785,6 +785,12 @@ data-URL WOFF2 of one face produced identical Rust RGBA hash
 `47102e5ed4de8959`; WOFF2 reduced the font file by 65.89%. Chrome comparison is retained
 at 24.093 dB because Windows text masks are heavier than Parley/Rust grayscale glyphs.
 See [DOM webfonts](docs/results/webfont.md).
+Canvas 2D now reads a separate registry scoped to each WebDocument. Static CSS
+`@font-face` rules from inline/linked/imported CSS register TTF/OTF/WOFF/WOFF2 faces
+before system-font fallback, keeping parallel workers isolated. TTF, WOFF, WOFF2 and
+data-URL WOFF2 produced one Canvas RGBA hash `6aeeadc4b762572f`, distinct from the
+fallback hash. Chrome glyph masks remain heavier, yielding 21.977 dB. See
+[Canvas webfonts](docs/results/canvas-webfonts.md).
 The runtime is not yet the default video backend and does not establish general
 HyperFrames or arbitrary-site compatibility. See the
 [benchmark report](docs/results/web-gsap-benchmark.md) for protocol and limits, and the

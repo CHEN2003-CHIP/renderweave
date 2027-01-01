@@ -1,0 +1,108 @@
+{
+  "generated_at": "2027-01-01T00:40:16Z",
+  "cases": {
+    "ttf": {
+      "receipt": {
+        "bytes": 6748,
+        "elapsed_ms": 15,
+        "height": 60,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\ttf.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\rust-ttf.png",
+        "pixel_hash_fnv64": "f72a84ecdbf46cb1",
+        "time": 0.0,
+        "width": 240
+      },
+      "rust_rgba_sha256": "6aeeadc4b762572f06fb611bcb014b7bc636cb9bba00168ca212dbed1d92318b",
+      "rust_painted_pixels": 1332,
+      "rust_vs_chrome": {
+        "psnr_db": 21.97741081725693,
+        "mean_absolute_channel_difference": 4.479398148148148,
+        "maximum_channel_difference": 233,
+        "channels_over_sixteen_levels": 2927,
+        "chrome_painted_pixels": 1471
+      }
+    },
+    "woff": {
+      "receipt": {
+        "bytes": 6748,
+        "elapsed_ms": 17,
+        "height": 60,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\woff.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\rust-woff.png",
+        "pixel_hash_fnv64": "f72a84ecdbf46cb1",
+        "time": 0.0,
+        "width": 240
+      },
+      "rust_rgba_sha256": "6aeeadc4b762572f06fb611bcb014b7bc636cb9bba00168ca212dbed1d92318b",
+      "rust_painted_pixels": 1332,
+      "rust_vs_chrome": {
+        "psnr_db": 21.97741081725693,
+        "mean_absolute_channel_difference": 4.479398148148148,
+        "maximum_channel_difference": 233,
+        "channels_over_sixteen_levels": 2927,
+        "chrome_painted_pixels": 1471
+      }
+    },
+    "woff2": {
+      "receipt": {
+        "bytes": 6748,
+        "elapsed_ms": 28,
+        "height": 60,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\woff2.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\rust-woff2.png",
+        "pixel_hash_fnv64": "f72a84ecdbf46cb1",
+        "time": 0.0,
+        "width": 240
+      },
+      "rust_rgba_sha256": "6aeeadc4b762572f06fb611bcb014b7bc636cb9bba00168ca212dbed1d92318b",
+      "rust_painted_pixels": 1332,
+      "rust_vs_chrome": {
+        "psnr_db": 21.97741081725693,
+        "mean_absolute_channel_difference": 4.479398148148148,
+        "maximum_channel_difference": 233,
+        "channels_over_sixteen_levels": 2927,
+        "chrome_painted_pixels": 1471
+      }
+    },
+    "data-woff2": {
+      "receipt": {
+        "bytes": 6748,
+        "elapsed_ms": 43,
+        "height": 60,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\data-woff2.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\rust-data-woff2.png",
+        "pixel_hash_fnv64": "f72a84ecdbf46cb1",
+        "time": 0.0,
+        "width": 240
+      },
+      "rust_rgba_sha256": "6aeeadc4b762572f06fb611bcb014b7bc636cb9bba00168ca212dbed1d92318b",
+      "rust_painted_pixels": 1332,
+      "rust_vs_chrome": {
+        "psnr_db": 21.97741081725693,
+        "mean_absolute_channel_difference": 4.479398148148148,
+        "maximum_channel_difference": 233,
+        "channels_over_sixteen_levels": 2927,
+        "chrome_painted_pixels": 1471
+      }
+    },
+    "fallback": {
+      "receipt": {
+        "bytes": 6785,
+        "elapsed_ms": 27,
+        "height": 60,
+        "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\fallback.html",
+        "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\canvas-webfonts\\rust-fallback.png",
+        "pixel_hash_fnv64": "3469a88846d720f9",
+        "time": 0.0,
+        "width": 240
+      },
+      "rust_rgba_sha256": "970b8e6fe72ccfc96234439b647254436e144e23ddf9d987249d7168caaac740",
+      "rust_painted_pixels": 1236,
+      "rust_vs_chrome": null
+    }
+  },
+  "all_webfont_formats_identical": true,
+  "registered_hash": "6aeeadc4b762572f06fb611bcb014b7bc636cb9bba00168ca212dbed1d92318b",
+  "fallback_hash": "970b8e6fe72ccfc96234439b647254436e144e23ddf9d987249d7168caaac740",
+  "boundary": "Per-document static CSS @font-face registration for Canvas 2D; dynamic JavaScript FontFace and Canvas font fallback lists remain open"
+}

@@ -12,9 +12,9 @@ applies. Because the runtime is offline, font loads complete during explicit doc
 resolution; browser `font-display` timing, network fallback and CSS `local(...)` source
 selection are not emulated.
 
-This applies to Blitz DOM text shaped by Parley. Canvas 2D still resolves system fonts
-through its `font` property and Fontdue-independent outline path; JavaScript
-`new FontFace(...)` registration for Canvas is a separate open feature.
+This section covers Blitz DOM text shaped by Parley. Canvas 2D separately gained a
+document-scoped registry for static CSS `@font-face`; see
+[canvas webfonts](canvas-webfonts.md). JavaScript `new FontFace(...)` remains open.
 
 ## Release evidence
 

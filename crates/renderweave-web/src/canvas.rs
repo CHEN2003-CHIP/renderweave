@@ -647,13 +647,15 @@ impl AsRef<[u8]> for PixelBuffer {
 
 pub(crate) struct CanvasSurface {
     inner: Mutex<CanvasInner>,
+    fonts: Arc<CanvasFontRegistry>,
 }
 
 impl CanvasSurface {
-    pub(crate) fn new(width: u32, height: u32) -> Option<Self> {
+    pub(crate) fn new(width: u32, height: u32, fonts: Arc<CanvasFontRegistry>) -> Option<Self> {
         let (width, height) = clamp_dimensions(width, height)?;
         Some(Self {
             inner: Mutex::new(CanvasInner::new(width, height)?),
+            fonts,
         })
     }
 
@@ -3021,6 +3023,68 @@ impl CanvasSurface {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct CanvasFontRegistry {
+    faces: Mutex<Vec<RegisteredCanvasFont>>,
+}
+
+struct RegisteredCanvasFont {
+    families: Vec<String>,
+    weight: u16,
+    italic: bool,
+    resolved: Arc<ResolvedCanvasFont>,
+}
+
+impl CanvasFontRegistry {
+    pub(crate) fn register(
+        &self,
+        family: &str,
+        weight: u16,
+        italic: bool,
+        bytes: Vec<u8>,
+        face_index: u32,
+    ) -> bool {
+        if family.trim().is_empty() || ttf_parser::Face::parse(&bytes, face_index).is_err() {
+            return false;
+        }
+        let mut faces = self.faces.lock().unwrap_or_else(PoisonError::into_inner);
+        faces.retain(|face| {
+            !(face.weight == weight
+                && face.italic == italic
+                && face
+                    .families
+                    .iter()
+                    .any(|candidate| candidate.eq_ignore_ascii_case(family.trim())))
+        });
+        faces.push(RegisteredCanvasFont {
+            families: vec![family.trim().to_ascii_lowercase()],
+            weight,
+            italic,
+            resolved: Arc::new(ResolvedCanvasFont { bytes, face_index }),
+        });
+        true
+    }
+
+    fn resolve(&self, parsed: &ParsedCanvasFont) -> Option<Arc<ResolvedCanvasFont>> {
+        let faces = self.faces.lock().unwrap_or_else(PoisonError::into_inner);
+        for family in &parsed.families {
+            let family = family.to_ascii_lowercase();
+            let best = faces
+                .iter()
+                .filter(|face| face.families.iter().any(|candidate| candidate == &family))
+                .min_by_key(|face| {
+                    let style_penalty = u32::from(face.italic != parsed.italic) * 10_000;
+                    let weight_delta = face.weight.abs_diff(parsed.weight);
+                    style_penalty + u32::from(weight_delta)
+                });
+            if let Some(face) = best {
+                return Some(Arc::clone(&face.resolved));
+            }
+        }
+        None
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum CanvasFilterOp {
     Blur(f32),
@@ -4878,7 +4942,7 @@ impl CanvasSurface {
         let Ok(parsed) = parse_canvas_font(&font_spec) else {
             return 1;
         };
-        let Some(resolved) = resolve_system_font(&parsed) else {
+        let Some(resolved) = resolve_system_font(&parsed, &self.fonts) else {
             return 1;
         };
         let Ok(face) = ttf_parser::Face::parse(&resolved.bytes, resolved.face_index) else {
@@ -4962,7 +5026,7 @@ impl CanvasSurface {
         let Ok(parsed) = parse_canvas_font(&font_spec) else {
             return 1;
         };
-        let Some(resolved) = resolve_system_font(&parsed) else {
+        let Some(resolved) = resolve_system_font(&parsed, &self.fonts) else {
             return 1;
         };
         let Ok(face) = ttf_parser::Face::parse(&resolved.bytes, resolved.face_index) else {
@@ -5034,7 +5098,7 @@ impl CanvasSurface {
         let Ok(parsed) = parse_canvas_font(&font_spec) else {
             return Vec::new();
         };
-        let Some(font) = resolve_system_font(&parsed) else {
+        let Some(font) = resolve_system_font(&parsed, &self.fonts) else {
             return Vec::new();
         };
         let glyphs = position_glyphs(&font, text, parsed.px, letter_spacing, word_spacing);
@@ -8511,9 +8575,15 @@ struct ResolvedCanvasFont {
     face_index: u32,
 }
 
-fn resolve_system_font(parsed: &ParsedCanvasFont) -> Option<Arc<ResolvedCanvasFont>> {
+fn resolve_system_font(
+    parsed: &ParsedCanvasFont,
+    custom: &CanvasFontRegistry,
+) -> Option<Arc<ResolvedCanvasFont>> {
     static DATABASE: OnceLock<fontdb::Database> = OnceLock::new();
     static CACHE: OnceLock<Mutex<HashMap<String, Arc<ResolvedCanvasFont>>>> = OnceLock::new();
+    if let Some(font) = custom.resolve(parsed) {
+        return Some(font);
+    }
     let key = format!(
         "{}:{}:{}",
         parsed.weight,
