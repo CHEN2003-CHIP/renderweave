@@ -449,7 +449,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 74% after pinned remote script support.
+  now about 75% after scoped multi-file scene expansion.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes
@@ -476,6 +476,14 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   made zero requests and default no-policy execution was rejected. Evidence is in
   `docs/results/remote-script-cache.md`; dynamic-import execution, import attributes,
   bare packages, workers and WebAssembly remain open.
+- Local data-composition-src scenes now expand before Blitz DOM/layout into scoped
+  instances with rewritten IDs, CSS/GSAP selectors, per-host timeline keys, visibility
+  windows and relative asset paths. A release 3-second fixture reused one card scene
+  twice plus a final scene and passed **11/11** checks: equal-local-time reused frames
+  matched, red/green transition occurred at 2s, and changing only a scene-relative PNG
+  invalidated frame/artifact caches. Evidence is in
+  `docs/results/composition-templates.md`; nested scenes, external scene scripts,
+  variables, class/keyframe scoping and SVG internal URL rewriting remain open.
 - Blitz DOM webfonts now load local TTF/OTF, WOFF and WOFF2 and data URLs through the
   same local provider; bundled wuff handles WOFF decompression and CSS descriptors map
   into Parley. TTF, WOFF, WOFF2 and data-URL WOFF2 of one face produced identical Rust

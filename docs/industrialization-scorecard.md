@@ -24,11 +24,11 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 74%** as of
+The management estimate toward the full stated objective is **about 75%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
-general browser breadth (45%), and production operations (51%). The large remaining
+general browser breadth (46%), and production operations (51%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
 
@@ -379,6 +379,15 @@ explicit refresh changed script content. All 14/14 checks passed and offline run
 zero requests. Default no-policy execution was rejected. Dynamic-import execution,
 import attributes, bare packages, workers and WebAssembly remain open. See
 [remote scripts](results/remote-script-cache.md).
+
+Local multi-file composition templates now expand before DOM/layout creation. A release
+3-second fixture mounted one card scene twice at different host slots plus a final scene,
+scoped IDs/CSS/GSAP selectors/timeline keys, rewrote ../assets/tile.png to the root,
+hid inactive hosts and sought local timelines. Both card instances reproduced the same
+local animation; output switched red->green at exact 2s boundary and passed 11/11 checks.
+Changing only the relative PNG invalidated frame/artifact caches and changed output hash.
+Nested scenes, scene external scripts, variables, class scoping and CSS keyframe scope
+remain open. See [composition templates](results/composition-templates.md).
 
 Blitz DOM `@font-face` now consumes TTF/OTF, WOFF and WOFF2 from the same local
 provider; enabling `wuff` adds WOFF1/WOFF2 decompression before Parley registration. TTF,

@@ -83,6 +83,9 @@ impl ScriptedWebDocument {
         base_dir: Option<&Path>,
         ffmpeg: &Path,
     ) -> Result<Self, WebRenderError> {
+        let expanded =
+            crate::composition::expand(source, base_dir).map_err(WebRenderError::Composition)?;
+        let source = expanded.as_str();
         let web = Rc::new(RefCell::new(WebDocument::new_with_base_dir(
             source, options, base_dir,
         )?));

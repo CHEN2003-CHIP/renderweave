@@ -16,6 +16,7 @@ use thiserror::Error;
 mod assets;
 mod audio;
 mod canvas;
+mod composition;
 mod css_fonts;
 mod dom;
 mod image_export;
@@ -113,6 +114,9 @@ pub enum WebRenderError {
     /// A pinned or local script resource could not be loaded or validated.
     #[error("script resource failed: {0}")]
     Resource(String),
+    /// A local multi-file composition could not be expanded safely.
+    #[error("composition expansion failed: {0}")]
+    Composition(String),
     /// A local video or poster could not be probed, decoded or sampled.
     #[error("video layer failed: {0}")]
     Video(String),

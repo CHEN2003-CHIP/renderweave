@@ -312,8 +312,20 @@ impl FrameCheckpoints {
             hasher.update(b"\0base-dir\0");
             hasher.update(base_dir.to_string_lossy().as_bytes());
         }
-        let dependencies = hash_page_dependencies(request.source, request.base_dir, &mut hasher);
-        crate::assets::pin_network_dependencies(request.source, &mut hasher)
+        let mut dependencies =
+            hash_page_dependencies(request.source, request.base_dir, &mut hasher);
+        let expanded = crate::composition::expand(request.source, request.base_dir)
+            .map_err(EncodeError::FrameSource)?;
+        if expanded != request.source {
+            hasher.update(b"\0expanded-composition\0");
+            hasher.update(expanded.as_bytes());
+            dependencies.extend(hash_page_dependencies(
+                &expanded,
+                request.base_dir,
+                &mut hasher,
+            ));
+        }
+        crate::assets::pin_network_dependencies(&expanded, &mut hasher)
             .map_err(EncodeError::FrameSource)?;
         hasher.update(request.width.to_le_bytes());
         hasher.update(request.height.to_le_bytes());

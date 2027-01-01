@@ -1,0 +1,281 @@
+{
+  "generated_at": "2027-01-01T03:56:13Z",
+  "schema": "renderweave.composition-templates-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "checks": {
+    "cold_success": true,
+    "warm_cache_hit": true,
+    "warm_hash_identical": true,
+    "first_instance_red": true,
+    "second_instance_red": true,
+    "final_instance_green": true,
+    "title_hidden_at_local_zero": true,
+    "title_visible_at_local_400ms": true,
+    "reused_scene_instances_visually_match": true,
+    "relative_png_change_invalidates_cache": true,
+    "relative_png_change_updates_pixels": true
+  },
+  "cold": {
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 5679,
+      "cache_hits": 0,
+      "cache_misses": 15,
+      "elapsed_ms": 136,
+      "fps": 5,
+      "frames": 15,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\compositions\\project\\index.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\compositions\\cold.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 1
+    },
+    "sha256": "9017b2be7bd712fbca634c758cdf910e3a4688b180c5330e4877a077f058759f",
+    "backgrounds": [
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        220,
+        39,
+        39
+      ],
+      [
+        30,
+        199,
+        79
+      ],
+      [
+        30,
+        199,
+        79
+      ],
+      [
+        30,
+        199,
+        79
+      ],
+      [
+        30,
+        199,
+        79
+      ],
+      [
+        30,
+        199,
+        79
+      ]
+    ],
+    "bright_pixel_counts": [
+      0,
+      0,
+      221,
+      221,
+      221,
+      0,
+      0,
+      217,
+      217,
+      217,
+      0,
+      0,
+      231,
+      231,
+      231
+    ],
+    "external_wall_ms": 235.30980000000002
+  },
+  "warm": {
+    "receipt": {
+      "artifact_cache_hit": true,
+      "bytes": 5679,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 15,
+      "fps": 5,
+      "frames": 15,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\compositions\\project\\index.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\compositions\\warm.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 1
+    },
+    "sha256": "9017b2be7bd712fbca634c758cdf910e3a4688b180c5330e4877a077f058759f",
+    "external_wall_ms": 94.23419999999993
+  },
+  "scene_asset_change": {
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 5511,
+      "cache_hits": 0,
+      "cache_misses": 15,
+      "elapsed_ms": 145,
+      "fps": 5,
+      "frames": 15,
+      "height": 90,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\compositions\\project\\index.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\compositions\\changed.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 160,
+      "workers": 1
+    },
+    "sha256": "36d9228071882bbe70a0b083d2eefcddc7186f7b40bca140343cdf530632a76d",
+    "backgrounds": [
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        238,
+        189,
+        28
+      ],
+      [
+        30,
+        199,
+        79
+      ],
+      [
+        30,
+        199,
+        79
+      ],
+      [
+        30,
+        199,
+        79
+      ],
+      [
+        30,
+        199,
+        79
+      ],
+      [
+        30,
+        199,
+        79
+      ]
+    ],
+    "external_wall_ms": 235.1607
+  },
+  "reused_scene_frame_mean_abs_diff": 0.2128935185185185,
+  "scope_contract": {
+    "instances": [
+      {
+        "host": "first",
+        "source": "compositions/card.html",
+        "start": 0,
+        "duration": 1
+      },
+      {
+        "host": "second",
+        "source": "compositions/card.html",
+        "start": 1,
+        "duration": 1
+      },
+      {
+        "host": "last",
+        "source": "compositions/final.html",
+        "start": 2,
+        "duration": 1
+      }
+    ],
+    "timeline_keys": [
+      "first",
+      "second",
+      "last"
+    ],
+    "relative_scene_asset": "../assets/tile.png -> assets/tile.png",
+    "fps": 5,
+    "frames": 15
+  },
+  "boundary": "Verified local root-to-scene templates, repeated scene reuse, ID/CSS/GSAP selector scoping, inline classic scene scripts, host-local timeline seeking, visibility windows, relative markup/CSS assets and cache hashing. Nested compositions, scene external scripts, variable substitution, class-selector scoping, SVGs with internal references and arbitrary DOM APIs inside scene scripts are not claimed."
+}
