@@ -324,6 +324,90 @@ fn render_web_overlaps_uncached_webaudio_with_frame_producers() {
 }
 
 #[test]
+fn render_web_preserves_canvas_readback_dependent_audio_probe() {
+    let ffmpeg = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/tools/ffmpeg/extracted/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe");
+    if !ffmpeg.exists() {
+        eprintln!("ffmpeg is not installed; audio probe readback assertion skipped");
+        return;
+    }
+    let input = output_path("web-audio-readback-input").with_extension("html");
+    fs::write(
+        &input,
+        r#"<!doctype html><html><body style="margin:0"><canvas id="stage" width="8" height="8"></canvas><script>
+        const canvas = document.getElementById('stage'), paint = canvas.getContext('2d');
+        const audio = new AudioContext({sampleRate:48000}), oscillator = audio.createOscillator(), gain = audio.createGain();
+        oscillator.frequency.value = 440; gain.gain.value = 0; oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(0);
+        const readPixel = paint['get' + 'ImageData'];
+        globalThis.__rw_set_time = () => { paint.fillStyle = '#ff0000'; paint.fillRect(0, 0, 8, 8); gain.gain.value = readPixel.call(paint, 0, 0, 1, 1).data[0] > 128 ? .25 : 0; };
+        </script></body></html>"#,
+    )
+    .unwrap();
+    let destination = output_path("web-audio-readback").with_extension("mp4");
+    let output = Command::new(binary())
+        .args([
+            "render-web",
+            "--input",
+            input.to_str().unwrap(),
+            "--output",
+            destination.to_str().unwrap(),
+            "--width",
+            "64",
+            "--height",
+            "64",
+            "--fps",
+            "12",
+            "--frames",
+            "4",
+            "--workers",
+            "1",
+            "--preset",
+            "ultrafast",
+            "--ffmpeg",
+            ffmpeg.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let decoded = Command::new(&ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(&destination)
+        .args([
+            "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "f32le", "pipe:1",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        decoded.status.success(),
+        "{}",
+        String::from_utf8_lossy(&decoded.stderr)
+    );
+    let samples = decoded
+        .stdout
+        .chunks_exact(4)
+        .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
+        .collect::<Vec<_>>();
+    assert!(samples.len() >= 16_000);
+    let sample_count = f64::from(u32::try_from(samples.len()).unwrap());
+    let rms = (samples
+        .iter()
+        .map(|sample| f64::from(*sample).powi(2))
+        .sum::<f64>()
+        / sample_count)
+        .sqrt();
+    assert!(
+        rms > 0.1,
+        "readback-dependent audio was suppressed: RMS {rms}"
+    );
+    let _ = fs::remove_file(input);
+    let _ = fs::remove_file(destination);
+}
+
+#[test]
 fn render_cached_reports_cold_misses_then_complete_hits() {
     let cache = output_path("cache-dir");
     let run = || {

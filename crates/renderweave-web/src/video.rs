@@ -392,6 +392,24 @@ impl FrameCheckpoints {
         })
     }
 
+    fn can_suppress_probe_canvas_paint(&self, source: &str) -> bool {
+        let observation = CANVAS_OBSERVATION_TOKEN.get_or_init(|| {
+            Regex::new(
+                r"(?i)\b(?:getImageData|isPointInPath|isPointInStroke|toDataURL|toBlob|createImageBitmap|transferToImageBitmap|captureStream|convertToBlob|createPattern|drawImage|readPixels|texImage2D|texSubImage2D|copyExternalImageToTexture|toBuffer)\b",
+            )
+            .expect("constant Canvas observation regex")
+        });
+        if observation.is_match(source) {
+            return false;
+        }
+        !self.dependencies.iter().any(|path| {
+            path.extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| matches!(extension, "js" | "mjs" | "cjs"))
+                && fs::read_to_string(path).is_ok_and(|script| observation.is_match(&script))
+        })
+    }
+
     fn counts(&self) -> (u64, u64) {
         if self.cache.is_none() {
             return (0, 0);
@@ -405,6 +423,7 @@ impl FrameCheckpoints {
 
 static SCRIPT_MEDIA: OnceLock<Regex> = OnceLock::new();
 static AUDIO_SCRIPT_TOKEN: OnceLock<Regex> = OnceLock::new();
+static CANVAS_OBSERVATION_TOKEN: OnceLock<Regex> = OnceLock::new();
 static CSS_URL: OnceLock<Regex> = OnceLock::new();
 static CSS_IMPORT: OnceLock<Regex> = OnceLock::new();
 
@@ -747,13 +766,42 @@ pub fn encode_scripted_web(
         initial_audio_present || checkpoints.might_configure_audio(request.source);
     let mut runtime_audio_frames = Vec::new();
     if timeline_audio_possible {
+        let suppress_probe_paint = checkpoints.can_suppress_probe_canvas_paint(request.source);
+        if suppress_probe_paint {
+            probe_document.set_canvas_paint_suppressed(true);
+        }
         for index in 0..request.frames {
             let seconds = f64::from(index) / f64::from(request.fps);
-            runtime_audio_frames.push(
-                probe_document
-                    .sample_audio_state_at_time(seconds)
-                    .map_err(|error| EncodeError::FrameSource(error.to_string()))?,
-            );
+            match probe_document.sample_audio_state_at_time(seconds) {
+                Ok(state) => {
+                    if suppress_probe_paint && probe_document.canvas_paint_was_observed() {
+                        break;
+                    }
+                    runtime_audio_frames.push(state);
+                }
+                Err(_error)
+                    if suppress_probe_paint && probe_document.canvas_paint_was_observed() =>
+                {
+                    break;
+                }
+                Err(error) => {
+                    return Err(EncodeError::FrameSource(error.to_string()));
+                }
+            }
+        }
+        if suppress_probe_paint && probe_document.canvas_paint_was_observed() {
+            // A dynamically constructed Canvas API bypassed the source audit. Discard
+            // the speculative document and repeat the complete ordered probe with paint.
+            runtime_audio_frames.clear();
+            probe_document = open_scripted_document(request, &encode.ffmpeg)?;
+            for index in 0..request.frames {
+                let seconds = f64::from(index) / f64::from(request.fps);
+                runtime_audio_frames.push(
+                    probe_document
+                        .sample_audio_state_at_time(seconds)
+                        .map_err(|error| EncodeError::FrameSource(error.to_string()))?,
+                );
+            }
         }
     }
     let web_audio_graph = probe_document.web_audio_graph();

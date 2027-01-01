@@ -24,10 +24,10 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 91%** as of
+The management estimate toward the full stated objective is **about 92%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
-performance evidence (77%), agent-edit/token workflow evidence (80%), HyperFrames and
+performance evidence (78%), agent-edit/token workflow evidence (80%), HyperFrames and
 general browser breadth (50%), and production operations (52%). The large remaining
 denominator is arbitrary media-heavy HyperFrames/browser compatibility; fixture wins do
 not close that gap.
@@ -495,6 +495,20 @@ remain unchanged. See
 [WebAudio preflight overlap](results/webaudio-preflight-overlap.md). This is a material
 bounded-concurrency and latency result, so the management estimate advances from about
 90% to **about 91%**. No model ran and no new token percentage is claimed.
+
+The frame-ordered WebAudio probe now skips Canvas pixel operations while it collects
+audio-node state. A static readback audit disables the optimization for visible
+consumers; dynamically constructed or aliased readback is detected at runtime, which
+discards the speculative probe and replays every frame on a freshly painted document.
+The new FFmpeg regression exercises that dynamic fallback and proves the readback-driven
+audio remains audible. On the same 640x360, 72-frame composition, ten AB/BA pairs per
+worker count reduced receipt median from 2,376 to 2,256 ms at one worker and from 1,121
+to 1,009 ms at two workers: **5.05% and 9.99% lower** independent receipt medians. All
+40 encoded outputs had one identical SHA-256. See
+[WebAudio probe paint suppression](results/webaudio-probe-paint-suppression.md). This is
+a repeatable latency improvement on a complete audio/video fixture, so the management
+planning estimate advances from about 91% to **about 92%**. No model ran and no new
+token percentage is claimed.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local

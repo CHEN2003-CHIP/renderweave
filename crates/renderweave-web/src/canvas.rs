@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use anyrender::{PaintScene, RenderContext, Scene};
@@ -660,6 +661,8 @@ impl AsRef<[u8]> for PixelBuffer {
 pub(crate) struct CanvasSurface {
     inner: Mutex<CanvasInner>,
     fonts: Arc<CanvasFontRegistry>,
+    paint_suppressed: AtomicBool,
+    paint_observed: AtomicBool,
 }
 
 impl CanvasSurface {
@@ -668,7 +671,30 @@ impl CanvasSurface {
         Some(Self {
             inner: Mutex::new(CanvasInner::new(width, height)?),
             fonts,
+            paint_suppressed: AtomicBool::new(false),
+            paint_observed: AtomicBool::new(false),
         })
+    }
+
+    pub(crate) fn set_paint_suppressed(&self, suppressed: bool) {
+        self.paint_suppressed.store(suppressed, Ordering::Relaxed);
+        if suppressed {
+            self.paint_observed.store(false, Ordering::Relaxed);
+        }
+    }
+
+    fn paint_is_suppressed(&self) -> bool {
+        self.paint_suppressed.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn paint_was_observed(&self) -> bool {
+        self.paint_observed.load(Ordering::Relaxed)
+    }
+
+    fn note_paint_observation(&self) {
+        if self.paint_is_suppressed() {
+            self.paint_observed.store(true, Ordering::Relaxed);
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, CanvasInner> {
@@ -2581,6 +2607,7 @@ impl CanvasSurface {
     }
 
     pub(crate) fn create_pattern_from_canvas(&self, source: &Self, repetition: &str) -> i64 {
+        source.note_paint_observation();
         if !matches!(repetition, "repeat" | "repeat-x" | "repeat-y" | "no-repeat") {
             return -2;
         }
@@ -2595,6 +2622,7 @@ impl CanvasSurface {
         pixels: Vec<u8>,
         repetition: &str,
     ) -> i64 {
+        self.note_paint_observation();
         let repetition = match repetition {
             "repeat" => CanvasPatternRepetition::Repeat,
             "repeat-x" => CanvasPatternRepetition::RepeatX,
@@ -2980,6 +3008,7 @@ impl CanvasSurface {
     }
 
     pub(crate) fn encode_png(&self) -> Option<Vec<u8>> {
+        self.note_paint_observation();
         let (width, height, straight) = self.snapshot_straight_rgba();
         let mut encoded = Vec::new();
         PngEncoder::new(&mut encoded)
@@ -2990,6 +3019,7 @@ impl CanvasSurface {
 
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub(crate) fn encode_jpeg(&self, quality: f32) -> Option<Vec<u8>> {
+        self.note_paint_observation();
         let (width, height, pixels) = self.snapshot();
         let mut rgb = Vec::with_capacity(pixels.0.len() / 4 * 3);
         for pixel in pixels.0.chunks_exact(4) {
@@ -3009,6 +3039,7 @@ impl CanvasSurface {
     }
 
     pub(crate) fn encode_webp(&self, quality: f32) -> Option<Vec<u8>> {
+        self.note_paint_observation();
         let (width, height, straight) = self.snapshot_straight_rgba();
         crate::encode_webp_rgba(width, height, &straight, quality)
     }
@@ -4575,6 +4606,9 @@ impl CanvasSurface {
     }
 
     pub(crate) fn fill_rect(&self, x: f32, y: f32, width: f32, height: f32) {
+        if self.paint_is_suppressed() {
+            return;
+        }
         self.with_inner(|inner| {
             inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
                 let (x, y, width, height) = normalize_rect(x, y, width, height);
@@ -4600,6 +4634,9 @@ impl CanvasSurface {
     }
 
     pub(crate) fn clear_rect(&self, x: f32, y: f32, width: f32, height: f32) {
+        if self.paint_is_suppressed() {
+            return;
+        }
         self.with_inner(|inner| {
             let (x, y, width, height) = normalize_rect(x, y, width, height);
             let Some(rect) = Rect::from_xywh(x, y, width, height) else {
@@ -4619,6 +4656,9 @@ impl CanvasSurface {
     }
 
     pub(crate) fn stroke_rect(&self, x: f32, y: f32, width: f32, height: f32) {
+        if self.paint_is_suppressed() {
+            return;
+        }
         self.with_inner(|inner| {
             inner.with_canvas_shadow(CanvasEffectPaint::Stroke, |inner| {
                 let (x, y, width, height) = normalize_rect(x, y, width, height);
@@ -4750,6 +4790,9 @@ impl CanvasSurface {
     }
 
     pub(crate) fn fill(&self, even_odd: bool) {
+        if self.paint_is_suppressed() {
+            return;
+        }
         self.with_inner(|inner| {
             inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
                 let Some(path) = inner.build_path() else {
@@ -4779,6 +4822,9 @@ impl CanvasSurface {
     }
 
     pub(crate) fn stroke(&self) {
+        if self.paint_is_suppressed() {
+            return;
+        }
         self.with_inner(|inner| {
             inner.with_canvas_shadow(CanvasEffectPaint::Stroke, |inner| {
                 let Some(path) = inner.build_path() else {
@@ -4804,6 +4850,9 @@ impl CanvasSurface {
     }
 
     pub(crate) fn clip(&self, even_odd: bool) {
+        if self.paint_is_suppressed() {
+            return;
+        }
         self.with_inner(|inner| {
             let Some(path) = inner.build_path() else {
                 return;
@@ -4831,6 +4880,9 @@ impl CanvasSurface {
         let Some(path) = build_path_commands(&commands) else {
             return false;
         };
+        if self.paint_is_suppressed() {
+            return true;
+        }
         let mut inner = self.lock();
         inner.prepare_pattern_paints();
         inner.with_canvas_shadow(CanvasEffectPaint::Fill, |inner| {
@@ -4867,6 +4919,9 @@ impl CanvasSurface {
         let Some(path) = build_path_commands(&commands) else {
             return false;
         };
+        if self.paint_is_suppressed() {
+            return true;
+        }
         let mut inner = self.lock();
         inner.prepare_pattern_paints();
         inner.with_canvas_shadow(CanvasEffectPaint::Stroke, |inner| {
@@ -5033,6 +5088,9 @@ impl CanvasSurface {
         let Ok(face) = ttf_parser::Face::parse(&resolved.bytes, resolved.face_index) else {
             return 1;
         };
+        if self.paint_is_suppressed() {
+            return 0;
+        }
         let (ascent, descent) = canvas_font_line_metrics(&face, parsed.px);
         let (letter_spacing, word_spacing) = {
             let inner = self.lock();
@@ -5134,6 +5192,9 @@ impl CanvasSurface {
         let Ok(face) = ttf_parser::Face::parse(&resolved.bytes, resolved.face_index) else {
             return 1;
         };
+        if self.paint_is_suppressed() {
+            return 0;
+        }
         let (ascent, descent) = canvas_font_line_metrics(&face, parsed.px);
         let (letter_spacing, word_spacing) = {
             let inner = self.lock();
@@ -5215,6 +5276,8 @@ impl CanvasSurface {
     /// Draws another canvas's backing store. `args` is `[dx, dy]`,
     /// `[dx, dy, dw, dh]`, or `[sx, sy, sw, sh, dx, dy, dw, dh]`.
     pub(crate) fn draw_canvas_from(&self, source: &Self, args: &[f32]) -> u8 {
+        source.note_paint_observation();
+        self.note_paint_observation();
         let (source_width, source_height, pixels) = source.snapshot();
         self.draw_premultiplied_from(source_width, source_height, pixels.0.clone(), args)
     }
@@ -5228,6 +5291,7 @@ impl CanvasSurface {
         pixels: Vec<u8>,
         args: &[f32],
     ) -> u8 {
+        self.note_paint_observation();
         if !matches!(args.len(), 2 | 4 | 8) || args.iter().any(|value| !value.is_finite()) {
             return 2;
         }
@@ -5309,6 +5373,7 @@ impl CanvasSurface {
 
     /// Backing-store readback for `getImageData`; coordinates ignore transform and clip.
     pub(crate) fn get_image_data(&self, sx: i32, sy: i32, width: i32, height: i32) -> Vec<u8> {
+        self.note_paint_observation();
         if width <= 0 || height <= 0 {
             return Vec::new();
         }
@@ -5377,6 +5442,9 @@ impl CanvasSurface {
         };
         if rgba.len() < width * height * 4 {
             return false;
+        }
+        if self.paint_is_suppressed() {
+            return true;
         }
         let mut inner = self.lock();
         let canvas_width = i32::try_from(inner.width).unwrap_or(i32::MAX);
@@ -9223,5 +9291,33 @@ fn append_ellipse(
             p3x,
             p3y,
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CanvasFontRegistry, CanvasSurface};
+    use std::sync::Arc;
+
+    #[test]
+    fn suppressed_paints_do_not_modify_pixels_and_can_resume() {
+        let surface = CanvasSurface::new(4, 4, Arc::new(CanvasFontRegistry::default())).unwrap();
+        surface.set_paint_suppressed(true);
+        surface.fill_rect(0.0, 0.0, 4.0, 4.0);
+        assert!(
+            surface
+                .get_image_data(0, 0, 4, 4)
+                .chunks_exact(4)
+                .all(|pixel| pixel[3] == 0)
+        );
+
+        surface.set_paint_suppressed(false);
+        surface.fill_rect(0.0, 0.0, 4.0, 4.0);
+        assert!(
+            surface
+                .get_image_data(0, 0, 4, 4)
+                .chunks_exact(4)
+                .all(|pixel| pixel[3] == 255)
+        );
     }
 }

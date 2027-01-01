@@ -3170,6 +3170,16 @@ impl ScriptedWebDocument {
         self.webaudio.borrow().clone()
     }
 
+    pub(crate) fn set_canvas_paint_suppressed(&mut self, suppressed: bool) {
+        self.web
+            .borrow_mut()
+            .set_canvas_paint_suppressed(suppressed);
+    }
+
+    pub(crate) fn canvas_paint_was_observed(&self) -> bool {
+        self.web.borrow().canvas_paint_was_observed()
+    }
+
     /// Samples script-visible audio/DOM state at one explicit timeline time without painting.
     pub(crate) fn sample_audio_state_at_time(
         &mut self,

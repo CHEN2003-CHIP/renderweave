@@ -699,6 +699,15 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 - 27-node/6.8 KB large-scene MCP trial: 6/6 successful, 86.9% fewer total tokens and
   9.41x lower wall time than editing the 5.8 KB HyperFrames source.
 - Ubuntu, Windows and macOS CI plus a dedicated real-FFmpeg job.
+- Frame-ordered WebAudio probing now suppresses Canvas pixel work when the script and
+  local JavaScript dependencies contain no visible readback. A dynamic readback guard
+  discards the speculative document and replays the complete probe with painting when
+  needed; an FFmpeg regression uses a runtime-constructed getter to drive gain from the
+  Canvas pixel and confirms audible output. Ten AB/BA pairs per worker count measured
+  receipt median 2,376 to 2,256 ms at one worker and 1,121 to 1,009 ms at two workers,
+  with all 40 outputs SHA-256 identical. Evidence is in
+  `docs/results/webaudio-probe-paint-suppression.md`; no model ran and no token result
+  changes. The management planning estimate advances from about 91% to **about 92%**.
 
 ## Next engineering gates
 

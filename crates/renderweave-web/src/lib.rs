@@ -183,6 +183,7 @@ pub struct WebDocument {
     videos: Vec<video_layers::VideoLayer>,
     video_base_dir: Option<PathBuf>,
     video_ffmpeg: Option<PathBuf>,
+    suppress_canvas_paint: bool,
 }
 
 struct DecodedImage {
@@ -236,6 +237,7 @@ impl WebDocument {
             videos: Vec::new(),
             video_base_dir: None,
             video_ffmpeg: None,
+            suppress_canvas_paint: false,
         })
     }
 
@@ -337,6 +339,19 @@ impl WebDocument {
         Arc::clone(&self.canvas_fonts)
     }
 
+    pub(crate) fn set_canvas_paint_suppressed(&mut self, suppressed: bool) {
+        self.suppress_canvas_paint = suppressed;
+        for surface in self.canvases.values() {
+            surface.set_paint_suppressed(suppressed);
+        }
+    }
+
+    pub(crate) fn canvas_paint_was_observed(&self) -> bool {
+        self.canvases
+            .values()
+            .any(|surface| surface.paint_was_observed())
+    }
+
     pub(crate) fn create_canvas_context(&mut self, handle: i64, width: u32, height: u32) -> bool {
         let Ok(handle) = u64::try_from(handle) else {
             return false;
@@ -358,6 +373,7 @@ impl WebDocument {
         else {
             return false;
         };
+        surface.set_paint_suppressed(self.suppress_canvas_paint);
         self.document
             .set_custom_widget(id, canvas::widget(Arc::clone(&surface)));
         self.canvases.insert(handle, surface);
