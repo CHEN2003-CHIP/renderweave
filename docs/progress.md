@@ -23,7 +23,13 @@
 - “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把约 79% 解读成“任意项目直接替换”。
 - 剩余重点是兼容性覆盖、生产运维和更大范围的外部验证，而不是重写渲染主链。
 
-## 最新阶段：HyperFrames 官方 Kinetic Type 迁移
+## 最新阶段：Swiss Grid 负向诊断与 getElementById 作用域修复
+
+`swiss-grid` 官方模板需替换 `__VIDEO_SRC__/__VIDEO_DURATION__` 占位符才能执行。用已固定 A-roll 填写后，首次暴露 scoped script 的 `document.getElementById("caption-container")` 未随 markup ID 重命名，导致节点为空。现在字面量 `getElementById` 使用同一 ID 映射并有单元回归。
+
+修复后画面完整，但第5秒相对 HyperFrames 只有 **18.8563 dB**，低于24 dB，因此不计通过。视频区比较显示 RenderWeave 4.9s 最接近 HyperFrames 5.0s，表明稀疏关键帧选择存在约0.1秒偏移。进入下一项前必须校准源帧时间选择。官方通过数保持4/9，综合完成度仍约79%。详见[Swiss Grid 诊断](results/hyperframes-swiss-grid-diagnostic.md)。
+
+## 上一阶段：HyperFrames 官方 Kinetic Type 迁移
 
 第四个官方项目 `kinetic-type` 固定 9.7MB 稀疏关键帧 A-roll MP4、GSAP、Inter 七组字体和 Playfair Display 三组字体后完成逐帧预览。视频 SHA-256 与原始 URL 摘要一致，六个时间点覆盖视频 reveal/hide、白底红网格排版、彩色 wipe 与 graphics scene 切换。
 

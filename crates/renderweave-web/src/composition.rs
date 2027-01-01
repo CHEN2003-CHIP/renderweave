@@ -716,7 +716,7 @@ fn rewrite_markup_ids(source: &str, mapping: &BTreeMap<String, String>) -> Strin
 
 fn rewrite_selector_ids(source: &str, mapping: &BTreeMap<String, String>) -> String {
     let pattern = Regex::new(r"#([A-Za-z_][A-Za-z0-9_-]*)").expect("selector id pattern");
-    pattern
+    let source = pattern
         .replace_all(source, |captures: &Captures<'_>| {
             let id = captures.get(1).map_or("", |capture| capture.as_str());
             mapping.get(id).map_or_else(
@@ -727,6 +727,23 @@ fn rewrite_selector_ids(source: &str, mapping: &BTreeMap<String, String>) -> Str
                         .to_owned()
                 },
                 |replacement| format!("#{replacement}"),
+            )
+        })
+        .into_owned();
+    let get_element =
+        Regex::new(r#"(getElementById\s*\(\s*)(["'])([A-Za-z_][A-Za-z0-9_-]*)(["'])"#)
+            .expect("getElementById literal pattern");
+    get_element
+        .replace_all(&source, |captures: &Captures<'_>| {
+            let id = captures.get(3).map_or("", |capture| capture.as_str());
+            let quote = captures.get(2).map_or("\"", |capture| capture.as_str());
+            let closing_quote = captures.get(4).map_or("\"", |capture| capture.as_str());
+            format!(
+                "{}{}{}{}",
+                captures.get(1).map_or("", |capture| capture.as_str()),
+                quote,
+                mapping.get(id).map_or(id, String::as_str),
+                closing_quote
             )
         })
         .into_owned()
@@ -961,7 +978,10 @@ fn inject_after_body_open(source: &str, injection: &str) -> Result<String, Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{Variables, apply_composition_dimensions, apply_variables, rewrite_markup_assets};
+    use super::{
+        Variables, apply_composition_dimensions, apply_variables, rewrite_markup_assets,
+        rewrite_selector_ids,
+    };
     use serde_json::Value;
 
     #[test]
@@ -1010,5 +1030,20 @@ mod tests {
             r#"<div data-width="640" data-height="360" style="width:640px;height:360px;opacity:.5;width:100%"></div>"#
         );
         assert!(apply_composition_dimensions(r#"<div data-width="zero"></div>"#).is_err());
+    }
+
+    #[test]
+    fn scoped_scripts_rewrite_literal_get_element_by_id_lookups() {
+        let mapping = std::collections::BTreeMap::from([(
+            "caption-container".to_owned(),
+            "__rw_caption-container".to_owned(),
+        )]);
+        assert_eq!(
+            rewrite_selector_ids(
+                r#"document.getElementById("caption-container").appendChild(node)"#,
+                &mapping,
+            ),
+            r#"document.getElementById("__rw_caption-container").appendChild(node)"#
+        );
     }
 }
