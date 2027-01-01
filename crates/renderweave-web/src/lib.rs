@@ -328,6 +328,10 @@ impl WebDocument {
             .and_then(|handle| self.canvases.get(&handle).cloned())
     }
 
+    pub(crate) fn canvas_font_registry(&self) -> Arc<canvas::CanvasFontRegistry> {
+        Arc::clone(&self.canvas_fonts)
+    }
+
     pub(crate) fn create_canvas_context(&mut self, handle: i64, width: u32, height: u32) -> bool {
         let Ok(handle) = u64::try_from(handle) else {
             return false;

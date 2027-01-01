@@ -496,7 +496,7 @@ fn hash_script_media(
     visited: &mut HashSet<PathBuf>,
 ) {
     let script_media = SCRIPT_MEDIA.get_or_init(|| {
-        Regex::new(r#"(?i)['\"]([^'\"]+\.(?:mp4|m4v|mov|webm|mkv|wav|mp3|m4a|aac|ogg|flac|opus|weba))['\"]"#)
+        Regex::new(r#"(?i)['\"]([^'\"]+\.(?:mp4|m4v|mov|webm|mkv|wav|mp3|m4a|aac|ogg|flac|opus|weba|ttf|otf|woff|woff2))['\"]"#)
             .expect("constant script media literal regex")
     });
     for capture in script_media.captures_iter(source) {

@@ -40,6 +40,32 @@ pub(crate) fn register_canvas_fonts(
     }
 }
 
+pub(crate) fn register_font_face(
+    family: &str,
+    source: &str,
+    weight: &str,
+    style: &str,
+    base_dir: Option<&Path>,
+    registry: &CanvasFontRegistry,
+) -> bool {
+    let url = Regex::new(r#"(?is)url\(\s*(?:['"]([^'"]+)['"]|([^'")\s]+))\s*\)"#)
+        .expect("constant FontFace URL regex");
+    let Some(candidate) = url
+        .captures(source)
+        .and_then(|captures| captures.get(1).or_else(|| captures.get(2)))
+    else {
+        return false;
+    };
+    let Ok(bytes) = assets::load_reference(candidate.as_str(), base_dir) else {
+        return false;
+    };
+    let Some(bytes) = decode_font(bytes) else {
+        return false;
+    };
+    let italic = style.eq_ignore_ascii_case("italic") || style.eq_ignore_ascii_case("oblique");
+    registry.register(family, parse_weight(weight), italic, bytes, 0)
+}
+
 fn register_stylesheet(
     reference: &str,
     base_dir: Option<&Path>,

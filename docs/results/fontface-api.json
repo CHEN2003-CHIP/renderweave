@@ -1,0 +1,101 @@
+{
+  "generated_at": "2027-01-01T04:39:28Z",
+  "schema": "renderweave.fontface-api-probe.v1",
+  "cli": "target/release/rweave.exe",
+  "checks": {
+    "dynamic_and_static_mp4_byte_identical": true,
+    "dynamic_and_static_pixels_identical": true,
+    "canvas_has_rendered_text": true,
+    "dom_has_rendered_text": true,
+    "warm_cache_hit": true,
+    "warm_hash_identical": true
+  },
+  "hashes": {
+    "dynamic": "8ab0fb015d67c2547c7b1fa596dab65fd625216608b063a55bca854bd03dabd0",
+    "static": "8ab0fb015d67c2547c7b1fa596dab65fd625216608b063a55bca854bd03dabd0",
+    "warm": "8ab0fb015d67c2547c7b1fa596dab65fd625216608b063a55bca854bd03dabd0"
+  },
+  "mean_absolute_channel_difference": 0.0,
+  "maximum_channel_difference": 0,
+  "dynamic_receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 3688,
+    "cache_hits": 0,
+    "cache_misses": 1,
+    "elapsed_ms": 84,
+    "fps": 10,
+    "frames": 1,
+    "height": 180,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\fontface-api\\dynamic\\index.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\fontface-api\\dynamic\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "static_receipt": {
+    "artifact_cache_hit": false,
+    "bytes": 3688,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 74,
+    "fps": 10,
+    "frames": 1,
+    "height": 180,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\fontface-api\\static\\index.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\fontface-api\\static\\output.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "warm_receipt": {
+    "artifact_cache_hit": true,
+    "bytes": 3688,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "elapsed_ms": 4,
+    "fps": 10,
+    "frames": 1,
+    "height": 180,
+    "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\fontface-api\\dynamic\\index.html",
+    "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\fontface-api\\dynamic\\warm.mp4",
+    "segments_created": 0,
+    "segments_reused": 0,
+    "width": 160,
+    "workers": 1
+  },
+  "external_wall_ms": {
+    "dynamic": 170.1847,
+    "static": 160.115,
+    "warm": 93.34779999999998
+  },
+  "api_contract": {
+    "font_face": [
+      "family",
+      "source",
+      "weight",
+      "style",
+      "loaded",
+      "load",
+      "status"
+    ],
+    "font_face_set": [
+      "add",
+      "delete",
+      "has",
+      "clear",
+      "size",
+      "load",
+      "check",
+      "ready",
+      "entries"
+    ],
+    "formats": "TTF direct in this probe; Rust registration path also decodes WOFF/WOFF2",
+    "paths": [
+      "Canvas 2D dynamic registry",
+      "injected DOM @font-face"
+    ]
+  },
+  "boundary": "Verified local TTF url() FontFace on Canvas and dynamically injected DOM font. HTTP(S) FontFace follows enabled/pinned asset policy but is not separately probed; ArrayBuffer/BufferSource construction, local(), unicode-range selection, descriptors beyond weight/style, font-face deletion DOM/CSS unload and full CSS Font Loading events remain open."
+}

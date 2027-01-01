@@ -400,6 +400,25 @@ impl ScriptedWebDocument {
                 })?,
             )?;
 
+            let font_state = Rc::clone(&web);
+            let font_base = base_dir.map(Path::to_owned);
+            globals.set(
+                "__rw_fontface_load",
+                Function::new(
+                    context.clone(),
+                    move |family: String, source: String, weight: String, style: String| -> bool {
+                        let registry = font_state.borrow().canvas_font_registry();
+                        crate::css_fonts::register_font_face(
+                            &family,
+                            &source,
+                            &weight,
+                            &style,
+                            font_base.as_deref(),
+                            &registry,
+                        )
+                    },
+                )?,
+            )?;
             let image_state = Rc::clone(&web);
             let image_diagnostics = Rc::clone(&diagnostics);
             let image_base = base_dir.map(Path::to_owned);

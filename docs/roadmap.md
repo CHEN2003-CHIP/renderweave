@@ -449,7 +449,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 77% after scoped classes, keyframes and scene scripts.
+  now about 78% after JavaScript FontFace support.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes
@@ -503,13 +503,19 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   into Parley. TTF, WOFF, WOFF2 and data-URL WOFF2 of one face produced identical Rust
   RGBA hash 47102e5ed4de8959, with WOFF2 65.89% smaller than TTF. Chrome rendered all
   formats but its heavier Windows mask yielded 24.093 dB. Evidence is in
-  `docs/results/webfont.md`; JavaScript FontFace remains open.
+  `docs/results/webfont.md`; JavaScript FontFace is covered by the later report.
 - Canvas 2D now owns a per-WebDocument font registry populated from static inline,
   linked and imported CSS @font-face rules. TTF/OTF/WOFF/WOFF2/data sources register with
   weight/style descriptors and are checked before system fonts, preserving Worker
   isolation. Four formats produced identical Canvas RGBA hash 6aeeadc4b762572f distinct
   from the 970b8e6fe72ccfc9 fallback; Chrome comparison remained platform-mask limited
   at 21.977 dB. Evidence is in `docs/results/canvas-webfonts.md`.
+- JavaScript FontFace/FontFaceSet now loads local/data/allowlisted url() fonts into the
+  per-document Canvas registry and injects DOM @font-face rules. A release Canvas+DOM
+  page using dynamic FontFace matched the static CSS page byte-for-byte with zero RGB
+  difference and passed **6/6** checks including add/delete/load/check/ready and warm
+  cache identity. Evidence is in `docs/results/fontface-api.md`; ArrayBuffer/TypedArray
+  construction, local(), unicode-range selection and DOM unload remain open.
 - No-tool and real workspace-tool model trials with raw usage. The tool arm is a measured
   negative result for total tokens and identified patch-schema discoverability as a cost.
 - Structured local MCP `patch_scene` trials: 5/5 success, one tool call each, 59.6% fewer

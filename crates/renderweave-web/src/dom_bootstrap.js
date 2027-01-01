@@ -2625,6 +2625,82 @@ class __RWAudioContext {
     close() { this.state = 'closed'; return Promise.resolve(); }
 }
 
+class __RWFontFace {
+    constructor(family, source, descriptors = {}) {
+        this.family = String(family).trim().replace(/^['"]|['"]$/g, '');
+        this.source = String(source);
+        this.weight = String(descriptors.weight ?? '400');
+        this.style = String(descriptors.style ?? 'normal');
+        this.unicodeRange = String(descriptors.unicodeRange ?? 'U+0-10FFFF');
+        this.display = String(descriptors.display ?? 'auto');
+        this.status = 'unloaded';
+        this.error = null;
+        this.__promise = null;
+    }
+    get loaded() { return this.__promise || this.load(); }
+    load() {
+        if (this.status === 'loaded') return Promise.resolve(this);
+        if (this.__promise) return this.__promise;
+        this.status = 'loading';
+        this.__promise = new Promise((resolve, reject) => queueMicrotask(() => {
+            if (__rw_fontface_load(this.family, this.source, this.weight, this.style)) {
+                this.status = 'loaded';
+                this.__injectStyle();
+                resolve(this);
+            } else {
+                this.status = 'error';
+                this.error = new Error('FontFace source could not be loaded');
+                reject(this.error);
+            }
+        }));
+        return this.__promise;
+    }
+    __injectStyle() {
+        if (this.__style || !globalThis.document || !document.head) return;
+        const style = document.createElement('style');
+        style.setAttribute('data-rw-fontface', this.family);
+        style.textContent = "@font-face{font-family:'" + this.family.replaceAll("'", "\\'") + "';src:" + this.source + ";font-weight:" + this.weight + ";font-style:" + this.style + ";}";
+        document.head.appendChild(style);
+        this.__style = style;
+        this.__css = style.textContent;
+    }
+}
+
+class __RWFontFaceSet {
+    constructor() { this.__faces = []; this.status = 'loaded'; this.ready = Promise.resolve(this); }
+    get size() { return this.__faces.length; }
+    add(face) {
+        if (!(face instanceof __RWFontFace)) throw new TypeError('FontFaceSet.add expects a FontFace');
+        if (!this.__faces.includes(face)) this.__faces.push(face);
+        return this;
+    }
+    delete(face) {
+        const index = this.__faces.indexOf(face);
+        if (index < 0) return false;
+        this.__faces.splice(index, 1);
+        return true;
+    }
+    has(face) { return this.__faces.includes(face); }
+    clear() { this.__faces.length = 0; }
+    __matches(font) {
+        const text = String(font).toLowerCase();
+        return this.__faces.filter(face => text.includes(face.family.toLowerCase()));
+    }
+    load(font, _text = 'BESbswy') {
+        return Promise.all(this.__matches(font).map(face => face.load())).then(() => this.__matches(font));
+    }
+    check(font, _text = 'BESbswy') {
+        return this.__matches(font).some(face => face.status === 'loaded');
+    }
+    entries() { return this.__faces.map(face => [face.family, face])[Symbol.iterator](); }
+    keys() { return this.entries(); }
+    values() { return this.__faces[Symbol.iterator](); }
+    forEach(callback, thisArg) { for (const face of this.__faces) callback.call(thisArg, face, face.family, this); }
+    [Symbol.iterator]() { return this.values(); }
+}
+
+const __rw_font_face_set = new __RWFontFaceSet();
+
 const __rw_node_cache = new Map();
 function __rw_node(handle) {
     if (typeof handle !== 'number' || handle < 0) return null;
@@ -2707,6 +2783,7 @@ globalThis.document = {
     readyState: 'loading',
     visibilityState: 'visible',
     hidden: false,
+    fonts: __rw_font_face_set,
     URL: 'about:blank',
     documentURI: 'about:blank',
     compatMode: 'CSS1Compat',
@@ -2766,6 +2843,8 @@ globalThis.BiquadFilterNode = __RWBiquadFilterNode;
 globalThis.MediaElementAudioSourceNode = __RWMediaElementAudioSourceNode;
 globalThis.AudioContext = __RWAudioContext;
 globalThis.webkitAudioContext = __RWAudioContext;
+globalThis.FontFace = __RWFontFace;
+globalThis.FontFaceSet = __RWFontFaceSet;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
 globalThis.WebGLBuffer = __RWWebGLBuffer;
 globalThis.WebGLTexture = __RWWebGLTexture;

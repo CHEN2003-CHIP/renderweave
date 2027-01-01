@@ -71,7 +71,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
   Chrome 参考画质为 **SSIM 0.962336 / PSNR 24.7445 dB**，属于可用成片但尚未视觉等价；
   字体灰度、圆角裁剪和视频缩放仍是边界。本实验没有模型调用，不新增 token 收益声明。
   详见[完整报告](docs/results/web-media-rich-benchmark.md)。在初始化期音频基础上
-  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域与场景外部脚本后，管理完成度估计达到约 **77%**。
+  继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本与 JavaScript FontFace 后，管理完成度估计达到约 **78%**。
   917 ms 已包含
   动态音频预检成本，较此前该页面的 769 ms 增加 148 ms；正确性代价没有被隐藏。
 - 同一次属性修改的协议载荷从 **888 tokens** 降到 **142 tokens**，减少 **84.0%**。
@@ -887,6 +887,12 @@ before system-font fallback, keeping parallel workers isolated. TTF, WOFF, WOFF2
 data-URL WOFF2 produced one Canvas RGBA hash `6aeeadc4b762572f`, distinct from the
 fallback hash. Chrome glyph masks remain heavier, yielding 21.977 dB. See
 [Canvas webfonts](docs/results/canvas-webfonts.md).
+JavaScript FontFace/FontFaceSet now loads local/data/allowlisted url() fonts into the
+Canvas registry and injects equivalent DOM @font-face rules. A dynamic-FontFace page
+produced byte-identical MP4 and zero RGB difference against a static CSS @font-face
+Canvas+DOM page; FontFaceSet add/delete/load/check/ready and warm cache identity passed
+**6/6** checks. ArrayBuffer construction, unicode-range selection and DOM unload remain
+open; see [FontFace API](docs/results/fontface-api.md).
 Static `<img srcset>` density/width candidates and `<picture><source>` media/type
 fallbacks now select before preload, and `HTMLImageElement.currentSrc` reports the
 chosen file. A five-cell DPR=1 Chrome probe matched all screenshots byte-for-byte
