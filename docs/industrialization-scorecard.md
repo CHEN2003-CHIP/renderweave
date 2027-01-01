@@ -143,8 +143,10 @@ completed 3/3 per arm with RenderWeave median **2,052 ms** versus HyperFrames
 hash again equals every inline, classic-file and relative-module control exactly.
 Runtime `import()` and top-level `await import()` use the same exact/prefix/scoped
 resolver and settle before DOMContentLoaded. Local external maps resolve addresses
-relative to the map file itself. Unmapped bare names and unsupported features fail
-explicitly. The WebRuntime suite passes **66/66** and script boundary tests **9/9**.
+relative to the map file itself. SHA-256/384/512 integrity metadata is enforced before
+source declaration, with strongest supported algorithm selection. Unmapped bare names
+and unsupported features fail explicitly. The WebRuntime suite passes **67/67** and
+script boundary tests **9/9**.
 See [inline/external import maps](results/web-media-importmap-1080-benchmark.md).
 Inline/scoped/dynamic support is in `v0.1.0-rc.8`; external maps are after RC8.
 

@@ -15,15 +15,15 @@
 - 同一 1080p 场景已拆成 HTML、独立 CSS、独立经典 JavaScript 和本地媒体资产目录；Rust 与 HyperFrames 的多文件成片哈希都与各自内联版本完全相同，证明目录化组织没有改变字体、背景、Canvas、视频或音频结果。
 - 同一场景的入口已改为 `type="module"` 并相对 import 独立 `chart.js`；两侧 ES 模块成片哈希再次与内联及经典脚本版本完全相同，覆盖延迟初始化与模块导出函数。
 - `v0.1.0-rc.8` 已公开为第二个 GitHub prerelease，包含 inline/scoped/dynamic import maps 与字体回退修复；三平台测试、构建、打包和发布 job 全部成功，公开归档通过下载后的 `SHA256SUMS` 校验。
-- 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域与动态映射；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
+- 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域、动态映射与 SHA-2 SRI 完整性校验；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
 - “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把 99% 解读成“任意项目直接替换”。
 - 剩余重点是兼容性覆盖、生产运维和更大范围的外部验证，而不是重写渲染主链。
 
-## 最新阶段：本地外部 import map
+## 最新阶段：外部 import map 与完整性校验
 
 `<script type="importmap" src="…">` 现可读取本地 map 文件，并将其中 `imports` 与 `scopes` 的相对目标按 map 文件所在目录解析，而不是按 HTML 文档目录。新增 `maps/external.map.json` 实际通过 `../module-packages/...` 导入 scoped 模块，定向回归通过。
 
-完整 WebRuntime 现为 **66/66**、脚本边界 **9/9**，严格 Clippy 通过。外部 map 支持位于 `v0.1.0-rc.8` 之后；integrity metadata、package maps 和远程 mapped modules/maps 仍开放。本阶段无模型调用，不新增 token 百分比，管理指数保持 **约 99%**。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md)。
+顶层本地 `integrity` 映射现由模块 Loader 在源码声明前校验，支持 `sha256/sha384/sha512` SRI；多个强度并存时以最强算法决定结果。正确 SHA-384 映射通过，篡改摘要字符会以 `module integrity check failed` 阻止加载。完整 WebRuntime 现为 **67/67**、脚本边界 **9/9**，严格 Clippy 通过。外部 map 与完整性支持位于 `v0.1.0-rc.8` 之后；package maps 和远程 mapped modules/maps 仍开放。本阶段无模型调用，不新增 token 百分比，管理指数保持 **约 99%**。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md)。
 
 ## 上一阶段：RC8 三平台预发布
 

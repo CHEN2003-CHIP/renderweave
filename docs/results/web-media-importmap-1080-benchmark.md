@@ -33,6 +33,13 @@ scope addresses in an external map resolve relative to the map file's directory,
 the HTML document. The regression in `maps/external.map.json` imports a value through
 `../module-packages/...` and verifies that base rule.
 
+Top-level local `integrity` metadata is enforced in the module Loader before source
+declaration. `sha256`, `sha384` and `sha512` SRI tokens are supported; when multiple
+supported strengths are present, the strongest algorithm determines the result.
+The integrity-map address resolves like other local map URLs. A correct SHA-384 digest
+loads the module, while changing the digest rejects loading with an explicit
+`module integrity check failed` diagnostic.
+
 The checked-in regressions also cover an exact mapped helper, a prefix-mapped module
 that imports a relative child, and conflicting global/scoped mappings of the same bare
 specifier. Modules execute before `DOMContentLoaded`, and the visual fixture paints the
@@ -72,10 +79,10 @@ inline controls are [module project](web-media-modules-1080-benchmark.md) and
 
 ## Scope
 
-This maps inline and local external `imports` and `scopes`, including exact and
-trailing-slash prefix forms with most-specific scope selection. Integrity metadata,
-package maps and remote mapped modules/maps remain outside this gate. The complete
-WebRuntime headless suite passes **66 / 66**, the script boundary passes **9 / 9**, and
+This maps inline and local external `imports`, `scopes` and `integrity`, including exact
+and trailing-slash prefix forms with most-specific scope selection. Package maps and
+remote mapped modules/maps remain outside this gate. The complete WebRuntime headless
+suite passes **67 / 67**, the script boundary passes **9 / 9**, and
 strict Clippy passes. The change is on
 the feature branch after `v0.1.0-rc.7` and is not claimed to be in that published
 prerelease. No language model ran, so token evidence does not change.

@@ -187,6 +187,7 @@ fn dynamic_import_uses_global_and_scoped_mappings_and_drains_its_promise() {
     let import_map = ModuleImportMap {
         imports,
         scopes: vec![(canonical(&directory.join("scoped")), scoped)],
+        integrity: std::collections::HashMap::new(),
     };
 
     let scoped_runtime = ScriptRuntime::new().unwrap();

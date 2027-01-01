@@ -854,6 +854,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   Clippy. This support is after RC8. Integrity metadata, package maps, remote mapped
   modules/maps and broader external-project acceptance remain open. No model ran and
   token evidence is unchanged.
+- Import-map integrity metadata now verifies local module bytes in the Loader before
+  source declaration. SHA-256/384/512 SRI tokens are supported and the strongest
+  algorithm wins when multiple are listed; valid metadata loads and a changed digest
+  rejects with an explicit integrity diagnostic. WebRuntime passes **67/67**, script
+  boundary **9/9**, strict Clippy. This security check is after RC8; package maps and
+  remote mapped modules/maps remain open.
 
 ## Next engineering gates
 

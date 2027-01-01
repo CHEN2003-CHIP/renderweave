@@ -7,8 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+base64 = "=0.22.1"
 rquickjs = { version = "0.15.0", features = ["loader"] }
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 url = "=2.5.9"
 

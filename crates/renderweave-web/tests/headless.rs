@@ -1782,6 +1782,43 @@ fn external_import_map_resolves_targets_relative_to_its_own_file() {
 }
 
 #[test]
+fn import_map_integrity_verifies_sources_and_blocks_mismatches() {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-integrity.html");
+    let document = ScriptedWebDocument::from_file(
+        fixture.clone(),
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            "if (__integrityValue !== 'scoped') throw new Error('verified module did not evaluate')",
+        )
+        .unwrap();
+
+    let source = std::fs::read_to_string(&fixture).unwrap();
+    let tampered = source.replacen("sha384-sxle", "sha384-Axle", 1);
+    assert_ne!(source, tampered);
+    let error = ScriptedWebDocument::new_with_base_dir(
+        &tampered,
+        WebRenderOptions {
+            width: 16,
+            height: 16,
+        },
+        fixture.parent(),
+    )
+    .err()
+    .expect("mismatched integrity metadata must reject the module");
+    assert!(
+        error.to_string().contains("integrity check failed"),
+        "{error}"
+    );
+}
+
+#[test]
 fn webgl_canvas_resize_reallocates_depth_and_stencil_buffers() {
     let html = r"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }

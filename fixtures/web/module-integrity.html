@@ -1,0 +1,17 @@
+<!doctype html>
+<html><body>
+  <script type="importmap">
+    {
+      "imports": {
+        "@app/value": "./module-packages/scoped/value.mjs"
+      },
+      "integrity": {
+        "./module-packages/scoped/value.mjs": "sha384-sxle/ccafbyOniVxdhyh4P4Yk/cdWDQaMcaEZxeDbFZpu4ErPWgrc+xpPzm9xZrQ"
+      }
+    }
+  </script>
+  <script type="module">
+    import { value } from '@app/value';
+    globalThis.__integrityValue = value;
+  </script>
+</body></html>

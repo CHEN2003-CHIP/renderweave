@@ -3051,6 +3051,20 @@ impl ScriptedWebDocument {
                     }
                 }
             }
+            if let Some(integrity) = object.get("integrity") {
+                let integrity = integrity.as_object().ok_or_else(|| {
+                    WebRenderError::Resource(format!("{label}: integrity must be an object"))
+                })?;
+                for (address, metadata) in integrity {
+                    let metadata = metadata.as_str().ok_or_else(|| {
+                        WebRenderError::Resource(format!(
+                            "{label}: integrity metadata for '{address}' must be a string"
+                        ))
+                    })?;
+                    let address = resolve_import_address(mapping_base, &label, address)?;
+                    resolved.integrity.insert(address, metadata.to_owned());
+                }
+            }
         }
         Ok(resolved)
     }

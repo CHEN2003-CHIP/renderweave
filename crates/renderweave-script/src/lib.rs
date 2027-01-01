@@ -5,9 +5,11 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use base64::Engine as _;
 use rquickjs::loader::{ImportAttributes, Loader, Resolver};
 use rquickjs::{Context, Ctx, Module, Runtime};
 use serde_json::Value;
+use sha2::{Digest, Sha256, Sha384, Sha512};
 use thiserror::Error;
 use url::Url;
 
@@ -43,6 +45,8 @@ pub struct ModuleImportMap {
     pub imports: HashMap<String, String>,
     /// Scope-local path prefixes and their mappings. More specific scopes win.
     pub scopes: Vec<(String, HashMap<String, String>)>,
+    /// Subresource-integrity metadata keyed by normalized local module path.
+    pub integrity: HashMap<String, String>,
 }
 
 /// Isolated JavaScript context with an explicit virtual clock.
@@ -185,7 +189,9 @@ impl ScriptRuntime {
             ModuleResolver {
                 import_map: import_map.clone(),
             },
-            LocalModuleLoader,
+            LocalModuleLoader {
+                integrity: import_map.integrity.clone(),
+            },
         );
         let entry = if Path::new(name).is_absolute() {
             normalize_path(Path::new(name))
@@ -456,7 +462,9 @@ impl Resolver for ModuleResolver {
     }
 }
 
-struct LocalModuleLoader;
+struct LocalModuleLoader {
+    integrity: HashMap<String, String>,
+}
 
 impl Loader for LocalModuleLoader {
     fn load<'js>(
@@ -469,8 +477,46 @@ impl Loader for LocalModuleLoader {
             return Err(rquickjs::Error::new_loading(name));
         }
         let source = fs::read(name).map_err(|_| rquickjs::Error::new_loading(name))?;
+        let key = fs::canonicalize(name)
+            .unwrap_or_else(|_| PathBuf::from(name))
+            .to_string_lossy()
+            .into_owned();
+        if let Some(expected) = self.integrity.get(&key)
+            && !module_integrity_matches(&source, expected)
+        {
+            return Err(rquickjs::Error::new_loading_message(
+                name,
+                "module integrity check failed",
+            ));
+        }
         Module::declare(context.clone(), name, source)
     }
+}
+
+fn module_integrity_matches(source: &[u8], metadata: &str) -> bool {
+    let mut strongest = 0_u8;
+    let mut matched = false;
+    for token in metadata.split_whitespace() {
+        let Some((algorithm, encoded)) = token.split_once('-') else {
+            continue;
+        };
+        let (rank, digest): (u8, Vec<u8>) = match algorithm {
+            "sha256" => (1, Sha256::digest(source).to_vec()),
+            "sha384" => (2, Sha384::digest(source).to_vec()),
+            "sha512" => (3, Sha512::digest(source).to_vec()),
+            _ => continue,
+        };
+        let Ok(expected) = base64::engine::general_purpose::STANDARD.decode(encoded) else {
+            continue;
+        };
+        if rank > strongest {
+            strongest = rank;
+            matched = digest == expected;
+        } else if rank == strongest && digest == expected {
+            matched = true;
+        }
+    }
+    strongest > 0 && matched
 }
 
 struct RemoteModuleResolver;
