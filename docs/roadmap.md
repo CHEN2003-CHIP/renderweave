@@ -875,6 +875,12 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   published Windows binary passed the entry-integrity fixture and emitted the expected
   preview. WebRuntime is 67/67 and script boundary 10/10. No model ran and token
   evidence is unchanged.
+- The published RC10 Windows binary was rerun through 640x360, 1280x720 and 1920x1080.
+  Quality, bytes and encoded hashes are identical to RC7 while all gates pass. Observed
+  medians were **1,099 / 1,578 / 2,252 ms** versus HyperFrames 9,083 / 9,338 /
+  10,855 ms. Ratios remain batch-dependent. All three JSON files bind executable
+  `31f33e163207dae98f4a244e9547917c03f4fe35e04b7f6841fd6c559109595a`.
+  No model ran and token evidence is unchanged.
 
 ## Next engineering gates
 

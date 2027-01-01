@@ -75,14 +75,14 @@ cargo run --release -q -p renderweave-cli -- render-html \
   HyperFrames 为 **6,196 ms**；该比例受启动成本影响明显，不代表通用网页性能。
 - 新的 640×360、24 fps、36 帧媒体富页面把 GSAP/DOM、Canvas、Web 字体、PNG/SVG
   背景、响应式图片、视频和 440 Hz 音频放入同一条成片流程。三轮交替新进程对照中，
-  公开 RC 二进制中位 **821 ms**，HyperFrames 0.10.81 为 **7,982 ms**，即 **9.72× /
-  降低 89.71% 墙钟**；两侧 3/3 完整解码，各自三轮输出哈希一致，文件小 **16.87%**。
+  公开 RC10 二进制中位 **1,099 ms**，HyperFrames 0.10.81 为 **9,083 ms**，即 **8.26× /
+  降低 87.90% 墙钟**；两侧 3/3 完整解码，各自三轮输出哈希一致，文件小 **16.87%**。
   Chrome 参考画质为 **SSIM 0.964495 / PSNR 25.0877 dB**；SSIM 的小幅负向变化已保留。
   本实验没有模型调用，不新增 token 收益声明。详见[实测矩阵](docs/results/rc7-public-binary-matrix.md)。在初始化期音频基础上
 继续加入帧采样时间线自动混音、离线 Web Audio 图、缓冲/延迟/滤波与媒体元素路由、带延迟的反馈环路、立体声声像、1–6 声道拆分/合并与扬声器混音、节点声道布局配置、动态压缩、AudioParam 调制连接、分区 FFT 卷积与 true-stereo 混响、非线性波形整形与过采样、编码帧流水线重叠、WebAudio 预检/混音与页面帧生产重叠、显式网络资产、远程脚本固定、嵌套多文件场景变量、类/关键帧作用域、场景外部脚本、JavaScript FontFace、固定网络媒体、音频探测绘制抑制、可观测/可取消/可恢复的运行控制、BT.709 编码契约、替换媒体内容盒、内圆角与浮点 object-fit、720p/1080p Chrome 与完整 HyperFrames 对照、过滤双线性媒体采样、显式 RGB→BT.709 颜色转换、scoped/dynamic/external import maps、入口与依赖 integrity 校验以及三平台公开预发布后，管理完成度估计达到约 **99%**。受支持范围工业 RC 已发布为 `v0.1.0-rc.10`，再经过约 **4–8 周**真实项目验收与发布稳定期可形成受支持范围稳定 1.0；任意 Chrome 全量等价属于开放范围，不虚构固定完工日期。详见[进度与预计交付](docs/progress.md)。
   不同批次的环境速度不可直接当作功能归因结论。
-- 公开 RC 二进制在 1280×720 的中位为 **1,412 ms** 对 HyperFrames **8,241 ms**，即 **5.84× / 降低 82.87% 墙钟**，成片小 **20.29%**，SSIM **0.979192 / PSNR 28.2339 dB**。相对旧报告 PSNR 提高 1.8550 dB、SSIM 提高 0.008340；详见[720p 原始报告](docs/results/web-media-rich-720-benchmark.md)。
-- 公开 RC 二进制在 1920×1080 完成三轮，RenderWeave 中位 **1,966 ms** 对 HyperFrames 0.10.81 **9,376 ms**，即 **4.77× / 降低 79.03% 墙钟**，成片小 **15.80%**，Chrome 参考 SSIM **0.982101 / PSNR 29.4738 dB**；详见 [1080p 发布门槛](docs/results/web-media-rich-1080-benchmark.md)。
+- 公开 RC10 二进制在 1280×720 的中位为 **1,578 ms** 对 HyperFrames **9,338 ms**，即 **5.92× / 降低 83.10% 墙钟**，成片小 **20.29%**，SSIM **0.979192 / PSNR 28.2339 dB**。相对旧报告 PSNR 提高 1.8550 dB、SSIM 提高 0.008340；详见[720p 原始报告](docs/results/web-media-rich-720-benchmark.md)。
+- 公开 RC10 二进制在 1920×1080 完成三轮，RenderWeave 中位 **2,252 ms** 对 HyperFrames 0.10.81 **10,855 ms**，即 **4.82× / 降低 79.25% 墙钟**，成片小 **15.80%**，Chrome 参考 SSIM **0.982101 / PSNR 29.4738 dB**；详见 [1080p 发布门槛](docs/results/web-media-rich-1080-benchmark.md)。
 - 分区审计发现旧路径的主要误差在右下高对比视频，而非 Canvas 或字体。媒体现在按 CSS 默认过滤双线性语义准备与采样；10 组双二进制新输出对照组中，新路径回执中位 **2,073 → 1,889.5 ms（降低 8.85%）**、墙钟 **2,163.95 → 1,977.7 ms（降低 8.61%）**，两组均 **10/10** 更快且各自输出哈希完全一致。代价是照片区 PSNR 略降 0.19 dB、成片增 1.27%；完整边界见[采样器报告](docs/results/web-media-bilinear-sampler.md)。无模型调用，不新增 token 百分比，完成度约 **96%**。
 - RGB→BT.709 转换现于原生与 RGBA 编码入口统一为 `bilinear+accurate_rnd`。7 种过滤筛选否定了最近邻方案；最终路径相对上一版把 PSNR 再提高 0.0489 dB、平均绝对误差降低 3.90%、成片缩小 1.20%，Canvas 区 PSNR 从 35.47 升到 35.73 dB。受控对照测得回执慢 **1.36%**、墙钟慢 **1.69%**，因此只作为视觉与体积优化保留，不宣称提速。详见[颜色转换报告](docs/results/web-media-color-conversion.md)；无模型调用，完成度约 **97%**。
 - 替换图片/视频现按边框样式解析真实 CSS 内容盒。修正前视频被错误放大到约 608×342 后再裁入 606×342 边框盒，条带边界最多漂移 6 像素；修正后各过渡均在期望值 2 像素内。视频区 PSNR **19.71 → 22.51 dB**、右下区域 **17.99 → 24.14 dB**，其他区域保持不变；整片 PSNR 达 **29.3880 dB**。10 组受控对照回执降低 **2.07%**、墙钟降低 **2.10%**、成片再小 **0.43%**，两侧均 7/10 配对更快；完整 WebRuntime 回归 **63/63**。详见[内容盒报告](docs/results/web-media-replaced-content-box.md)；完成度约 **98%**。
@@ -1205,15 +1205,15 @@ CPU rendering and CRF 18 completed 6/6 and fully decoded both video and stereo A
 
 | Metric | RenderWeave | HyperFrames 0.10.81 | Difference |
 |---|---:|---:|---|
-| Median external wall time | **821 ms** | 7,982 ms | **9.72x faster / 89.71% less** |
+| Median external wall time | **1,099 ms** | 9,083 ms | **8.26x faster / 87.90% less** |
 | Output size, every run | **187,179 B** | 225,156 B | **16.87% smaller** |
 | Chrome-reference visual agreement | SSIM **0.964495**, PSNR **25.0877 dB** | reference | small SSIM regression retained; below arbitrary-page parity |
 
 Each arm produced one stable output hash across its three runs. Remaining visual error
-is concentrated in Windows text masks and video resampling. The published RC7 binary
-measured 1280x720 at **1,412 ms** versus **8,241 ms** (5.8364x), 20.29% smaller output,
+is concentrated in Windows text masks and video resampling. The published RC10 binary
+measured 1280x720 at **1,578 ms** versus **9,338 ms** (5.9176x), 20.29% smaller output,
 SSIM **0.979192** and PSNR **28.2339 dB**. At 1920x1080 it completed 3/3 per arm with
-a **1,966 ms** median versus **9,376 ms** (4.7691x), 15.80% smaller output, SSIM
+a **2,252 ms** median versus **10,855 ms** (4.8202x), 15.80% smaller output, SSIM
 **0.982101** and PSNR **29.4738 dB**. Those runs enforced full
 completion, deterministic hashes, SSIM >= 0.95, PSNR >= 24 dB, speedup >= 2x and size
 reduction >= 10%; all gate checks passed and a negative smoke returned exit code 1.
@@ -1221,7 +1221,7 @@ These runs do not invoke a model and add no token percentage. Raw data and contr
 in the [640x360 report](docs/results/web-media-rich-benchmark.md),
 [720p report](docs/results/web-media-rich-720-benchmark.md) and
 [1080p release-gate report](docs/results/web-media-rich-1080-benchmark.md) and
-[published RC binary matrix](docs/results/rc7-public-binary-matrix.md). A separate
+[published RC10 binary matrix](docs/results/rc10-public-binary-matrix.md). A separate
 controlled ten-pair binary run measured **8.85% lower renderer receipt median** and
 **8.61% lower external wall median** for filtered bilinear preparation, with both
 walls and receipts faster in 10/10 pairs. Region audit and tradeoffs are in the

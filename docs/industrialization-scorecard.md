@@ -190,6 +190,13 @@ executable hash. Observed medians were **821 / 1,412 / 1,966 ms** versus HyperFr
 measurement and is retained alongside the PSNR, MAE and size improvements. See the
 [published binary matrix](results/rc7-public-binary-matrix.md). No token result changes.
 
+The downloaded RC10 Windows executable was rerun unchanged through all three corpora.
+Every gate passed and PSNR/SSIM/bytes/hashes are identical to RC7, confirming module
+security changes did not affect rendering. Observed RC10 medians were
+**1,099 / 1,578 / 2,252 ms** versus HyperFrames 9,083 / 9,338 / 10,855 ms; ratios are
+8.26x / 5.92x / 4.82x in this batch and remain subject to host load. See the
+[RC10 binary matrix](results/rc10-public-binary-matrix.md). No token result changes.
+
 ## WebGL performance and conformance
 
 All performance rows below are release-profile, 640x360, three frames, three fresh-process

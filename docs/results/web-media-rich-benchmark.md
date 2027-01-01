@@ -1,10 +1,10 @@
 # Media-rich web video: paired HyperFrames benchmark
 
-> **Published RC7 refresh:** The checked-in JSON now records the downloaded
-> `v0.1.0-rc.7` Windows executable: median **821 ms**, SSIM **0.964495**, PSNR
+> **Published RC10 refresh:** The checked-in JSON now records the downloaded
+> `v0.1.0-rc.10` Windows executable: median **1,099 ms**, SSIM **0.964495**, PSNR
 > **25.0877 dB**, **16.87%** smaller than HyperFrames, all gates passed. The sections
 > below preserve the earlier feature-by-feature measurement history; see the
-> [published binary matrix](rc7-public-binary-matrix.md) for the current artifact.
+> [published binary matrix](rc10-public-binary-matrix.md) for the current artifact.
 
 This release benchmark compares complete MP4 workflows on checked-in pages. Both
 implementations render DOM/GSAP motion, Canvas 2D chart and text, local webfont, PNG and
