@@ -1722,6 +1722,28 @@ fn deferred_static_modules_import_relative_graphs_and_complete_before_domcontent
 }
 
 #[test]
+fn import_maps_resolve_exact_and_prefix_modules_with_relative_children() {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/module-importmap.html");
+    let mut document = ScriptedWebDocument::from_file(
+        fixture,
+        WebRenderOptions {
+            width: 80,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            "if (__moduleWebOrder.join(',') !== 'classic,helper,answer:41,mapped:42,DOMContentLoaded') throw new Error('wrong mapped module order: ' + __moduleWebOrder.join(','))",
+        )
+        .unwrap();
+    let frame = document.render_at_time(0.0).unwrap();
+    assert_eq!(frame.pixel(20, 15), Some([34, 197, 94, 255]));
+    assert_eq!(frame.pixel(35, 15), Some([0, 0, 0, 255]));
+}
+
+#[test]
 fn webgl_canvas_resize_reallocates_depth_and_stencil_buffers() {
     let html = r"<!doctype html><html><head><style>
       html, body { margin: 0; width: 100%; height: 100%; background: #000; }

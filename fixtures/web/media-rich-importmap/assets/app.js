@@ -1,0 +1,15 @@
+import { drawChart } from '@app/chart.js';
+const canvas = document.getElementById('chart');
+const chart = canvas.getContext('2d');
+const gsap = globalThis.gsap;
+const tl = gsap.timeline({ paused: true, onUpdate: () => drawChart(chart, canvas, tl.time()) });
+tl.fromTo('#title', { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: .65, ease: 'power2.out' }, 0);
+tl.fromTo('#subtitle', { y: 8, opacity: 0 }, { y: 0, opacity: 1, duration: .5, ease: 'power2.out' }, .18);
+tl.fromTo('#photo-card', { scale: 1.08, opacity: .2 }, { scale: 1, opacity: 1, duration: .8, ease: 'power2.out' }, 0);
+tl.to('#badge', { rotation: 360, duration: 1.5, ease: 'none' }, 0);
+tl.fromTo('#footer-fill', { scaleX: 0 }, { scaleX: 1, duration: 1.5, ease: 'none' }, 0);
+window.__timelines = window.__timelines || {};
+window.__timelines.main = tl;
+tl.seek(0);
+drawChart(chart, canvas, tl.time());
+globalThis.__rw_set_time = seconds => { tl.seek(seconds); drawChart(chart, canvas, tl.time()); };

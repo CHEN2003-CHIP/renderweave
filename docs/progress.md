@@ -15,10 +15,19 @@
 - 同一 1080p 场景已拆成 HTML、独立 CSS、独立经典 JavaScript 和本地媒体资产目录；Rust 与 HyperFrames 的多文件成片哈希都与各自内联版本完全相同，证明目录化组织没有改变字体、背景、Canvas、视频或音频结果。
 - 同一场景的入口已改为 `type="module"` 并相对 import 独立 `chart.js`；两侧 ES 模块成片哈希再次与内联及经典脚本版本完全相同，覆盖延迟初始化与模块导出函数。
 - `v0.1.0-rc.7` 已成为首个公开 GitHub prerelease：Linux x86_64、macOS aarch64 与 Windows x86_64 的测试、构建、打包和发布 job 全部成功，三个公开归档通过 `SHA256SUMS` 下载校验。
+- 模块加载现支持 inline import map 的本地精确映射与最长 `/` 前缀映射；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
 - “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把 98% 解读成“任意项目直接替换”。
 - 剩余重点是兼容性覆盖、生产运维和更大范围的外部验证，而不是重写渲染主链。
 
-## 最新阶段：三平台公开预发布
+## 最新阶段：Inline import map 模块解析
+
+模块加载器现解析模块执行前的 inline `<script type="importmap">`，将本地 `imports` 地址规范化后传入 QuickJS Resolver，支持精确裸说明符与最长尾斜杠前缀映射。相对 import 仍以当前模块文件为基准，未映射裸模块继续显式失败；外部 import map 与非空 scopes 返回明确不支持错误。
+
+新增真实 1080p `media-rich-importmap` 夹具，`assets/app.js` 使用 `@app/chart.js`，通过 `@app/ → ./assets/` 映射加载独立 Canvas 模块。三轮两侧 3/3 完整成片，RenderWeave 中位 **2,052 ms** 对 HyperFrames **9,336 ms**，即 **4.5497x / 降低 78.02%**；双方模块化输出 SHA-256 再次与各自内联控制完全相同，SSIM **0.982101**、PSNR **29.4738 dB**、音频与所有门槛保持一致。
+
+完整 WebRuntime headless 回归 **64/64**、严格 Clippy 通过。该能力位于 `v0.1.0-rc.7` 之后的特性分支，未倒填为已发布 RC 功能。详见 [import map 报告](results/web-media-importmap-1080-benchmark.md) 与[原始数据](results/web-media-importmap-1080-benchmark.json)。本阶段无模型调用，不新增 token 百分比；管理指数保持 **约 99%**。
+
+## 上一阶段：三平台公开预发布
 
 `v0.1.0-rc.7` 由 [Release 工作流 53142884865](https://github.com/CHEN2003-CHIP/renderweave/actions/runs/53142884865) 发布。Linux、macOS、Windows 三个 package job 分别运行完整 workspace 测试、构建 `rweave` 与 `rweave-mcp`、打包并上传；全部成功后才由 publish job 汇总 `SHA256SUMS` 并创建 prerelease。
 

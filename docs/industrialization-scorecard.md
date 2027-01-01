@@ -136,6 +136,16 @@ interoperability are covered; import maps, dynamic imports, cycles and remote mo
 remain open. See [ES-module project](results/web-media-modules-1080-benchmark.md). The
 planning estimate stays about 98%.
 
+The module loader also resolves inline local import maps with exact and longest prefix
+mappings. A 1080p media-rich project importing `@app/chart.js` through `@app/ -> ./assets/`
+completed 3/3 per arm with RenderWeave median **2,052 ms** versus HyperFrames
+**9,336 ms**, SSIM **0.982101** and PSNR **29.4738 dB**. Each product's complete-file
+hash again equals every inline, classic-file and relative-module control exactly.
+Unmapped bare names and unsupported map features fail explicitly. The WebRuntime suite
+passes **64/64**. See [inline import map](results/web-media-importmap-1080-benchmark.md).
+The feature is after `v0.1.0-rc.7` on the feature branch; it does not alter the
+published RC contents.
+
 The public `v0.1.0-rc.7` prerelease is now produced by a successful four-job GitHub
 workflow: Linux x86_64, macOS aarch64 and Windows x86_64 each passed the complete
 workspace tests, built both product binaries, packaged and uploaded. All three

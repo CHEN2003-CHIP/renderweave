@@ -5,7 +5,7 @@
 //! wrappers cannot drift into a second DOM implementation.
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -29,6 +29,7 @@ pub struct ScriptedWebDocument {
     script: ScriptRuntime,
     diagnostics: Rc<RefCell<Vec<String>>>,
     pending_scripts: Rc<RefCell<VecDeque<u64>>>,
+    import_map: RefCell<HashMap<String, String>>,
     base_dir: Option<PathBuf>,
     webaudio: Rc<RefCell<WebAudioGraph>>,
 }
@@ -2930,6 +2931,7 @@ impl ScriptedWebDocument {
             script,
             diagnostics,
             pending_scripts,
+            import_map: RefCell::new(HashMap::new()),
             base_dir: base_dir.map(Path::to_owned),
             webaudio,
         };
@@ -2960,6 +2962,7 @@ impl ScriptedWebDocument {
 
     fn run_document_scripts(&self) -> Result<(), WebRenderError> {
         let scripts = self.web.borrow().document_scripts();
+        *self.import_map.borrow_mut() = self.document_import_map(&scripts)?;
         let mut deferred_modules = Vec::new();
         for (index, script) in scripts.into_iter().enumerate() {
             let label = format!("script[{index}]");
@@ -2983,6 +2986,72 @@ impl ScriptedWebDocument {
         )?;
         self.run_pending_dynamic_scripts()?;
         Ok(())
+    }
+
+    fn document_import_map(
+        &self,
+        scripts: &[DocumentScript],
+    ) -> Result<HashMap<String, String>, WebRenderError> {
+        let mut resolved = HashMap::new();
+        for (index, script) in scripts.iter().enumerate() {
+            if !script
+                .script_type
+                .split(';')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .eq_ignore_ascii_case("importmap")
+            {
+                continue;
+            }
+            let label = format!("script[{index}] import map");
+            if script.src.is_some() {
+                return Err(WebRenderError::Resource(format!(
+                    "{label}: external import maps are not supported"
+                )));
+            }
+            let value: serde_json::Value = serde_json::from_str(&script.source)
+                .map_err(|error| WebRenderError::Resource(format!("{label}: {error}")))?;
+            let object = value.as_object().ok_or_else(|| {
+                WebRenderError::Resource(format!("{label}: expected a JSON object"))
+            })?;
+            if object
+                .get("scopes")
+                .and_then(serde_json::Value::as_object)
+                .is_some_and(|scopes| !scopes.is_empty())
+            {
+                return Err(WebRenderError::Resource(format!(
+                    "{label}: scopes are not supported"
+                )));
+            }
+            let Some(imports) = object.get("imports").and_then(serde_json::Value::as_object) else {
+                continue;
+            };
+            for (specifier, address) in imports {
+                let address = address.as_str().ok_or_else(|| {
+                    WebRenderError::Resource(format!(
+                        "{label}: address for '{specifier}' must be a string"
+                    ))
+                })?;
+                if specifier.is_empty() || address.is_empty() {
+                    return Err(WebRenderError::Resource(format!(
+                        "{label}: empty module specifier or address"
+                    )));
+                }
+                let Some(path) = resolve_local_script(self.base_dir.as_deref(), address) else {
+                    return Err(WebRenderError::Resource(format!(
+                        "{label}: import map address '{address}' is not a local file"
+                    )));
+                };
+                let canonical =
+                    fs::canonicalize(&path).map_err(|source| WebRenderError::ReadFile {
+                        path: path.clone(),
+                        source,
+                    })?;
+                resolved.insert(specifier.clone(), canonical.to_string_lossy().into_owned());
+            }
+        }
+        Ok(resolved)
     }
 
     fn execute_script_element(
@@ -3124,8 +3193,12 @@ impl ScriptedWebDocument {
         if source.trim().is_empty() {
             return Ok(false);
         }
-        self.script
-            .evaluate_module(&entry_name, &source, &base_dir)?;
+        self.script.evaluate_module_with_imports(
+            &entry_name,
+            &source,
+            &base_dir,
+            &self.import_map.borrow(),
+        )?;
         if external {
             self.script.execute(&format!(
                 "var __rw_loaded_module = __rw_node({}); if (__rw_loaded_module) __rw_loaded_module.dispatchEvent(new Event('load'));",

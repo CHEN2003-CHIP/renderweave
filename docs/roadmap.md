@@ -824,6 +824,16 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   2.83%. All three checked-in JSON files name executable
   `739426543b1e77fa7e5ff0203539b3f715fc7fd4801db62dcba3fa6f94f818c8` and pass their
   release gates. No model ran and token evidence is unchanged.
+- Inline `<script type="importmap">` local imports are now normalized before module
+  execution and resolved by exact or longest trailing-slash prefix mapping. A 1080p
+  media-rich project imports `@app/chart.js` through `@app/ -> ./assets/`; three paired
+  runs completed 3/3 per arm with RenderWeave **2,052 ms** versus HyperFrames
+  **9,336 ms**, SSIM **0.982101**, PSNR **29.4738 dB**, and complete-file SHA-256 equal
+  to each product's inline/classic/relative-module controls. External maps, scopes,
+  integrity metadata, package maps and remote mapped modules remain explicit gaps. The
+  full WebRuntime suite passes **64/64** and strict Clippy passes. This capability is
+  on the branch after RC7 and is not claimed in the published prerelease. No model ran,
+  token evidence is unchanged and the planning estimate remains about 99%.
 
 ## Next engineering gates
 
