@@ -469,6 +469,17 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   Direct PCM analysis requires2x alias below25% and4x below10%. One/two-worker hashes
   matched. Evidence is in `docs/results/webaudio-waveshaper.md`; browser-identical
   oversampling filters and AudioWorklets remain open.
+- A fixed 640x360/24fps/72-frame complete WebAudio benchmark now gates measured pipeline
+  performance. The source combines merged oscillators, stereo FFT convolution,
+  compression, 4x wave shaping, LFO pan/gain modulation and Canvas/GSAP video. Five
+  alternating fresh-process runs measured one-worker median wall 2,933ms and two-worker
+  1,493ms: **1.965x wall / 49.10% lower wall**, **2.033x internal**, identical output
+  SHA-256 across all ten runs. HyperFrames 0.10.81 produced valid video 5/5 but audio
+  0/5; its 8,727ms median is only a non-equivalent 2.975x wall comparison, and SSIM
+  0.739913 rejects visual-parity framing. Evidence is in
+  `docs/results/webaudio-pipeline-benchmark.md`. No model ran, so measured token results
+  are unchanged; worker scaling beyond two and longer arbitrary compositions remain
+  open.
 - AudioContext.createMediaElementSource now routes local HTML audio through the Rust
   graph and excludes it from the direct mix. A release 160x90/17-frame fixture bound a
   real 440 Hz WAV, applied gain 0.5 then 1.0 and a 0.1s Delay; all **9/9** checks
@@ -547,7 +558,7 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   inline picture layout remains open. No model ran and no token result is added. Evidence
   is in `docs/results/web-media-rich-benchmark.md`; the 917 ms median includes dynamic
   audio preflight (+148 ms versus the prior 769 ms page run). Management completion is
-  now about 88% after verified nonlinear wave shaping and oversampling.
+  now about 89% after the complete-pipeline controlled performance benchmark.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

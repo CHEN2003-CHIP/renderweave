@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>RenderWeave WebAudio industrial pipeline benchmark</title>
+  <script src="gsap.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 640px; height: 360px; overflow: hidden; background: #07111f; }
+    #main { position: relative; width: 640px; height: 360px; overflow: hidden; background: radial-gradient(circle at 75% 25%, #19385c, #07111f 62%); }
+    .clip { position: absolute; }
+    #title { left: 34px; top: 32px; width: 570px; color: #eff8ff; font: 600 34px system-ui; letter-spacing: .4px; }
+    #subtitle { left: 36px; top: 78px; color: #8fb3da; font: 15px system-ui; }
+    #scope { left: 34px; top: 122px; width: 572px; height: 150px; border-radius: 16px; box-shadow: 0 14px 40px #0008; }
+    .pill { top: 298px; width: 132px; height: 32px; border-radius: 16px; color: #07111f; font: 600 12px system-ui; text-align: center; line-height: 32px; }
+    #p1 { left: 34px; background: #6ee7f9; }
+    #p2 { left: 178px; background: #fbbf72; }
+    #p3 { left: 322px; background: #a7f3d0; }
+    #p4 { left: 466px; background: #f9a8d4; }
+  </style>
+</head>
+<body>
+  <div id="main" data-composition-id="main" data-start="0" data-duration="3" data-fps="24" data-width="640" data-height="360">
+    <div id="title" class="clip" data-start="0" data-duration="3" data-track-index="0">WEB AUDIO / RUST DSP PIPELINE</div>
+    <div id="subtitle" class="clip" data-start="0" data-duration="3" data-track-index="1">FFT convolution · dynamics · wave shaping · AudioParam modulation</div>
+    <canvas id="scope" class="clip" width="572" height="150" data-start="0" data-duration="3" data-track-index="2"></canvas>
+    <div id="p1" class="clip pill" data-start="0" data-duration="3" data-track-index="3">CONVOLVER</div>
+    <div id="p2" class="clip pill" data-start="0" data-duration="3" data-track-index="4">COMPRESSOR</div>
+    <div id="p3" class="clip pill" data-start="0" data-duration="3" data-track-index="5">WAVESHAPER 4×</div>
+    <div id="p4" class="clip pill" data-start="0" data-duration="3" data-track-index="6">LFO → PARAM</div>
+  </div>
+  <script>
+    const canvas=document.getElementById('scope'),paint=canvas.getContext('2d');
+    function draw(time){
+      const p=time/3;
+      paint.fillStyle='#0b1b30';paint.fillRect(0,0,canvas.width,canvas.height);
+      paint.strokeStyle='#24476b';paint.lineWidth=1;
+      for(let x=20;x<572;x+=48){paint.beginPath();paint.moveTo(x+.5,0);paint.lineTo(x+.5,150);paint.stroke();}
+      for(let y=20;y<150;y+=30){paint.beginPath();paint.moveTo(0,y+.5);paint.lineTo(572,y+.5);paint.stroke();}
+      paint.strokeStyle='#6ee7f9';paint.lineWidth=3;paint.beginPath();
+      for(let i=0;i<=286;i++){
+        const x=i*2,phase=i/286*Math.PI*8+p*4;
+        const y=75+38*Math.sin(phase)*(.35+.65*Math.sin(Math.PI*p))+10*Math.sin(phase*3.7+p*7);
+        if(i===0)paint.moveTo(x,y);else paint.lineTo(x,y);
+      }
+      paint.stroke();paint.fillStyle='#fbbf72';paint.fillRect(18,16,Math.max(2,536*p),5);
+      paint.fillStyle='#dbeafe';paint.font='12px monospace';paint.fillText('3.0s / 24fps / 48kHz stereo',18,137);
+    }
+    const context=new AudioContext({sampleRate:48000});
+    const oscillatorA=context.createOscillator(),oscillatorB=context.createOscillator();
+    oscillatorA.type='sine';oscillatorA.frequency.value=220;oscillatorB.type='sine';oscillatorB.frequency.value=330;
+    const gainA=context.createGain(),gainB=context.createGain();gainA.gain.value=.32;gainB.gain.value=.22;
+    const merger=context.createChannelMerger(2);oscillatorA.connect(gainA);oscillatorB.connect(gainB);gainA.connect(merger,0,0);gainB.connect(merger,0,1);
+    const impulse=context.createBuffer(2,9600,48000);
+    for(let channel=0;channel<2;channel++){
+      const data=impulse.getChannelData(channel);
+      for(let i=0;i<data.length;i++){
+        const t=i/48000;data[i]=(Math.exp(-t*14)-Math.exp(-t*90))*(.6*Math.sin(2*Math.PI*(540+channel*170)*t)+.25*Math.sin(2*Math.PI*(1370+channel*210)*t));
+      }
+    }
+    const convolver=context.createConvolver();convolver.normalize=false;convolver.buffer=impulse;
+    const compressor=context.createDynamicsCompressor();compressor.threshold.value=-18;compressor.knee.value=12;compressor.ratio.value=4;compressor.attack.value=.005;compressor.release.value=.12;
+    const shaper=context.createWaveShaper();const curve=new Float32Array(129);for(let i=0;i<curve.length;i++)curve[i]=Math.tanh(2.2*(-1+2*i/128));shaper.curve=curve;shaper.oversample='4x';
+    const panner=context.createStereoPanner(),master=context.createGain();master.gain.value=.58;
+    merger.connect(convolver);convolver.connect(compressor);compressor.connect(shaper);shaper.connect(panner);panner.connect(master);master.connect(context.destination);
+    const lfo=context.createOscillator(),gainDepth=context.createGain();lfo.frequency.value=3;gainDepth.gain.value=.06;lfo.connect(gainDepth);gainDepth.connect(master.gain);lfo.connect(panner.pan);
+    oscillatorA.start(0);oscillatorB.start(0);lfo.start(0);
+    const timeline=gsap.timeline({paused:true,onUpdate:()=>draw(timeline.time())});
+    timeline.fromTo('#title',{y:-18,opacity:0},{y:0,opacity:1,duration:.7,ease:'power2.out'},0);
+    timeline.fromTo('.pill',{y:16,opacity:0},{y:0,opacity:1,duration:.45,stagger:.12,ease:'power2.out'},.35);
+    timeline.to('#scope',{scaleX:1.015,scaleY:1.015,duration:1.2,yoyo:true,repeat:1,ease:'sine.inOut'},.2);
+    timeline.progress(0);
+    globalThis.__rw_set_time=seconds=>{timeline.time(seconds);draw(seconds);};
+  </script>
+</body>
+</html>

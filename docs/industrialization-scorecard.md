@@ -24,7 +24,7 @@ reproduction scripts under `scripts`, raw JSON and human reports under `docs/res
 
 ## Delivery estimate
 
-The management estimate toward the full stated objective is **about 88%** as of
+The management estimate toward the full stated objective is **about 89%** as of
 2027-01-01. This is a planning estimate, not a conformance percentage. It weights core
 Rust rendering and GPU state coverage (80%), Canvas/visual compatibility (63%), measured
 performance evidence (74%), agent-edit/token workflow evidence (80%), HyperFrames and
@@ -419,6 +419,20 @@ decoded 2 kHz aliasing fell from 0.093753 with no oversampling to 0.033266 at2x 
 [WaveShaperNode](results/webaudio-waveshaper.md). This moves the management planning
 estimate from about 87% to **about 88%**, without a new speed or token claim.
 Browser-identical oversampling filters and AudioWorklets remain open.
+
+The complete WebAudio stack was measured in a fixed 640x360/24fps/72-frame
+Canvas+GSAP composition using stereo FFT convolution, compression, 4x wave shaping and
+LFO modulation of pan/gain. Five alternating fresh-process runs measured RenderWeave
+single-worker median wall 2,933ms and two-worker 1,493ms: **1.965x wall / 49.10% lower
+wall**, internally **2.033x**, with byte-identical output SHA-256 across all ten runs.
+HyperFrames 0.10.81 produced valid video in 5/5 runs but no audio stream in 0/5, so it
+delivered no complete equivalent composition. Same-source median wall was 8,727ms, a
+non-equivalent 2.975x comparison, and first-pair video SSIM was only 0.739913. These
+numbers close a real controlled parallel-performance gap for this fixture without
+claiming Chrome-quality-adjusted or universal speed. See
+[WebAudio pipeline benchmark](results/webaudio-pipeline-benchmark.md). This advances the
+management planning estimate from about 88% to **about 89%** through verified performance
+and delivery evidence. No model ran, so no new token percentage is added.
 
 AudioContext.createMediaElementSource now routes real HTML audio through the Rust
 graph instead of the direct HTML mix. A release 160x90/17-frame fixture bound a local
