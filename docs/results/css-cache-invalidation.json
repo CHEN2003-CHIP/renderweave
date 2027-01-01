@@ -1,0 +1,73 @@
+{
+  "generated_at": "2027-01-01T00:29:53Z",
+  "cold": {
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 1591,
+      "cache_hits": 0,
+      "cache_misses": 2,
+      "elapsed_ms": 66,
+      "fps": 10,
+      "frames": 2,
+      "height": 32,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\css-cache\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\css-cache\\cold.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 32,
+      "workers": 1
+    },
+    "center_rgb": [
+      237,
+      67,
+      65
+    ]
+  },
+  "warm_same_asset": {
+    "receipt": {
+      "artifact_cache_hit": true,
+      "bytes": 1591,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "elapsed_ms": 4,
+      "fps": 10,
+      "frames": 2,
+      "height": 32,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\css-cache\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\css-cache\\warm.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 32,
+      "workers": 1
+    },
+    "center_rgb": [
+      237,
+      67,
+      65
+    ]
+  },
+  "changed_png_only": {
+    "receipt": {
+      "artifact_cache_hit": false,
+      "bytes": 1582,
+      "cache_hits": 0,
+      "cache_misses": 2,
+      "elapsed_ms": 64,
+      "fps": 10,
+      "frames": 2,
+      "height": 32,
+      "input": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\css-cache\\page.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\evidence\\css-cache\\changed.mp4",
+      "segments_created": 0,
+      "segments_reused": 0,
+      "width": 32,
+      "workers": 1
+    },
+    "center_rgb": [
+      35,
+      97,
+      234
+    ]
+  },
+  "boundary": "One HTML page and local background PNG with an explicit cache directory; confirms dependency hashing and cache repair, not render speed"
+}

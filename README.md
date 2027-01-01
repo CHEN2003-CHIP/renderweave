@@ -774,6 +774,11 @@ are limited to 64 MiB. Blitz handles tiling, sizing and composition. A 208x72 Ch
 comparison for a translucent PNG tile, local gradient SVG and inline data SVG measured
 **46.620 dB PSNR**, mean absolute channel difference 0.188657. See
 [local CSS assets](docs/results/css-local-assets.md).
+Frame and completed-video cache keys recursively hash inline CSS `url()`/`@import`,
+linked stylesheets and local background/webfont assets with cycle protection. A release
+probe reused a warm MP4 for unchanged CSS, then invalidated both frame and artifact
+caches when only the background PNG changed; see
+[CSS cache invalidation](docs/results/css-cache-invalidation.md).
 Blitz DOM `@font-face` now loads local TTF/OTF, WOFF and WOFF2 plus data-URL fonts
 through the same provider and the bundled `wuff` decompressor. TTF, WOFF, WOFF2 and
 data-URL WOFF2 of one face produced identical Rust RGBA hash

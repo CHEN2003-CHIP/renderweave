@@ -365,6 +365,8 @@ impl FrameCheckpoints {
 }
 
 static SCRIPT_MEDIA: OnceLock<Regex> = OnceLock::new();
+static CSS_URL: OnceLock<Regex> = OnceLock::new();
+static CSS_IMPORT: OnceLock<Regex> = OnceLock::new();
 
 fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sha256) {
     let document = Html::parse_document(source);
@@ -414,6 +416,97 @@ fn hash_page_dependencies(source: &str, base_dir: Option<&Path>, hasher: &mut Sh
         if let Some(specifier) = capture.get(1) {
             hash_dependency(specifier.as_str(), base_dir, false, hasher, &mut visited);
         }
+    }
+    hash_css_references(source, base_dir, hasher, &mut visited);
+    let link_selector =
+        Selector::parse("link[rel][href]").expect("constant stylesheet link selector");
+    for link in document.select(&link_selector) {
+        let is_stylesheet = link.value().attr("rel").is_some_and(|value| {
+            value
+                .split_ascii_whitespace()
+                .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+        });
+        if is_stylesheet && let Some(href) = link.value().attr("href") {
+            hash_css_reference(href, base_dir, true, hasher, &mut visited);
+        }
+    }
+}
+
+fn hash_css_references(
+    css: &str,
+    base_dir: Option<&Path>,
+    hasher: &mut Sha256,
+    visited: &mut HashSet<PathBuf>,
+) {
+    let url = CSS_URL.get_or_init(|| {
+        Regex::new(r#"(?is)url\(\s*(?:['\"]([^'\"]+)['\"]|([^'\")\s]+))\s*\)"#)
+            .expect("constant CSS URL regex")
+    });
+    let import = CSS_IMPORT.get_or_init(|| {
+        Regex::new(r#"(?is)@import\s+(?:url\(\s*)?(?:['\"]([^'\"]+)['\"]|([^'\");\s]+))"#)
+            .expect("constant CSS import regex")
+    });
+    for capture in url.captures_iter(css) {
+        if let Some(specifier) = capture.get(1).or_else(|| capture.get(2)) {
+            hash_css_reference(specifier.as_str(), base_dir, false, hasher, visited);
+        }
+    }
+    for capture in import.captures_iter(css) {
+        if let Some(specifier) = capture.get(1).or_else(|| capture.get(2)) {
+            hash_css_reference(specifier.as_str(), base_dir, true, hasher, visited);
+        }
+    }
+}
+
+fn hash_css_reference(
+    specifier: &str,
+    base_dir: Option<&Path>,
+    recurse_css: bool,
+    hasher: &mut Sha256,
+    visited: &mut HashSet<PathBuf>,
+) {
+    hasher.update(b"\0css-dependency\0");
+    hasher.update(specifier.as_bytes());
+    let lower = specifier.to_ascii_lowercase();
+    if lower.starts_with("http:")
+        || lower.starts_with("https:")
+        || lower.starts_with("//")
+        || lower.starts_with("data:")
+        || lower.starts_with("blob:")
+        || lower.starts_with('#')
+    {
+        return;
+    }
+    let clean = specifier
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .replace("%20", " ");
+    let path = if let Some(path) = clean.strip_prefix("file://") {
+        PathBuf::from(path.strip_prefix('/').unwrap_or(path))
+    } else if let Some(base_dir) = base_dir {
+        base_dir.join(clean)
+    } else {
+        PathBuf::from(clean)
+    };
+    let identity = fs::canonicalize(&path).unwrap_or(path);
+    if !visited.insert(identity.clone()) {
+        return;
+    }
+    match fs::read(&identity) {
+        Ok(bytes) => {
+            hasher.update((bytes.len() as u64).to_le_bytes());
+            hasher.update(&bytes);
+            if recurse_css {
+                hash_css_references(
+                    &String::from_utf8_lossy(&bytes),
+                    identity.parent(),
+                    hasher,
+                    visited,
+                );
+            }
+        }
+        Err(_) => hasher.update(b"\0missing\0"),
     }
 }
 
@@ -997,7 +1090,20 @@ mod tests {
         fs::write(root.join("poster.bin"), [7_u8, 8, 9]).unwrap();
         fs::write(root.join("dynamic.mp4"), [10_u8, 11, 12]).unwrap();
         fs::write(root.join("fallback.mp4"), [13_u8, 14, 15]).unwrap();
-        let source = r#"<script type="module">import './dep.mjs';</script><img src="image.bin"><video src="clip.bin" poster="poster.bin"><source src="fallback.mp4"></video><script>const nextMedia='dynamic.mp4';</script>"#;
+        fs::write(
+            root.join("main.css"),
+            "@import 'nested.css'; .hero { background: url(background.bin); }",
+        )
+        .unwrap();
+        fs::write(
+            root.join("nested.css"),
+            "@font-face { font-family: Test; src: url(font.bin); }",
+        )
+        .unwrap();
+        fs::write(root.join("background.bin"), [20_u8, 21, 22]).unwrap();
+        fs::write(root.join("font.bin"), [23_u8, 24, 25]).unwrap();
+        fs::write(root.join("inline.png"), [26_u8, 27, 28]).unwrap();
+        let source = r#"<link rel="stylesheet" href="main.css"><style>.inline { background-image: url('inline.png'); }</style><script type="module">import './dep.mjs';</script><img src="image.bin"><video src="clip.bin" poster="poster.bin"><source src="fallback.mp4"></video><script>const nextMedia='dynamic.mp4';</script>"#;
         let digest = || {
             let mut hasher = Sha256::new();
             hash_page_dependencies(source, Some(&root), &mut hasher);
@@ -1021,6 +1127,26 @@ mod tests {
         assert_ne!(original, digest());
         fs::write(root.join("dynamic.mp4"), [10_u8, 11, 12]).unwrap();
         fs::write(root.join("fallback.mp4"), [13_u8, 14, 16]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("fallback.mp4"), [13_u8, 14, 15]).unwrap();
+        fs::write(
+            root.join("nested.css"),
+            "@font-face { font-family: Test; src: url(font.bin); color: red; }",
+        )
+        .unwrap();
+        assert_ne!(original, digest());
+        fs::write(
+            root.join("nested.css"),
+            "@font-face { font-family: Test; src: url(font.bin); }",
+        )
+        .unwrap();
+        fs::write(root.join("font.bin"), [23_u8, 24, 26]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("font.bin"), [23_u8, 24, 25]).unwrap();
+        fs::write(root.join("background.bin"), [20_u8, 21, 23]).unwrap();
+        assert_ne!(original, digest());
+        fs::write(root.join("background.bin"), [20_u8, 21, 22]).unwrap();
+        fs::write(root.join("inline.png"), [26_u8, 27, 29]).unwrap();
         assert_ne!(original, digest());
         let _ = fs::remove_dir_all(root);
     }

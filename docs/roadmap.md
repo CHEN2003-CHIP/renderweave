@@ -383,6 +383,11 @@ still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
   audio track at amplitude 0.249525. Every video candidate enters checkpoint hashes.
   Evidence is in `docs/results/media-source-fallback.md`; dynamic/runtime source-child
   collections remain open.
+- Recursive CSS dependency hashing now covers linked stylesheets, nested `@import`,
+  inline and linked `url()` references, backgrounds and webfonts with canonical visited
+  paths. A release cache probe reused an unchanged artifact, then invalidated both frame
+  and completed-MP4 caches when only a background PNG changed (red center 237,67,65 to
+  blue 35,97,234). Evidence is in `docs/results/css-cache-invalidation.md`.
 - Static local and data-URL SVG images now rasterize with pure-Rust resvg/usvg 0.50.0,
   aligned with Blitz's usvg/tiny-skia SVG stack, including gradients, paths, opacity, transforms, embedded
   images and system-font text. A 96x96 Chrome comparison measured 42.105 dB for shapes

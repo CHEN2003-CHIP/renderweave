@@ -203,6 +203,12 @@ render progress after restart, and completed-artifact cache hits reduce repeated
 verification/copy time. The artifact/frame cache budgets are bounded and tested for
 corruption, eviction and atomic repair.
 
+Cache dependencies now recurse through linked CSS, `@import`, inline and linked `url()`
+references, background images and webfonts with canonical cycle protection. A release
+probe reused a warm MP4 for an unchanged PNG background, then invalidated both frame and
+artifact caches when only the PNG bytes changed. See
+[CSS cache invalidation](results/css-cache-invalidation.md).
+
 Scripted Web video now accepts static local `<audio src>` timelines with delayed starts,
 source offsets, finite or looped durations and linear gain. FFmpeg mixes them with an
 existing `--audio` input into one 48kHz stereo AAC stream and pads silence to the complete
