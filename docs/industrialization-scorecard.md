@@ -28,10 +28,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 86% (credible range 84%–88%)** under the four equally
-weighted dimensions requested for this project: capability coverage 87%, output quality
-83%, measured performance/token benefit 84%, and engineering maturity 91% (weighted
-average 86.25%). The old
+The current estimate is **about 87% (credible range 85%–89%)** under the four equally
+weighted dimensions requested for this project: capability coverage 88%, output quality
+83%, measured performance/token benefit 84%, and engineering maturity 92% (weighted
+average 86.75%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -68,7 +68,11 @@ to 83 and engineering maturity to 91. A full six-second 180-frame comparison sus
 to 881 MiB and output bytes by 22.05%; the paired decode check remains 44.76 dB PSNR.
 Performance rises to 84. Pixel-level capture skipping,
 concurrent segment encoding, a background cache maintainer and bundled browser
-provisioning remain open. The ETA remains 4–8 weeks. See
+provisioning remain open. An explicit evidence-auto policy now uses workload length and
+an operator memory budget to choose only validated 1/2-worker elbows; high/low-budget
+probes selected (2 capture, 2 encode) and (1 capture, 2 encode) with recorded reasons.
+Capability rises to 88 and engineering maturity to 92; live GPU/memory probing remains
+open. The ETA remains 4–8 weeks. See
 [the Chrome backend report](results/chrome-assisted-backend.md) and
 [the worker-pool report](results/chrome-worker-pool.md) and
 [the shared-browser report](results/chrome-shared-browser-pool.md) and

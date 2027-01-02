@@ -89,6 +89,8 @@ safe quarantine rename. Resource-aware worker/protocol calibration, segmented ca
 invalidation is implemented at the encoded-output layer through content-addressed H.264
 segments and stream-copy concatenation; PNG capture still uses whole-tree checkpoint keys.
 Pixel-level capture skipping, concurrent segment encoding, background maintenance and
-browser provisioning remain open;
+browser provisioning remain open. An explicit evidence-auto planner uses job length and
+an operator memory budget to choose only measured 1/2-worker elbows; it does not probe
+live GPU or available RAM;
 passing one WebGL corpus does not
 make automatic routing safe.

@@ -727,7 +727,14 @@ pub fn concat_mp4_segments(
     let list_path = parent.join(format!(".{name}.{}.{nonce}.ffconcat", std::process::id()));
     let mut list = String::from("ffconcat version 1.0\n");
     for segment in segments {
-        let path = segment
+        let absolute = segment
+            .canonicalize()
+            .map_err(|source| EncodeError::OutputIo {
+                action: "resolve encoded segment",
+                path: segment.clone(),
+                source,
+            })?;
+        let path = absolute
             .to_string_lossy()
             .replace('\\', "/")
             .replace('\'', "'\\''");

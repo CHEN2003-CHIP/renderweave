@@ -80,6 +80,62 @@ impl Default for ChromeOptions {
     }
 }
 
+/// Evidence-bounded capture and encode worker plan derived from a memory budget.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ChromeWorkerPlan {
+    /// Selected capture worker count.
+    pub capture_workers: u32,
+    /// Selected concurrent encoded-segment worker count.
+    pub encode_workers: u32,
+    /// Conservative expected peak process-tree RSS for the capture plan.
+    pub estimated_capture_rss_mib: u64,
+    /// Stable explanation for the capture choice.
+    pub capture_reason: &'static str,
+    /// Stable explanation for the segment-encoding choice.
+    pub encode_reason: &'static str,
+}
+
+/// Plans workers conservatively from measured elbows instead of scaling to all CPUs.
+///
+/// The 1080p measurements showed a capture benefit at two workers, no further benefit at
+/// four, and an encode-phase benefit at two workers. Automatic planning therefore never
+/// selects more than two. Short jobs keep one capture worker to avoid startup cost.
+pub const fn plan_chrome_workers(
+    frames: u32,
+    chunk_frames: Option<u32>,
+    memory_budget_mb: u64,
+) -> ChromeWorkerPlan {
+    let allow_two_capture = frames >= 24 && memory_budget_mb >= 768;
+    let capture_workers = if allow_two_capture { 2 } else { 1 };
+    let capture_reason = if capture_workers == 2 {
+        "long-enough job and at least 768 MiB budget for two measured begin-frame workers"
+    } else if frames < 24 {
+        "short job keeps one capture worker to avoid duplicate startup"
+    } else {
+        "memory budget below 768 MiB keeps one capture worker"
+    };
+    let enough_segments = match chunk_frames {
+        Some(chunk) if chunk > 0 => frames > chunk,
+        _ => false,
+    };
+    let allow_two_encode = enough_segments && memory_budget_mb >= 512;
+    let encode_workers = if allow_two_encode { 2 } else { 1 };
+    let encode_reason = if encode_workers == 2 {
+        "at least two segments and 512 MiB budget select the measured two-worker elbow"
+    } else if !enough_segments {
+        "fewer than two encoded segments keeps one encoder"
+    } else {
+        "memory budget below 512 MiB keeps one encoder"
+    };
+    ChromeWorkerPlan {
+        capture_workers,
+        encode_workers,
+        estimated_capture_rss_mib: if capture_workers == 2 { 700 } else { 400 },
+        capture_reason,
+        encode_reason,
+    }
+}
+
 /// Result of a side-effect-free browser discovery and `--version` probe.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChromeAvailability {
@@ -3009,7 +3065,7 @@ mod tests {
     use super::{
         CHECKPOINT_SCHEMA, ChromeCheckpointLease, ChromeCheckpointStore, ChromeError,
         ChromeOptions, ChromeRunControl, ChromeVideoRequest, PROGRESS_SCHEMA,
-        chrome_checkpoint_key, directory_size, encode_chrome_video, file_url,
+        chrome_checkpoint_key, directory_size, encode_chrome_video, file_url, plan_chrome_workers,
     };
     use renderweave_encode::EncodeOptions;
     use std::fs;
@@ -3280,5 +3336,27 @@ mod tests {
         assert!(middle.root.exists());
         assert!(current.root.exists());
         assert!(result.remaining_bytes <= middle_size + current_size);
+    }
+
+    #[test]
+    fn evidence_auto_worker_plan_respects_length_chunks_and_budget() {
+        let full = plan_chrome_workers(90, Some(15), 2048);
+        assert_eq!((full.capture_workers, full.encode_workers), (2, 2));
+        assert_eq!(full.estimated_capture_rss_mib, 700);
+
+        let low_budget = plan_chrome_workers(90, Some(15), 512);
+        assert_eq!(
+            (low_budget.capture_workers, low_budget.encode_workers),
+            (1, 2)
+        );
+
+        let short = plan_chrome_workers(12, Some(15), 4096);
+        assert_eq!((short.capture_workers, short.encode_workers), (1, 1));
+
+        let unchunked = plan_chrome_workers(180, None, 4096);
+        assert_eq!(
+            (unchunked.capture_workers, unchunked.encode_workers),
+            (2, 1)
+        );
     }
 }

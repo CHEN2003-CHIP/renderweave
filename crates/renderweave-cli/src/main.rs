@@ -10,7 +10,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_cache::FrameCache;
 use renderweave_chrome::{
-    ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video, probe_chrome,
+    ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video, plan_chrome_workers,
+    probe_chrome,
 };
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html, parse_color};
@@ -75,6 +76,12 @@ enum ChromeCaptureModeArg {
     Auto,
     BeginFrame,
     Screenshot,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum WorkerPolicyArg {
+    Manual,
+    EvidenceAuto,
 }
 
 #[derive(Subcommand)]
@@ -211,6 +218,12 @@ enum Command {
         /// Concurrent segment encoders when `--chunk-frames` is used.
         #[arg(long, default_value_t = 1)]
         encode_workers: u32,
+        /// Chrome worker policy; evidence-auto selects only the measured 1/2-worker elbows.
+        #[arg(long, value_enum, default_value = "manual")]
+        worker_policy: WorkerPolicyArg,
+        /// Memory budget used by evidence-auto planning, in MiB.
+        #[arg(long, default_value_t = 2048)]
+        memory_budget_mb: u64,
         /// Optional complete-file JSON progress snapshot updated throughout the run.
         #[arg(long)]
         progress_file: Option<PathBuf>,
@@ -627,6 +640,8 @@ fn run(cli: Cli) -> Result<(), String> {
             cache_max_bytes,
             chunk_frames,
             encode_workers,
+            worker_policy,
+            memory_budget_mb,
             progress_file,
             cancel_file,
             backend,
@@ -650,6 +665,12 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             match backend {
                 WebBackend::Rust => {
+                    if matches!(worker_policy, WorkerPolicyArg::EvidenceAuto) {
+                        return Err(
+                            "--worker-policy evidence-auto applies only to --backend chrome"
+                                .to_owned(),
+                        );
+                    }
                     let source = fs::read_to_string(&input)
                         .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
                     let report = encode_scripted_web(
@@ -700,6 +721,10 @@ fn run(cli: Cli) -> Result<(), String> {
                         capture_mode: chrome_capture_mode_value(chrome_capture_mode),
                         ..ChromeOptions::default()
                     };
+                    let plan = matches!(worker_policy, WorkerPolicyArg::EvidenceAuto)
+                        .then(|| plan_chrome_workers(frames, chunk_frames, memory_budget_mb));
+                    let capture_workers = plan.map_or(workers, |value| value.capture_workers);
+                    let segment_workers = plan.map_or(encode_workers, |value| value.encode_workers);
                     let report = encode_chrome_video(
                         ChromeVideoRequest {
                             input: &input,
@@ -707,12 +732,12 @@ fn run(cli: Cli) -> Result<(), String> {
                             height,
                             fps,
                             frames,
-                            workers,
+                            workers: capture_workers,
                             options: &options,
                             cache_dir: cache_dir.as_deref(),
                             cache_max_bytes,
                             chunk_frames,
-                            encode_workers,
+                            encode_workers: segment_workers,
                             progress_file: progress_file.as_deref(),
                             cancel_file: cancel_file.as_deref(),
                         },
@@ -720,7 +745,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         &encode_options,
                     )
                     .map_err(|error| error.to_string())?;
-                    print_json(&json!({
+                    let mut receipt = json!({
                         "backend": "chrome",
                         "capture_mode": capture_mode_name(report.capture_mode),
                         "frames": report.encode.frames,
@@ -762,7 +787,20 @@ fn run(cli: Cli) -> Result<(), String> {
                         "input": input,
                         "output": output,
                         "diagnostics": report.diagnostics,
-                    }))
+                    });
+                    receipt["worker_plan"] = json!({
+                        "policy": match worker_policy {
+                            WorkerPolicyArg::Manual => "manual",
+                            WorkerPolicyArg::EvidenceAuto => "evidence-auto",
+                        },
+                        "memory_budget_mb": memory_budget_mb,
+                        "capture_workers": capture_workers,
+                        "encode_workers": segment_workers,
+                        "estimated_capture_rss_mib": plan.map(|value| value.estimated_capture_rss_mib),
+                        "capture_reason": plan.map(|value| value.capture_reason),
+                        "encode_reason": plan.map(|value| value.encode_reason),
+                    });
+                    print_json(&receipt)
                 }
             }
         }

@@ -33,7 +33,8 @@ budget evicts inactive old keys without removing the active key. Content-address
 encoded segments reuse unchanged H.264 chunks after late-frame edits, then concatenate
 without video re-encoding. Resource-aware automatic
 protocol/isolation calibration, pixel-level capture skipping, concurrent segment encoding,
-a background cache maintainer,
+a background cache maintainer, explicit evidence-bounded worker planning (1/2 capture and
+encode elbows under an operator memory budget),
 browser provisioning, Linux/macOS and long-media pressure tests remain next. Rust keeps
 ownership of plans, dependency identity, cached
 frames, run control, observability, final encoding and Agent/MCP tools; Chrome remains an
