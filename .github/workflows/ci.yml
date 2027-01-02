@@ -304,9 +304,12 @@ jobs:
             --old-cli "$OLD" --new-cli "$NEW" --chrome "$CHROME" \
             --chrome-disable-sandbox --report upgrade-ci/resume.json
       - name: Upload upgrade recovery evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: upgrade-recovery-${{ matrix.os }}
-          path: upgrade-ci/*
-          if-no-files-found: error
+          path: |
+            upgrade-ci/*.json
+            upgrade-ci/*.txt
+          if-no-files-found: warn
           retention-days: 7

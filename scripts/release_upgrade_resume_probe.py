@@ -38,7 +38,12 @@ def command(cli: Path, chrome: Path, output: Path, cache: Path, disable_sandbox:
 
 
 def run_json(args: dict[str, object]) -> tuple[dict, dict[str, object]]:
-    completed = subprocess.run(args, cwd=ROOT, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
+    completed = subprocess.run(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
+    if completed.returncode != 0:
+        raise RuntimeError(
+            f"command failed with exit code {completed.returncode}: {args!r}\n"
+            f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
+        )
     return json.loads(completed.stdout), {"command": args}
 
 
