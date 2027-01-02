@@ -6,10 +6,11 @@
 
 use std::collections::VecDeque;
 use std::fs;
-use std::io::{BufRead as _, BufReader};
+use std::io::{BufRead as _, BufReader, Read as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -18,12 +19,16 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use renderweave_encode::{EncodeError, EncodeOptions, EncodeReport, encode_png_frames};
 use serde_json::{Map, Value, json};
+use sha2::{Digest as _, Sha256};
 use thiserror::Error;
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
 const LOG_RING_CAPACITY: usize = 160;
 const DIAGNOSTIC_RING_CAPACITY: usize = 64;
+const PROGRESS_SCHEMA: &str = "renderweave.chrome-render-progress.v1";
+const CHECKPOINT_SCHEMA: &str = "renderweave.chrome-png-checkpoint.v1";
+static PROGRESS_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// Browser frame capture protocol.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -121,6 +126,12 @@ pub struct ChromeVideoRequest<'a> {
     pub frames: u32,
     /// Browser launch and protocol settings.
     pub options: &'a ChromeOptions,
+    /// Optional verified PNG checkpoint directory for restart reuse.
+    pub cache_dir: Option<&'a Path>,
+    /// Optional atomic JSON progress snapshot updated during the run.
+    pub progress_file: Option<&'a Path>,
+    /// Optional cooperative cancellation marker checked before frames and publication.
+    pub cancel_file: Option<&'a Path>,
 }
 
 /// Browser-assisted encode result and lifecycle observations.
@@ -138,7 +149,7 @@ pub struct ChromeVideoReport {
     pub capture_wall_ms: u64,
     /// Wall time for the final encoder phase after Chrome has been released.
     pub encode_phase_ms: u64,
-    /// Total PNG bytes durably spooled between capture and encode.
+    /// Total PNG frame bytes available to the encoder from new captures or verified checkpoints.
     pub spooled_bytes: u64,
     /// Time spent seeking and decoding the first frame.
     pub first_frame_capture_ms: u64,
@@ -160,6 +171,16 @@ pub struct ChromeVideoReport {
     pub total_png_bytes: usize,
     /// Browser warnings and exceptions observed through the run.
     pub diagnostics: Vec<String>,
+    /// Verified PNG frames reused from `cache_dir`.
+    pub cache_hits: u64,
+    /// Frames captured and durably stored in `cache_dir`.
+    pub cache_misses: u64,
+    /// Corrupt or incomplete checkpoint entries discarded and recaptured.
+    pub checkpoint_repairs: u64,
+    /// Stable content key for this render profile and project tree.
+    pub checkpoint_key: String,
+    /// Time spent hashing the browser executable and project tree into `checkpoint_key`.
+    pub checkpoint_key_ms: u64,
 }
 
 /// Cumulative timing split for browser capture work.
@@ -186,6 +207,9 @@ pub struct ChromeCaptureTimings {
 /// Chrome process, `DevTools` transport, page script or encoder failure.
 #[derive(Debug, Error)]
 pub enum ChromeError {
+    /// Request paths or limits would make run control unsafe.
+    #[error("invalid Chrome render request: {0}")]
+    InvalidRequest(String),
     /// No installed Chrome executable could be discovered.
     #[error("cannot find a Chrome executable; pass --chrome or set RW_CHROME_EXECUTABLE")]
     ChromeNotFound,
@@ -265,6 +289,20 @@ pub enum ChromeError {
     /// Streaming RGBA frames into the common encoder failed.
     #[error(transparent)]
     Encode(#[from] EncodeError),
+    /// The caller-created cancellation marker stopped the render cooperatively.
+    #[error("render cancelled")]
+    Cancelled,
+    /// Reading, hashing or publishing a project or checkpoint file failed.
+    #[error("{action} {path}: {source}")]
+    Checkpoint {
+        /// Filesystem operation being attempted.
+        action: &'static str,
+        /// File or directory involved.
+        path: PathBuf,
+        /// Operating-system error.
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 /// A reusable Chrome process and one long-lived page.
@@ -837,6 +875,7 @@ pub fn encode_chrome_video(
     destination: &Path,
     encode_options: &EncodeOptions,
 ) -> Result<ChromeVideoReport, ChromeError> {
+    validate_chrome_request(&request, destination)?;
     if request.frames == 0 {
         return Err(EncodeError::InvalidFrameCount.into());
     }
@@ -847,46 +886,125 @@ pub fn encode_chrome_video(
         .into());
     }
     let started = Instant::now();
+    let key_started = Instant::now();
+    let checkpoint_key = chrome_checkpoint_key(&request, destination)?;
+    let checkpoint_key_ms = elapsed_ms(key_started);
+    let mut control = ChromeRunControl::new(request, checkpoint_key, started);
+    control.begin()?;
+    let result = encode_chrome_video_run(
+        request,
+        destination,
+        encode_options,
+        &mut control,
+        started,
+        checkpoint_key_ms,
+    );
+    match &result {
+        Ok(report) => control.complete(report),
+        Err(error) => control.fail(error),
+    }
+    result
+}
+
+#[allow(clippy::too_many_lines)]
+fn encode_chrome_video_run(
+    request: ChromeVideoRequest<'_>,
+    destination: &Path,
+    encode_options: &EncodeOptions,
+    control: &mut ChromeRunControl<'_>,
+    started: Instant,
+    checkpoint_key_ms: u64,
+) -> Result<ChromeVideoReport, ChromeError> {
+    control.check_cancel()?;
+    control.set_phase("checking_checkpoints");
     let mut chrome_options = request.options.clone();
     chrome_options.begin_frame_interval_ms = 1000.0 / f64::from(request.fps);
-    let mut renderer = ChromeRenderer::open(
-        request.input,
-        request.width,
-        request.height,
-        &chrome_options,
-    )?;
-    let startup_ms = elapsed_ms(started);
     let capture_started = Instant::now();
     let spool = TempSpool::create()?;
+    let checkpoints = request
+        .cache_dir
+        .map(|root| {
+            ChromeCheckpointStore::new(
+                root,
+                &control.checkpoint_key,
+                request.width,
+                request.height,
+                request.fps,
+            )
+        })
+        .transpose()?;
     let mut paths = Vec::new();
+    let mut renderer = None;
+    let mut startup_ms = 0_u64;
     let mut capture_ms = 0_u64;
     let mut first_frame_capture_ms = 0_u64;
     let mut spooled_bytes = 0_u64;
     for index in 0..request.frames {
+        control.check_cancel()?;
+        if let Some(store) = &checkpoints {
+            let (cached, repaired) = store.load(index, request.width, request.height)?;
+            if repaired {
+                control.repairs = control.repairs.saturating_add(1);
+            }
+            if let Some(frame) = cached {
+                paths.push(store.frame_path(index));
+                spooled_bytes =
+                    spooled_bytes.saturating_add(u64::try_from(frame.len()).unwrap_or(u64::MAX));
+                control.advance(true, "checking_checkpoints");
+                continue;
+            }
+        }
+        if renderer.is_none() {
+            control.check_cancel()?;
+            let open_started = Instant::now();
+            renderer = Some(ChromeRenderer::open(
+                request.input,
+                request.width,
+                request.height,
+                &chrome_options,
+            )?);
+            startup_ms = elapsed_ms(open_started);
+            control.set_phase("capturing");
+        }
+        let active_renderer = renderer
+            .as_mut()
+            .expect("renderer is opened before a cache miss is captured");
         let frame_started = Instant::now();
         let time = f64::from(index) / f64::from(request.fps);
-        let frame = renderer.capture_png_at_time(time)?;
+        let frame = active_renderer.capture_png_at_time(time)?;
         let elapsed = elapsed_ms(frame_started);
         capture_ms = capture_ms.saturating_add(elapsed);
         if index == 0 {
             first_frame_capture_ms = elapsed;
         }
-        let path = spool.path.join(format!("{index:08}.png"));
-        fs::write(&path, &frame).map_err(|source| ChromeError::Spool {
-            action: "write",
-            path: path.clone(),
-            source,
-        })?;
+        let path = if let Some(store) = &checkpoints {
+            store.store(index, &frame)?
+        } else {
+            let path = spool.path.join(format!("{index:08}.png"));
+            write_spool_frame(&path, &frame)?;
+            path
+        };
         spooled_bytes =
             spooled_bytes.saturating_add(u64::try_from(frame.len()).unwrap_or(u64::MAX));
         paths.push(path);
+        control.advance(false, "capturing");
     }
     let capture_wall_ms = elapsed_ms(capture_started);
-    let timings = renderer.capture_timings;
-    let diagnostics = renderer.diagnostics();
-    let capture_mode = renderer.capture_mode();
+    control.check_cancel()?;
+    let timings = renderer.as_ref().map_or_else(
+        ChromeCaptureTimings::default,
+        ChromeRenderer::capture_timings,
+    );
+    let diagnostics = renderer
+        .as_ref()
+        .map_or_else(Vec::new, ChromeRenderer::diagnostics);
+    let capture_mode = renderer.as_ref().map_or_else(
+        || resolved_capture_mode(request.options),
+        ChromeRenderer::capture_mode,
+    );
     drop(renderer);
 
+    control.set_phase("encoding");
     let encode_started = Instant::now();
     let encode = encode_png_frames(
         request.width,
@@ -897,6 +1015,9 @@ pub fn encode_chrome_video(
         destination,
         encode_options,
         |index| {
+            if control.cancel_requested() {
+                return Err(EncodeError::Cancelled);
+            }
             let path = &paths[usize::try_from(index).map_err(|_| {
                 EncodeError::FrameSource("frame index does not fit this platform".to_owned())
             })?];
@@ -907,7 +1028,11 @@ pub fn encode_chrome_video(
                 ))
             })
         },
-    )?;
+    )
+    .map_err(|error| match error {
+        EncodeError::Cancelled => ChromeError::Cancelled,
+        error => ChromeError::Encode(error),
+    })?;
     let encode_phase_ms = elapsed_ms(encode_started);
     Ok(ChromeVideoReport {
         encode,
@@ -927,7 +1052,541 @@ pub fn encode_chrome_video(
         largest_png_bytes: timings.largest_png_bytes,
         total_png_bytes: timings.total_png_bytes,
         diagnostics,
+        cache_hits: control.cache_hits,
+        cache_misses: control.cache_misses,
+        checkpoint_repairs: control.repairs,
+        checkpoint_key: control.checkpoint_key.clone(),
+        checkpoint_key_ms,
     })
+}
+
+struct ChromeRunControl<'a> {
+    progress_file: Option<&'a Path>,
+    cancel_file: Option<&'a Path>,
+    cache_dir: Option<&'a Path>,
+    checkpoint_key: String,
+    checkpoint_key_ms: u64,
+    frames_total: u32,
+    frames_ready: u32,
+    cache_hits: u64,
+    cache_misses: u64,
+    repairs: u64,
+    started: Instant,
+    phase: &'static str,
+    last_emit_ms: u64,
+}
+
+impl<'a> ChromeRunControl<'a> {
+    fn new(request: ChromeVideoRequest<'a>, checkpoint_key: String, started: Instant) -> Self {
+        let checkpoint_key_ms = elapsed_ms(started);
+        Self {
+            progress_file: request.progress_file,
+            cancel_file: request.cancel_file,
+            cache_dir: request.cache_dir,
+            checkpoint_key,
+            checkpoint_key_ms,
+            frames_total: request.frames,
+            frames_ready: 0,
+            cache_hits: 0,
+            cache_misses: 0,
+            repairs: 0,
+            started,
+            phase: "initializing",
+            last_emit_ms: 0,
+        }
+    }
+
+    fn begin(&mut self) -> Result<(), ChromeError> {
+        self.emit("running", true, None)
+    }
+
+    fn cancel_requested(&self) -> bool {
+        self.cancel_file.is_some_and(Path::exists)
+    }
+
+    fn check_cancel(&self) -> Result<(), ChromeError> {
+        if self.cancel_requested() {
+            Err(ChromeError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn set_phase(&mut self, phase: &'static str) {
+        if self.phase != phase {
+            self.phase = phase;
+            let _ = self.emit("running", true, None);
+        }
+    }
+
+    fn advance(&mut self, cache_hit: bool, phase: &'static str) {
+        self.frames_ready = self.frames_ready.saturating_add(1);
+        if cache_hit {
+            self.cache_hits = self.cache_hits.saturating_add(1);
+        } else {
+            self.cache_misses = self.cache_misses.saturating_add(1);
+        }
+        self.phase = phase;
+        let _ = self.emit("running", false, None);
+    }
+
+    fn complete(&mut self, report: &ChromeVideoReport) {
+        self.frames_ready = self.frames_total;
+        self.phase = "completed";
+        let _ = self.emit(
+            "completed",
+            true,
+            Some(&json!({
+                "bytes": report.encode.bytes,
+                "checkpoint_key": report.checkpoint_key,
+                "cache_hits": report.cache_hits,
+                "cache_misses": report.cache_misses,
+                "checkpoint_repairs": self.repairs,
+            })),
+        );
+    }
+
+    fn fail(&mut self, error: &ChromeError) {
+        let (state, phase) = if matches!(error, ChromeError::Cancelled) {
+            ("cancelled", "cancelled")
+        } else {
+            ("failed", "failed")
+        };
+        self.phase = phase;
+        let _ = self.emit(state, true, Some(&json!(error.to_string())));
+    }
+
+    fn emit(
+        &mut self,
+        state: &str,
+        force: bool,
+        detail: Option<&Value>,
+    ) -> Result<(), ChromeError> {
+        let Some(path) = self.progress_file else {
+            return Ok(());
+        };
+        let elapsed_ms = elapsed_ms(self.started);
+        if state == "running" && !force && elapsed_ms.saturating_sub(self.last_emit_ms) < 100 {
+            return Ok(());
+        }
+        self.last_emit_ms = elapsed_ms;
+        let snapshot = json!({
+            "schema": PROGRESS_SCHEMA,
+            "state": state,
+            "phase": self.phase,
+            "frames_total": self.frames_total,
+            "frames_ready": self.frames_ready,
+            "cache_hits": self.cache_hits,
+            "cache_misses": self.cache_misses,
+            "checkpoint_repairs": self.repairs,
+            "checkpoint_key": self.checkpoint_key,
+            "checkpoint_key_ms": self.checkpoint_key_ms,
+            "cache_dir": self.cache_dir.map(|value| value.to_string_lossy().into_owned()),
+            "cancel_file": self.cancel_file.map(|value| value.to_string_lossy().into_owned()),
+            "elapsed_ms": elapsed_ms,
+            "detail": detail.cloned().unwrap_or(Value::Null),
+        });
+        let mut payload = snapshot.to_string();
+        payload.push('\n');
+        write_atomic(path, payload.as_bytes()).map_err(|source| ChromeError::Checkpoint {
+            action: "write progress",
+            path: path.to_owned(),
+            source,
+        })
+    }
+}
+
+struct ChromeCheckpointStore {
+    root: PathBuf,
+    width: u32,
+    height: u32,
+}
+
+impl ChromeCheckpointStore {
+    fn new(
+        cache_dir: &Path,
+        key: &str,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> Result<Self, ChromeError> {
+        let root = cache_dir.join("chrome-png-v1").join(key);
+        fs::create_dir_all(&root).map_err(|source| ChromeError::Checkpoint {
+            action: "create checkpoint directory",
+            path: root.clone(),
+            source,
+        })?;
+        let manifest = json!({
+            "schema": CHECKPOINT_SCHEMA,
+            "key": key,
+            "width": width,
+            "height": height,
+            "fps": fps,
+        });
+        let mut payload = manifest.to_string();
+        payload.push('\n');
+        let manifest_path = root.join("manifest.json");
+        write_atomic(&manifest_path, payload.as_bytes()).map_err(|source| {
+            ChromeError::Checkpoint {
+                action: "write checkpoint manifest",
+                path: manifest_path,
+                source,
+            }
+        })?;
+        Ok(Self {
+            root,
+            width,
+            height,
+        })
+    }
+
+    fn frame_path(&self, index: u32) -> PathBuf {
+        self.root.join(format!("{index:08}.png"))
+    }
+
+    fn digest_path(&self, index: u32) -> PathBuf {
+        self.root.join(format!("{index:08}.sha256"))
+    }
+
+    fn load(
+        &self,
+        index: u32,
+        width: u32,
+        height: u32,
+    ) -> Result<(Option<Vec<u8>>, bool), ChromeError> {
+        let frame_path = self.frame_path(index);
+        if !frame_path.exists() {
+            return Ok((None, false));
+        }
+        let digest_path = self.digest_path(index);
+        let frame = match fs::read(&frame_path) {
+            Ok(frame) => frame,
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((None, true));
+            }
+            Err(source) => {
+                return Err(ChromeError::Checkpoint {
+                    action: "read checkpoint frame",
+                    path: frame_path,
+                    source,
+                });
+            }
+        };
+        let digest = match fs::read(&digest_path) {
+            Ok(digest) => String::from_utf8(digest).ok(),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => None,
+            Err(source) => {
+                return Err(ChromeError::Checkpoint {
+                    action: "read checkpoint digest",
+                    path: digest_path,
+                    source,
+                });
+            }
+        };
+        let actual = hex_digest(&sha256_bytes(&frame));
+        let expected = digest
+            .as_deref()
+            .and_then(|digest| digest.strip_prefix(CHECKPOINT_SCHEMA))
+            .and_then(|value| value.trim().strip_prefix("sha256:"));
+        if expected != Some(actual.as_str()) || !png_matches_dimensions(&frame, width, height) {
+            let _ = fs::remove_file(&frame_path);
+            let _ = fs::remove_file(&digest_path);
+            return Ok((None, true));
+        }
+        Ok((Some(frame), false))
+    }
+
+    fn store(&self, index: u32, frame: &[u8]) -> Result<PathBuf, ChromeError> {
+        if !png_matches_dimensions(frame, self.width, self.height) {
+            return Err(ChromeError::InvalidScreenshot(format!(
+                "checkpoint frame {index} is not a valid {}x{} PNG",
+                self.width, self.height
+            )));
+        }
+        let frame_path = self.frame_path(index);
+        write_atomic(&frame_path, frame).map_err(|source| ChromeError::Checkpoint {
+            action: "store checkpoint frame",
+            path: frame_path.clone(),
+            source,
+        })?;
+        let digest = format!(
+            "{CHECKPOINT_SCHEMA} sha256:{}\n",
+            hex_digest(&sha256_bytes(frame))
+        );
+        let digest_path = self.digest_path(index);
+        write_atomic(&digest_path, digest.as_bytes()).map_err(|source| {
+            ChromeError::Checkpoint {
+                action: "store checkpoint digest",
+                path: digest_path,
+                source,
+            }
+        })?;
+        Ok(frame_path)
+    }
+}
+
+fn write_spool_frame(path: &Path, frame: &[u8]) -> Result<(), ChromeError> {
+    fs::write(path, frame).map_err(|source| ChromeError::Spool {
+        action: "write",
+        path: path.to_owned(),
+        source,
+    })
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|value| !value.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)?;
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("renderweave-chrome");
+    let sequence = PROGRESS_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let temporary = parent.join(format!(".{name}.{}.{sequence}.tmp", std::process::id()));
+    fs::write(&temporary, bytes)?;
+    match fs::rename(&temporary, path) {
+        Ok(()) => return Ok(()),
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+            let _ = fs::remove_file(&temporary);
+            return Err(error);
+        }
+        Err(_) => {}
+    }
+    if path.exists()
+        && let Err(source) = fs::remove_file(path)
+    {
+        let _ = fs::remove_file(&temporary);
+        return Err(source);
+    }
+    if let Err(source) = fs::rename(&temporary, path) {
+        let _ = fs::remove_file(&temporary);
+        return Err(source);
+    }
+    Ok(())
+}
+
+fn validate_chrome_request(
+    request: &ChromeVideoRequest<'_>,
+    destination: &Path,
+) -> Result<(), ChromeError> {
+    let special = [
+        ("progress-file", request.progress_file),
+        ("cancel-file", request.cancel_file),
+        ("cache-dir", request.cache_dir),
+    ];
+    for (name, path) in special {
+        if let Some(path) = path {
+            if path == request.input {
+                return Err(ChromeError::InvalidRequest(format!(
+                    "{name} must differ from the input path"
+                )));
+            }
+            if path == destination {
+                return Err(ChromeError::InvalidRequest(format!(
+                    "{name} must differ from the output path"
+                )));
+            }
+        }
+    }
+    if request.progress_file.is_some() && request.progress_file == request.cancel_file {
+        return Err(ChromeError::InvalidRequest(
+            "progress-file and cancel-file must be different paths".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn chrome_checkpoint_key(
+    request: &ChromeVideoRequest<'_>,
+    destination: &Path,
+) -> Result<String, ChromeError> {
+    let input = request
+        .input
+        .canonicalize()
+        .map_err(|source| ChromeError::Input {
+            path: request.input.to_owned(),
+            source,
+        })?;
+    let executable = request
+        .options
+        .executable
+        .clone()
+        .or_else(discover_chrome)
+        .unwrap_or_else(|| PathBuf::from(default_chrome_name()));
+    let capture_mode = resolve_capture_mode(request.options.capture_mode, &executable);
+    let mut hasher = Sha256::new();
+    hash_field(&mut hasher, b"renderweave-chrome-checkpoint-v1");
+    hash_field(&mut hasher, std::env::consts::OS.as_bytes());
+    hash_field(&mut hasher, std::env::consts::ARCH.as_bytes());
+    hash_field(&mut hasher, &request.width.to_le_bytes());
+    hash_field(&mut hasher, &request.height.to_le_bytes());
+    hash_field(&mut hasher, &request.fps.to_le_bytes());
+    hash_field(&mut hasher, capture_mode_name(capture_mode).as_bytes());
+    for argument in &request.options.extra_args {
+        hash_field(&mut hasher, argument.as_bytes());
+    }
+    let executable_path = normalized_absolute(&executable);
+    hash_field(&mut hasher, executable_path.to_string_lossy().as_bytes());
+    if executable_path.is_file() {
+        hash_file(&executable_path, &mut hasher)?;
+    }
+    let mut excluded = vec![normalized_absolute(destination)];
+    if let Some(path) = request.cache_dir {
+        excluded.push(normalized_absolute(path));
+    }
+    if let Some(path) = request.progress_file {
+        excluded.push(normalized_absolute(path));
+    }
+    if let Some(path) = request.cancel_file {
+        excluded.push(normalized_absolute(path));
+    }
+    let project_root = input.parent().unwrap_or_else(|| Path::new("."));
+    hash_project_tree(project_root, project_root, &excluded, &mut hasher)?;
+    Ok(hex_digest(&hasher.finalize()))
+}
+
+fn hash_project_tree(
+    root: &Path,
+    directory: &Path,
+    excluded: &[PathBuf],
+    hasher: &mut Sha256,
+) -> Result<(), ChromeError> {
+    let entries = fs::read_dir(directory).map_err(|source| ChromeError::Checkpoint {
+        action: "read project directory",
+        path: directory.to_owned(),
+        source,
+    })?;
+    let mut entries =
+        entries
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|source| ChromeError::Checkpoint {
+                action: "read project directory entry",
+                path: directory.to_owned(),
+                source,
+            })?;
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        let path = normalized_absolute(&entry.path());
+        if excluded.contains(&path) {
+            continue;
+        }
+        let relative = entry
+            .path()
+            .strip_prefix(root)
+            .unwrap_or(&entry.path())
+            .to_string_lossy()
+            .replace('\\', "/");
+        let file_type = entry
+            .file_type()
+            .map_err(|source| ChromeError::Checkpoint {
+                action: "inspect project entry",
+                path: path.clone(),
+                source,
+            })?;
+        if file_type.is_dir() {
+            hash_field(hasher, b"dir");
+            hash_field(hasher, relative.as_bytes());
+            hash_project_tree(root, &path, excluded, hasher)?;
+        } else if file_type.is_file() {
+            hash_field(hasher, b"file");
+            hash_field(hasher, relative.as_bytes());
+            hash_file(&path, hasher)?;
+        } else if file_type.is_symlink() {
+            hash_field(hasher, b"symlink");
+            hash_field(hasher, relative.as_bytes());
+            let target = fs::read_link(&path).map_err(|source| ChromeError::Checkpoint {
+                action: "read project symlink",
+                path: path.clone(),
+                source,
+            })?;
+            hash_field(hasher, target.to_string_lossy().as_bytes());
+        }
+    }
+    Ok(())
+}
+
+fn hash_file(path: &Path, hasher: &mut Sha256) -> Result<(), ChromeError> {
+    let mut file = fs::File::open(path).map_err(|source| ChromeError::Checkpoint {
+        action: "open file for checkpoint key",
+        path: path.to_owned(),
+        source,
+    })?;
+    let mut buffer = vec![0_u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|source| ChromeError::Checkpoint {
+                action: "read file for checkpoint key",
+                path: path.to_owned(),
+                source,
+            })?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(())
+}
+
+fn hash_field(hasher: &mut Sha256, bytes: &[u8]) {
+    hasher.update(u64::try_from(bytes.len()).unwrap_or(u64::MAX).to_le_bytes());
+    hasher.update(bytes);
+}
+
+fn normalized_absolute(path: &Path) -> PathBuf {
+    let absolute = if path.is_absolute() {
+        path.to_owned()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(path)
+    };
+    if let Ok(canonical) = absolute.canonicalize() {
+        return canonical;
+    }
+    if let (Some(parent), Some(name)) = (absolute.parent(), absolute.file_name()) {
+        return normalized_absolute(parent).join(name);
+    }
+    absolute
+}
+
+fn sha256_bytes(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(output, "{byte:02x}");
+    }
+    output
+}
+
+fn png_matches_dimensions(frame: &[u8], width: u32, height: u32) -> bool {
+    if frame.len() < 24 || !frame.starts_with(b"\x89PNG\r\n\x1a\n") || &frame[12..16] != b"IHDR" {
+        return false;
+    }
+    let actual_width = u32::from_be_bytes(frame[16..20].try_into().expect("four-byte PNG width"));
+    let actual_height = u32::from_be_bytes(frame[20..24].try_into().expect("four-byte PNG height"));
+    actual_width == width && actual_height == height
+}
+
+const fn capture_mode_name(mode: ChromeCaptureMode) -> &'static str {
+    match mode {
+        ChromeCaptureMode::Auto => "auto",
+        ChromeCaptureMode::BeginFrame => "begin_frame",
+        ChromeCaptureMode::Screenshot => "screenshot",
+    }
+}
+
+fn resolved_capture_mode(options: &ChromeOptions) -> ChromeCaptureMode {
+    let executable = options
+        .executable
+        .clone()
+        .or_else(discover_chrome)
+        .unwrap_or_else(|| PathBuf::from(default_chrome_name()));
+    resolve_capture_mode(options.capture_mode, &executable)
 }
 
 struct TempSpool {
@@ -1176,8 +1835,39 @@ fn elapsed_ms(started: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::file_url;
-    use std::path::Path;
+    use super::{
+        CHECKPOINT_SCHEMA, ChromeCheckpointStore, ChromeError, ChromeOptions, ChromeRunControl,
+        ChromeVideoRequest, PROGRESS_SCHEMA, chrome_checkpoint_key, file_url,
+    };
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "renderweave-chrome-unit-{label}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn png_header(width: u32, height: u32) -> Vec<u8> {
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        png.extend_from_slice(&width.to_be_bytes());
+        png.extend_from_slice(&height.to_be_bytes());
+        png
+    }
 
     #[test]
     fn file_urls_preserve_drive_colons_and_encode_spaces() {
@@ -1193,5 +1883,105 @@ mod tests {
             file_url(Path::new(r"\\?\UNC\server\share\clip.html")),
             "file://server/share/clip.html"
         );
+    }
+
+    #[test]
+    fn checkpoint_key_tracks_project_content_but_not_run_control_files() {
+        let temp = TempDir::new("key");
+        let project = temp.0.join("project");
+        fs::create_dir_all(project.join("assets")).unwrap();
+        let input = project.join("index.html");
+        let module = project.join("assets/chart.js");
+        let progress = project.join("progress.json");
+        let cancel = project.join("cancel.marker");
+        let output = temp.0.join("output.mp4");
+        let cache = temp.0.join("cache");
+        let executable = temp.0.join("fake-chrome.exe");
+        fs::write(&input, "<canvas></canvas>").unwrap();
+        fs::write(&module, "export const value = 1;").unwrap();
+        fs::write(&executable, "fake executable").unwrap();
+        let options = ChromeOptions {
+            executable: Some(executable),
+            capture_mode: super::ChromeCaptureMode::Screenshot,
+            ..ChromeOptions::default()
+        };
+        let request = ChromeVideoRequest {
+            input: &input,
+            width: 16,
+            height: 16,
+            fps: 30,
+            frames: 3,
+            options: &options,
+            cache_dir: Some(&cache),
+            progress_file: Some(&progress),
+            cancel_file: Some(&cancel),
+        };
+        let original = chrome_checkpoint_key(&request, &output).unwrap();
+        fs::write(&progress, "{}").unwrap();
+        assert_eq!(chrome_checkpoint_key(&request, &output).unwrap(), original);
+        fs::write(&module, "export const value = 2;").unwrap();
+        assert_ne!(chrome_checkpoint_key(&request, &output).unwrap(), original);
+        fs::write(&module, "export const value = 1;").unwrap();
+        assert_eq!(chrome_checkpoint_key(&request, &output).unwrap(), original);
+    }
+
+    #[test]
+    fn checkpoint_store_round_trips_and_repairs_corrupt_png() {
+        let temp = TempDir::new("store");
+        let cache = temp.0.join("cache");
+        let store = ChromeCheckpointStore::new(&cache, "abc123", 2, 3, 30).unwrap();
+        let png = png_header(2, 3);
+        let path = store.store(0, &png).unwrap();
+        let digest = fs::read_to_string(store.digest_path(0)).unwrap();
+        assert!(digest.starts_with(CHECKPOINT_SCHEMA));
+        let (loaded, repaired) = store.load(0, 2, 3).unwrap();
+        assert!(!repaired);
+        assert_eq!(loaded.as_deref(), Some(png.as_slice()));
+
+        fs::write(&path, b"corrupt").unwrap();
+        let (loaded, repaired) = store.load(0, 2, 3).unwrap();
+        assert!(loaded.is_none());
+        assert!(repaired);
+        assert!(!path.exists());
+        assert!(!store.digest_path(0).exists());
+    }
+
+    #[test]
+    fn run_control_publishes_cancellation_and_frame_progress_atomically() {
+        let temp = TempDir::new("progress");
+        let project = temp.0.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let input = project.join("index.html");
+        fs::write(&input, "<html></html>").unwrap();
+        let progress = temp.0.join("progress.json");
+        let cancel = temp.0.join("cancel.marker");
+        let options = ChromeOptions::default();
+        let request = ChromeVideoRequest {
+            input: &input,
+            width: 16,
+            height: 16,
+            fps: 30,
+            frames: 3,
+            options: &options,
+            cache_dir: None,
+            progress_file: Some(&progress),
+            cancel_file: Some(&cancel),
+        };
+        let mut control =
+            ChromeRunControl::new(request, "key".to_owned(), std::time::Instant::now());
+        control.begin().unwrap();
+        control.advance(false, "capturing");
+        fs::write(&cancel, "stop").unwrap();
+        assert!(matches!(
+            control.check_cancel(),
+            Err(ChromeError::Cancelled)
+        ));
+        control.fail(&ChromeError::Cancelled);
+        let snapshot: serde_json::Value =
+            serde_json::from_slice(&fs::read(&progress).unwrap()).unwrap();
+        assert_eq!(snapshot["schema"], PROGRESS_SCHEMA);
+        assert_eq!(snapshot["state"], "cancelled");
+        assert_eq!(snapshot["frames_ready"], 1);
+        assert_eq!(snapshot["cache_misses"], 1);
     }
 }

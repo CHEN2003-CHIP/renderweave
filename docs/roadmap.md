@@ -9,18 +9,20 @@ The first browser-assisted delivery is implemented. `renderweave-chrome` owns a 
 profile and persistent page, seeks through the HyperFrames `hf-seek` contract, uses
 controlled begin-frame capture on compatible headless-shell binaries, spools one PNG at a
 time, releases the browser and then encodes through the common FFmpeg boundary. On the
-pinned 1080p `path-traced-3d` project, three alternating release rounds measured 2.946 s
-versus HyperFrames 7.894 s for 30 frames, sampled process-tree RSS 470 versus 615 MiB and
-decoded output agreement at 45.17 dB PSNR. The three-frame task measured 1.328 versus
-5.780 s. The pure-Rust diagnostic remains a negative result. See
+pinned 1080p `path-traced-3d` project, three alternating release rounds measured 3.141 s
+versus HyperFrames 8.067 s for 30 frames, sampled process-tree RSS 478 versus 615 MiB and
+decoded output agreement at 45.17 dB PSNR. The three-frame task measured 1.531 versus
+5.983 s. The pure-Rust diagnostic remains a negative result. See
 `results/chrome-assisted-backend.md`.
 
-This passes the first quality/throughput/resource gate for one complex WebGL project, not
-the production operating gate. The backend is single-worker and currently rejects
-progress, cancellation, checkpoints, resume and segmented cache options. Chrome is not
+This passes the first quality/throughput/resource gate for one complex WebGL project. Run
+control now includes atomic progress, cooperative cancellation, digest-checked PNG
+checkpoints, corrupt-entry repair and resume; a 60-frame fault injection reused 13 valid
+frames, repaired one corrupt frame and produced byte-identical resumed/cache-only films.
+The backend is still single-worker and rejects segmented cache options. Chrome is not
 shipped by the installer; callers provide it explicitly. The Windows begin-frame path is
-verified, while Linux/macOS, long media, concurrent sessions, browser provisioning and
-failure recovery remain next. Rust keeps ownership of plans, dependency identity, cached
+verified, while Linux/macOS, long media, concurrent page pools, cache eviction and browser
+provisioning remain next. Rust keeps ownership of plans, dependency identity, cached
 frames, run control, observability, final encoding and Agent/MCP tools; Chrome remains an
 executable dependency selected explicitly by the caller.
 

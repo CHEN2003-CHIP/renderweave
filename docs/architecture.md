@@ -76,6 +76,8 @@ Capabilities are explicit, versioned and testable. A document is classified as
 mixed silently in one scene. The browser backend is selected explicitly today and its
 receipt records browser identity, capture protocol, timing and diagnostics. It keeps a
 page resident, acknowledges `hf-seek` work before capture, spools one PNG at a time and
-releases Chrome before the separate encoder phase. Browser provisioning, run control,
-checkpoints and a production page pool remain open; passing one WebGL corpus does not
+releases Chrome before the separate encoder phase. Versioned progress, cooperative
+cancellation, digest-checked PNG checkpoints and resume are implemented. Browser
+provisioning, cache eviction, concurrent locks and a production page pool remain open;
+passing one WebGL corpus does not
 make automatic routing safe.

@@ -639,15 +639,8 @@ fn run(cli: Cli) -> Result<(), String> {
                                 .to_owned(),
                         );
                     }
-                    if cache_dir.is_some()
-                        || chunk_frames.is_some()
-                        || progress_file.is_some()
-                        || cancel_file.is_some()
-                    {
-                        return Err(
-                            "Chrome backend does not yet support --cache-dir, --chunk-frames, --progress-file or --cancel-file"
-                                .to_owned(),
-                        );
+                    if chunk_frames.is_some() {
+                        return Err("Chrome backend does not yet support --chunk-frames".to_owned());
                     }
                     let options = ChromeOptions {
                         executable: chrome,
@@ -661,6 +654,9 @@ fn run(cli: Cli) -> Result<(), String> {
                             fps,
                             frames,
                             options: &options,
+                            cache_dir: cache_dir.as_deref(),
+                            progress_file: progress_file.as_deref(),
+                            cancel_file: cancel_file.as_deref(),
                         },
                         &output,
                         &encode_options,
@@ -690,6 +686,11 @@ fn run(cli: Cli) -> Result<(), String> {
                         "max_seek_ms": report.max_seek_ms,
                         "largest_screenshot_png_bytes": report.largest_png_bytes,
                         "total_screenshot_png_bytes": report.total_png_bytes,
+                        "cache_hits": report.cache_hits,
+                        "cache_misses": report.cache_misses,
+                        "checkpoint_repairs": report.checkpoint_repairs,
+                        "checkpoint_key": report.checkpoint_key,
+                        "checkpoint_key_ms": report.checkpoint_key_ms,
                         "input": input,
                         "output": output,
                         "diagnostics": report.diagnostics,

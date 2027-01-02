@@ -2816,6 +2816,7 @@ dependencies = [
  "image",
  "renderweave-encode",
  "serde_json",
+ "sha2",
  "thiserror",
  "tungstenite",
 ]
