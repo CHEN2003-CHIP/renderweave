@@ -699,9 +699,13 @@ fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
         true
     );
     assert!(
-        unsupported
+        !unsupported
             .iter()
             .any(|item| item["id"] == "chrome_chunk_frames")
+    );
+    assert_eq!(
+        report["capabilities"]["browser_execution"]["content_addressed_encoded_segments"],
+        true
     );
 }
 

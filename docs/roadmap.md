@@ -29,8 +29,11 @@ Chrome is not shipped by the installer; callers provide it explicitly. Real Chro
 multiplexing showed begin-frame uses a browser-level compositor clock, so auto mode
 isolates that path per worker; screenshot mode supports the shared multi-page pool.
 Operating-system file leases serialize same-key checkpoint work across processes and a
-budget evicts inactive old keys without removing the active key. Resource-aware automatic
-protocol/isolation calibration, segmented invalidation, a background cache maintainer,
+budget evicts inactive old keys without removing the active key. Content-addressed
+encoded segments reuse unchanged H.264 chunks after late-frame edits, then concatenate
+without video re-encoding. Resource-aware automatic
+protocol/isolation calibration, pixel-level capture skipping, concurrent segment encoding,
+a background cache maintainer,
 browser provisioning, Linux/macOS and long-media pressure tests remain next. Rust keeps
 ownership of plans, dependency identity, cached
 frames, run control, observability, final encoding and Agent/MCP tools; Chrome remains an

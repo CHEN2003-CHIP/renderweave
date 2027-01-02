@@ -1,5 +1,6 @@
 //! Streaming video encoder boundary.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -681,4 +682,127 @@ fn validate_png_frame(
         return invalid("IHDR dimensions do not match the requested viewport");
     }
     Ok(())
+}
+
+/// Concatenates already encoded MP4 segments without re-encoding video and publishes atomically.
+///
+/// Optional audio is encoded to AAC only during the final mux. Segments must share codec,
+/// dimensions, pixel format and frame rate. The caller owns reusable segment caching and
+/// passes them in presentation order.
+#[allow(clippy::too_many_lines)]
+pub fn concat_mp4_segments(
+    segments: &[PathBuf],
+    frame_count: u32,
+    destination: &Path,
+    options: &EncodeOptions,
+) -> Result<EncodeReport, EncodeError> {
+    if segments.is_empty() {
+        return Err(EncodeError::FrameSource(
+            "at least one encoded segment is required".to_owned(),
+        ));
+    }
+    if frame_count == 0 {
+        return Err(EncodeError::InvalidFrameCount);
+    }
+    if destination
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_none_or(|value| !value.eq_ignore_ascii_case("mp4"))
+    {
+        return Err(EncodeError::InvalidOutput(destination.to_owned()));
+    }
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = destination
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| EncodeError::InvalidOutput(destination.to_owned()))?;
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temporary = parent.join(format!(".{name}.{}.{nonce}.tmp.mp4", std::process::id()));
+    let list_path = parent.join(format!(".{name}.{}.{nonce}.ffconcat", std::process::id()));
+    let mut list = String::from("ffconcat version 1.0\n");
+    for segment in segments {
+        let path = segment
+            .to_string_lossy()
+            .replace('\\', "/")
+            .replace('\'', "'\\''");
+        let _ = writeln!(list, "file '{path}'");
+    }
+    fs::write(&list_path, list).map_err(|source| EncodeError::OutputIo {
+        action: "write concat manifest",
+        path: list_path.clone(),
+        source,
+    })?;
+    let started = Instant::now();
+    let mut command = Command::new(&options.ffmpeg);
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(["-f", "concat", "-safe", "0", "-i"])
+        .arg(&list_path);
+    if let Some(audio) = &options.audio {
+        command.arg("-i").arg(audio).args([
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:a",
+            "aac",
+            "-shortest",
+        ]);
+    } else {
+        command.arg("-an");
+    }
+    command
+        .args(["-c:v", "copy", "-movflags", "+faststart", "-f", "mp4"])
+        .arg(&temporary)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let output = command.output().map_err(|source| {
+        let _ = fs::remove_file(&list_path);
+        EncodeError::Spawn {
+            program: options.ffmpeg.clone(),
+            source,
+        }
+    })?;
+    let _ = fs::remove_file(&list_path);
+    if !output.status.success() {
+        let _ = fs::remove_file(&temporary);
+        return Err(EncodeError::FfmpegFailed {
+            status: output.status,
+            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        });
+    }
+    let bytes = fs::metadata(&temporary)
+        .map_err(|source| EncodeError::OutputIo {
+            action: "inspect",
+            path: temporary.clone(),
+            source,
+        })?
+        .len();
+    if destination.exists() {
+        fs::remove_file(destination).map_err(|source| EncodeError::OutputIo {
+            action: "replace",
+            path: destination.to_owned(),
+            source,
+        })?;
+    }
+    fs::rename(&temporary, destination).map_err(|source| {
+        let _ = fs::remove_file(&temporary);
+        EncodeError::OutputIo {
+            action: "publish",
+            path: destination.to_owned(),
+            source,
+        }
+    })?;
+    Ok(EncodeReport {
+        frames: frame_count,
+        bytes,
+        elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+    })
 }

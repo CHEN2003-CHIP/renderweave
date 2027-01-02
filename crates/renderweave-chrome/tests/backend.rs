@@ -79,6 +79,7 @@ fn parallel_workers_preserve_ordered_byte_identical_output() {
                 options: &options,
                 cache_dir: None,
                 cache_max_bytes: 0,
+                chunk_frames: None,
                 progress_file: None,
                 cancel_file: None,
             },

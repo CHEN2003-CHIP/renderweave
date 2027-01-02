@@ -86,6 +86,9 @@ capture protocol and separate shared-screenshot/shared-begin-frame capabilities.
 OS file leases protect same-key capture/checkpoint/eviction while allowing independent
 encoders after unlock; explicit byte budgets evict inactive old keys through a Windows-
 safe quarantine rename. Resource-aware worker/protocol calibration, segmented cache
-invalidation, background maintenance and browser provisioning remain open;
+invalidation is implemented at the encoded-output layer through content-addressed H.264
+segments and stream-copy concatenation; PNG capture still uses whole-tree checkpoint keys.
+Pixel-level capture skipping, concurrent segment encoding, background maintenance and
+browser provisioning remain open;
 passing one WebGL corpus does not
 make automatic routing safe.

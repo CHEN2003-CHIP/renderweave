@@ -378,16 +378,13 @@ fn run(cli: Cli) -> Result<(), String> {
                         "cross_process_checkpoint_lease": true,
                         "automatic_cache_eviction": true,
                         "segmented_checkpoint_cache": false,
+                        "content_addressed_encoded_segments": true,
                     },
                 },
                 "unsupported": [
                     {
                         "id": "remote_mapped_bare_modules",
                         "reason": "remote module graphs do not resolve mapped bare specifiers",
-                    },
-                    {
-                        "id": "chrome_chunk_frames",
-                        "reason": "the Chrome backend does not yet implement segmented frame caches",
                     },
                     {
                         "id": "bundled_chrome_binary",
@@ -693,9 +690,6 @@ fn run(cli: Cli) -> Result<(), String> {
                     if frames == 0 {
                         return Err("frame count must be positive".to_owned());
                     }
-                    if chunk_frames.is_some() {
-                        return Err("Chrome backend does not yet support --chunk-frames".to_owned());
-                    }
                     let options = ChromeOptions {
                         executable: chrome,
                         shared_worker_browser: !chrome_separate_browsers,
@@ -713,6 +707,7 @@ fn run(cli: Cli) -> Result<(), String> {
                             options: &options,
                             cache_dir: cache_dir.as_deref(),
                             cache_max_bytes,
+                            chunk_frames,
                             progress_file: progress_file.as_deref(),
                             cancel_file: cancel_file.as_deref(),
                         },
@@ -756,6 +751,8 @@ fn run(cli: Cli) -> Result<(), String> {
                         "cache_evicted_keys": report.cache_evicted_keys,
                         "cache_evicted_bytes": report.cache_evicted_bytes,
                         "cache_remaining_bytes": report.cache_remaining_bytes,
+                        "segments_reused": report.segments_reused,
+                        "segments_created": report.segments_created,
                         "input": input,
                         "output": output,
                         "diagnostics": report.diagnostics,

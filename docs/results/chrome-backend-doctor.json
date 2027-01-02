@@ -6,6 +6,7 @@
       "begin_frame_capture": true,
       "bounded_worker_pool": true,
       "chrome_backend": true,
+      "content_addressed_encoded_segments": true,
       "cross_process_checkpoint_lease": true,
       "persistent_worker": true,
       "progress_and_cancellation": true,
@@ -87,10 +88,6 @@
     {
       "id": "remote_mapped_bare_modules",
       "reason": "remote module graphs do not resolve mapped bare specifiers"
-    },
-    {
-      "id": "chrome_chunk_frames",
-      "reason": "the Chrome backend does not yet implement segmented frame caches"
     },
     {
       "id": "bundled_chrome_binary",

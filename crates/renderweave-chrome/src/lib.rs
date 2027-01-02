@@ -17,7 +17,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use renderweave_encode::{EncodeError, EncodeOptions, EncodeReport, encode_png_frames};
+use renderweave_encode::{
+    EncodeError, EncodeOptions, EncodeReport, concat_mp4_segments, encode_png_frames,
+};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use thiserror::Error;
@@ -184,6 +186,8 @@ pub struct ChromeVideoRequest<'a> {
     pub cache_dir: Option<&'a Path>,
     /// Maximum retained checkpoint bytes across keys; zero disables automatic eviction.
     pub cache_max_bytes: u64,
+    /// Optional independently encoded frame segment size; requires `cache_dir`.
+    pub chunk_frames: Option<u32>,
     /// Optional atomic JSON progress snapshot updated during the run.
     pub progress_file: Option<&'a Path>,
     /// Optional cooperative cancellation marker checked before frames and publication.
@@ -253,6 +257,10 @@ pub struct ChromeVideoReport {
     pub cache_evicted_bytes: u64,
     /// Remaining checkpoint bytes after optional eviction.
     pub cache_remaining_bytes: u64,
+    /// Verified encoded segments reused from the content-addressed segment cache.
+    pub segments_reused: u32,
+    /// Encoded segments created during this run.
+    pub segments_created: u32,
 }
 
 /// Cumulative timing split for browser capture work.
@@ -1264,35 +1272,58 @@ fn encode_chrome_video_run(
     }
     drop(checkpoint_lease);
 
-    control.set_phase("encoding");
+    let mut segments_reused = 0_u32;
+    let mut segments_created = 0_u32;
+    control.set_phase(if request.chunk_frames.is_some() {
+        "encoding_segments"
+    } else {
+        "encoding"
+    });
     let encode_started = Instant::now();
-    let encode = encode_png_frames(
-        request.width,
-        request.height,
-        request.fps,
-        1,
-        request.frames,
-        destination,
-        encode_options,
-        |index| {
-            if control.cancel_requested() {
-                return Err(EncodeError::Cancelled);
-            }
-            let path = &paths[usize::try_from(index).map_err(|_| {
-                EncodeError::FrameSource("frame index does not fit this platform".to_owned())
-            })?];
-            fs::read(path).map_err(|error| {
-                EncodeError::FrameSource(format!(
-                    "cannot read Chrome capture spool {}: {error}",
-                    path.display()
-                ))
-            })
-        },
-    )
-    .map_err(|error| match error {
-        EncodeError::Cancelled => ChromeError::Cancelled,
-        error => ChromeError::Encode(error),
-    })?;
+    let mut encode = if request.chunk_frames.is_some() {
+        let segmented = encode_chunked_chrome_frames(
+            &request,
+            &paths,
+            destination,
+            encode_options,
+            control,
+            request
+                .cache_max_bytes
+                .saturating_sub(cache_remaining_bytes),
+        )?;
+        segments_reused = segmented.reused;
+        segments_created = segmented.created;
+        cache_evicted_keys = cache_evicted_keys.saturating_add(segmented.pruned.keys);
+        cache_evicted_bytes = cache_evicted_bytes.saturating_add(segmented.pruned.bytes);
+        cache_remaining_bytes =
+            cache_remaining_bytes.saturating_add(segmented.pruned.remaining_bytes);
+        segmented.report
+    } else {
+        encode_png_frames(
+            request.width,
+            request.height,
+            request.fps,
+            1,
+            request.frames,
+            destination,
+            encode_options,
+            |index| read_frame_for_encode(&paths, control, index),
+        )
+        .map_err(map_encode_error)?
+    };
+    if request.chunk_frames.is_none()
+        && let Some(cache_dir) = request.cache_dir
+        && request.cache_max_bytes > 0
+    {
+        let available = request
+            .cache_max_bytes
+            .saturating_sub(cache_remaining_bytes);
+        let pruned = ChromeSegmentStore::new(cache_dir)?.prune(available, &[]);
+        cache_evicted_keys = cache_evicted_keys.saturating_add(pruned.keys);
+        cache_evicted_bytes = cache_evicted_bytes.saturating_add(pruned.bytes);
+        cache_remaining_bytes = cache_remaining_bytes.saturating_add(pruned.remaining_bytes);
+    }
+    encode.elapsed_ms = elapsed_ms(encode_started);
     let encode_phase_ms = elapsed_ms(encode_started);
     Ok(ChromeVideoReport {
         encode,
@@ -1325,7 +1356,113 @@ fn encode_chrome_video_run(
         cache_evicted_keys,
         cache_evicted_bytes,
         cache_remaining_bytes,
+        segments_reused,
+        segments_created,
     })
+}
+
+struct SegmentedEncodeResult {
+    report: EncodeReport,
+    reused: u32,
+    created: u32,
+    pruned: SegmentPrune,
+}
+
+fn encode_chunked_chrome_frames(
+    request: &ChromeVideoRequest<'_>,
+    paths: &[PathBuf],
+    destination: &Path,
+    encode_options: &EncodeOptions,
+    control: &mut ChromeRunControl<'_>,
+    segment_budget: u64,
+) -> Result<SegmentedEncodeResult, ChromeError> {
+    let chunk_frames = request
+        .chunk_frames
+        .expect("chunked encode requires chunk size");
+    let cache_dir = request
+        .cache_dir
+        .expect("chunked encode requires cache directory");
+    let store = ChromeSegmentStore::new(cache_dir)?;
+    let segment_options = EncodeOptions {
+        audio: None,
+        ..encode_options.clone()
+    };
+    let mut segment_paths = Vec::new();
+    let mut current_keys = Vec::new();
+    let mut reused = 0_u32;
+    let mut created = 0_u32;
+    let mut start = 0_u32;
+    while start < request.frames {
+        control.check_cancel()?;
+        let count = chunk_frames.min(request.frames - start);
+        let end = start + count;
+        let key = chrome_segment_key(
+            request.width,
+            request.height,
+            request.fps,
+            &paths[start as usize..end as usize],
+            &segment_options,
+        )?;
+        current_keys.push(key.clone());
+        let path = store.segment_path(&key);
+        if store.load_verified(&key, &path) {
+            reused = reused.saturating_add(1);
+            segment_paths.push(path);
+        } else {
+            encode_png_frames(
+                request.width,
+                request.height,
+                request.fps,
+                1,
+                count,
+                &path,
+                &segment_options,
+                |local_index| read_frame_for_encode(paths, control, start + local_index),
+            )
+            .map_err(map_encode_error)?;
+            store.record(&key, &path)?;
+            created = created.saturating_add(1);
+            segment_paths.push(path);
+        }
+        start = end;
+    }
+    let mut report =
+        concat_mp4_segments(&segment_paths, request.frames, destination, encode_options)
+            .map_err(map_encode_error)?;
+    report.frames = request.frames;
+    let pruned = store.prune(segment_budget, &current_keys);
+    Ok(SegmentedEncodeResult {
+        report,
+        reused,
+        created,
+        pruned,
+    })
+}
+
+fn read_frame_for_encode(
+    paths: &[PathBuf],
+    control: &ChromeRunControl<'_>,
+    index: u32,
+) -> Result<Vec<u8>, EncodeError> {
+    if control.cancel_requested() {
+        return Err(EncodeError::Cancelled);
+    }
+    let path = &paths[usize::try_from(index).map_err(|_| {
+        EncodeError::FrameSource("frame index does not fit this platform".to_owned())
+    })?];
+    fs::read(path).map_err(|error| {
+        EncodeError::FrameSource(format!(
+            "cannot read Chrome capture spool {}: {error}",
+            path.display()
+        ))
+    })
+}
+
+fn map_encode_error(error: EncodeError) -> ChromeError {
+    match error {
+        EncodeError::Cancelled => ChromeError::Cancelled,
+        error => ChromeError::Encode(error),
+    }
 }
 
 struct WorkerPoolReport {
@@ -2071,6 +2208,180 @@ fn directory_size(path: &Path) -> u64 {
     })
 }
 
+const SEGMENT_SCHEMA: &str = "renderweave.chrome-encoded-segment.v1";
+
+struct ChromeSegmentStore {
+    root: PathBuf,
+}
+
+struct SegmentPrune {
+    keys: u32,
+    bytes: u64,
+    remaining_bytes: u64,
+}
+
+impl ChromeSegmentStore {
+    fn new(cache_dir: &Path) -> Result<Self, ChromeError> {
+        let root = cache_dir.join("chrome-segments-v1");
+        fs::create_dir_all(&root).map_err(|source| ChromeError::Checkpoint {
+            action: "create encoded segment directory",
+            path: root.clone(),
+            source,
+        })?;
+        Ok(Self { root })
+    }
+
+    fn segment_path(&self, key: &str) -> PathBuf {
+        self.root.join(format!("{key}.mp4"))
+    }
+
+    fn digest_path(&self, key: &str) -> PathBuf {
+        self.root.join(format!("{key}.sha256"))
+    }
+
+    fn load_verified(&self, key: &str, path: &Path) -> bool {
+        let Ok(expected) = fs::read_to_string(self.digest_path(key)) else {
+            let _ = fs::remove_file(path);
+            return false;
+        };
+        let Some(expected) = expected
+            .strip_prefix(SEGMENT_SCHEMA)
+            .and_then(|value| value.trim().strip_prefix("sha256:"))
+        else {
+            let _ = fs::remove_file(path);
+            let _ = fs::remove_file(self.digest_path(key));
+            return false;
+        };
+        let Ok(actual) = sha256_file(path) else {
+            let _ = fs::remove_file(path);
+            let _ = fs::remove_file(self.digest_path(key));
+            return false;
+        };
+        if actual != expected {
+            let _ = fs::remove_file(path);
+            let _ = fs::remove_file(self.digest_path(key));
+            return false;
+        }
+        true
+    }
+
+    fn record(&self, key: &str, path: &Path) -> Result<(), ChromeError> {
+        let digest = sha256_file(path)?;
+        let payload = format!("{SEGMENT_SCHEMA} sha256:{digest}\n");
+        let digest_path = self.digest_path(key);
+        write_atomic(&digest_path, payload.as_bytes()).map_err(|source| ChromeError::Checkpoint {
+            action: "write encoded segment digest",
+            path: digest_path,
+            source,
+        })
+    }
+
+    fn prune(&self, max_bytes: u64, current_keys: &[String]) -> SegmentPrune {
+        let Ok(entries) = fs::read_dir(&self.root) else {
+            return SegmentPrune {
+                keys: 0,
+                bytes: 0,
+                remaining_bytes: 0,
+            };
+        };
+        let cutoff = SystemTime::now()
+            .checked_sub(Duration::from_mins(5))
+            .unwrap_or(UNIX_EPOCH);
+        let mut total = 0_u64;
+        let mut candidates = Vec::<(PathBuf, PathBuf, u64, SystemTime)>::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("mp4") {
+                continue;
+            }
+            let size = entry.metadata().map_or(0, |metadata| metadata.len());
+            let key = path
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .unwrap_or_default();
+            let digest = self.digest_path(key);
+            let digest_size = digest.metadata().map_or(0, |metadata| metadata.len());
+            let combined = size.saturating_add(digest_size);
+            total = total.saturating_add(combined);
+            if current_keys.iter().any(|current| current == key) {
+                continue;
+            }
+            let modified = entry
+                .metadata()
+                .ok()
+                .and_then(|metadata| metadata.modified().ok());
+            if let Some(modified) = modified
+                && modified <= cutoff
+            {
+                candidates.push((path, digest, combined, modified));
+            }
+        }
+        candidates.sort_by_key(|(_, _, _, modified)| *modified);
+        let mut evicted_keys = 0_u32;
+        let mut evicted_bytes = 0_u64;
+        for (path, digest, size, _) in candidates {
+            if total <= max_bytes {
+                break;
+            }
+            if fs::remove_file(&path).is_ok() {
+                let _ = fs::remove_file(digest);
+                total = total.saturating_sub(size);
+                evicted_keys = evicted_keys.saturating_add(1);
+                evicted_bytes = evicted_bytes.saturating_add(size);
+            }
+        }
+        SegmentPrune {
+            keys: evicted_keys,
+            bytes: evicted_bytes,
+            remaining_bytes: total,
+        }
+    }
+}
+
+fn chrome_segment_key(
+    width: u32,
+    height: u32,
+    fps: u32,
+    frame_paths: &[PathBuf],
+    options: &EncodeOptions,
+) -> Result<String, ChromeError> {
+    let mut hasher = Sha256::new();
+    hash_field(&mut hasher, b"renderweave-chrome-segment-v1");
+    hash_field(&mut hasher, &width.to_le_bytes());
+    hash_field(&mut hasher, &height.to_le_bytes());
+    hash_field(&mut hasher, &fps.to_le_bytes());
+    hash_field(&mut hasher, options.preset.as_str().as_bytes());
+    hash_field(&mut hasher, &[options.crf]);
+    hash_field(&mut hasher, options.ffmpeg.to_string_lossy().as_bytes());
+    if let Ok(metadata) = fs::metadata(&options.ffmpeg) {
+        hash_field(&mut hasher, &metadata.len().to_le_bytes());
+        if let Ok(modified) = metadata.modified()
+            && let Ok(duration) = modified.duration_since(UNIX_EPOCH)
+        {
+            hash_field(&mut hasher, &duration.as_secs().to_le_bytes());
+            hash_field(&mut hasher, &duration.subsec_nanos().to_le_bytes());
+        }
+    }
+    hash_field(&mut hasher, &(frame_paths.len() as u64).to_le_bytes());
+    for path in frame_paths {
+        let digest = fs::read(path)
+            .map(|frame| sha256_bytes(&frame))
+            .map_err(|source| ChromeError::Checkpoint {
+                action: "read frame for encoded segment key",
+                path: path.clone(),
+                source,
+            })?;
+        hash_field(&mut hasher, &digest);
+    }
+    Ok(hex_digest(&hasher.finalize()))
+}
+
+fn sha256_file(path: &Path) -> Result<String, ChromeError> {
+    let mut hasher = Sha256::new();
+    hash_file(path, &mut hasher)?;
+    Ok(hex_digest(&hasher.finalize()))
+}
+
 fn write_spool_frame(path: &Path, frame: &[u8]) -> Result<(), ChromeError> {
     fs::write(path, frame).map_err(|source| ChromeError::Spool {
         action: "write",
@@ -2139,6 +2450,16 @@ fn validate_chrome_request(
     if request.progress_file.is_some() && request.progress_file == request.cancel_file {
         return Err(ChromeError::InvalidRequest(
             "progress-file and cancel-file must be different paths".to_owned(),
+        ));
+    }
+    if request.chunk_frames == Some(0) {
+        return Err(ChromeError::InvalidRequest(
+            "chunk-frames must be positive".to_owned(),
+        ));
+    }
+    if request.chunk_frames.is_some() && request.cache_dir.is_none() {
+        return Err(ChromeError::InvalidRequest(
+            "chunk-frames requires cache-dir".to_owned(),
         ));
     }
     Ok(())
@@ -2671,6 +2992,7 @@ mod tests {
             options: &options,
             cache_dir: Some(&cache),
             cache_max_bytes: 0,
+            chunk_frames: None,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
         };
@@ -2724,6 +3046,7 @@ mod tests {
             options: &options,
             cache_dir: None,
             cache_max_bytes: 0,
+            chunk_frames: None,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
         };
@@ -2770,6 +3093,7 @@ mod tests {
                 options: &options,
                 cache_dir: None,
                 cache_max_bytes: 0,
+                chunk_frames: None,
                 progress_file: None,
                 cancel_file: None,
             },
@@ -2803,6 +3127,7 @@ mod tests {
             options: &options,
             cache_dir: Some(&cache),
             cache_max_bytes: 0,
+            chunk_frames: None,
             progress_file: Some(&progress_one),
             cancel_file: Some(&cancel),
         };
