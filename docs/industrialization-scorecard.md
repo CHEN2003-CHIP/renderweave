@@ -30,8 +30,8 @@ Linux, Windows and macOS binary artifacts.
 
 The current estimate is **about 86% (credible range 84%–88%)** under the four equally
 weighted dimensions requested for this project: capability coverage 87%, output quality
-83%, measured performance/token benefit 82%, and engineering maturity 91% (weighted
-average 85.75%). The old
+83%, measured performance/token benefit 83%, and engineering maturity 91% (weighted
+average 86.0%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -59,7 +59,11 @@ current 30.01 MB key and byte-identical output. Content-addressed encoded segmen
 reuse unchanged H.264 chunks: after changing only the late frames of a 12-frame fixture,
 all PNGs were recaptured but one of three encoded segments was reused and two rebuilt;
 the next run reused all three without launching Chrome and produced byte-identical output.
-This raises capability to 87 and engineering maturity to 91. Pixel-level capture skipping,
+On a 1080p/90-frame six-segment matrix, two concurrent encoders reduced the encode phase
+from 2.967 to 2.040 seconds (1.45x) and end-to-end 7.042 to 6.182 seconds (1.14x) with
+essentially unchanged sampled RSS; four encoders reached 1.880 seconds encode and 5.984
+seconds end-to-end but used 821 versus 668 MiB. This raises capability to 87, performance
+to 83 and engineering maturity to 91. Pixel-level capture skipping,
 concurrent segment encoding, a background cache maintainer and bundled browser
 provisioning remain open. The ETA remains 4–8 weeks. See
 [the Chrome backend report](results/chrome-assisted-backend.md) and
