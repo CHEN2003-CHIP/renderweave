@@ -132,6 +132,18 @@ hang, but does not measure throughput, add model-token evidence, probe VRAM, res
 or re-plan a running render. It is one Windows host, so the four scores remain 94/83/84/98
 and delivery remains rolling 4–8 weeks. See [live memory and shared-page evidence](results/chrome-live-memory.md).
 
+The provisioning path then gained a real cross-platform gate. The official Linux Chrome for
+Testing archive has no `VERSION` file, so the installer now checks that file only when
+present and always runs the staged executable with `--version`, requiring a complete version
+token before atomic publication. CI run `53271755593` passed on Ubuntu, macOS arm64 and
+Windows using the product installer, native FFmpeg packages and three actual renders per
+host: two shared Chrome pages for 30 frames, two isolated browsers for the same frames with
+byte-identical MP4 output, and a 3-frame `evidence-auto` run with real memory fields and a
+short-job capture plan. All three evidence archives exist with recorded GitHub digests. This
+repairs and proves an already claimed installation capability on current hosted runners; it
+does not add a controlled throughput or token result, so the four scores remain 94/83/84/98.
+See [cross-platform installation and video CI](results/chrome-cross-platform-install-video-ci.md).
+
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation
 properties and GSAP update callbacks. With five hash-pinned OFL fonts and a minimal

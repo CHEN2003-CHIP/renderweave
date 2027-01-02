@@ -17,6 +17,7 @@
 - `v0.1.0-rc.13` 是当前公开 GitHub prerelease，Release run `53259159944` 的 Linux、macOS、Windows 与 publish 全部成功；三份公开归档重新下载均通过 `SHA256SUMS`，解压的 Windows 二进制实际通过Chrome实机探针。
 - Chrome 运行时 CI run `53264711916` 在 Ubuntu、Windows、macOS 上全部成功：三平台均真实启动 Chromium 162、完成异步 seek、截图和 WebGL2 上下文探测；Linux 验证 SwiftShader 回退，Windows 验证并正确识别 WARP，受控 PNG 在三平台逐字节相同。
 - `evidence-auto`现在读取启动时的系统可用内存，Linux同时考虑control group剩余额度，并用调用者预算与可用内存的较小值选择已验证的worker拐点；回执记录原始预算、有效预算、可用字节和来源。Windows真机把1,048,576 MiB声明预算收缩为当时6,199 MiB可用内存。共享Screenshot后台页不再死等`requestAnimationFrame`，修复后30帧成片与隔离浏览器逐字节相同；本次不调整四项分数，仍为能力94、质量83、性能与token 84、工程98，综合约90%。
+- 固定浏览器安装器不再把Windows的`VERSION`文件当作所有平台的必要条件：官方Linux ZIP没有该文件。安装器现在对暂存可执行文件实际运行`--version`并精确匹配版本。CI run `53271755593` 的Ubuntu、macOS arm64、Windows Chrome job全部成功，三平台均完成首次在线安装、doctor/WebGL2、30帧共享/隔离成片逐字节一致和3帧实时内存规划。
 - 发行包新增零外部依赖的 `examples/web-importmap/`：inline import map 映射 `@demo/draw` 到相对 Canvas 模块；公开 RC10 二进制已将其渲染为 24 帧 H.264 示例。
 - 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域、动态映射与 SHA-2 SRI 完整性校验；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
 - 开发分支进一步支持本地 `#` package imports 的精确映射、最长尾斜杠前缀、作用域逐级回退到全局映射，以及静态和字面量动态 import；真实 Chrome 与 Rust 的模块结果、执行顺序和 80×40 最终图像素完全一致。mapped 模块也已纳入成片依赖摘要，修改或恢复文件会相应改变/恢复缓存键。该能力尚未进入公开安装包。
@@ -46,6 +47,15 @@
 因此不改变能力/质量/性能/工程四项分数。Linux cgroup、macOS、VRAM和运行中重新规划
 仍未验证或实现；整体滚动估计仍为4–8周。原始数据与边界见
 [实时内存与共享页修复](results/chrome-live-memory.md)。
+
+跨平台验证随后发现安装器错误地要求Unix归档也包含`VERSION`。官方Linux ZIP实际不含
+该文件；现改为存在时比对，并一律运行暂存浏览器的`--version`核对完整版本，成功后才
+原子发布。Chrome runtime流水线也改为直接使用产品安装器，并增加共享两页面30帧、隔离
+浏览器30帧及3帧`evidence-auto`三条真实渲染；Apple Silicon不再依赖只支持x64的第三方
+Chrome/FFmpeg动作。最终run `53271755593`在Ubuntu、macOS arm64、Windows全部成功，
+三份机器可读证据归档也已上传。该修复补齐既有安装能力的真实跨平台证明，没有新增
+吞吐或模型调用，四项分数保持94/83/84/98。详见
+[跨平台安装与成片CI](results/chrome-cross-platform-install-video-ci.md)。
 
 ### 上一子阶段：Chrome 运行时三平台 CI 与软件回退
 
