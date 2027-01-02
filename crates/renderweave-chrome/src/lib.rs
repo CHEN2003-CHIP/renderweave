@@ -495,6 +495,12 @@ pub struct ChromeVideoReport {
     pub rss_upshift_count: u32,
     /// Minimum active capture-worker allowance selected by adaptive RSS control.
     pub minimum_active_capture_workers: Option<u32>,
+    /// Number of observed downshifts of segment encoders to one worker.
+    pub rss_encode_downshift_count: u32,
+    /// Number of observed segment-encoder restorations above the recovery threshold.
+    pub rss_encode_upshift_count: u32,
+    /// Minimum active encoded-segment allowance selected by adaptive RSS control.
+    pub minimum_active_encode_workers: Option<u32>,
     /// Inactive checkpoint keys removed to satisfy `cache_max_bytes`.
     pub cache_evicted_keys: u32,
     /// Bytes reclaimed by checkpoint eviction during this run.
@@ -1400,6 +1406,9 @@ struct ChromeProcessTreeSample {
     rss_downshift_count: u32,
     rss_upshift_count: u32,
     minimum_active_capture_workers: u32,
+    rss_encode_downshift_count: u32,
+    rss_encode_upshift_count: u32,
+    minimum_active_encode_workers: u32,
 }
 
 struct ChromeProcessTreeSampler {
@@ -1407,11 +1416,18 @@ struct ChromeProcessTreeSampler {
     worker: Option<std::thread::JoinHandle<ChromeProcessTreeSample>>,
 }
 
+#[derive(Clone)]
+struct ChromeAdaptiveRss {
+    high_water_bytes: u64,
+    capture_workers: Arc<AtomicU32>,
+    encode_workers: Arc<AtomicU32>,
+}
+
 impl ChromeProcessTreeSampler {
     fn start(
         limit_bytes: Option<u64>,
         cancel: Option<PathBuf>,
-        adaptive: Option<(u64, Arc<AtomicU32>)>,
+        adaptive: Option<ChromeAdaptiveRss>,
     ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let Ok(root) = sysinfo::get_current_pid() else {
@@ -1422,10 +1438,14 @@ impl ChromeProcessTreeSampler {
             .name("renderweave-rss-sampler".to_owned())
             .spawn(move || {
                 let mut result = ChromeProcessTreeSample::default();
-                let planned_capture_workers = adaptive
-                    .as_ref()
-                    .map_or(1, |(_, workers)| workers.load(Ordering::Acquire));
+                let planned_capture_workers = adaptive.as_ref().map_or(1, |adaptive| {
+                    adaptive.capture_workers.load(Ordering::Acquire)
+                });
+                let planned_encode_workers = adaptive.as_ref().map_or(1, |adaptive| {
+                    adaptive.encode_workers.load(Ordering::Acquire)
+                });
                 result.minimum_active_capture_workers = planned_capture_workers;
+                result.minimum_active_encode_workers = planned_encode_workers;
                 let Ok(mut system) = sysinfo::System::new() else {
                     return result;
                 };
@@ -1447,12 +1467,12 @@ impl ChromeProcessTreeSampler {
                                 });
                         }
                     }
-                    if let Some((high_water_bytes, workers)) = &adaptive {
-                        let (downshifted, upshifted) = update_adaptive_capture_workers(
+                    if let Some(adaptive) = &adaptive {
+                        let (downshifted, upshifted) = update_adaptive_worker_allowance(
                             rss_bytes,
-                            *high_water_bytes,
+                            adaptive.high_water_bytes,
                             planned_capture_workers,
-                            workers,
+                            &adaptive.capture_workers,
                         );
                         if downshifted {
                             result.minimum_active_capture_workers = 1;
@@ -1461,6 +1481,22 @@ impl ChromeProcessTreeSampler {
                         }
                         if upshifted {
                             result.rss_upshift_count = result.rss_upshift_count.saturating_add(1);
+                        }
+                        let (encode_downshifted, encode_upshifted) =
+                            update_adaptive_worker_allowance(
+                                rss_bytes,
+                                adaptive.high_water_bytes,
+                                planned_encode_workers,
+                                &adaptive.encode_workers,
+                            );
+                        if encode_downshifted {
+                            result.minimum_active_encode_workers = 1;
+                            result.rss_encode_downshift_count =
+                                result.rss_encode_downshift_count.saturating_add(1);
+                        }
+                        if encode_upshifted {
+                            result.rss_encode_upshift_count =
+                                result.rss_encode_upshift_count.saturating_add(1);
                         }
                     }
                     if rss_bytes > result.peak_rss_bytes {
@@ -1492,7 +1528,7 @@ impl ChromeProcessTreeSampler {
     }
 }
 
-fn update_adaptive_capture_workers(
+fn update_adaptive_worker_allowance(
     rss_bytes: u64,
     high_water_bytes: u64,
     planned_workers: u32,
@@ -1581,6 +1617,7 @@ pub fn encode_chrome_video_with_memory_limit(
 /// When `rss_high_water_bytes` is exceeded, adaptive capture reduces its active worker allowance
 /// to one. It restores the requested concurrency after RSS falls below 80% of that high water
 /// mark. `max_rss_bytes` remains an independent cooperative stop ceiling.
+#[allow(clippy::too_many_lines)]
 pub fn encode_chrome_video_with_resource_policy(
     request: ChromeVideoRequest<'_>,
     destination: &Path,
@@ -1632,7 +1669,15 @@ pub fn encode_chrome_video_with_resource_policy(
     control.begin()?;
     let active_capture_workers =
         rss_high_water_bytes.map(|_| Arc::new(AtomicU32::new(monitored_request.workers)));
-    let adaptive = rss_high_water_bytes.zip(active_capture_workers.clone());
+    let active_encode_workers =
+        rss_high_water_bytes.map(|_| Arc::new(AtomicU32::new(monitored_request.encode_workers)));
+    let adaptive = rss_high_water_bytes.and_then(|high_water_bytes| {
+        Some(ChromeAdaptiveRss {
+            high_water_bytes,
+            capture_workers: active_capture_workers.clone()?,
+            encode_workers: active_encode_workers.clone()?,
+        })
+    });
     let sampler =
         ChromeProcessTreeSampler::start(max_rss_bytes, cancel_file.map(Path::to_owned), adaptive);
     let mut result =
@@ -1649,6 +1694,7 @@ pub fn encode_chrome_video_with_resource_policy(
                 started,
                 checkpoint_key_ms,
                 active_capture_workers.as_deref(),
+                active_encode_workers.as_deref(),
             )
         };
     let memory = sampler.finish();
@@ -1667,8 +1713,14 @@ pub fn encode_chrome_video_with_resource_policy(
         report.rss_high_water_bytes = rss_high_water_bytes;
         report.rss_downshift_count = memory.map_or(0, |sample| sample.rss_downshift_count);
         report.rss_upshift_count = memory.map_or(0, |sample| sample.rss_upshift_count);
-        report.minimum_active_capture_workers =
-            memory.map(|sample| sample.minimum_active_capture_workers);
+        report.minimum_active_capture_workers = rss_high_water_bytes
+            .and_then(|_| memory.map(|sample| sample.minimum_active_capture_workers));
+        report.rss_encode_downshift_count =
+            memory.map_or(0, |sample| sample.rss_encode_downshift_count);
+        report.rss_encode_upshift_count =
+            memory.map_or(0, |sample| sample.rss_encode_upshift_count);
+        report.minimum_active_encode_workers = rss_high_water_bytes
+            .and_then(|_| memory.map(|sample| sample.minimum_active_encode_workers));
     }
     match &result {
         Ok(report) => control.complete(report),
@@ -1677,7 +1729,7 @@ pub fn encode_chrome_video_with_resource_policy(
     result
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn encode_chrome_video_run(
     request: ChromeVideoRequest<'_>,
     destination: &Path,
@@ -1686,6 +1738,7 @@ fn encode_chrome_video_run(
     started: Instant,
     checkpoint_key_ms: u64,
     active_capture_workers: Option<&AtomicU32>,
+    active_encode_workers: Option<&AtomicU32>,
 ) -> Result<ChromeVideoReport, ChromeError> {
     control.check_cancel()?;
     control.set_phase("checking_checkpoints");
@@ -1765,6 +1818,7 @@ fn encode_chrome_video_run(
             .map(|start| (start, chunk_frames.min(request.frames - start)))
             .collect::<Vec<_>>();
         let next = AtomicUsize::new(0);
+        let encode_exhausted = AtomicBool::new(false);
         let plans = std::sync::Mutex::new(vec![None; segments.len()]);
         let key_locks = std::sync::Mutex::new(HashMap::<String, Arc<Mutex<()>>>::new());
         let threads = usize::try_from(request.encode_workers)
@@ -1773,7 +1827,8 @@ fn encode_chrome_video_run(
         let (pool, overlapped, completed_at, capture_wall) = std::thread::scope(
             |scope| -> Result<(WorkerPoolReport, OverlappedSegments, Instant, u64), ChromeError> {
                 let mut handles = Vec::with_capacity(threads);
-                for _ in 0..threads {
+                let encode_exhausted_ref = &encode_exhausted;
+                for worker in 0..threads {
                     let pipeline = &pipeline;
                     let store = &store;
                     let next = &next;
@@ -1783,6 +1838,7 @@ fn encode_chrome_video_run(
                     let segment_options = &segment_options;
                     handles.push(scope.spawn(move || {
                         overlapped_encode_worker(
+                            worker,
                             &request,
                             pipeline,
                             store,
@@ -1791,6 +1847,8 @@ fn encode_chrome_video_run(
                             plans,
                             key_locks,
                             segments,
+                            active_encode_workers,
+                            encode_exhausted_ref,
                         )
                     }));
                 }
@@ -1984,6 +2042,7 @@ fn encode_chrome_video_run(
             destination,
             encode_options,
             control,
+            active_encode_workers,
             request
                 .cache_max_bytes
                 .saturating_sub(cache_remaining_bytes),
@@ -2059,6 +2118,9 @@ fn encode_chrome_video_run(
         rss_downshift_count: 0,
         rss_upshift_count: 0,
         minimum_active_capture_workers: None,
+        rss_encode_downshift_count: 0,
+        rss_encode_upshift_count: 0,
+        minimum_active_encode_workers: None,
         cache_evicted_keys,
         cache_evicted_bytes,
         cache_remaining_bytes,
@@ -2082,6 +2144,7 @@ fn encode_chunked_chrome_frames(
     destination: &Path,
     encode_options: &EncodeOptions,
     control: &mut ChromeRunControl<'_>,
+    active_encode_workers: Option<&AtomicU32>,
     segment_budget: u64,
 ) -> Result<SegmentedEncodeResult, ChromeError> {
     let chunk_frames = request
@@ -2122,6 +2185,7 @@ fn encode_chunked_chrome_frames(
     let mut created = 0_u32;
     if !missing.is_empty() {
         let stop = AtomicBool::new(false);
+        let exhausted = AtomicBool::new(false);
         let next = std::sync::atomic::AtomicUsize::new(0);
         let control_ref: &ChromeRunControl<'_> = control;
         let options_ref = &segment_options;
@@ -2131,14 +2195,33 @@ fn encode_chunked_chrome_frames(
             .min(missing.len());
         let (created_count, first_error) = std::thread::scope(|scope| {
             let mut handles = Vec::with_capacity(threads);
-            for _ in 0..threads {
+            let exhausted_ref = &exhausted;
+            for worker in 0..threads {
                 let stop = &stop;
                 let next = &next;
                 let missing = &missing;
                 let plans = &plans;
                 handles.push(scope.spawn(move || {
                     let mut count = 0_u32;
-                    loop {
+                    'encode: loop {
+                        if let Some(active_encode_workers) = active_encode_workers {
+                            while worker
+                                >= usize::try_from(
+                                    active_encode_workers.load(Ordering::Acquire).max(1),
+                                )
+                                .unwrap_or(usize::MAX)
+                            {
+                                if stop.load(Ordering::Acquire)
+                                    || cancel_marker_present(request.cancel_file)
+                                {
+                                    break 'encode;
+                                }
+                                if exhausted_ref.load(Ordering::Acquire) {
+                                    break 'encode;
+                                }
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                        }
                         if stop.load(Ordering::Acquire)
                             || cancel_marker_present(request.cancel_file)
                         {
@@ -2146,7 +2229,8 @@ fn encode_chunked_chrome_frames(
                         }
                         let queue = next.fetch_add(1, Ordering::Relaxed);
                         let Some(index) = missing.get(queue).copied() else {
-                            break;
+                            exhausted_ref.store(true, Ordering::Release);
+                            break 'encode;
                         };
                         let (key, path, start, frames) = &plans[index];
                         let encoded = encode_png_frames(
@@ -2324,8 +2408,9 @@ struct OverlappedSegments {
 
 type OverlappedPlan = (String, PathBuf, u32, u32);
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn overlapped_encode_worker(
+    worker: usize,
     request: &ChromeVideoRequest<'_>,
     pipeline: &OverlapPipeline,
     store: &ChromeSegmentStore,
@@ -2334,11 +2419,16 @@ fn overlapped_encode_worker(
     plans: &std::sync::Mutex<Vec<Option<OverlappedPlan>>>,
     key_locks: &std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
     segments: &[(u32, u32)],
+    active_encode_workers: Option<&AtomicU32>,
+    encode_exhausted: &AtomicBool,
 ) -> Result<(u32, u32, u64), ChromeError> {
     let mut reused = 0_u32;
     let mut created = 0_u32;
     let mut busy_ms = 0_u64;
     loop {
+        if encode_exhausted.load(Ordering::Acquire) {
+            break;
+        }
         if pipeline.stop.load(Ordering::Acquire) {
             break;
         }
@@ -2346,8 +2436,27 @@ fn overlapped_encode_worker(
             pipeline.stop.store(true, Ordering::Release);
             return Err(ChromeError::Cancelled);
         }
+        if let Some(active_encode_workers) = active_encode_workers {
+            while worker
+                >= usize::try_from(active_encode_workers.load(Ordering::Acquire).max(1))
+                    .unwrap_or(usize::MAX)
+            {
+                if encode_exhausted.load(Ordering::Acquire) {
+                    return Ok((reused, created, busy_ms));
+                }
+                if pipeline.stop.load(Ordering::Acquire) {
+                    return Ok((reused, created, busy_ms));
+                }
+                if cancel_marker_present(request.cancel_file) {
+                    pipeline.stop.store(true, Ordering::Release);
+                    return Err(ChromeError::Cancelled);
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
         let queue = next.fetch_add(1, Ordering::Relaxed);
         let Some(&(start, count)) = segments.get(queue) else {
+            encode_exhausted.store(true, Ordering::Release);
             break;
         };
         let frame_paths = loop {
@@ -4357,35 +4466,43 @@ mod tests {
     }
 
     #[test]
-    fn process_tree_sampler_downshifts_capture_concurrency() {
-        let workers = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(2));
+    fn process_tree_sampler_downshifts_capture_and_encode_concurrency() {
+        let capture = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(2));
+        let encode = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(2));
         let sampler = super::ChromeProcessTreeSampler::start(
             None,
             None,
-            Some((1, std::sync::Arc::clone(&workers))),
+            Some(super::ChromeAdaptiveRss {
+                high_water_bytes: 1,
+                capture_workers: std::sync::Arc::clone(&capture),
+                encode_workers: std::sync::Arc::clone(&encode),
+            }),
         );
         std::thread::sleep(std::time::Duration::from_millis(30));
         let sample = sampler.finish().expect("RSS sampler should return samples");
-        assert_eq!(workers.load(std::sync::atomic::Ordering::Acquire), 1);
+        assert_eq!(capture.load(std::sync::atomic::Ordering::Acquire), 1);
+        assert_eq!(encode.load(std::sync::atomic::Ordering::Acquire), 1);
         assert_eq!(sample.minimum_active_capture_workers, 1);
+        assert_eq!(sample.minimum_active_encode_workers, 1);
         assert!(sample.rss_downshift_count >= 1);
+        assert!(sample.rss_encode_downshift_count >= 1);
     }
 
     #[test]
     fn adaptive_capture_uses_hysteresis_for_recovery() {
         let workers = std::sync::atomic::AtomicU32::new(2);
         assert_eq!(
-            super::update_adaptive_capture_workers(1_001, 1_000, 2, &workers),
+            super::update_adaptive_worker_allowance(1_001, 1_000, 2, &workers),
             (true, false)
         );
         assert_eq!(workers.load(std::sync::atomic::Ordering::Acquire), 1);
         assert_eq!(
-            super::update_adaptive_capture_workers(800, 1_000, 2, &workers),
+            super::update_adaptive_worker_allowance(800, 1_000, 2, &workers),
             (false, false)
         );
         assert_eq!(workers.load(std::sync::atomic::Ordering::Acquire), 1);
         assert_eq!(
-            super::update_adaptive_capture_workers(799, 1_000, 2, &workers),
+            super::update_adaptive_worker_allowance(799, 1_000, 2, &workers),
             (false, true)
         );
         assert_eq!(workers.load(std::sync::atomic::Ordering::Acquire), 2);

@@ -940,6 +940,11 @@ fn run(cli: Cli) -> Result<(), String> {
                     receipt["rss_upshift_count"] = json!(report.rss_upshift_count);
                     receipt["minimum_active_capture_workers"] =
                         json!(report.minimum_active_capture_workers);
+                    receipt["rss_encode_downshift_count"] =
+                        json!(report.rss_encode_downshift_count);
+                    receipt["rss_encode_upshift_count"] = json!(report.rss_encode_upshift_count);
+                    receipt["minimum_active_encode_workers"] =
+                        json!(report.minimum_active_encode_workers);
                     print_json(&receipt)
                 }
             }

@@ -63,6 +63,8 @@ def main() -> None:
     downshifted = (
         receipt.get("rss_downshift_count", 0) >= 1
         and receipt.get("minimum_active_capture_workers") == 1
+        and receipt.get("rss_encode_downshift_count", 0) >= 1
+        and receipt.get("minimum_active_encode_workers") == 1
         and receipt.get("rss_high_water_bytes") == 1024 * 1024
     )
     identical = baseline["output_sha256"] == adaptive["output_sha256"]

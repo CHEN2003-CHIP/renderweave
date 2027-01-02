@@ -83,8 +83,8 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
   进程数和`memory_samples`；它包含Chrome与FFmpeg子孙进程，是实际观测而非静态预算。
 - `--max-rss-mb N`可选设置协作式进程树上限。超限会取消捕获/编码、返回带观测值的
   `MemoryLimitExceeded`并不发布输出；它是25 ms采样保护，不是OS硬限制，默认关闭。
-- `--rss-high-water-mb N`可选启用运行中捕获降载：高于阈值把并发allowance降到1，
-  低于80%恢复；共享帧队列保证不丢帧。只调整捕获，不改变分段编码并发，默认关闭。
+- `--rss-high-water-mb N`可选启用运行中捕获与分段编码降载：高于阈值把两侧allowance
+  降到1，低于80%恢复；共享队列保证不丢帧/段。默认关闭，暂停线程不会立即释放内存。
 - `--cache-max-bytes`默认32GiB，按最旧非活动键淘汰PNG和旧编码段；`0`关闭预算。
 - `--chunk-frames N --encode-workers M`把编码段按实际PNG内容寻址；未变段复用，
   变化段并发重编码，最终流复制拼接并只编码一次最终AAC。

@@ -28,10 +28,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 90% (credible range 88%–91%)** under the four equally
-weighted dimensions requested for this project: capability coverage 96%, output quality
+The current estimate is **about 92% (credible range 91%–93%)** under the four equally
+weighted dimensions requested for this project: capability coverage 97%, output quality
 85%, measured performance/token benefit 85%, and engineering maturity 99% (weighted
-average 91.25%). The old
+average 91.5%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -46,16 +46,16 @@ reservation, VRAM measurement or runtime re-planning. Engineering maturity rises
 99 while the other dimensions remain 94/85/85, giving 90.75%, reported as about 91%. See
 [in-process RSS observation](results/chrome-rss-sampler.md).
 
-An opt-in `--rss-high-water-mb N` now feeds sampled process-tree RSS into live capture
-scheduling. Above the high-water mark the active capture allowance drops from two workers
-to one; below 80% it recovers. A shared atomic frame queue plus an exhaustion signal lets a
-paused worker exit cleanly without losing frames. On a forced 1 MiB threshold, the real
-180-frame probe recorded one downshift and completed with the same byte-identical MP4 as the
-baseline; debug wall time rose from 7.24 to 11.30 seconds as expected under one-worker
-capture. Recovery below 80% is covered by a hysteresis unit test. The mechanism does not yet
-adjust segment encoders or immediately release paused Chrome pages. Capability coverage rises
-from 95 to 96, yielding an equal-weight 91.25%, reported as about 91%. See
-[adaptive capture concurrency](results/chrome-adaptive-rss.md).
+An opt-in `--rss-high-water-mb N` now feeds sampled process-tree RSS into live capture and
+segment-encoder scheduling. Above the high-water mark both active allowances drop from two
+workers to one; below 80% they recover. Shared work queues plus exhaustion signals let a
+paused worker exit cleanly without losing frames or segments. On a forced 1 MiB threshold,
+the real 180-frame probe recorded one downshift on each side and completed with the same
+byte-identical MP4 as baseline; debug wall time rose from 7.07 to 11.94 seconds as expected
+under one-worker capture and encoding. Recovery below 80% is covered by a hysteresis unit
+test. Paused threads do not immediately release Chrome memory. Capability coverage rises
+from 95 to 97, yielding an equal-weight 91.5%, reported as about 92%. See
+[adaptive concurrency](results/chrome-adaptive-rss.md).
 
 The explicit `--max-rss-mb N` option also uses those samples as a cooperative guard. On a
 64 MiB limit the renderer stopped at 509,698,048 B, returned `MemoryLimitExceeded`, wrote a
