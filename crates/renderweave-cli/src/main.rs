@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_cache::FrameCache;
+use renderweave_chrome::{ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video};
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html, parse_color};
 use renderweave_ir::Scene;
@@ -57,6 +58,14 @@ mod tests {
 struct Cli {
     #[command(subcommand)]
     command: Command,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum WebBackend {
+    /// `RenderWeave`'s in-process Rust Web Runtime.
+    Rust,
+    /// Persistent Chrome executor for complex WebGL and browser compatibility.
+    Chrome,
 }
 
 #[derive(Subcommand)]
@@ -146,6 +155,12 @@ enum Command {
         height: u32,
         #[arg(long, default_value_t = 0.0)]
         time: f64,
+        /// Execution backend for the page.
+        #[arg(long, value_enum, default_value = "rust")]
+        backend: WebBackend,
+        /// Chrome or compatible Chromium executable; defaults to a standard installation.
+        #[arg(long)]
+        chrome: Option<PathBuf>,
     },
     /// Render a scripted Web/Three.js page into an H.264 MP4.
     RenderWeb {
@@ -184,6 +199,12 @@ enum Command {
         /// Optional cancellation marker; creating this file stops the render cooperatively.
         #[arg(long)]
         cancel_file: Option<PathBuf>,
+        /// Execution backend for the page.
+        #[arg(long, value_enum, default_value = "rust")]
+        backend: WebBackend,
+        /// Chrome or compatible Chromium executable; defaults to a standard installation.
+        #[arg(long)]
+        chrome: Option<PathBuf>,
     },
     /// Stream native frames to `FFmpeg` and publish an H.264 MP4.
     Encode {
@@ -448,44 +469,90 @@ fn run(cli: Cli) -> Result<(), String> {
             width,
             height,
             time,
+            backend,
+            chrome,
         } => {
-            let source = fs::read_to_string(&input)
-                .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
             let started = Instant::now();
-            let mut document = ScriptedWebDocument::new_with_base_dir(
-                &source,
-                WebRenderOptions { width, height },
-                input.parent(),
-            )
-            .map_err(|error| format!("cannot initialize {}: {error}", input.display()))?;
-            let frame = document
-                .sample_at_time(time)
-                .map_err(|error| format!("cannot render {}: {error}", input.display()))?;
-            image::save_buffer_with_format(
-                &output,
-                frame.pixels(),
-                frame.width(),
-                frame.height(),
-                image::ColorType::Rgba8,
-                image::ImageFormat::Png,
-            )
-            .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
-            let bytes = fs::metadata(&output)
-                .map_err(|error| format!("cannot inspect {}: {error}", output.display()))?
-                .len();
-            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-            let diagnostics = document.diagnostics();
-            print_json(&json!({
-                "width": frame.width(),
-                "height": frame.height(),
-                "time": time,
-                "bytes": bytes,
-                "elapsed_ms": elapsed_ms,
-                "pixel_hash_fnv64": format!("{:016x}", frame_hash(&frame)),
-                "input": input,
-                "output": output,
-                "diagnostics": diagnostics,
-            }))
+            match backend {
+                WebBackend::Rust => {
+                    let source = fs::read_to_string(&input)
+                        .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+                    let mut document = ScriptedWebDocument::new_with_base_dir(
+                        &source,
+                        WebRenderOptions { width, height },
+                        input.parent(),
+                    )
+                    .map_err(|error| format!("cannot initialize {}: {error}", input.display()))?;
+                    let frame = document
+                        .sample_at_time(time)
+                        .map_err(|error| format!("cannot render {}: {error}", input.display()))?;
+                    image::save_buffer_with_format(
+                        &output,
+                        frame.pixels(),
+                        frame.width(),
+                        frame.height(),
+                        image::ColorType::Rgba8,
+                        image::ImageFormat::Png,
+                    )
+                    .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+                    let bytes = fs::metadata(&output)
+                        .map_err(|error| format!("cannot inspect {}: {error}", output.display()))?
+                        .len();
+                    let elapsed_ms =
+                        u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    let diagnostics = document.diagnostics();
+                    print_json(&json!({
+                        "backend": "rust",
+                        "width": frame.width(),
+                        "height": frame.height(),
+                        "time": time,
+                        "bytes": bytes,
+                        "elapsed_ms": elapsed_ms,
+                        "pixel_hash_fnv64": format!("{:016x}", frame_hash(&frame)),
+                        "input": input,
+                        "output": output,
+                        "diagnostics": diagnostics,
+                    }))
+                }
+                WebBackend::Chrome => {
+                    let options = ChromeOptions {
+                        executable: chrome,
+                        ..ChromeOptions::default()
+                    };
+                    let mut renderer = ChromeRenderer::open(&input, width, height, &options)
+                        .map_err(|error| error.to_string())?;
+                    let frame = renderer
+                        .capture_at_time(time)
+                        .map_err(|error| error.to_string())?;
+                    fs::write(&output, frame.png())
+                        .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+                    let bytes = fs::metadata(&output)
+                        .map_err(|error| format!("cannot inspect {}: {error}", output.display()))?
+                        .len();
+                    let elapsed_ms =
+                        u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    let capture_timings = renderer.capture_timings();
+                    let capture_mode = capture_mode_name(renderer.capture_mode());
+                    print_json(&json!({
+                        "backend": "chrome",
+                        "capture_mode": capture_mode,
+                        "width": frame.width(),
+                        "height": frame.height(),
+                        "time": time,
+                        "bytes": bytes,
+                        "elapsed_ms": elapsed_ms,
+                        "seek_ms": capture_timings.seek_ms,
+                        "screenshot_ms": capture_timings.screenshot_ms,
+                        "decode_ms": capture_timings.decode_ms,
+                        "captures": capture_timings.captures,
+                        "screenshot_png_bytes": capture_timings.largest_png_bytes,
+                        "pixel_hash_fnv64": format!("{:016x}", pixel_hash(frame.rgba())),
+                        "input": input,
+                        "output": output,
+                        "diagnostics": renderer.diagnostics(),
+                    }))
+                }
+            }
         }
         Command::RenderWeb {
             input,
@@ -503,6 +570,8 @@ fn run(cli: Cli) -> Result<(), String> {
             chunk_frames,
             progress_file,
             cancel_file,
+            backend,
+            chrome,
         } => {
             if progress_file.as_ref().is_some_and(|path| path == &input)
                 || cancel_file.as_ref().is_some_and(|path| path == &input)
@@ -511,49 +580,122 @@ fn run(cli: Cli) -> Result<(), String> {
                     "progress-file and cancel-file must differ from the input path".to_owned(),
                 );
             }
-            let source = fs::read_to_string(&input)
-                .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
             let started = Instant::now();
-            let report = encode_scripted_web(
-                WebVideoRequest {
-                    source: &source,
-                    width,
-                    height,
-                    fps,
-                    frames,
-                    workers,
-                    cache_dir: cache_dir.as_deref(),
-                    base_dir: input.parent(),
-                    chunk_frames,
-                    progress_file: progress_file.as_deref(),
-                    cancel_file: cancel_file.as_deref(),
-                },
-                &output,
-                &EncodeOptions {
-                    ffmpeg,
-                    preset: parse_preset(&preset)?,
-                    crf,
-                    audio,
-                },
-            )
-            .map_err(|error| error.to_string())?;
-            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-            print_json(&json!({
-                "frames": report.encode.frames,
-                "width": width,
-                "height": height,
-                "fps": fps,
-                "workers": workers,
-                "bytes": report.encode.bytes,
-                "elapsed_ms": elapsed_ms,
-                "cache_hits": report.cache_hits,
-                "cache_misses": report.cache_misses,
-                "artifact_cache_hit": report.artifact_cache_hit,
-                "segments_reused": report.segments_reused,
-                "segments_created": report.segments_created,
-                "input": input,
-                "output": output,
-            }))
+            let encode_options = EncodeOptions {
+                ffmpeg,
+                preset: parse_preset(&preset)?,
+                crf,
+                audio,
+            };
+            match backend {
+                WebBackend::Rust => {
+                    let source = fs::read_to_string(&input)
+                        .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+                    let report = encode_scripted_web(
+                        WebVideoRequest {
+                            source: &source,
+                            width,
+                            height,
+                            fps,
+                            frames,
+                            workers,
+                            cache_dir: cache_dir.as_deref(),
+                            base_dir: input.parent(),
+                            chunk_frames,
+                            progress_file: progress_file.as_deref(),
+                            cancel_file: cancel_file.as_deref(),
+                        },
+                        &output,
+                        &encode_options,
+                    )
+                    .map_err(|error| error.to_string())?;
+                    let elapsed_ms =
+                        u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    print_json(&json!({
+                        "backend": "rust",
+                        "frames": report.encode.frames,
+                        "width": width,
+                        "height": height,
+                        "fps": fps,
+                        "workers": workers,
+                        "bytes": report.encode.bytes,
+                        "elapsed_ms": elapsed_ms,
+                        "cache_hits": report.cache_hits,
+                        "cache_misses": report.cache_misses,
+                        "artifact_cache_hit": report.artifact_cache_hit,
+                        "segments_reused": report.segments_reused,
+                        "segments_created": report.segments_created,
+                        "input": input,
+                        "output": output,
+                    }))
+                }
+                WebBackend::Chrome => {
+                    if frames == 0 {
+                        return Err("frame count must be positive".to_owned());
+                    }
+                    if workers != 1 {
+                        return Err(
+                            "Chrome backend currently requires --workers 1; parallel page pools are not yet enabled"
+                                .to_owned(),
+                        );
+                    }
+                    if cache_dir.is_some()
+                        || chunk_frames.is_some()
+                        || progress_file.is_some()
+                        || cancel_file.is_some()
+                    {
+                        return Err(
+                            "Chrome backend does not yet support --cache-dir, --chunk-frames, --progress-file or --cancel-file"
+                                .to_owned(),
+                        );
+                    }
+                    let options = ChromeOptions {
+                        executable: chrome,
+                        ..ChromeOptions::default()
+                    };
+                    let report = encode_chrome_video(
+                        ChromeVideoRequest {
+                            input: &input,
+                            width,
+                            height,
+                            fps,
+                            frames,
+                            options: &options,
+                        },
+                        &output,
+                        &encode_options,
+                    )
+                    .map_err(|error| error.to_string())?;
+                    print_json(&json!({
+                        "backend": "chrome",
+                        "capture_mode": capture_mode_name(report.capture_mode),
+                        "frames": report.encode.frames,
+                        "width": width,
+                        "height": height,
+                        "fps": fps,
+                        "workers": 1,
+                        "bytes": report.encode.bytes,
+                        "elapsed_ms": report.total_ms,
+                        "encoder_elapsed_ms": report.encode.elapsed_ms,
+                        "chrome_startup_ms": report.startup_ms,
+                        "capture_wall_ms": report.capture_wall_ms,
+                        "encode_phase_ms": report.encode_phase_ms,
+                        "spooled_png_bytes": report.spooled_bytes,
+                        "first_frame_capture_ms": report.first_frame_capture_ms,
+                        "capture_ms": report.capture_ms,
+                        "seek_ms": report.seek_ms,
+                        "screenshot_ms": report.screenshot_ms,
+                        "decode_ms": report.decode_ms,
+                        "max_screenshot_ms": report.max_screenshot_ms,
+                        "max_seek_ms": report.max_seek_ms,
+                        "largest_screenshot_png_bytes": report.largest_png_bytes,
+                        "total_screenshot_png_bytes": report.total_png_bytes,
+                        "input": input,
+                        "output": output,
+                        "diagnostics": report.diagnostics,
+                    }))
+                }
+            }
         }
         Command::Encode {
             scene,
@@ -716,12 +858,21 @@ fn print_json(value: &Value) -> Result<(), String> {
 }
 
 fn frame_hash(frame: &renderweave_web::WebFrame) -> u64 {
-    frame
-        .pixels()
-        .iter()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        })
+    pixel_hash(frame.pixels())
+}
+
+fn pixel_hash(pixels: &[u8]) -> u64 {
+    pixels.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+fn capture_mode_name(mode: renderweave_chrome::ChromeCaptureMode) -> &'static str {
+    match mode {
+        renderweave_chrome::ChromeCaptureMode::BeginFrame => "begin_frame",
+        renderweave_chrome::ChromeCaptureMode::Screenshot => "screenshot",
+        renderweave_chrome::ChromeCaptureMode::Auto => "auto",
+    }
 }
 
 fn parse_preset(value: &str) -> Result<Preset, String> {

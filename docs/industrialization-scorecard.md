@@ -11,9 +11,10 @@ to a fixture and report; it is not a general website or HyperFrames replacement 
 | `renderweave-html` | Strict supported HTML/CSS importer with typed unsupported errors |
 | `renderweave-script` | QuickJS scripting, timelines and CSS/GSAP-compatible animation sampling |
 | `renderweave-web` | Blitz DOM/layout, TinySkia Canvas2D, WebGL bridge, scripted runtime, video workers/checkpoints |
+| `renderweave-chrome` | Reusable Chrome/headless-shell executor, begin-frame capture, bounded PNG spooling, diagnostics |
 | `renderweave-glsl` | GLSL frontend, deterministic interpreter, Naga→wgpu native fragment pipeline |
 | `renderweave-render` | Rust frame scene rasterization |
-| `renderweave-encode` | RGBA→H.264/FFmpeg boundary and atomic publication |
+| `renderweave-encode` | RGBA or PNG stream→H.264/FFmpeg boundary and atomic publication |
 | `renderweave-cache` | Verified frame/artifact caches and bounded eviction |
 | `renderweave-agent` / `renderweave-mcp` | Compact semantic editing tools and MCP protocol |
 | `renderweave-cli` / `renderweave-bench` | Product commands and reproducible measurements |
@@ -27,23 +28,25 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 83% (credible range 80%–86%)** under the four equally
-weighted dimensions requested for this project: capability coverage 82%, output quality
-82%, measured performance/token benefit 80%, and engineering maturity 86% (weighted
-average 82.5%). The old
+The current estimate is **about 84% (credible range 82%–87%)** under the four equally
+weighted dimensions requested for this project: capability coverage 83%, output quality
+83%, measured performance/token benefit 82%, and engineering maturity 86% (weighted
+average 83.5%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
 
-The ninth official project, `path-traced-3d`, is now a bounded diagnostic rather than an
-unexplored failure. Its derived 192x108 frame is visible but scores 22.52 dB against a
-downsampled HyperFrames reference and takes 159.452 seconds; the unmodified 1920x1080
-attempt exceeded six minutes without a frame. Official coverage stays 8/9 and the four
-scores remain 82/82/80/86 because no new quality or controlled performance gate passed.
-The result raises the promotion ETA to 6-12 weeks and makes a reusable Chrome acceleration
-backend the next architectural gate, with Rust retaining orchestration, caching,
-observability, recovery, encoding and Agent/MCP ownership. Raw evidence is in
-`results/hyperframes-path-traced-3d-diagnostic.json`.
+The ninth official project, `path-traced-3d`, now has a bounded 1080p pass through the
+new Rust-owned Chrome executor. In alternating three-round comparisons on the pinned
+project, the 30-frame task took a median 2.946 seconds versus HyperFrames 7.894 seconds,
+used a sampled 470 versus 615 MiB process-tree RSS, emitted 245 versus 313 kB, and the
+three decoded output pairs each measured 45.17 dB PSNR. A three-frame task measured
+1.328 versus 5.780 seconds and 325 versus 506 MiB. The previous pure-Rust diagnostic is
+retained: it produced only a 22.52 dB derived 192x108 frame in 159.452 seconds. Project
+sample coverage is 9/9, but the Chrome backend is single-worker and lacks cancellation,
+progress, checkpoints and browser provisioning. Scores therefore move modestly to
+83/83/82/86; the ETA rolls from 6–12 to 4–8 weeks. See
+[the Chrome backend report](results/chrome-assisted-backend.md).
 
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation

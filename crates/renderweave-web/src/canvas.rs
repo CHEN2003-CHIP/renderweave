@@ -1479,10 +1479,6 @@ impl CanvasSurface {
         pixels: Vec<u8>,
     ) -> bool {
         const TEXTURE_2D: u32 = 0x0DE1;
-        let cube_face = (0x8515..=0x851A).contains(&target);
-        if target != TEXTURE_2D && !cube_face {
-            return false;
-        }
         const RGBA: u32 = 0x1908;
         const RGBA8: u32 = 0x8058;
         const RGBA16F: u32 = 0x881A;
@@ -1490,6 +1486,10 @@ impl CanvasSurface {
         const UNSIGNED_BYTE: u32 = 0x1401;
         const HALF_FLOAT: u32 = 0x140B;
         const FLOAT: u32 = 0x1406;
+        let cube_face = (0x8515..=0x851A).contains(&target);
+        if target != TEXTURE_2D && !cube_face {
+            return false;
+        }
         let bytes_per_channel = match (internal_format, format, kind) {
             (RGBA | RGBA8, RGBA, UNSIGNED_BYTE) => 1,
             (RGBA16F, RGBA, HALF_FLOAT) => 2,
@@ -1541,7 +1541,10 @@ impl CanvasSurface {
                     } else {
                         f32::from_le_bytes([component[0], component[1], component[2], component[3]])
                     };
-                    encoded.push((value.clamp(0.0, 1.0) * 255.0).round() as u8);
+                    // The clamp proves the rounded value is within 0..=255 before conversion.
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let byte = (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    encoded.push(byte);
                 }
                 encoded
             }

@@ -141,12 +141,12 @@ fn lower_modf_calls(source: &str) -> String {
     if renamed == source {
         return renamed;
     }
-    let helpers = r#"
+    let helpers = r"
 float __rw_modf(float value, out float integral) { integral = trunc(value); return value - integral; }
 vec2 __rw_modf(vec2 value, out vec2 integral) { integral = trunc(value); return value - integral; }
 vec3 __rw_modf(vec3 value, out vec3 integral) { integral = trunc(value); return value - integral; }
 vec4 __rw_modf(vec4 value, out vec4 integral) { integral = trunc(value); return value - integral; }
-"#;
+";
     renamed.replacen(
         "#version 450 core\n",
         &format!("#version 450 core\n{helpers}"),

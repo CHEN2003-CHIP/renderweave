@@ -3,24 +3,26 @@
 This page separates implemented, verified capabilities from planned work. The project is
 still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 
-## Current next gate: browser-assisted heavy rendering
+## Current next gate: operating the browser-assisted backend
 
-The `path-traced-3d` diagnostic is the first measured case where expanding the pure-Rust
-GPU emulation stack is not the shortest route to a promotable product. A derived
-192x108 viewport can now produce the Three.js scene, but takes 159.452 seconds and scores
-22.52 dB against a downsampled HyperFrames reference; the unmodified 1920x1080 run did not
-finish within more than six minutes. The official registry result therefore remains 8/9.
+The first browser-assisted delivery is implemented. `renderweave-chrome` owns a temporary
+profile and persistent page, seeks through the HyperFrames `hf-seek` contract, uses
+controlled begin-frame capture on compatible headless-shell binaries, spools one PNG at a
+time, releases the browser and then encodes through the common FFmpeg boundary. On the
+pinned 1080p `path-traced-3d` project, three alternating release rounds measured 2.946 s
+versus HyperFrames 7.894 s for 30 frames, sampled process-tree RSS 470 versus 615 MiB and
+decoded output agreement at 45.17 dB PSNR. The three-frame task measured 1.328 versus
+5.780 s. The pure-Rust diagnostic remains a negative result. See
+`results/chrome-assisted-backend.md`.
 
-The next delivery is a backend boundary for browser-assisted rendering. Rust remains the
-owner of composition planning, dependency pinning, scheduling, cache, cancellation,
-recovery, diagnostics, encoding and Agent/MCP editing. Chrome is a reusable execution
-backend for complex WebGL/PBR, media filters and other cases where native equivalence is
-not yet economical. The implementation gate includes a persistent browser/page pool,
-explicit seek and frame-ready acknowledgement, bounded capture backpressure, shader/texture
-cache reuse and amortized cold start. A reproducible Rust-native/Chrome/HyperFrames
-three-arm benchmark must show an acceptable quality and throughput or recovery benefit
-before routing production work to that backend. See
-`results/hyperframes-path-traced-3d-diagnostic.md`.
+This passes the first quality/throughput/resource gate for one complex WebGL project, not
+the production operating gate. The backend is single-worker and currently rejects
+progress, cancellation, checkpoints, resume and segmented cache options. Chrome is not
+shipped by the installer; callers provide it explicitly. The Windows begin-frame path is
+verified, while Linux/macOS, long media, concurrent sessions, browser provisioning and
+failure recovery remain next. Rust keeps ownership of plans, dependency identity, cached
+frames, run control, observability, final encoding and Agent/MCP tools; Chrome remains an
+executable dependency selected explicitly by the caller.
 
 ## Verified now
 

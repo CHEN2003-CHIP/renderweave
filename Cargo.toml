@@ -12,6 +12,7 @@ members = [
   "crates/renderweave-agent",
   "crates/renderweave-mcp",
   "crates/renderweave-web",
+  "crates/renderweave-chrome",
   "crates/renderweave-script",
   "crates/renderweave-glsl",
 ]

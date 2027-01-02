@@ -1,0 +1,18 @@
+[package]
+name = "renderweave-chrome"
+description = "Persistent Chrome execution backend for heavy WebGL and browser-assisted rendering"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22.1"
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+renderweave-encode = { path = "../renderweave-encode" }
+serde_json.workspace = true
+thiserror.workspace = true
+tungstenite = "0.30.0"
+
+[lints]
+workspace = true

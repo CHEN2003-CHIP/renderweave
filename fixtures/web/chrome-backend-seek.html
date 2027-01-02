@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Chrome seek backend probe</title></head>
+<body style="margin:0;background:#000">
+  <div id="frame" style="width:100vw;height:100vh;background:#000"></div>
+  <script>
+    console.warn('chrome-backend-probe');
+    window.addEventListener('hf-seek', event => {
+      const time = event.detail.time;
+      event.detail.waitUntil(new Promise(resolve => setTimeout(() => {
+        document.getElementById('frame').style.background =
+          time < 0.5 ? 'rgb(34, 197, 94)' : 'rgb(37, 99, 235)';
+        window.__lastSeek = time;
+        resolve();
+      }, 15)));
+    });
+  </script>
+</body>
+</html>

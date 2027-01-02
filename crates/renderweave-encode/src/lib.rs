@@ -163,6 +163,24 @@ pub enum EncodeError {
         /// Actual frame byte count.
         actual: usize,
     },
+    /// A caller-supplied browser frame was not a valid PNG for the declared viewport.
+    #[error("frame {index} is not a valid {width}x{height} PNG frame: {reason}")]
+    InvalidPngFrame {
+        /// Zero-based frame index in the ordered stream.
+        index: u32,
+        /// Declared viewport width.
+        width: u32,
+        /// Declared viewport height.
+        height: u32,
+        /// Cheap structural validation failure before the frame enters `FFmpeg`.
+        reason: &'static str,
+    },
+}
+
+#[derive(Clone, Copy)]
+enum FrameInput {
+    Rgba,
+    Png,
 }
 
 /// Streams native frames directly into an `FFmpeg` process and atomically publishes MP4.
@@ -361,10 +379,93 @@ pub fn encode_rgba_frames<F>(
     frame_count: u32,
     destination: &Path,
     options: &EncodeOptions,
-    mut frame_source: F,
+    frame_source: F,
 ) -> Result<EncodeReport, EncodeError>
 where
     F: FnMut(u32) -> Result<Vec<u8>, EncodeError>,
+{
+    let expected = usize::try_from(width)
+        .ok()
+        .and_then(|width| {
+            usize::try_from(height)
+                .ok()
+                .and_then(|height| width.checked_mul(height))
+        })
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| EncodeError::FrameSource("frame dimensions overflow memory".to_owned()))?;
+    encode_frames(
+        width,
+        height,
+        fps_numerator,
+        fps_denominator,
+        frame_count,
+        destination,
+        options,
+        FrameInput::Rgba,
+        frame_source,
+        |_, frame| {
+            if frame.len() == expected {
+                Ok(())
+            } else {
+                Err(EncodeError::InvalidFrameLength {
+                    expected,
+                    actual: frame.len(),
+                })
+            }
+        },
+    )
+}
+
+/// Streams browser-encoded PNG frames into H.264 MP4 without decoding them in Rust.
+///
+/// Each payload must contain a PNG signature and IHDR dimensions matching the declared
+/// viewport. `FFmpeg` performs the full image decode and color conversion in its native
+/// codec path. The callback and its frames remain bounded by the same two-frame channel as
+/// raw RGBA streaming.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_png_frames<F>(
+    width: u32,
+    height: u32,
+    fps_numerator: u32,
+    fps_denominator: u32,
+    frame_count: u32,
+    destination: &Path,
+    options: &EncodeOptions,
+    frame_source: F,
+) -> Result<EncodeReport, EncodeError>
+where
+    F: FnMut(u32) -> Result<Vec<u8>, EncodeError>,
+{
+    encode_frames(
+        width,
+        height,
+        fps_numerator,
+        fps_denominator,
+        frame_count,
+        destination,
+        options,
+        FrameInput::Png,
+        frame_source,
+        |index, frame| validate_png_frame(index, width, height, frame),
+    )
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn encode_frames<F, V>(
+    width: u32,
+    height: u32,
+    fps_numerator: u32,
+    fps_denominator: u32,
+    frame_count: u32,
+    destination: &Path,
+    options: &EncodeOptions,
+    input: FrameInput,
+    mut frame_source: F,
+    mut validate: V,
+) -> Result<EncodeReport, EncodeError>
+where
+    F: FnMut(u32) -> Result<Vec<u8>, EncodeError>,
+    V: FnMut(u32, &[u8]) -> Result<(), EncodeError>,
 {
     if destination
         .extension()
@@ -387,15 +488,6 @@ where
     if options.crf > 51 {
         return Err(EncodeError::InvalidCrf(options.crf));
     }
-    let expected = usize::try_from(width)
-        .ok()
-        .and_then(|width| {
-            usize::try_from(height)
-                .ok()
-                .and_then(|height| width.checked_mul(height))
-        })
-        .and_then(|pixels| pixels.checked_mul(4))
-        .ok_or_else(|| EncodeError::FrameSource("frame dimensions overflow memory".to_owned()))?;
     let parent = destination
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -411,10 +503,18 @@ where
     let temporary = parent.join(format!(".{name}.{}.{nonce}.tmp.mp4", std::process::id()));
     let started = Instant::now();
     let mut command = Command::new(&options.ffmpeg);
+    command.args(["-hide_banner", "-loglevel", "error", "-y"]);
+    match input {
+        FrameInput::Rgba => {
+            command
+                .args(["-f", "rawvideo", "-pix_fmt", "rgba"])
+                .args(["-video_size", &format!("{width}x{height}")]);
+        }
+        FrameInput::Png => {
+            command.args(["-f", "image2pipe", "-c:v", "png"]);
+        }
+    }
     command
-        .args(["-hide_banner", "-loglevel", "error", "-y"])
-        .args(["-f", "rawvideo", "-pix_fmt", "rgba"])
-        .args(["-video_size", &format!("{width}x{height}")])
         .args(["-framerate", &format!("{fps_numerator}/{fps_denominator}")])
         .args(["-i", "pipe:0"]);
     if let Some(audio) = &options.audio {
@@ -488,15 +588,11 @@ where
             Ok(())
         });
         for index in 0..frame_count {
-            let frame = match frame_source(index) {
-                Ok(frame) if frame.len() == expected => frame,
-                Ok(frame) => {
-                    source_error = Some(EncodeError::InvalidFrameLength {
-                        expected,
-                        actual: frame.len(),
-                    });
-                    break;
-                }
+            let frame = match frame_source(index).and_then(|frame| {
+                validate(index, &frame)?;
+                Ok(frame)
+            }) {
+                Ok(frame) => frame,
                 Err(error) => {
                     source_error = Some(error);
                     break;
@@ -557,4 +653,32 @@ where
         bytes,
         elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
     })
+}
+
+fn validate_png_frame(
+    index: u32,
+    width: u32,
+    height: u32,
+    frame: &[u8],
+) -> Result<(), EncodeError> {
+    let invalid = |reason| {
+        Err(EncodeError::InvalidPngFrame {
+            index,
+            width,
+            height,
+            reason,
+        })
+    };
+    if frame.len() < 24 || !frame.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return invalid("missing PNG signature or IHDR");
+    }
+    if &frame[12..16] != b"IHDR" {
+        return invalid("first PNG chunk is not IHDR");
+    }
+    let actual_width = u32::from_be_bytes(frame[16..20].try_into().expect("four-byte PNG width"));
+    let actual_height = u32::from_be_bytes(frame[20..24].try_into().expect("four-byte PNG height"));
+    if actual_width != width || actual_height != height {
+        return invalid("IHDR dimensions do not match the requested viewport");
+    }
+    Ok(())
 }

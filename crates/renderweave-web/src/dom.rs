@@ -3367,6 +3367,8 @@ impl ScriptedWebDocument {
                 .eval_json("performance.now()")?
                 .as_f64()
                 .unwrap_or(0.0);
+            // Virtual timer time is non-negative and bounded by the renderer's step cap.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let target = now.max(0.0).ceil() as u64;
             let target = target.saturating_add(17);
             self.advance_to_ms(target)?;

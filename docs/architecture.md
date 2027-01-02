@@ -49,6 +49,8 @@ consumption are optimizations; conformance tests compare them with this referenc
 |---|---|---|
 | `renderweave-ir` | IDs, immutable scene values, easing, frame planning, hashing | drawing APIs, files, encoders |
 | `renderweave-render` | pixel format, display lists, CPU rasterization, PNG output | HTML parsing, process spawning |
+| `renderweave-chrome` | persistent browser lifecycle, controlled seek/capture, bounded PNG spooling | scene planning, final publication policy |
+| `renderweave-encode` | RGBA/PNG frame streams, FFmpeg process and atomic H.264 publication | HTML parsing, browser lifecycle |
 | `renderweave-cli` | file input/output, commands, serialization | rasterization internals |
 
 This separation makes deterministic planning testable without a GPU or encoder.
@@ -71,5 +73,9 @@ diagnostics, dependency information, predicted dirty frames and artifact hashes.
 
 Capabilities are explicit, versioned and testable. A document is classified as
 `native`, `fallback-required` or `unsupported`. Native and Chromium frames are never
-mixed silently in one scene. The future fallback adapter is a separate backend pinned
-to a browser build and profile.
+mixed silently in one scene. The browser backend is selected explicitly today and its
+receipt records browser identity, capture protocol, timing and diagnostics. It keeps a
+page resident, acknowledges `hf-seek` work before capture, spools one PNG at a time and
+releases Chrome before the separate encoder phase. Browser provisioning, run control,
+checkpoints and a production page pool remain open; passing one WebGL corpus does not
+make automatic routing safe.

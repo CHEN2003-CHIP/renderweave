@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use renderweave_encode::{EncodeError, EncodeOptions, encode_rgba_frames, encode_scene};
+use renderweave_encode::{
+    EncodeError, EncodeOptions, encode_png_frames, encode_rgba_frames, encode_scene,
+};
 use renderweave_ir::{Canvas, Easing, FrameRate, Node, Rect, Scene, TimeUs, TranslateTrack};
 
 fn output(label: &str) -> PathBuf {
@@ -90,6 +92,58 @@ fn streams_frames_into_a_decodable_h264_mp4() {
         .output()
         .unwrap();
     let _ = fs::remove_file(&destination);
+    assert!(
+        decode.status.success(),
+        "{}",
+        String::from_utf8_lossy(&decode.stderr)
+    );
+}
+
+#[test]
+fn streams_browser_png_frames_without_rgba_redecode() {
+    if Command::new("ffmpeg").arg("-version").output().is_err() {
+        eprintln!("ffmpeg is not installed; PNG pipeline assertion skipped");
+        return;
+    }
+    let destination = output("png-frames");
+    let source = destination.with_extension("source.png");
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x22c55e:s=16x16",
+            "-frames:v",
+            "1",
+        ])
+        .arg(&source)
+        .status()
+        .unwrap();
+    assert!(generated.success());
+    let png = fs::read(&source).unwrap();
+    let report = encode_png_frames(
+        16,
+        16,
+        10,
+        1,
+        3,
+        &destination,
+        &EncodeOptions::default(),
+        |_| Ok(png.clone()),
+    )
+    .unwrap();
+    assert_eq!(report.frames, 3);
+    let decode = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(&destination)
+        .args(["-f", "null", "-"])
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&destination);
+    let _ = fs::remove_file(&source);
     assert!(
         decode.status.success(),
         "{}",
