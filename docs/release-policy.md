@@ -43,3 +43,7 @@ Windows归档公开后重新下载并通过`SHA256SUMS`。公开Windows包实际
 RSS硬上限，以及由RSS驱动的捕获与分段编码运行中降载。多节点filter链、非均匀模糊、
 backdrop filter与任意SVG filter仍保留明确回退边界；暂停线程不等于立即释放Chrome
 内存。该标签仍为预发布，稳定门槛不变。
+
+RC16首次运行中macOS hosted runner多次分配失败；Linux/Windows成功artifact保留，标准
+`rerun-failed-jobs`的attempt 2只重跑macOS与publish并最终成功。三平台归档重新下载后
+通过`SHA256SUMS`，详见[RC16发布报告](results/release-v0.1.0-rc.16.md)。

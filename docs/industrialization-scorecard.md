@@ -78,7 +78,17 @@ previous values, and minimum PSNR rose from 28.31 to 28.35 dB. Output quality ri
 from 84 to 85 while the other dimensions stay 94/85/98, yielding 90.5%, reported as about
 90%. See [CSS container shadows](results/css-container-drop-shadow.md).
 
-`v0.1.0-rc.15` is now the current public prerelease. Release run `53280197818` passed all
+`v0.1.0-rc.16` is now the current public prerelease. Release run `53289430878` attempt 1
+delivered successful Linux and Windows archives but lost its macOS hosted runner; the
+standard failed-jobs rerun in attempt 2 retained those artifacts, passed macOS tests/build,
+and published all three archives. Downloads match `SHA256SUMS`. The public Windows binary
+passed the 28.771293 dB container-shadow Chrome oracle, recorded capture and encode
+downshifts under a forced RSS threshold, rejected a render at the 64 MiB ceiling without
+publishing output, and passed a 1,093 ms Chrome probe. No new speed/token experiment ran;
+the dimensions remain 97/85/85/99, equal-weight 91.5%, reported as about 92%. See
+[the RC16 release report](results/release-v0.1.0-rc.16.md).
+
+`v0.1.0-rc.15` became the prior public prerelease. Release run `53280197818` passed all
 three platform package jobs and publish in 20m32s; all three downloaded archives match
 `SHA256SUMS`. Its public Windows executable selected and performed automatic overlap on
 the 180-frame probe, rendered a tiled filtered-SVG background with measurable procedural
