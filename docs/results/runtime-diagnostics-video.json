@@ -1,0 +1,49 @@
+{
+  "adapter_diagnostics": {
+    "counts": {
+      "remote_classic_script_skipped": 1
+    },
+    "evaluated": true,
+    "events": [
+      {
+        "category": "script_compatibility",
+        "code": "remote_classic_script_skipped",
+        "message": "script[0] external source 'https://example.invalid/not-available-during-offline-rendering.js' was skipped: only local file scripts are supported",
+        "requires_browser_fallback": true,
+        "severity": "warning"
+      }
+    ],
+    "omitted_events": 0,
+    "requires_browser_fallback": true,
+    "schema": "renderweave.web-diagnostics.v1",
+    "total_events": 1,
+    "webgl_adapter": {
+      "attempted_glsl_draws": 2,
+      "cpu_fallback_draws": 2,
+      "cpu_fallback_reasons": {
+        "gpu_path_opt_in_disabled": 2
+      },
+      "deferred_gpu_draws": 0,
+      "gpu_path_draws": 0,
+      "unclassified_glsl_draws": 0
+    }
+  },
+  "artifact_cache_hit": false,
+  "backend": "rust",
+  "bytes": 2183,
+  "cache_hits": 0,
+  "cache_misses": 0,
+  "diagnostics": [
+    "script[0] external source 'https://example.invalid/not-available-during-offline-rendering.js' was skipped: only local file scripts are supported"
+  ],
+  "elapsed_ms": 444,
+  "fps": 10,
+  "frames": 3,
+  "height": 64,
+  "input": "fixtures\\web\\runtime-diagnostics.html",
+  "output": "target\\diagnostics-evidence\\runtime-diagnostics.mp4",
+  "segments_created": 0,
+  "segments_reused": 0,
+  "width": 64,
+  "workers": 2
+}

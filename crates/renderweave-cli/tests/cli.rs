@@ -154,6 +154,16 @@ fn render_web_preview_writes_a_decodable_png_and_compact_receipt() {
     assert_eq!(receipt["time"], 0.25);
     assert_eq!(receipt["pixel_hash_fnv64"].as_str().unwrap().len(), 16);
     assert!(receipt["bytes"].as_u64().unwrap() > 0);
+    assert_eq!(
+        receipt["adapter_diagnostics"]["schema"],
+        "renderweave.web-diagnostics.v1"
+    );
+    assert_eq!(receipt["adapter_diagnostics"]["evaluated"], true);
+    assert_eq!(
+        receipt["adapter_diagnostics"]["requires_browser_fallback"],
+        false
+    );
+    assert!(receipt["adapter_diagnostics"]["counts"].is_object());
     let decoded = image::open(&destination).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (160, 100));
     let _ = fs::remove_file(destination);
@@ -216,6 +226,20 @@ fn render_web_streams_scripted_frames_to_mp4() {
     assert_eq!(receipt["artifact_cache_hit"], false);
     assert_eq!(receipt["segments_reused"], 0);
     assert_eq!(receipt["segments_created"], 2);
+    assert_eq!(
+        receipt["adapter_diagnostics"]["schema"],
+        "renderweave.web-diagnostics.v1"
+    );
+    assert_eq!(receipt["adapter_diagnostics"]["evaluated"], true);
+    assert_eq!(
+        receipt["adapter_diagnostics"]["requires_browser_fallback"],
+        false
+    );
+    assert_eq!(
+        receipt["adapter_diagnostics"]["webgl_adapter"]["unclassified_glsl_draws"],
+        0
+    );
+    assert_eq!(receipt["diagnostics"], serde_json::json!([]));
     let bytes = fs::read(&destination).unwrap();
     assert_eq!(&bytes[4..8], b"ftyp");
     let warm_output = run();
@@ -228,6 +252,8 @@ fn render_web_streams_scripted_frames_to_mp4() {
     assert_eq!(warm_receipt["artifact_cache_hit"], true);
     assert_eq!(warm_receipt["cache_hits"], 0);
     assert_eq!(warm_receipt["cache_misses"], 0);
+    assert_eq!(warm_receipt["adapter_diagnostics"]["evaluated"], false);
+    assert_eq!(warm_receipt["adapter_diagnostics"]["total_events"], 0);
     assert_eq!(fs::read(&destination).unwrap(), bytes);
     let decode = Command::new(&ffmpeg)
         .args(["-v", "error", "-i"])

@@ -5,7 +5,7 @@ use std::fs::{self, File};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -18,7 +18,10 @@ use scraper::{Html, Selector};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::{ScriptedWebDocument, WebFrame, WebRenderOptions};
+use crate::{
+    ScriptedWebDocument, WebDiagnostic, WebDiagnosticSummary, WebFrame, WebGlAdapterDiagnostics,
+    WebRenderOptions,
+};
 
 /// Frame sampling request for a scripted Web/Three.js video.
 #[derive(Clone, Copy, Debug)]
@@ -48,7 +51,7 @@ pub struct WebVideoRequest<'a> {
 }
 
 /// Video encoding result plus frame-checkpoint accounting.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct WebVideoReport {
     /// Encoder publication metrics.
     pub encode: EncodeReport,
@@ -62,6 +65,31 @@ pub struct WebVideoReport {
     pub segments_reused: u32,
     /// Independently encoded segments created on this run.
     pub segments_created: u32,
+    /// Structured findings observed in initialized page workers.
+    pub structured_diagnostics: Vec<WebDiagnostic>,
+    /// Whether at least one generated page was initialized and inspected for findings.
+    pub diagnostics_evaluated: bool,
+    /// Native WebGL adapter path accounting across initialized page workers.
+    pub webgl_adapter_diagnostics: WebGlAdapterDiagnostics,
+}
+
+impl WebVideoReport {
+    /// Versioned bounded diagnostics for CLI, MCP and progress receipts.
+    pub fn diagnostic_summary(&self) -> WebDiagnosticSummary {
+        WebDiagnosticSummary::new(
+            self.diagnostics_evaluated,
+            &self.structured_diagnostics,
+            self.webgl_adapter_diagnostics.clone(),
+        )
+    }
+
+    /// Human-readable findings retained alongside the original string diagnostics contract.
+    pub fn diagnostic_messages(&self) -> Vec<String> {
+        self.structured_diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.clone())
+            .collect()
+    }
 }
 
 const PROGRESS_SCHEMA: &str = "renderweave.render-progress.v1";
@@ -196,6 +224,7 @@ impl<'a> RunControl<'a> {
             "artifact_cache_hit": report.map(|value| value.artifact_cache_hit),
             "segments_reused": report.map(|value| value.segments_reused),
             "segments_created": report.map(|value| value.segments_created),
+            "adapter_diagnostics": report.map(WebVideoReport::diagnostic_summary),
         });
         let payload = format!("{snapshot}\n");
         let parent = path
@@ -1013,6 +1042,9 @@ fn encode_scripted_web_inner(
             artifact_cache_hit: true,
             segments_reused: 0,
             segments_created: 0,
+            structured_diagnostics: Vec::new(),
+            diagnostics_evaluated: false,
+            webgl_adapter_diagnostics: WebGlAdapterDiagnostics::default(),
         });
     }
     // Initialize one probe document, then sample the same __rw_set_time hook used by
@@ -1119,6 +1151,9 @@ fn encode_scripted_web_inner(
             artifact_cache_hit: true,
             segments_reused: 0,
             segments_created: 0,
+            structured_diagnostics: Vec::new(),
+            diagnostics_evaluated: false,
+            webgl_adapter_diagnostics: WebGlAdapterDiagnostics::default(),
         });
     }
     if request.workers == 1 {
@@ -1164,6 +1199,15 @@ fn encode_scripted_web_inner(
         }
         store_raw_artifact_alias(raw_alias_cache, artifact_cache.as_ref(), destination)?;
         let (cache_hits, cache_misses) = checkpoints.counts();
+        let diagnostics_evaluated = document.is_some();
+        let structured_diagnostics = document
+            .as_ref()
+            .map(ScriptedWebDocument::structured_diagnostics)
+            .unwrap_or_default();
+        let webgl_adapter_diagnostics = document
+            .as_ref()
+            .map(ScriptedWebDocument::webgl_adapter_diagnostics)
+            .unwrap_or_default();
         return Ok(WebVideoReport {
             encode: encoded,
             cache_hits,
@@ -1171,83 +1215,111 @@ fn encode_scripted_web_inner(
             artifact_cache_hit: false,
             segments_reused,
             segments_created,
+            structured_diagnostics,
+            diagnostics_evaluated,
+            webgl_adapter_diagnostics,
         });
     }
 
     let worker_count = usize::try_from(request.workers)
         .map_err(|_| EncodeError::FrameSource("worker count is too large".to_owned()))?;
-    std::thread::scope(|scope| {
-        let capacity = worker_count.saturating_mul(2).max(1);
-        let (sender, receiver) = mpsc::sync_channel(capacity);
-        let ffmpeg = encode.ffmpeg.clone();
-        for worker in 0..worker_count {
-            let sender = sender.clone();
-            let source = request.source;
-            let checkpoints = Arc::clone(&checkpoints);
-            let ffmpeg = ffmpeg.clone();
-            scope.spawn(move || {
-                let mut document = None;
-                let request = WebVideoRequest { source, ..request };
-                for index in
-                    (worker..usize::try_from(request.frames).unwrap_or(0)).step_by(worker_count)
-                {
-                    let Ok(index) = u32::try_from(index) else {
-                        return;
-                    };
-                    match render_or_load(
-                        &mut document,
-                        index,
-                        request,
-                        &checkpoints,
-                        &ffmpeg,
-                        control,
-                    ) {
-                        Ok(frame) => {
-                            if sender.send(WorkerEvent::Frame(index, frame)).is_err() {
+    let worker_diagnostics = Arc::new(Mutex::new(Vec::<WebDiagnostic>::new()));
+    let worker_webgl_adapter = Arc::new(Mutex::new(WebGlAdapterDiagnostics::default()));
+    let worker_diagnostics_evaluated = Arc::new(AtomicBool::new(false));
+    let (encoded, segments_reused, segments_created) =
+        std::thread::scope(|scope| -> Result<_, EncodeError> {
+            let capacity = worker_count.saturating_mul(2).max(1);
+            let (sender, receiver) = mpsc::sync_channel(capacity);
+            let ffmpeg = encode.ffmpeg.clone();
+            for worker in 0..worker_count {
+                let sender = sender.clone();
+                let source = request.source;
+                let checkpoints = Arc::clone(&checkpoints);
+                let ffmpeg = ffmpeg.clone();
+                let worker_diagnostics = Arc::clone(&worker_diagnostics);
+                let worker_webgl_adapter = Arc::clone(&worker_webgl_adapter);
+                let worker_diagnostics_evaluated = Arc::clone(&worker_diagnostics_evaluated);
+                scope.spawn(move || {
+                    let mut document = None;
+                    let request = WebVideoRequest { source, ..request };
+                    for index in
+                        (worker..usize::try_from(request.frames).unwrap_or(0)).step_by(worker_count)
+                    {
+                        let Ok(index) = u32::try_from(index) else {
+                            return;
+                        };
+                        match render_or_load(
+                            &mut document,
+                            index,
+                            request,
+                            &checkpoints,
+                            &ffmpeg,
+                            control,
+                        ) {
+                            Ok(frame) => {
+                                if sender.send(WorkerEvent::Frame(index, frame)).is_err() {
+                                    return;
+                                }
+                            }
+                            Err(error) => {
+                                let _ = sender.send(if matches!(error, EncodeError::Cancelled) {
+                                    WorkerEvent::Cancelled
+                                } else {
+                                    WorkerEvent::Error(error.to_string())
+                                });
                                 return;
                             }
                         }
-                        Err(error) => {
-                            let _ = sender.send(if matches!(error, EncodeError::Cancelled) {
-                                WorkerEvent::Cancelled
-                            } else {
-                                WorkerEvent::Error(error.to_string())
-                            });
-                            return;
-                        }
                     }
-                }
-            });
-        }
-        drop(sender);
-        let (encoded, segments_reused, segments_created) = encode_ordered_frames(
-            request,
-            destination,
-            encode,
-            &receiver,
-            artifact_cache.as_ref(),
-            control,
-        )?;
-        if let Some(cache) = &artifact_cache {
-            cache.store(destination)?;
-        }
-        store_raw_artifact_alias(raw_alias_cache, artifact_cache.as_ref(), destination)?;
-        let (cache_hits, cache_misses) = checkpoints.counts();
-        Ok(WebVideoReport {
-            encode: encoded,
-            cache_hits,
-            cache_misses,
-            artifact_cache_hit: false,
-            segments_reused,
-            segments_created,
-        })
+                    record_document_diagnostics(
+                        document.as_ref(),
+                        &worker_diagnostics,
+                        &worker_webgl_adapter,
+                        &worker_diagnostics_evaluated,
+                    );
+                });
+            }
+            drop(sender);
+            let (encoded, segments_reused, segments_created) = encode_ordered_frames(
+                request,
+                destination,
+                encode,
+                &receiver,
+                artifact_cache.as_ref(),
+                control,
+            )?;
+            if let Some(cache) = &artifact_cache {
+                cache.store(destination)?;
+            }
+            store_raw_artifact_alias(raw_alias_cache, artifact_cache.as_ref(), destination)?;
+            Ok((encoded, segments_reused, segments_created))
+        })?;
+    let (cache_hits, cache_misses) = checkpoints.counts();
+    let structured_diagnostics = worker_diagnostics
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let webgl_adapter_diagnostics = worker_webgl_adapter
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    Ok(WebVideoReport {
+        encode: encoded,
+        cache_hits,
+        cache_misses,
+        artifact_cache_hit: false,
+        segments_reused,
+        segments_created,
+        structured_diagnostics,
+        diagnostics_evaluated: worker_diagnostics_evaluated.load(Ordering::Relaxed),
+        webgl_adapter_diagnostics,
     })
 }
 
 /// Starts page workers before audio rendering so independent video sampling and
 /// Web Audio graph evaluation occupy the same pre-encode interval. Producers block on a
 /// bounded channel until `FFmpeg` is ready, so read-ahead memory stays bounded.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn encode_uncached_with_audio_overlap(
     request: WebVideoRequest<'_>,
     destination: &Path,
@@ -1275,8 +1347,10 @@ fn encode_uncached_with_audio_overlap(
         .unwrap_or(1)
         .clamp(1, 64);
     let capacity = worker_count.saturating_mul(2).max(budget_frames).max(1);
-
-    std::thread::scope(|scope| {
+    let worker_diagnostics = Arc::new(Mutex::new(Vec::<WebDiagnostic>::new()));
+    let worker_webgl_adapter = Arc::new(Mutex::new(WebGlAdapterDiagnostics::default()));
+    let worker_diagnostics_evaluated = Arc::new(AtomicBool::new(false));
+    let encoded = std::thread::scope(|scope| -> Result<_, EncodeError> {
         let (sender, receiver) = mpsc::sync_channel(capacity);
         let ffmpeg = encode.ffmpeg.clone();
         for worker in 0..worker_count {
@@ -1284,6 +1358,9 @@ fn encode_uncached_with_audio_overlap(
             let source = request.source;
             let checkpoints = Arc::clone(checkpoints);
             let ffmpeg = ffmpeg.clone();
+            let worker_diagnostics = Arc::clone(&worker_diagnostics);
+            let worker_webgl_adapter = Arc::clone(&worker_webgl_adapter);
+            let worker_diagnostics_evaluated = Arc::clone(&worker_diagnostics_evaluated);
             scope.spawn(move || {
                 let mut document = None;
                 let request = WebVideoRequest { source, ..request };
@@ -1316,6 +1393,12 @@ fn encode_uncached_with_audio_overlap(
                         }
                     }
                 }
+                record_document_diagnostics(
+                    document.as_ref(),
+                    &worker_diagnostics,
+                    &worker_webgl_adapter,
+                    &worker_diagnostics_evaluated,
+                );
             });
         }
         drop(sender);
@@ -1337,15 +1420,53 @@ fn encode_uncached_with_audio_overlap(
             None,
             control,
         )?;
-        Ok(WebVideoReport {
-            encode: encoded,
-            cache_hits: 0,
-            cache_misses: 0,
-            artifact_cache_hit: false,
-            segments_reused: 0,
-            segments_created: 0,
-        })
+        Ok(encoded)
+    })?;
+    let structured_diagnostics = worker_diagnostics
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let webgl_adapter_diagnostics = worker_webgl_adapter
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    Ok(WebVideoReport {
+        encode: encoded,
+        cache_hits: 0,
+        cache_misses: 0,
+        artifact_cache_hit: false,
+        segments_reused: 0,
+        segments_created: 0,
+        structured_diagnostics,
+        diagnostics_evaluated: worker_diagnostics_evaluated.load(Ordering::Relaxed),
+        webgl_adapter_diagnostics,
     })
+}
+
+fn record_document_diagnostics(
+    document: Option<&ScriptedWebDocument>,
+    diagnostics: &Mutex<Vec<WebDiagnostic>>,
+    webgl_adapter: &Mutex<WebGlAdapterDiagnostics>,
+    evaluated: &AtomicBool,
+) {
+    let Some(document) = document else {
+        return;
+    };
+    evaluated.store(true, Ordering::Relaxed);
+    let mut collected = diagnostics
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for diagnostic in document.structured_diagnostics() {
+        if !collected.contains(&diagnostic) {
+            collected.push(diagnostic);
+        }
+    }
+    drop(collected);
+    let snapshot = document.webgl_adapter_diagnostics();
+    webgl_adapter
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .merge(&snapshot);
 }
 
 fn render_or_load(

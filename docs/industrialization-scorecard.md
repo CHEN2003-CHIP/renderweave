@@ -115,6 +115,26 @@ upgrade direction across three platforms; downgrade, every future format and a l
 multi-version coexistence window remain open. It adds no speed/token experiment, so the
 dimensions remain 97/85/85/99, equal-weight 91.5%, reported as about 92%.
 
+The overall CI run later concluded `success` at 12:57:18 UTC, including the remaining
+Windows and macOS Chrome-runtime jobs.
+
+The Rust Web Runtime now emits `renderweave.web-diagnostics.v1` alongside the existing
+diagnostic strings in preview, video, MCP and completed progress receipts. Known script and
+media gaps receive stable codes, category, severity and an explicit browser-fallback flag.
+Events are bounded to 256 while full counts remain available; repeated worker findings are
+deduplicated. An artifact-cache hit reports `evaluated=false` rather than claiming a clean
+runtime. WebGL accounting separates completed GPU, deferred GPU, CPU reference fallback and
+unclassified linked draws. On the new runtime-diagnostics fixture, the default path recorded
+one CPU fallback (`gpu_path_opt_in_disabled`) while `RW_GPU_FRAGMENTS=1` recorded one GPU path;
+both produced the same 519-byte PNG with SHA-256 `abdc5950...89f571`. A two-worker video
+deduplicated one remote-script warning to one event while summing two actual canvas draws.
+Web unit tests passed 56/56, headless regressions 83/83, CLI integration 15/15, MCP protocol
+3/3 and strict Clippy across all affected targets. See
+[structured adapter diagnostics](results/runtime-adapter-diagnostics.md). This closes the
+structured-fallback part of production operations; durable telemetry sinks, VRAM measurement
+and generic encoder failure recovery remain open. It changes no speed/token result, so the
+dimensions remain 97/85/85/99, equal-weight 91.5%, reported as about 92%.
+
 Upgrade recovery was then exercised with two public Windows binaries. RC15 was cancelled
 after 28 digest-checked PNGs had been durably written; public RC16 read that same cache,
 reused all 28 frames, captured the remaining 152 and produced the same SHA-256 as an
@@ -1219,9 +1239,9 @@ paths together; its complete result is recorded in the
    nonlinear effects) and broader media-source graphs,
    shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
-5. Production operations: extend the verified scripted-Web segment recovery to the
-   generic encoder, add structured adapter fallback diagnostics, durable telemetry sinks
-   and VRAM accounting.
+5. Production operations: structured Rust Web adapter fallback diagnostics are implemented;
+   extend verified recovery to the generic encoder, add durable telemetry sinks, VRAM
+   accounting and pixel-level Chrome frame-dependency capture skipping.
 
 The evidence supports a maturing Rust renderer with strong fixture-specific GPU gains,
 verified token savings on structured editing and high small-fixture visual agreement.

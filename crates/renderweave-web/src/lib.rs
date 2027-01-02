@@ -1,6 +1,6 @@
 //! Experimental headless HTML/CSS rendering through the Rust Web Runtime stack.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,6 +13,7 @@ use blitz_traits::shell::{ColorScheme, Viewport};
 use kurbo::{BezPath, Ellipse, ParamCurveArclen, Shape};
 use regex::Regex;
 use renderweave_script::ScriptError;
+use serde::Serialize;
 use thiserror::Error;
 
 mod assets;
@@ -47,6 +48,146 @@ pub struct WebFrame {
     width: u32,
     height: u32,
     pixels: Vec<u8>,
+}
+
+/// One structured, non-fatal compatibility or runtime diagnostic.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct WebDiagnostic {
+    /// Stable machine-readable finding code.
+    pub code: &'static str,
+    /// Broad subsystem that produced the finding.
+    pub category: &'static str,
+    /// Informational, warning or error severity.
+    pub severity: &'static str,
+    /// Human-readable detail retained for logs and existing callers.
+    pub message: String,
+    /// Whether an explicit browser backend is required to cover the missing behavior.
+    pub requires_browser_fallback: bool,
+}
+
+impl WebDiagnostic {
+    pub(crate) fn new(
+        code: &'static str,
+        category: &'static str,
+        severity: &'static str,
+        message: impl Into<String>,
+        requires_browser_fallback: bool,
+    ) -> Self {
+        Self {
+            code,
+            category,
+            severity,
+            message: message.into(),
+            requires_browser_fallback,
+        }
+    }
+}
+
+/// Counters for the native WebGL adapter's bounded GPU paths and CPU reference fallback.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct WebGlAdapterDiagnostics {
+    /// Linked GLSL draws that reached the adapter after empty draws were removed.
+    pub attempted_glsl_draws: u64,
+    /// Draws completed by the native GPU interpreter or deferred compositor path.
+    pub gpu_path_draws: u64,
+    /// GPU draws deferred to the resident compositor.
+    pub deferred_gpu_draws: u64,
+    /// Draws completed by the CPU reference fragment interpreter.
+    pub cpu_fallback_draws: u64,
+    /// Attempted draws without a completed GPU or CPU outcome, including reported draw errors.
+    pub unclassified_glsl_draws: u64,
+    /// CPU reference fallback counts keyed by stable admission or execution reason.
+    pub cpu_fallback_reasons: BTreeMap<&'static str, u64>,
+}
+
+impl WebGlAdapterDiagnostics {
+    pub(crate) fn record_gpu_path(&mut self, deferred: bool) {
+        self.gpu_path_draws = self.gpu_path_draws.saturating_add(1);
+        if deferred {
+            self.deferred_gpu_draws = self.deferred_gpu_draws.saturating_add(1);
+        }
+    }
+
+    pub(crate) fn record_cpu_fallback(&mut self, reason: &'static str) {
+        self.cpu_fallback_draws = self.cpu_fallback_draws.saturating_add(1);
+        *self.cpu_fallback_reasons.entry(reason).or_default() += 1;
+    }
+
+    pub(crate) fn merge(&mut self, other: &Self) {
+        self.attempted_glsl_draws = self
+            .attempted_glsl_draws
+            .saturating_add(other.attempted_glsl_draws);
+        self.gpu_path_draws = self.gpu_path_draws.saturating_add(other.gpu_path_draws);
+        self.deferred_gpu_draws = self
+            .deferred_gpu_draws
+            .saturating_add(other.deferred_gpu_draws);
+        self.cpu_fallback_draws = self
+            .cpu_fallback_draws
+            .saturating_add(other.cpu_fallback_draws);
+        for (reason, count) in &other.cpu_fallback_reasons {
+            *self.cpu_fallback_reasons.entry(reason).or_default() += count;
+        }
+    }
+
+    pub(crate) fn finalize(mut self) -> Self {
+        self.unclassified_glsl_draws = self
+            .attempted_glsl_draws
+            .saturating_sub(self.gpu_path_draws.saturating_add(self.cpu_fallback_draws));
+        self
+    }
+}
+
+/// Versioned summary safe for CLI, MCP and progress receipts.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct WebDiagnosticSummary {
+    /// Summary contract version.
+    pub schema: &'static str,
+    /// Whether a document was initialized and its runtime diagnostics were collected.
+    pub evaluated: bool,
+    /// Whether any finding requires the browser backend for complete behavior.
+    pub requires_browser_fallback: bool,
+    /// Number of structured findings before output bounding.
+    pub total_events: usize,
+    /// Number of findings omitted from `events` by the output bound.
+    pub omitted_events: usize,
+    /// Event counts by stable code, including events omitted from the detailed list.
+    pub counts: BTreeMap<String, usize>,
+    /// At most 256 findings in encounter order.
+    pub events: Vec<WebDiagnostic>,
+    /// Native WebGL adapter path accounting.
+    pub webgl_adapter: WebGlAdapterDiagnostics,
+}
+
+impl WebDiagnosticSummary {
+    /// Builds a bounded receipt from collected findings and adapter counters.
+    pub fn new(
+        evaluated: bool,
+        diagnostics: &[WebDiagnostic],
+        webgl_adapter: WebGlAdapterDiagnostics,
+    ) -> Self {
+        const EVENT_LIMIT: usize = 256;
+        let mut counts = BTreeMap::new();
+        for diagnostic in diagnostics {
+            *counts.entry(diagnostic.code.to_owned()).or_default() += 1;
+        }
+        let events = diagnostics
+            .iter()
+            .take(EVENT_LIMIT)
+            .cloned()
+            .collect::<Vec<_>>();
+        Self {
+            schema: "renderweave.web-diagnostics.v1",
+            evaluated,
+            requires_browser_fallback: diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.requires_browser_fallback),
+            total_events: diagnostics.len(),
+            omitted_events: diagnostics.len().saturating_sub(events.len()),
+            counts,
+            events,
+            webgl_adapter: webgl_adapter.finalize(),
+        }
+    }
 }
 
 impl WebFrame {
@@ -355,6 +496,14 @@ impl WebDocument {
         self.canvases
             .values()
             .any(|surface| surface.paint_was_observed())
+    }
+
+    pub(crate) fn webgl_adapter_diagnostics(&self) -> WebGlAdapterDiagnostics {
+        let mut diagnostics = WebGlAdapterDiagnostics::default();
+        for surface in self.canvases.values() {
+            diagnostics.merge(&surface.adapter_diagnostics());
+        }
+        diagnostics
     }
 
     pub(crate) fn create_canvas_context(&mut self, handle: i64, width: u32, height: u32) -> bool {
@@ -1463,5 +1612,50 @@ fn validate_time(time_seconds: f64) -> Result<(), WebRenderError> {
 impl fmt::Display for WebRenderOptions {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}x{}", self.width, self.height)
+    }
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::*;
+
+    #[test]
+    fn diagnostic_summary_bounds_events_but_preserves_full_counts() {
+        let events = (0..300)
+            .map(|index| {
+                WebDiagnostic::new(
+                    "test_finding",
+                    "script_compatibility",
+                    "warning",
+                    format!("finding {index}"),
+                    true,
+                )
+            })
+            .collect::<Vec<_>>();
+        let summary = WebDiagnosticSummary::new(true, &events, WebGlAdapterDiagnostics::default());
+        assert_eq!(summary.total_events, 300);
+        assert_eq!(summary.events.len(), 256);
+        assert_eq!(summary.omitted_events, 44);
+        assert_eq!(summary.counts["test_finding"], 300);
+        assert!(summary.requires_browser_fallback);
+        assert_eq!(summary.events[0].message, "finding 0");
+        assert_eq!(summary.events[255].message, "finding 255");
+    }
+
+    #[test]
+    fn adapter_summary_distinguishes_completed_paths_from_unclassified_draws() {
+        let mut adapter = WebGlAdapterDiagnostics {
+            attempted_glsl_draws: 4,
+            ..WebGlAdapterDiagnostics::default()
+        };
+        adapter.record_gpu_path(false);
+        adapter.record_gpu_path(true);
+        adapter.record_cpu_fallback("gpu_path_opt_in_disabled");
+        let adapter = adapter.finalize();
+        assert_eq!(adapter.gpu_path_draws, 2);
+        assert_eq!(adapter.deferred_gpu_draws, 1);
+        assert_eq!(adapter.cpu_fallback_draws, 1);
+        assert_eq!(adapter.unclassified_glsl_draws, 1);
+        assert_eq!(adapter.cpu_fallback_reasons["gpu_path_opt_in_disabled"], 1);
     }
 }

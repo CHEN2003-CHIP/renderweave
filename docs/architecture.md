@@ -85,12 +85,16 @@ single encoder preserves frame order. `doctor` reports the browser version, expe
 capture protocol and separate shared-screenshot/shared-begin-frame capabilities.
 OS file leases protect same-key capture/checkpoint/eviction while allowing independent
 encoders after unlock; explicit byte budgets evict inactive old keys through a Windows-
-safe quarantine rename. Resource-aware worker/protocol calibration, segmented cache
-invalidation is implemented at the encoded-output layer through content-addressed H.264
-segments and stream-copy concatenation; PNG capture still uses whole-tree checkpoint keys.
-Pixel-level capture skipping, concurrent segment encoding, background maintenance and
-browser provisioning remain open. An explicit evidence-auto planner uses job length and
-an operator memory budget to choose only measured 1/2-worker elbows; it does not probe
-live GPU or available RAM;
-passing one WebGL corpus does not
-make automatic routing safe.
+safe quarantine rename. Resource-aware worker/protocol calibration is implemented with a
+startup available-RAM snapshot, explicit memory budget and observed process-tree RSS
+downshifting/upshifting. Encoded cache invalidation uses content-addressed H.264 segments,
+concurrent segment encoding and optional capture/encode overlap; PNG capture still uses
+whole-tree checkpoint keys. Browser provisioning is implemented. Pixel-level capture
+skipping, background maintenance, durable telemetry sinks and VRAM measurement remain open;
+passing one WebGL corpus does not make automatic routing safe.
+
+The Rust Web Runtime uses versioned `renderweave.web-diagnostics.v1` receipts alongside its
+legacy diagnostic strings. Known skipped script/media behaviors carry stable codes and an
+explicit browser-fallback flag. WebGL accounting distinguishes completed GPU, deferred GPU,
+CPU reference fallback and unclassified linked draws. These reports describe observed
+compatibility gaps and path usage; they do not claim general Chrome equivalence.

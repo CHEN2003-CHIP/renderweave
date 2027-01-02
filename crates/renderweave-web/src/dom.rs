@@ -15,8 +15,8 @@ use renderweave_script::{ModuleImportMap, ScriptRuntime};
 use rquickjs::Function;
 
 use crate::{
-    DocumentScript, WebDocument, WebFrame, WebRenderError, WebRenderOptions,
-    webaudio::WebAudioGraph,
+    DocumentScript, WebDiagnostic, WebDiagnosticSummary, WebDocument, WebFrame, WebRenderError,
+    WebRenderOptions, webaudio::WebAudioGraph,
 };
 
 /// Experimental JavaScript-enabled document bridging `QuickJS` to Blitz DOM.
@@ -27,7 +27,7 @@ use crate::{
 pub struct ScriptedWebDocument {
     web: Rc<RefCell<WebDocument>>,
     script: ScriptRuntime,
-    diagnostics: Rc<RefCell<Vec<String>>>,
+    diagnostics: Rc<RefCell<Vec<WebDiagnostic>>>,
     pending_scripts: Rc<RefCell<VecDeque<u64>>>,
     import_map: RefCell<ModuleImportMap>,
     base_dir: Option<PathBuf>,
@@ -136,7 +136,19 @@ impl ScriptedWebDocument {
             globals.set(
                 "__rw_report_diagnostic",
                 Function::new(context.clone(), move |message: String| {
-                    diagnostic_state.borrow_mut().push(message);
+                    let code =
+                        if message == "scripts inserted through innerHTML are not executed yet" {
+                            "script_inner_html_not_executed"
+                        } else {
+                            "script_runtime_fallback"
+                        };
+                    diagnostic_state.borrow_mut().push(WebDiagnostic::new(
+                        code,
+                        "script_compatibility",
+                        "warning",
+                        message,
+                        true,
+                    ));
                 })?,
             )?;
 
@@ -3091,8 +3103,14 @@ impl ScriptedWebDocument {
                         ))
                     })?,
                     Err(error) if error.starts_with("network resource fetching is disabled:") => {
-                        self.diagnostics.borrow_mut().push(format!(
-                            "{label} external source '{source}' was skipped: only local file scripts are supported"
+                        self.diagnostics.borrow_mut().push(WebDiagnostic::new(
+                            "remote_classic_script_skipped",
+                            "script_compatibility",
+                            "warning",
+                            format!(
+                                "{label} external source '{source}' was skipped: only local file scripts are supported"
+                            ),
+                            true,
                         ));
                         return Ok(false);
                     }
@@ -3100,8 +3118,14 @@ impl ScriptedWebDocument {
                 }
             } else {
                 let Some(path) = resolve_local_script(self.base_dir.as_deref(), source) else {
-                    self.diagnostics.borrow_mut().push(format!(
-                        "{label} external source '{source}' was skipped: only local file scripts are supported"
+                    self.diagnostics.borrow_mut().push(WebDiagnostic::new(
+                        "classic_script_source_skipped",
+                        "script_compatibility",
+                        "warning",
+                        format!(
+                            "{label} external source '{source}' was skipped: only local file scripts are supported"
+                        ),
+                        true,
                     ));
                     return Ok(false);
                 };
@@ -3143,8 +3167,14 @@ impl ScriptedWebDocument {
             let graph = match crate::assets::remote_module_graph(source.trim()) {
                 Ok(graph) => graph,
                 Err(error) if error.starts_with("network resource fetching is disabled:") => {
-                    self.diagnostics.borrow_mut().push(format!(
-                        "{label} module source '{source}' was skipped: only local file modules are supported"
+                    self.diagnostics.borrow_mut().push(WebDiagnostic::new(
+                        "remote_module_skipped",
+                        "module_compatibility",
+                        "warning",
+                        format!(
+                            "{label} module source '{source}' was skipped: only local file modules are supported"
+                        ),
+                        true,
                     ));
                     return Ok(false);
                 }
@@ -3164,8 +3194,14 @@ impl ScriptedWebDocument {
         }
         let (entry_name, base_dir, source) = if let Some(source) = script.src.as_deref() {
             let Some(path) = resolve_local_script(self.base_dir.as_deref(), source) else {
-                self.diagnostics.borrow_mut().push(format!(
-                    "{label} module source '{source}' was skipped: only local file modules are supported"
+                self.diagnostics.borrow_mut().push(WebDiagnostic::new(
+                    "module_source_skipped",
+                    "module_compatibility",
+                    "warning",
+                    format!(
+                        "{label} module source '{source}' was skipped: only local file modules are supported"
+                    ),
+                    true,
                 ));
                 return Ok(false);
             };
@@ -3225,8 +3261,12 @@ impl ScriptedWebDocument {
                 return Err(WebRenderError::DynamicScriptOverrun(executed));
             }
             let Some(script) = self.web.borrow().document_script(handle) else {
-                self.diagnostics.borrow_mut().push(format!(
-                    "dynamic script handle {handle} was removed before execution"
+                self.diagnostics.borrow_mut().push(WebDiagnostic::new(
+                    "dynamic_script_removed",
+                    "script_compatibility",
+                    "warning",
+                    format!("dynamic script handle {handle} was removed before execution"),
+                    true,
                 ));
                 continue;
             };
@@ -3235,16 +3275,22 @@ impl ScriptedWebDocument {
         Ok(())
     }
 
-    /// Non-fatal compatibility gaps encountered while executing document scripts.
-    pub fn diagnostics(&self) -> Vec<String> {
+    /// Structured non-fatal compatibility findings collected from this document.
+    pub fn structured_diagnostics(&self) -> Vec<WebDiagnostic> {
         let mut diagnostics = self.diagnostics.borrow().clone();
         if let Ok(serde_json::Value::Array(messages)) =
             self.script.eval_json("__rw_console_messages")
         {
             diagnostics.extend(messages.into_iter().map(|message| {
-                format!(
-                    "console: {}",
-                    message.as_str().unwrap_or("unknown console message")
+                WebDiagnostic::new(
+                    "console_message",
+                    "console",
+                    "info",
+                    format!(
+                        "console: {}",
+                        message.as_str().unwrap_or("unknown console message")
+                    ),
+                    false,
                 )
             }));
         }
@@ -3253,13 +3299,41 @@ impl ScriptedWebDocument {
             .eval_json("globalThis.__rw_webgl_failures || []")
         {
             diagnostics.extend(messages.into_iter().map(|message| {
-                format!(
-                    "webgl: {}",
-                    message.as_str().unwrap_or("unknown WebGL failure")
+                WebDiagnostic::new(
+                    "webgl_api_failure",
+                    "webgl_runtime",
+                    "error",
+                    format!(
+                        "webgl: {}",
+                        message.as_str().unwrap_or("unknown WebGL failure")
+                    ),
+                    false,
                 )
             }));
         }
         diagnostics
+    }
+
+    /// Non-fatal compatibility gaps encountered while executing document scripts.
+    pub fn diagnostics(&self) -> Vec<String> {
+        self.structured_diagnostics()
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect()
+    }
+
+    /// Versioned bounded compatibility and WebGL adapter diagnostics.
+    pub fn diagnostic_summary(&self) -> WebDiagnosticSummary {
+        WebDiagnosticSummary::new(
+            true,
+            &self.structured_diagnostics(),
+            self.web.borrow().webgl_adapter_diagnostics(),
+        )
+    }
+
+    /// Native WebGL adapter path counters collected across all canvas contexts.
+    pub fn webgl_adapter_diagnostics(&self) -> crate::WebGlAdapterDiagnostics {
+        self.web.borrow().webgl_adapter_diagnostics()
     }
 
     pub(crate) fn runtime_audio_nodes(&self) -> Vec<(i64, String)> {
@@ -3657,22 +3731,39 @@ fn decode_svg_image(
 
 fn load_image_for_web(
     web: &Rc<RefCell<WebDocument>>,
-    diagnostics: &Rc<RefCell<Vec<String>>>,
+    diagnostics: &Rc<RefCell<Vec<WebDiagnostic>>>,
     source: &str,
     base_dir: Option<&Path>,
 ) -> Vec<i64> {
     match decode_image_source(source, base_dir) {
         Ok((width, height, rgba)) => {
             let Some(id) = web.borrow_mut().register_rgba_image(width, height, &rgba) else {
-                diagnostics
-                    .borrow_mut()
-                    .push("decoded image dimensions/bytes were invalid".to_owned());
+                diagnostics.borrow_mut().push(WebDiagnostic::new(
+                    "image_registration_failed",
+                    "media_compatibility",
+                    "warning",
+                    "decoded image dimensions/bytes were invalid",
+                    false,
+                ));
                 return vec![-5];
             };
             vec![0, i64::from(id), i64::from(width), i64::from(height)]
         }
         Err((status, message)) => {
-            diagnostics.borrow_mut().push(message);
+            let (code, requires_browser_fallback) = match status {
+                -1 => ("remote_image_source_unavailable", true),
+                -2 => ("local_image_source_unavailable", false),
+                -3 => ("image_decode_failed", false),
+                -4 => ("image_data_url_unsupported", true),
+                _ => ("image_source_unavailable", false),
+            };
+            diagnostics.borrow_mut().push(WebDiagnostic::new(
+                code,
+                "media_compatibility",
+                "warning",
+                message,
+                requires_browser_fallback,
+            ));
             vec![status]
         }
     }

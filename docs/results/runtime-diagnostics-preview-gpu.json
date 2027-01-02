@@ -1,0 +1,41 @@
+{
+  "adapter_diagnostics": {
+    "counts": {
+      "remote_classic_script_skipped": 1
+    },
+    "evaluated": true,
+    "events": [
+      {
+        "category": "script_compatibility",
+        "code": "remote_classic_script_skipped",
+        "message": "script[0] external source 'https://example.invalid/not-available-during-offline-rendering.js' was skipped: only local file scripts are supported",
+        "requires_browser_fallback": true,
+        "severity": "warning"
+      }
+    ],
+    "omitted_events": 0,
+    "requires_browser_fallback": true,
+    "schema": "renderweave.web-diagnostics.v1",
+    "total_events": 1,
+    "webgl_adapter": {
+      "attempted_glsl_draws": 1,
+      "cpu_fallback_draws": 0,
+      "cpu_fallback_reasons": {},
+      "deferred_gpu_draws": 0,
+      "gpu_path_draws": 1,
+      "unclassified_glsl_draws": 0
+    }
+  },
+  "backend": "rust",
+  "bytes": 519,
+  "diagnostics": [
+    "script[0] external source 'https://example.invalid/not-available-during-offline-rendering.js' was skipped: only local file scripts are supported"
+  ],
+  "elapsed_ms": 3940,
+  "height": 64,
+  "input": "fixtures\\web\\runtime-diagnostics.html",
+  "output": "target\\diagnostics-evidence\\runtime-diagnostics-gpu.png",
+  "pixel_hash_fnv64": "6a62131007ad3f25",
+  "time": 0.0,
+  "width": 64
+}

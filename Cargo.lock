@@ -2986,6 +2986,7 @@ dependencies = [
  "rquickjs",
  "rustybuzz",
  "scraper",
+ "serde",
  "serde_json",
  "sha2",
  "stylo",

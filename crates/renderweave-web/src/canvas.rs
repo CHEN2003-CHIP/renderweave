@@ -8,6 +8,7 @@ use std::f32::consts::{PI, TAU};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use crate::WebGlAdapterDiagnostics;
 use anyrender::{PaintScene, RenderContext, Scene};
 use base64::Engine as _;
 use blitz_dom::node::ComputedStyles;
@@ -656,6 +657,7 @@ struct CanvasInner {
     next_pattern_id: u32,
     webgl: WebGlState,
     gpu_blend: NativeGpuBlendState,
+    adapter_diagnostics: WebGlAdapterDiagnostics,
     text_paths: HashMap<CanvasTextPathKey, Path>,
 }
 
@@ -708,6 +710,10 @@ impl CanvasSurface {
 
     pub(crate) fn paint_was_observed(&self) -> bool {
         self.paint_observed.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn adapter_diagnostics(&self) -> WebGlAdapterDiagnostics {
+        self.lock().adapter_diagnostics.clone()
     }
 
     fn note_paint_observation(&self) {
@@ -1977,6 +1983,10 @@ impl CanvasSurface {
         if vertex_indices.is_empty() {
             return true;
         }
+        inner.adapter_diagnostics.attempted_glsl_draws = inner
+            .adapter_diagnostics
+            .attempted_glsl_draws
+            .saturating_add(1);
         if inner.gpu_blend.batch.is_some()
             && !gpu_native_composite_state_admission(&inner.webgl, target_width, target_height)
         {
@@ -1991,6 +2001,7 @@ impl CanvasSurface {
             let CanvasInner {
                 webgl: state,
                 gpu_blend,
+                adapter_diagnostics: adapter,
                 ..
             } = &mut *inner;
             let Some(program) = state.programs.get(&program_id) else {
@@ -2056,6 +2067,7 @@ impl CanvasSurface {
                 target_height,
                 native_destination.as_deref(),
                 gpu_blend,
+                adapter,
             ) {
                 Ok(writes) => writes,
                 Err(error) => {
@@ -4014,6 +4026,7 @@ impl CanvasInner {
             next_pattern_id: 1,
             webgl: WebGlState::new(width, height),
             gpu_blend: NativeGpuBlendState::default(),
+            adapter_diagnostics: WebGlAdapterDiagnostics::default(),
             text_paths: HashMap::new(),
         })
     }
@@ -6417,6 +6430,7 @@ fn collect_glsl_fragments(
     canvas_height: u32,
     native_destination: Option<&[u8]>,
     gpu_blend: &mut NativeGpuBlendState,
+    adapter: &mut WebGlAdapterDiagnostics,
 ) -> Result<GlslRenderOutput, GlslShaderError> {
     let width = canvas_width as usize;
     let height = canvas_height as usize;
@@ -6440,6 +6454,7 @@ fn collect_glsl_fragments(
     let batch_active = gpu_blend.batch.as_ref().is_some_and(|batch| {
         batch.session.width() == canvas_width && batch.session.height() == canvas_height
     });
+    let gpu_requested = std::env::var_os("RW_GPU_FRAGMENTS").is_some_and(|value| value != "0");
     let defer_requested =
         batch_active || std::env::var_os("RW_GPU_DEFER_BLEND").is_some_and(|value| value != "0");
     let native_blend = (native_destination.is_some() || batch_active)
@@ -6447,6 +6462,15 @@ fn collect_glsl_fragments(
         && (state.blend_enabled || state.stencil_enabled);
     let gpu_admitted =
         native_blend || gpu_fragment_admission(state, canvas_width, canvas_height, vertices);
+    let cpu_fallback_reason = if !gpu_requested {
+        "gpu_path_opt_in_disabled"
+    } else if !gpu_admitted {
+        "gpu_admission_state_unsupported"
+    } else if native_blend {
+        "gpu_compositor_unavailable"
+    } else {
+        "gpu_renderer_unavailable"
+    };
     if std::env::var_os("RW_GPU_TRACE").is_some() {
         eprintln!(
             "gpu fragment admission={gpu_admitted} native_blend={native_blend} viewport={:?} depth={} depth_func=0x{:04x} depth_clear={} depth_mask={} stencil={} blend={} scissor={} cull={} mask={:?}",
@@ -6539,6 +6563,7 @@ fn collect_glsl_fragments(
                         stencil: native_stencil,
                         color_mask: state.color_mask,
                     });
+                    adapter.record_gpu_path(true);
                     return Ok(GlslRenderOutput::DeferredGpu);
                 }
                 let had_prior_draws = gpu_blend
@@ -6593,6 +6618,7 @@ fn collect_glsl_fragments(
                             state.color_mask,
                         )?;
                     }
+                    adapter.record_gpu_path(false);
                     return Ok(GlslRenderOutput::CompositedGpu(frame));
                 }
             }
@@ -6616,6 +6642,7 @@ fn collect_glsl_fragments(
                 }
                 let front = selected.len() == 3
                     && triangle_is_front(state, &selected[0], &selected[1], &selected[2]);
+                adapter.record_gpu_path(false);
                 return Ok(GlslRenderOutput::Gpu(frame, front));
             }
         }
@@ -6767,6 +6794,7 @@ fn collect_glsl_fragments(
             }
         }
     }
+    adapter.record_cpu_fallback(cpu_fallback_reason);
     Ok(if flush_before_fragments {
         GlslRenderOutput::FlushThenFragments(writes)
     } else {

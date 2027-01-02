@@ -109,6 +109,8 @@ fn stdio_server_initializes_lists_tools_and_applies_a_patch() {
     assert_eq!(web_receipt["width"], 160);
     assert_eq!(web_receipt["height"], 100);
     assert_eq!(web_receipt["time"], 0.25);
+    assert!(web_receipt.get("adapter_diagnostics").is_none());
+    assert!(web_receipt.get("diagnostics").is_none());
     let decoded_web = image::open(&web_preview).unwrap();
     assert_eq!((decoded_web.width(), decoded_web.height()), (160, 100));
     if has_ffmpeg {
@@ -127,6 +129,8 @@ fn stdio_server_initializes_lists_tools_and_applies_a_patch() {
         assert_eq!(web_video_receipt["artifact_cache_hit"], false);
         assert_eq!(web_video_receipt["segments_reused"], 0);
         assert_eq!(web_video_receipt["segments_created"], 2);
+        assert!(web_video_receipt.get("adapter_diagnostics").is_none());
+        assert!(web_video_receipt.get("diagnostics").is_none());
         let video = fs::read(&web_video).unwrap();
         assert_eq!(&video[4..8], b"ftyp");
     }
@@ -136,6 +140,60 @@ fn stdio_server_initializes_lists_tools_and_applies_a_patch() {
     let _ = fs::remove_file(web_preview);
     let _ = fs::remove_file(web_video);
     let _ = fs::remove_dir_all(web_cache);
+}
+
+#[test]
+fn stdio_runtime_diagnostics_are_included_only_when_findings_exist() {
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let preview = std::env::temp_dir().join(format!(
+        "renderweave-mcp-diagnostics-{}-{nonce}.png",
+        std::process::id()
+    ));
+    let input =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/runtime-diagnostics.html");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_rweave-mcp"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(
+        child.stdin.as_mut().unwrap(),
+        "{}",
+        serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"render_web_preview","arguments":{"input_path":input,"output_path":preview,"width":64,"height":64,"time":0}}})
+    )
+    .unwrap();
+    drop(child.stdin.take());
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success());
+    let response: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(response["result"]["isError"], false);
+    let receipt: serde_json::Value =
+        serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(receipt["diagnostics"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        receipt["adapter_diagnostics"]["schema"],
+        "renderweave.web-diagnostics.v1"
+    );
+    assert_eq!(
+        receipt["adapter_diagnostics"]["counts"]["remote_classic_script_skipped"],
+        1
+    );
+    assert_eq!(
+        receipt["adapter_diagnostics"]["webgl_adapter"]["attempted_glsl_draws"],
+        1
+    );
+    assert_eq!(
+        receipt["adapter_diagnostics"]["webgl_adapter"]["cpu_fallback_draws"],
+        1
+    );
+    assert_eq!(
+        receipt["adapter_diagnostics"]["webgl_adapter"]["unclassified_glsl_draws"],
+        0
+    );
+    let _ = fs::remove_file(preview);
 }
 
 #[test]

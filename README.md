@@ -73,6 +73,14 @@ cargo run --release -q -p renderweave-cli -- render-html \
 1个编码段并正常成片。它保留RC16的容器阴影、RSS观测/硬上限与捕获/编码两侧降载，详见
 [RC17发布报告](docs/results/release-v0.1.0-rc.17.md)。
 
+开发分支的Rust Web Runtime现在在预览、视频与完成进度中新增
+`renderweave.web-diagnostics.v1`：脚本/媒体差距有稳定代码与浏览器回退标记，WebGL绘制
+区分GPU、延迟GPU、CPU参考回退与未归类路径；MCP仅在存在发现或链接绘制时附带该对象，
+普通干净回执保持原紧凑大小。旧`diagnostics`字符串字段保持兼容。默认
+路径与显式GPU路径在诊断夹具上产出相同PNG哈希，双worker视频会去重页面警告并按实际
+绘制累加计数器。详见[运行时诊断指南](docs/runtime-diagnostics.md)与
+[验证报告](docs/results/runtime-adapter-diagnostics.md)；该能力尚未进入公开RC17包。
+
 **实测收益（均与具体测试场景绑定）**
 
 - 1080p、30 帧缓存基准：内存热缓存约 **44.8 ms**，较复用缓冲重渲快约 **5.8×**。

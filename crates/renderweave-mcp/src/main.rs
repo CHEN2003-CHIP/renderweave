@@ -329,12 +329,19 @@ fn render_web_preview(arguments: &Value) -> Result<String, String> {
     let bytes = fs::metadata(&output)
         .map_err(|error| format!("cannot inspect {}: {error}", output.display()))?
         .len();
-    Ok(json!({
+    let adapter_diagnostics = document.diagnostic_summary();
+    let mut receipt = json!({
         "width":frame.width(),"height":frame.height(),"time":time,
         "bytes":bytes,"elapsed_ms":elapsed_ms,
         "pixel_hash_fnv64":format!("{:016x}",frame_hash(&frame))
-    })
-    .to_string())
+    });
+    if adapter_diagnostics.total_events > 0
+        || adapter_diagnostics.webgl_adapter.attempted_glsl_draws > 0
+    {
+        receipt["diagnostics"] = json!(document.diagnostics());
+        receipt["adapter_diagnostics"] = json!(adapter_diagnostics);
+    }
+    Ok(receipt.to_string())
 }
 
 fn frame_hash(frame: &renderweave_web::WebFrame) -> u64 {
@@ -429,14 +436,21 @@ fn render_web(arguments: &Value) -> Result<String, String> {
     )
     .map_err(|error| error.to_string())?;
     let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    Ok(json!({
+    let adapter_diagnostics = report.diagnostic_summary();
+    let mut receipt = json!({
         "frames":report.encode.frames,"width":width,"height":height,"fps":fps,"workers":workers,
         "bytes":report.encode.bytes,"elapsed_ms":elapsed_ms,
         "cache_hits":report.cache_hits,"cache_misses":report.cache_misses,
         "artifact_cache_hit":report.artifact_cache_hit,
         "segments_reused":report.segments_reused,"segments_created":report.segments_created
-    })
-    .to_string())
+    });
+    if adapter_diagnostics.total_events > 0
+        || adapter_diagnostics.webgl_adapter.attempted_glsl_draws > 0
+    {
+        receipt["diagnostics"] = json!(report.diagnostic_messages());
+        receipt["adapter_diagnostics"] = json!(adapter_diagnostics);
+    }
+    Ok(receipt.to_string())
 }
 
 fn encode_preset(arguments: &Value) -> Result<Preset, String> {

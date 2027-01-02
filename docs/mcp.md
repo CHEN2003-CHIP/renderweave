@@ -51,7 +51,10 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
 - `render_web_preview`: accepts `input_path`, `output_path` and optional `width`, `height`
   and `time`; it executes scripted HTML/Three.js in the Rust Web Runtime and returns a
   compact PNG receipt. GPU admission remains controlled by the server process's
-  `RW_GPU_FRAGMENTS` / `RW_GPU_DEFER_BLEND` environment. One complete JSON-RPC request
+  `RW_GPU_FRAGMENTS` / `RW_GPU_DEFER_BLEND` environment. When runtime findings or linked
+  WebGL draws exist, the receipt includes `diagnostics` and
+  `renderweave.web-diagnostics.v1`; ordinary clean receipts omit both to preserve their
+  compact payload. One complete JSON-RPC request
   plus receipt is 292 bytes / 98 `cl100k_base` tokens; see
   [`results/web-preview-tool.md`](results/web-preview-tool.md).
 - `render_web`: accepts `input_path`, `output_path`, optional dimensions, `fps`, `frames`,
@@ -68,7 +71,8 @@ Implemented MCP methods are `initialize`, `notifications/initialized`, `ping`,
   Pages may expose `__rw_set_time(seconds)` to update scene state before each explicit
   Rust timestamp sample. Before that hook, local video layers expose synchronized
   `currentTime`, `duration` and `ended` values; assigning `currentTime` seeks the layer.
-  One request plus receipt is 374 bytes / 119 `cl100k_base` tokens;
+  Diagnostic fields follow the same conditional rule as preview; ordinary clean receipts
+  remain compact. One request plus receipt is 374 bytes / 119 `cl100k_base` tokens;
   see [`results/web-video-tool.md`](results/web-video-tool.md).
 
 Protocol integration test starts the actual binary and verifies initialization, tool

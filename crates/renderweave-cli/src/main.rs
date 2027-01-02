@@ -662,6 +662,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     let elapsed_ms =
                         u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
                     let diagnostics = document.diagnostics();
+                    let adapter_diagnostics = document.diagnostic_summary();
                     print_json(&json!({
                         "backend": "rust",
                         "width": frame.width(),
@@ -673,6 +674,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         "input": input,
                         "output": output,
                         "diagnostics": diagnostics,
+                        "adapter_diagnostics": adapter_diagnostics,
                     }))
                 }
                 WebBackend::Chrome => {
@@ -812,6 +814,8 @@ fn run(cli: Cli) -> Result<(), String> {
                         "artifact_cache_hit": report.artifact_cache_hit,
                         "segments_reused": report.segments_reused,
                         "segments_created": report.segments_created,
+                        "diagnostics": report.diagnostic_messages(),
+                        "adapter_diagnostics": report.diagnostic_summary(),
                         "input": input,
                         "output": output,
                     }))

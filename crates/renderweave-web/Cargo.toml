@@ -23,6 +23,7 @@ scraper.workspace = true
 regex = "1.13.2"
 resvg = "=0.50.0"
 renderweave-glsl = { path = "../renderweave-glsl", features = ["gpu"] }
+serde.workspace = true
 serde_json.workspace = true
 rquickjs = "0.15.0"
 kurbo = "=0.13.2"

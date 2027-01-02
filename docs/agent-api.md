@@ -96,6 +96,9 @@ HTML/Three.js pages. Its complete JSON-RPC request plus compact receipt measures
 and 98 `cl100k_base` tokens; this is protocol payload only. The actual MCP binary test
 decodes its PNG output, and the release CLI smoke executes the same native GPU resident
 blend path. See [`results/web-preview-tool.md`](results/web-preview-tool.md).
+Runtime findings and linked WebGL draws add structured `adapter_diagnostics`; ordinary
+clean MCP receipts omit them, so the 292-byte/98-token measurement is unchanged. See
+[`runtime diagnostics`](runtime-diagnostics.md).
 `render_web` turns the same explicit-time runtime into a video endpoint: optional
 `__rw_set_time(seconds)` updates page state, Rust samples that timestamp, and a shared
 streaming encoder publishes H.264 MP4 atomically. Independent workers may sample absolute
@@ -104,6 +107,8 @@ videos were byte-identical. A release GPU Three.js smoke produced a 4-frame, 160
 10 fps H.264 file that `ffprobe` decoded. One complete two-worker request plus receipt
 measures 374 bytes / 119 `cl100k_base` tokens; see
 [`results/web-video-tool.md`](results/web-video-tool.md).
+MCP video receipts follow the same conditional diagnostics rule, preserving the existing
+374-byte/119-token clean response.
 Local declarative `<audio src>` tracks support delayed starts, source trims, finite or
 looped durations and gain, and are mixed with external `audio` into one AAC stream. See
 [`results/web-audio-mix.md`](results/web-audio-mix.md) for the authoring contract and

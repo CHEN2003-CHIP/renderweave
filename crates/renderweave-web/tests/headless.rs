@@ -922,6 +922,20 @@ fn network_script_sources_are_reported_and_inline_scripts_still_run() {
             .iter()
             .any(|message| message.contains("dynamic script"))
     );
+    let structured = document.structured_diagnostics();
+    assert!(structured.iter().any(|diagnostic| {
+        diagnostic.code == "remote_classic_script_skipped"
+            && diagnostic.category == "script_compatibility"
+            && diagnostic.severity == "warning"
+            && diagnostic.requires_browser_fallback
+    }));
+    let summary = document.diagnostic_summary();
+    assert_eq!(summary.schema, "renderweave.web-diagnostics.v1");
+    assert!(summary.evaluated);
+    assert!(summary.requires_browser_fallback);
+    assert_eq!(summary.counts["remote_classic_script_skipped"], 1);
+    assert_eq!(summary.total_events, summary.events.len());
+    assert_eq!(summary.omitted_events, 0);
 }
 
 #[test]
@@ -1966,6 +1980,9 @@ fn canvas_draw_image_decodes_local_and_data_url_images_with_load_and_error_event
             .iter()
             .any(|message| message.contains("requires network/blob fetching"))
     );
+    let summary = document.diagnostic_summary();
+    assert!(summary.requires_browser_fallback);
+    assert_eq!(summary.counts["remote_image_source_unavailable"], 1);
 }
 
 #[test]
@@ -2805,6 +2822,21 @@ fn webgl_rust_glsl_interpreter_executes_vec3_and_matrix_program() {
     assert!(pixel[1].abs_diff(153) <= 2, "green: {pixel:?}");
     assert!(pixel[2].abs_diff(76) <= 2, "blue: {pixel:?}");
     assert_eq!(pixel[3], 255);
+    let adapter = document.webgl_adapter_diagnostics();
+    assert_eq!(adapter.attempted_glsl_draws, 1);
+    assert_eq!(
+        adapter.gpu_path_draws + adapter.cpu_fallback_draws,
+        1,
+        "the successful linked draw must have one classified path"
+    );
+    assert_eq!(adapter.unclassified_glsl_draws, 0);
+    assert_eq!(
+        adapter.cpu_fallback_reasons.values().sum::<u64>(),
+        adapter.cpu_fallback_draws
+    );
+    let summary = document.diagnostic_summary();
+    assert_eq!(summary.webgl_adapter.attempted_glsl_draws, 1);
+    assert_eq!(summary.webgl_adapter.unclassified_glsl_draws, 0);
 }
 
 #[test]

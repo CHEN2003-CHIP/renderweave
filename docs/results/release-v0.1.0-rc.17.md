@@ -17,6 +17,9 @@ publish，保留Linux/Windows成功产物。macOS完整release tests通过，冷
 触发到公开发布共31分45秒，其中attempt 2占14分08秒；这些是GitHub构建与调度时间，
 不是产品渲染时间。
 
+验证提交`5f77a15`的完整CI随后在12:57:18 UTC以`success`收尾，剩余的Windows与macOS
+Chrome runtime作业也完成；三平台发布与恢复证据均保留在同一批次记录中。
+
 ## 公开资产复验
 
 四份公开文件重新下载后，三份归档均与合并`SHA256SUMS`逐项一致：
