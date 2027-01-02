@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>RenderWeave Chrome backend</title></head>
+<body style="margin:0;background:#111827">
+  <div id="frame" style="position:fixed;inset:0;background:#111827"></div>
+  <script>
+    window.addEventListener('hf-seek', event => {
+      const time = event.detail.time;
+      event.detail.waitUntil(new Promise(resolve => setTimeout(() => {
+        const hue = Math.round((time * 36) % 360);
+        document.getElementById('frame').style.background = `hsl(${hue} 75% 45%)`;
+        resolve();
+      }, 2)));
+    });
+  </script>
+</body>
+</html>

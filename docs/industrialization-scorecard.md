@@ -28,10 +28,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 88% (credible range 86%–90%)** under the four equally
-weighted dimensions requested for this project: capability coverage 91%, output quality
-83%, measured performance/token benefit 84%, and engineering maturity 95% (weighted
-average 88.25%). The old
+The current estimate is **about 89% (credible range 87%–90%)** under the four equally
+weighted dimensions requested for this project: capability coverage 92%, output quality
+83%, measured performance/token benefit 84%, and engineering maturity 96% (weighted
+average 88.75%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -92,6 +92,10 @@ The opt-in doctor render probe also creates a WebGL2 context and reports the unm
 ANGLE renderer; the real host identified an NVIDIA RTX 4060 Laptop GPU with
 `software=false`, raising capability to 91 and engineering maturity to 95. It remains a
 context/adapter probe rather than PBR quality validation.
+A local `v0.1.0-rc.13-local` Windows archive preflight includes the Chrome guide/example;
+its extracted binary matches the manifest and independently passes doctor probing and a
+60-frame example render/decode. This raises capability to 92 and engineering maturity to
+96. The archive is explicitly local, not a public tag; Linux/macOS CI remains required.
 
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation

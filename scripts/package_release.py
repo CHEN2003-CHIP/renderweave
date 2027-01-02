@@ -29,6 +29,8 @@ DOCUMENTS = (
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "docs/network.md",
+    "docs/chrome-backend.md",
+    "docs/release-policy.md",
 )
 
 
@@ -131,6 +133,9 @@ def main() -> None:
         example_root = ROOT / "examples/web-importmap"
         for source in sorted(path for path in example_root.rglob("*") if path.is_file()):
             copy_release_file(source, stage / "examples/web-importmap" / source.relative_to(example_root))
+        chrome_example = ROOT / "examples/chrome-backend"
+        for source in sorted(path for path in chrome_example.rglob("*") if path.is_file()):
+            copy_release_file(source, stage / "examples/chrome-backend" / source.relative_to(chrome_example))
 
         manifest_files = []
         for path in sorted(item for item in stage.rglob("*") if item.is_file()):

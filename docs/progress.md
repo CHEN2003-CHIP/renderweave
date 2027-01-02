@@ -4,7 +4,7 @@
 
 当前阶段：`feat/highres-chrome-conformance`
 
-管理完成度估计：**约 88%（合理区间 86%–90%）**，四维为能力覆盖 **91%**、输出质量 **83%**、性能与 token **84%**、工程化成熟度 **95%**。
+管理完成度估计：**约 89%（合理区间 87%–90%）**，四维为能力覆盖 **92%**、输出质量 **83%**、性能与 token **84%**、工程化成熟度 **96%**。
 
 这里按用户指定的四个维度等权评估：能力覆盖、输出质量、性能与 token 收益、工程化成熟度。旧报告中的“约 99%”是内部路线图贴近度，已废止；它会让读者把大量固定语料成果误当成真实 HyperFrames 项目的高替换率。现行评分及证据见[工业化记分卡](industrialization-scorecard.md)。
 
@@ -41,6 +41,8 @@
 新增独立运维命令`rweave cache-prune --cache-dir DIR --max-bytes N`，复用租约与两阶段驱逐清理非活动PNG键和旧编码段，输出键数/字节/剩余占用JSON。真实`max_bytes=0`探针清理2个PNG键16,949B与5个段9,776B，剩余0。能力覆盖升至90，工程化成熟度升至94，等权87.75%，报告约88%。详见[缓存维护报告](results/chrome-cache-prune.md)。
 
 `doctor --probe-chrome`进一步读取WebGL2真实适配器：本机返回Google Inc. (NVIDIA)与RTX 4060 Laptop GPU的ANGLE/D3D11 renderer，`software=false`，完整探针1.227秒通过。范围仍限定为上下文/适配器识别与单色捕获，不冒充PBR质量。能力覆盖升至91、工程化成熟度升至95，等权88.25%，仍报告约88%。
+
+下一候选的Windows本地安装预检完成：归档包含Chrome后端指南与示例，解压二进制哈希与manifest一致；直接运行doctor在640ms识别RTX4060并捕获成功，归档内示例60帧通过自动规划与FFmpeg解码。该包标记`v0.1.0-rc.13-local`，未推标签/公开发布，Linux/macOS仍需CI。能力覆盖92、工程化96，等权88.75%，报告约89%。详见[RC13安装预检](results/rc13-install-preflight.md)。
 
 `doctor`新增`content_addressed_encoded_segments=true`，并继续区分`segmented_checkpoint_cache=false`：当前局部失效发生在编码段层，项目树变化仍会重捕全部PNG；按帧依赖跳过未变化捕获仍是下一阶段。本轮不以小夹具时间差宣称大视频加速或token收益。
 

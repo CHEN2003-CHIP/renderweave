@@ -1,0 +1,116 @@
+{
+  "aac_available": true,
+  "capabilities": {
+    "browser_execution": {
+      "automatic_cache_eviction": true,
+      "begin_frame_capture": true,
+      "bounded_worker_pool": true,
+      "chrome_backend": true,
+      "content_addressed_encoded_segments": true,
+      "cross_process_checkpoint_lease": true,
+      "persistent_worker": true,
+      "progress_and_cancellation": true,
+      "segmented_checkpoint_cache": false,
+      "shared_begin_frame_worker_pool": false,
+      "shared_screenshot_worker_pool": true,
+      "verified_png_checkpoints": true
+    },
+    "media": {
+      "offline_video_layers": true,
+      "offline_web_audio": true
+    },
+    "modules": {
+      "dynamic_import": true,
+      "entry_and_dependency_integrity": true,
+      "exact_and_prefix_mappings": true,
+      "inline_import_maps": true,
+      "integrity_algorithms": [
+        "sha256",
+        "sha384",
+        "sha512"
+      ],
+      "local_external_import_maps": true,
+      "package_import_maps": true,
+      "relative_es_modules": true,
+      "scoped_mappings": true
+    },
+    "network": {
+      "allowlisted_https_assets": true,
+      "configuration": [
+        "RW_NETWORK_ALLOW",
+        "RW_ASSET_CACHE_DIR",
+        "RW_NETWORK_REFRESH"
+      ],
+      "disabled_by_default": true,
+      "pinned_asset_cache": true,
+      "tls_provider": "native-tls-platform-roots"
+    },
+    "outputs": {
+      "aac_audio_ready": true,
+      "h264_mp4_ready": true,
+      "png_preview": true,
+      "raw_rgba": true
+    },
+    "rendering": {
+      "canvas_2d": true,
+      "deterministic_frame_sampling": true,
+      "dom_css": true,
+      "glsl": true,
+      "svg_geometry_total_length": true,
+      "svg_stylesheet_presentation_properties": true,
+      "tiled_gradient_backgrounds": true,
+      "webgl": true
+    }
+  },
+  "chrome": {
+    "available": true,
+    "executable": "C:\\Users\\CHENHANG\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.107\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+    "expected_capture_mode": "begin_frame",
+    "headless_shell": true,
+    "render_probe": {
+      "capture_mode": "begin_frame",
+      "elapsed_ms": 640,
+      "error": null,
+      "gpu": {
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "software": false,
+        "vendor": "Google Inc. (NVIDIA)",
+        "webgl2": true
+      },
+      "passed": true,
+      "pixel_rgba": [
+        34,
+        197,
+        94,
+        255
+      ],
+      "scope": "launch, async seek, capture pixel, WebGL2 context/adapter discovery; not a PBR quality or performance probe"
+    },
+    "render_probe_performed": true,
+    "version": "Google Chrome for Testing 158.0.8127.107"
+  },
+  "ffmpeg": "ffmpeg",
+  "ffmpeg_available": true,
+  "ffmpeg_version": "ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+  "libx264_available": true,
+  "product": {
+    "binary": "rweave",
+    "name": "RenderWeave",
+    "version": "0.1.0"
+  },
+  "report_schema": "renderweave.doctor.v1",
+  "target": {
+    "arch": "x86_64",
+    "os": "windows"
+  },
+  "unsupported": [
+    {
+      "id": "remote_mapped_bare_modules",
+      "reason": "remote module graphs do not resolve mapped bare specifiers"
+    },
+    {
+      "id": "bundled_chrome_binary",
+      "reason": "Chrome/headless-shell must be supplied by the caller under its own license"
+    }
+  ]
+}
