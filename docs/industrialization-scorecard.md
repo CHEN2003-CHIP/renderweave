@@ -97,6 +97,15 @@ not downgrade, cross-platform upgrade or a long stability window. No speed/token
 was added, so the 97/85/85/99 dimensions and 91.5% equal-weight score remain 92% rounded.
 See [upgrade recovery](results/release-upgrade-compatibility.md).
 
+The recovery chain was extended across public RC14, RC15 and RC16. RC14 left 18 verified
+PNGs; RC15 reused them and extended the cache to 39 before cancellation. One old PNG was
+then deliberately corrupted. RC16 validated the remaining 38 frames, repaired the corrupt
+entry, captured 142 frames, and produced the same SHA-256 as a fresh baseline; a fully
+cached rerun launched no browser. This strengthens Windows upgrade compatibility but still
+does not prove downgrade or Linux/macOS upgrade. No performance/token experiment was
+added and the 97/85/85/99 score remains 91.5%, about 92%. See
+[the continuous upgrade chain](release-upgrade-chain-rc14-to-rc16.json).
+
 `v0.1.0-rc.15` became the prior public prerelease. Release run `53280197818` passed all
 three platform package jobs and publish in 20m32s; all three downloaded archives match
 `SHA256SUMS`. Its public Windows executable selected and performed automatic overlap on
