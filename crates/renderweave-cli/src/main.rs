@@ -93,6 +93,9 @@ enum Command {
         /// Optional Chrome/headless-shell executable; otherwise discover a standard install.
         #[arg(long)]
         chrome: Option<PathBuf>,
+        /// Launch the selected browser, seek a built-in page and verify a captured pixel.
+        #[arg(long)]
+        probe_chrome: bool,
     },
     /// Print the machine-readable JSON Schema for native Scene revisions.
     SceneSchema,
@@ -300,7 +303,11 @@ fn main() -> ExitCode {
 #[allow(clippy::too_many_lines)]
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
-        Command::Doctor { ffmpeg, chrome } => {
+        Command::Doctor {
+            ffmpeg,
+            chrome,
+            probe_chrome: run_chrome_probe,
+        } => {
             let version_output = std::process::Command::new(&ffmpeg).arg("-version").output();
             let (available, version, libx264, aac) = match version_output {
                 Ok(output) if output.status.success() => {
@@ -325,6 +332,11 @@ fn run(cli: Cli) -> Result<(), String> {
                 ..ChromeOptions::default()
             };
             let chrome_availability = probe_chrome(&chrome_options);
+            let render_probe = if run_chrome_probe {
+                Some(chrome_render_probe(&chrome_options))
+            } else {
+                None
+            };
             print_json(&json!({
                 "report_schema": DOCTOR_REPORT_SCHEMA,
                 "product": {
@@ -420,7 +432,8 @@ fn run(cli: Cli) -> Result<(), String> {
                     "expected_capture_mode": chrome_availability
                         .expected_capture_mode
                         .map(capture_mode_name),
-                    "render_probe_performed": false,
+                    "render_probe_performed": render_probe.is_some(),
+                    "render_probe": render_probe,
                 },
             }))
         }
@@ -972,6 +985,50 @@ fn pixel_hash(pixels: &[u8]) -> u64 {
     pixels.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
     })
+}
+
+fn chrome_render_probe(options: &ChromeOptions) -> Value {
+    let path = std::env::temp_dir().join(format!(
+        "renderweave-doctor-chrome-probe-{}.html",
+        std::process::id()
+    ));
+    let html = r#"<!doctype html><html><body style="margin:0;background:#000"><div id="frame" style="position:fixed;inset:0;background:#000"></div><script>window.addEventListener('hf-seek', event => event.detail.waitUntil(new Promise(resolve => setTimeout(() => { document.getElementById('frame').style.background = 'rgb(34, 197, 94)'; resolve(); }, 5))));</script></body></html>"#;
+    let started = Instant::now();
+    let result = fs::write(&path, html)
+        .map_err(|error| error.to_string())
+        .and_then(|()| {
+            ChromeRenderer::open(&path, 32, 24, options)
+                .map_err(|error| error.to_string())
+                .and_then(|mut renderer| {
+                    renderer
+                        .capture_at_time(0.25)
+                        .map(|frame| (renderer.capture_mode(), frame))
+                        .map_err(|error| error.to_string())
+                })
+        });
+    let _ = fs::remove_file(&path);
+    let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    match result {
+        Ok((mode, frame)) => {
+            let pixel = frame.rgba().get(..4).unwrap_or_default();
+            json!({
+                "scope": "launch, hf-seek async wait, capture and solid-color pixel check; not a full GPU/PBR probe",
+                "passed": pixel == [34, 197, 94, 255],
+                "capture_mode": capture_mode_name(mode),
+                "elapsed_ms": elapsed_ms,
+                "pixel_rgba": pixel,
+                "error": Value::Null,
+            })
+        }
+        Err(error) => json!({
+            "scope": "launch, hf-seek async wait, capture and solid-color pixel check; not a full GPU/PBR probe",
+            "passed": false,
+            "capture_mode": Value::Null,
+            "elapsed_ms": elapsed_ms,
+            "pixel_rgba": Value::Null,
+            "error": error,
+        }),
+    }
 }
 
 fn capture_mode_name(mode: renderweave_chrome::ChromeCaptureMode) -> &'static str {

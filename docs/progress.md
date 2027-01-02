@@ -4,7 +4,7 @@
 
 当前阶段：`feat/highres-chrome-conformance`
 
-管理完成度估计：**约 87%（合理区间 85%–89%）**，四维为能力覆盖 **88%**、输出质量 **83%**、性能与 token **84%**、工程化成熟度 **92%**。
+管理完成度估计：**约 87%（合理区间 85%–89%）**，四维为能力覆盖 **89%**、输出质量 **83%**、性能与 token **84%**、工程化成熟度 **93%**。
 
 这里按用户指定的四个维度等权评估：能力覆盖、输出质量、性能与 token 收益、工程化成熟度。旧报告中的“约 99%”是内部路线图贴近度，已废止；它会让读者把大量固定语料成果误当成真实 HyperFrames 项目的高替换率。现行评分及证据见[工业化记分卡](industrialization-scorecard.md)。
 
@@ -35,6 +35,8 @@
 项目完整6秒/180帧持续负载对照进一步验证收益未消失：双方2 worker、CRF18，三轮中位为RenderWeave **7.922秒对15.006秒**，即1.89× / 降低47.21%；采样RSS **881对1,588MiB**，成片小22.05%，解码PSNR 44.759dB。相比30帧3.2×，优势随任务变长回落，但仍同时降低墙钟、内存和体积。性能与token维度由83升至84，仍无模型调用；等权86.25%，报告约86%。详见[6秒持续负载报告](results/chrome-large-video-benchmark.md)。
 
 新增显式`--worker-policy evidence-auto --memory-budget-mb N`：短于24帧只选1捕获worker；长任务且预算≥768MiB选2，否则1；至少2段且预算≥512MiB选2编码worker；自动永不选4。真实2048/512MiB回执分别选择(2,2)与(1,2)，并输出估算RSS和理由。默认manual不变。探针同时修复相对缓存目录在FFmpeg concat清单中被重复解析的问题。能力覆盖88、工程化92，等权86.75%，报告约87%；仍是调用者预算约束的静态证据规划，不读取实时GPU/可用内存。详见[自动规划报告](results/chrome-worker-plan.md)。
+
+`doctor --probe-chrome`新增可选实机探针：启动浏览器、等待内置页面`hf-seek`异步工作、捕获并核对像素；headless-shell158在861ms内以begin_frame成功，像素`[34,197,94,255]`。未指定时保持无副作用版本探测。范围明确只是一条离屏捕获链，不冒充完整GPU/PBR验证。能力覆盖升至89，工程化成熟度升至93，等权87.25%，仍报告约87%。详见[Chrome实机探针](results/chrome-runtime-probe.md)。
 
 `doctor`新增`content_addressed_encoded_segments=true`，并继续区分`segmented_checkpoint_cache=false`：当前局部失效发生在编码段层，项目树变化仍会重捕全部PNG；按帧依赖跳过未变化捕获仍是下一阶段。本轮不以小夹具时间差宣称大视频加速或token收益。
 

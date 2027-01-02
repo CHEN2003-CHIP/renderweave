@@ -67,6 +67,7 @@
     "executable": "C:\\Users\\CHENHANG\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.107\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
     "expected_capture_mode": "begin_frame",
     "headless_shell": true,
+    "render_probe": null,
     "render_probe_performed": false,
     "version": "Google Chrome for Testing 158.0.8127.107"
   },

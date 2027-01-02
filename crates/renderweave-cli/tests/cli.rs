@@ -694,6 +694,7 @@ fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
     assert_eq!(report["chrome"]["available"], false);
     assert!(report["chrome"]["version"].is_null());
     assert_eq!(report["chrome"]["render_probe_performed"], false);
+    assert!(report["chrome"]["render_probe"].is_null());
     assert_eq!(
         report["capabilities"]["browser_execution"]["bounded_worker_pool"],
         true
