@@ -127,8 +127,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes pkg-config libfontconfig1-dev fonts-dejavu-core
-      - name: Install FFmpeg
-        uses: FedericoCarboni/setup-ffmpeg@v3
+      - name: Install FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --no-progress -y
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
       - name: Build RenderWeave CLI
         run: cargo build --locked --release -p renderweave-cli
       - name: Real Chrome doctor, capture and video probes
