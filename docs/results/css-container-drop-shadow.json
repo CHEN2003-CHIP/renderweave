@@ -1,0 +1,121 @@
+{
+  "schema": "renderweave.css-container-drop-shadow-oracle.v1",
+  "result": "passed",
+  "fixture": "fixtures/web/css-container-drop-shadow.html",
+  "controls": {
+    "width": 192,
+    "height": 144,
+    "time": 0
+  },
+  "executables": {
+    "baseline_cli_sha256": "80a8980929b941c48927f629dde69822a60df7f820ca76ac4765e099207cd0e7",
+    "candidate_cli_sha256": "0649de2e445c4f3386dd29f1b667de5ff10dee64e02f6ac6dbe4c4659643dbc0",
+    "chrome_sha256": "4b1329067f1aff5e187ddee67383f26281951f6435569cd5129659b7b429d521"
+  },
+  "baseline": {
+    "metrics": {
+      "whole_frame_psnr_db": 23.841735,
+      "whole_frame_mean_absolute_error": 3.440502,
+      "shadow_band": {
+        "mean_absolute_error": 10.822698,
+        "psnr_db": 19.282625
+      },
+      "sticker_body": {
+        "mean_absolute_error": 1.505682,
+        "psnr_db": 27.608914
+      },
+      "samples": {
+        "96,45": [
+          255,
+          255,
+          255
+        ],
+        "96,106": [
+          0,
+          87,
+          255
+        ],
+        "96,110": [
+          238,
+          244,
+          255
+        ]
+      }
+    },
+    "receipt": {
+      "backend": "rust",
+      "bytes": 2923,
+      "diagnostics": [],
+      "elapsed_ms": 21,
+      "height": 144,
+      "input": "E:\\\u684c\u9762\\ForGithub\\fixtures\\web\\css-container-drop-shadow.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\css-drop-shadow-oracle-1798885079388510100\\baseline.png",
+      "pixel_hash_fnv64": "1a0d90ff26833b61",
+      "time": 0.0,
+      "width": 192
+    }
+  },
+  "candidate": {
+    "metrics": {
+      "whole_frame_psnr_db": 28.771293,
+      "whole_frame_mean_absolute_error": 0.896135,
+      "shadow_band": {
+        "mean_absolute_error": 0.608413,
+        "psnr_db": 32.600994
+      },
+      "sticker_body": {
+        "mean_absolute_error": 1.505682,
+        "psnr_db": 27.608914
+      },
+      "samples": {
+        "96,45": [
+          255,
+          255,
+          255
+        ],
+        "96,106": [
+          0,
+          87,
+          255
+        ],
+        "96,110": [
+          155,
+          189,
+          255
+        ]
+      }
+    },
+    "receipt": {
+      "backend": "rust",
+      "bytes": 3102,
+      "diagnostics": [],
+      "elapsed_ms": 134,
+      "height": 144,
+      "input": "E:\\\u684c\u9762\\ForGithub\\fixtures\\web\\css-container-drop-shadow.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\css-drop-shadow-oracle-1798885079388510100\\candidate.png",
+      "pixel_hash_fnv64": "d158c01341d27025",
+      "time": 0.0,
+      "width": 192
+    }
+  },
+  "chrome_reference": {
+    "receipt": {
+      "backend": "chrome",
+      "bytes": 4081,
+      "capture_mode": "screenshot",
+      "captures": 1,
+      "decode_ms": 0,
+      "diagnostics": [],
+      "elapsed_ms": 2086,
+      "height": 144,
+      "input": "E:\\\u684c\u9762\\ForGithub\\fixtures\\web\\css-container-drop-shadow.html",
+      "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\css-drop-shadow-oracle-1798885079388510100\\chrome.png",
+      "pixel_hash_fnv64": "c9f476456c4739a4",
+      "screenshot_ms": 763,
+      "screenshot_png_bytes": 4081,
+      "seek_ms": 524,
+      "time": 0.0,
+      "width": 192
+    }
+  }
+}

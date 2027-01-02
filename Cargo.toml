@@ -56,3 +56,4 @@ strip = "symbols"
 [patch.crates-io]
 blitz-dom = { path = "vendor/blitz-dom" }
 blitz-paint = { path = "vendor/blitz-paint" }
+anyrender_vello_cpu = { path = "vendor/anyrender_vello_cpu" }

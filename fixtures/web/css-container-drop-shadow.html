@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; width: 192px; height: 144px; overflow: hidden; }
+      body { background: #eef4ff; font: 900 22px Arial, sans-serif; }
+      .stage { position: absolute; inset: 0; display: grid; place-items: center; }
+      .sticker-stack {
+        position: relative;
+        width: 132px;
+        height: 72px;
+        filter: drop-shadow(0 12px 0 rgba(0, 87, 255, 0.35));
+      }
+      .sticker-bg {
+        position: absolute;
+        inset: 0;
+        border-radius: 16px;
+        background: #0057ff;
+        transform: rotate(-2deg);
+      }
+      .sticker-content {
+        position: relative;
+        height: 100%;
+        display: grid;
+        place-items: center;
+        border: 6px solid #0057ff;
+        border-radius: 14px;
+        background: #ffffff;
+        color: #0057ff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="sticker-stack">
+        <div class="sticker-bg"></div>
+        <div class="sticker-content">47%</div>
+      </div>
+    </div>
+  </body>
+</html>

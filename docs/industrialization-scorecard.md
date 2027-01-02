@@ -30,11 +30,22 @@ Linux, Windows and macOS binary artifacts.
 
 The current estimate is **about 90% (credible range 88%–91%)** under the four equally
 weighted dimensions requested for this project: capability coverage 94%, output quality
-84%, measured performance/token benefit 85%, and engineering maturity 98% (weighted
-average 90.25%). The old
+85%, measured performance/token benefit 85%, and engineering maturity 98% (weighted
+average 90.5%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
+
+The native Web renderer now enables the pinned Vello CPU single-node CSS filter adapter and
+patches a redundant filter-region clip that previously removed the upper part of filtered
+containers. On a fixed Chrome oracle fixture, the patched renderer raises whole-frame PSNR
+from 23.841735 to 28.771293 dB, reduces shadow-band MAE from 10.822698 to 0.608413, and
+keeps sticker-body MAE at 1.505682 instead of the upstream-feature regression to 4.006993.
+Three sampled pixels for source, original sticker and offset shadow match Chrome exactly.
+Multi-node graph chains still fall back whole rather than applying a partial filter, and
+the complete official Play Mode project still needs revalidation. Output quality rises
+from 84 to 85 while the other dimensions stay 94/85/98, yielding 90.5%, reported as about
+90%. See [CSS container shadows](results/css-container-drop-shadow.md).
 
 `v0.1.0-rc.15` is now the current public prerelease. Release run `53280197818` passed all
 three platform package jobs and publish in 20m32s; all three downloaded archives match

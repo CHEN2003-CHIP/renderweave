@@ -45,6 +45,16 @@ usvg include Stylo-computed presentation properties and restores bridged text-an
 values. The paint patch emits regular tiled gradients through anyrender Pattern brushes
 and keeps a bounded fallback for irregular tiling. It does not vendor Stylo or usvg.
 
+## anyrender_vello_cpu 0.19.0
+
+`vendor/anyrender_vello_cpu` is the corresponding upstream 0.19.0 crate, dual-licensed
+under MIT or Apache-2.0; both complete license texts are stored beside the source. The
+local patch enables Vello's single-node filter adapter and stops double-applying the
+anyrender filter region as an extra clip. Vello's filter layer already derives its own
+source bounds; the redundant clip previously removed the upper part of filtered CSS
+elements. The patch changes no upstream rendering primitive and keeps the optional
+`filters` feature explicitly selected by `renderweave-web`.
+
 ## Libre Baskerville, Libre Franklin and Inter
 
 The test-only font files under `fixtures/fonts/libre` are distributed under the SIL

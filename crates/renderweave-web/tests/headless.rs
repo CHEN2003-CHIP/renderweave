@@ -137,6 +137,34 @@ fn filtered_svg_background_restores_tiled_procedural_grain() {
 }
 
 #[test]
+fn container_drop_shadow_preserves_source_and_paints_offset_shadow() {
+    let html = include_str!("../../../fixtures/web/css-container-drop-shadow.html");
+    let frame = render_static_html(
+        html,
+        WebRenderOptions {
+            width: 192,
+            height: 144,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        frame.pixel(96, 45),
+        Some([255, 255, 255, 255]),
+        "the filter layer must retain the upper sticker content"
+    );
+    assert_eq!(
+        frame.pixel(96, 106),
+        Some([0, 87, 255, 255]),
+        "the original sticker must composite above its shadow"
+    );
+    assert_eq!(
+        frame.pixel(96, 110),
+        Some([155, 189, 255, 255]),
+        "the offset container shadow must match the Chrome oracle sample"
+    );
+}
+
+#[test]
 fn composition_initializes_timeline_registry_before_author_scripts() {
     let html = r#"<!doctype html><html><body>
       <main data-composition-id="probe"></main>
