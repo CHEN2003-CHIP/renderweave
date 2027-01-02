@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/highres-chrome-conformance]
   pull_request:
   workflow_dispatch:
 
@@ -108,3 +108,58 @@ jobs:
         env:
           RW_GSAP_PATH: /tmp/gsap/package/dist/gsap.min.js
         run: cargo test --locked -p renderweave-web --test gsap -- --ignored --nocapture
+
+  chrome-runtime:
+    name: Chrome runtime (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: chrome-runtime-${{ matrix.os }}
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pkg-config libfontconfig1-dev fonts-dejavu-core
+      - name: Install Chrome for Testing
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+      - name: Build RenderWeave CLI
+        run: cargo build --locked --release -p renderweave-cli
+      - name: Real Chrome doctor and capture probe
+        shell: bash
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          BIN=target/release/rweave
+          if [[ "$RUNNER_OS" == "Windows" ]]; then BIN="$BIN.exe"; fi
+          mkdir -p chrome-ci
+          "$BIN" doctor --chrome "$CHROME_PATH" --probe-chrome > chrome-ci/doctor.json
+          "$BIN" render-web-preview --backend chrome --chrome "$CHROME_PATH" \
+            --input fixtures/web/chrome-backend-seek.html \
+            --output chrome-ci/frame.png --width 32 --height 24 --time 0.25
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("chrome-ci/doctor.json").read_text(encoding="utf-8"))
+          probe = report["chrome"]["render_probe"]
+          assert probe["passed"] is True, probe
+          assert probe["gpu"]["webgl2"] is True, probe
+          assert probe["capture_mode"] in {"begin_frame", "screenshot"}, probe
+          assert Path("chrome-ci/frame.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+          print(json.dumps(probe, ensure_ascii=False))
+          PY
+      - name: Upload Chrome runtime evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: chrome-runtime-${{ matrix.os }}
+          path: chrome-ci/*
+          if-no-files-found: error
+          retention-days: 7
