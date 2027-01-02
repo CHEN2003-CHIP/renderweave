@@ -237,3 +237,76 @@ jobs:
           path: chrome-ci/*
           if-no-files-found: error
           retention-days: 7
+
+  upgrade-recovery:
+    name: Public release upgrade recovery (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --no-progress -y
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: Download and unpack public RC15 and RC16 binaries
+        shell: bash
+        run: |
+          mkdir -p upgrade-ci
+          python - <<'PY'
+          import json, os, tarfile, urllib.request, zipfile
+          from pathlib import Path
+
+          runner = os.environ["RUNNER_OS"]
+          platform = {"Linux": "linux-x86_64", "Windows": "windows-x86_64", "macOS": "macos-aarch64"}[runner]
+          root = Path("upgrade-ci/releases").resolve()
+          root.mkdir(parents=True, exist_ok=True)
+          binaries = {}
+          for version in ("v0.1.0-rc.15", "v0.1.0-rc.16"):
+              suffix = "zip" if runner == "Windows" else "tar.gz"
+              name = f"renderweave-{version}-{platform}.{suffix}"
+              archive = root / name
+              url = f"https://github.com/CHEN2003-CHIP/renderweave/releases/download/{version}/{name}"
+              urllib.request.urlretrieve(url, archive)
+              target = root / version
+              target.mkdir()
+              if suffix == "zip":
+                  with zipfile.ZipFile(archive) as package:
+                      package.extractall(target)
+                  binary = next(target.rglob("rweave.exe"))
+              else:
+                  with tarfile.open(archive, "r:gz") as package:
+                      package.extractall(target)
+                  binary = next(path for path in target.rglob("rweave") if path.is_file())
+                  binary.chmod(binary.stat().st_mode | 0o111)
+              binaries[version] = str(binary)
+          Path("upgrade-ci/binaries.json").write_text(json.dumps(binaries), encoding="utf-8")
+          PY
+          python -c "import json; print(json.load(open('upgrade-ci/binaries.json'))['v0.1.0-rc.16'])" > upgrade-ci/new-path.txt
+          NEW=$(cat upgrade-ci/new-path.txt)
+          "$NEW" install-chrome --version stable --install-dir "$RUNNER_TEMP/renderweave-upgrade-browser" > upgrade-ci/install.json
+          python -c "import json; print(json.load(open('upgrade-ci/install.json'))['executable'])" > upgrade-ci/chrome-path.txt
+          "$NEW" doctor --chrome-disable-sandbox --probe-chrome > upgrade-ci/doctor.json
+      - name: Resume RC15 checkpoints with public RC16
+        shell: bash
+        run: |
+          OLD=$(python -c "import json; print(json.load(open('upgrade-ci/binaries.json'))['v0.1.0-rc.15'])")
+          NEW=$(cat upgrade-ci/new-path.txt)
+          CHROME=$(cat upgrade-ci/chrome-path.txt)
+          python scripts/release_upgrade_resume_probe.py \
+            --old-cli "$OLD" --new-cli "$NEW" --chrome "$CHROME" \
+            --chrome-disable-sandbox --report upgrade-ci/resume.json
+      - name: Upload upgrade recovery evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-recovery-${{ matrix.os }}
+          path: upgrade-ci/*
+          if-no-files-found: error
+          retention-days: 7

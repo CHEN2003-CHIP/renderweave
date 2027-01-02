@@ -24,14 +24,17 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def command(cli: Path, chrome: Path, output: Path, cache: Path) -> list[str]:
-    return [
+def command(cli: Path, chrome: Path, output: Path, cache: Path, disable_sandbox: bool) -> list[str]:
+    args = [
         str(cli.resolve()), "render-web", "--backend", "chrome", "--chrome", str(chrome.resolve()),
         "--input", str(FIXTURE), "--output", str(output.resolve()), "--width", "64", "--height", "36",
         "--fps", "30", "--frames", "180", "--workers", "2", "--cache-dir", str(cache.resolve()),
         "--cache-max-bytes", "0", "--chunk-frames", "15", "--encode-workers", "2",
         "--chrome-capture-mode", "screenshot",
     ]
+    if disable_sandbox:
+        args.append("--chrome-disable-sandbox")
+    return args
 
 
 def run_json(args: dict[str, object]) -> tuple[dict, dict[str, object]]:
@@ -44,6 +47,7 @@ def main() -> None:
     parser.add_argument("--old-cli", type=Path, required=True)
     parser.add_argument("--new-cli", type=Path, required=True)
     parser.add_argument("--chrome", type=Path, required=True)
+    parser.add_argument("--chrome-disable-sandbox", action="store_true")
     parser.add_argument("--report", type=Path, default=REPORT)
     args = parser.parse_args()
     for required in (args.old_cli, args.new_cli, args.chrome, FIXTURE):
@@ -55,7 +59,7 @@ def main() -> None:
     partial_output = artifacts / "rc15-cancelled.mp4"
     progress = artifacts / "progress.json"
     cancel = artifacts / "cancel.marker"
-    old_command = command(args.old_cli, args.chrome, partial_output, shared_cache) + [
+    old_command = command(args.old_cli, args.chrome, partial_output, shared_cache, args.chrome_disable_sandbox) + [
         "--progress-file", str(progress.resolve()), "--cancel-file", str(cancel.resolve())
     ]
     old = subprocess.Popen(old_command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -80,11 +84,11 @@ def main() -> None:
     cancel.unlink()
     cached_pngs = len(list(shared_cache.rglob("*.png")))
     resumed_output = artifacts / "rc16-resumed.mp4"
-    resumed, _ = run_json(command(args.new_cli, args.chrome, resumed_output, shared_cache))
+    resumed, _ = run_json(command(args.new_cli, args.chrome, resumed_output, shared_cache, args.chrome_disable_sandbox))
     warm_output = artifacts / "rc16-fully-cached.mp4"
-    warm, _ = run_json(command(args.new_cli, args.chrome, warm_output, shared_cache))
+    warm, _ = run_json(command(args.new_cli, args.chrome, warm_output, shared_cache, args.chrome_disable_sandbox))
     baseline_output = artifacts / "rc16-baseline.mp4"
-    baseline, _ = run_json(command(args.new_cli, args.chrome, baseline_output, artifacts / "baseline-cache"))
+    baseline, _ = run_json(command(args.new_cli, args.chrome, baseline_output, artifacts / "baseline-cache", args.chrome_disable_sandbox))
     hashes = [sha256(path) for path in (resumed_output, warm_output, baseline_output)]
     checks = {
         "old_cancelled_without_output": old.returncode != 0 and not partial_output.exists(),
