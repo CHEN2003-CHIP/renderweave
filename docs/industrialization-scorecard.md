@@ -36,6 +36,14 @@ roadmap-proximity index of “about 99%” is retired because it mixed completio
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
 
+`v0.1.0-rc.14` is now a public prerelease. Release run `53272814270` completed all three
+package jobs and the publish job, and all three downloaded archives match the combined
+`SHA256SUMS`. The public Windows executable passed a 1,046 ms real Chrome probe and
+rendered the packaged poster into a fully decodable ten-frame H.264 file. This closes the
+install-and-obtain gap for this candidate; because it adds no rendering capability,
+controlled performance result or model-token experiment, the four dimension scores stay
+at 94/83/84/98. See [the RC14 release report](results/release-v0.1.0-rc.14.md).
+
 The ninth official project, `path-traced-3d`, now has a bounded 1080p pass through the
 new Rust-owned Chrome executor. In alternating three-round comparisons on the pinned
 project, the single-worker 30-frame task took a median 3.127 seconds versus HyperFrames
