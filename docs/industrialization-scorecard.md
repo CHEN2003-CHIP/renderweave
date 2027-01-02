@@ -36,6 +36,16 @@ roadmap-proximity index of “about 99%” is retired because it mixed completio
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
 
+`v0.1.0-rc.15` is now the current public prerelease. Release run `53280197818` passed all
+three platform package jobs and publish in 20m32s; all three downloaded archives match
+`SHA256SUMS`. Its public Windows executable selected and performed automatic overlap on
+the 180-frame probe, rendered a tiled filtered-SVG background with measurable procedural
+noise, and passed a 1,107 ms real Chrome/WebGL2 probe. This makes the three recent
+capabilities installable rather than branch-only. It adds no new controlled speed/token
+experiment, so capability remains 94, output quality 84, performance/token 85 and
+engineering 98, equal-weight 90.25%, reported as about 90%. See
+[the RC15 release report](results/release-v0.1.0-rc.15.md).
+
 The evidence-auto planner now selects the measured capture/encode overlap only for jobs of
 at least 180 frames with multiple meaningful segments and an effective memory budget of at
 least 1536 MiB. This leaves 467 MiB above the measured 1,069 MiB overlap peak. A real CLI
