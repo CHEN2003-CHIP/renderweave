@@ -88,6 +88,15 @@ publishing output, and passed a 1,093 ms Chrome probe. No new speed/token experi
 the dimensions remain 97/85/85/99, equal-weight 91.5%, reported as about 92%. See
 [the RC16 release report](results/release-v0.1.0-rc.16.md).
 
+Upgrade recovery was then exercised with two public Windows binaries. RC15 was cancelled
+after 28 digest-checked PNGs had been durably written; public RC16 read that same cache,
+reused all 28 frames, captured the remaining 152 and produced the same SHA-256 as an
+uninterrupted RC16 baseline. A second RC16 run reused all 180 PNGs and 12 encoded segments
+without launching Chrome. This proves one upgrade direction and cache-format recognition,
+not downgrade, cross-platform upgrade or a long stability window. No speed/token experiment
+was added, so the 97/85/85/99 dimensions and 91.5% equal-weight score remain 92% rounded.
+See [upgrade recovery](results/release-upgrade-compatibility.md).
+
 `v0.1.0-rc.15` became the prior public prerelease. Release run `53280197818` passed all
 three platform package jobs and publish in 20m32s; all three downloaded archives match
 `SHA256SUMS`. Its public Windows executable selected and performed automatic overlap on
