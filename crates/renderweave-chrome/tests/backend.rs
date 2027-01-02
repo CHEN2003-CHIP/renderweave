@@ -156,3 +156,56 @@ fn overlapped_segment_encoding_matches_capture_then_encode() {
         std::fs::read(&overlapped).unwrap()
     );
 }
+
+#[test]
+#[ignore = "requires local Chrome and FFmpeg"]
+fn chunked_encoding_schedules_identical_content_keys_once() {
+    if std::process::Command::new("ffmpeg")
+        .arg("-version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let options = ChromeOptions {
+        executable: std::env::var_os("RW_CHROME_EXECUTABLE").map(Into::into),
+        capture_mode: renderweave_chrome::ChromeCaptureMode::Screenshot,
+        ..ChromeOptions::default()
+    };
+    let directory = std::env::temp_dir().join(format!(
+        "renderweave-chrome-identical-segments-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&directory).unwrap();
+    let _cleanup = CleanupDirectory(directory.clone());
+    let input = directory.join("index.html");
+    std::fs::write(
+        &input,
+        "<!doctype html><style>html,body{margin:0;width:16px;height:16px;background:#123456}</style>",
+    )
+    .unwrap();
+    let output = directory.join("output.mp4");
+    let report = encode_chrome_video(
+        ChromeVideoRequest {
+            input: &input,
+            width: 16,
+            height: 16,
+            fps: 4,
+            frames: 8,
+            workers: 2,
+            options: &options,
+            cache_dir: Some(&directory.join("cache")),
+            cache_max_bytes: 0,
+            chunk_frames: Some(2),
+            encode_workers: 2,
+            overlap_encode: false,
+            progress_file: None,
+            cancel_file: None,
+        },
+        &output,
+        &EncodeOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(report.segments_created, 1);
+    assert!(output.is_file());
+}

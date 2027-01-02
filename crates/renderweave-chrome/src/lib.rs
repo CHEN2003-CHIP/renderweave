@@ -4,7 +4,7 @@
 //! transport and final encoding. Chrome is treated as a reusable GPU/browser
 //! executor rather than a process launched for every frame.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -2160,6 +2160,7 @@ fn encode_chunked_chrome_frames(
     };
     let mut plans = Vec::<(String, PathBuf, u32, u32)>::new();
     let mut missing = Vec::<usize>::new();
+    let mut pending_keys = HashSet::<String>::new();
     let mut reused = 0_u32;
     let mut start = 0_u32;
     while start < request.frames {
@@ -2176,7 +2177,7 @@ fn encode_chunked_chrome_frames(
         let path = store.segment_path(&key);
         if store.load_verified(&key, &path) {
             reused = reused.saturating_add(1);
-        } else {
+        } else if pending_keys.insert(key.clone()) {
             missing.push(plans.len());
         }
         plans.push((key, path, start, count));
