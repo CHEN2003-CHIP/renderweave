@@ -1,0 +1,13 @@
+{
+  "archive_bytes": 218390088,
+  "archive_sha256": "15213afbf51b58d415731ad42d53fac7e2151b534c4325c2b14c5899e9ca9f31",
+  "archive_url": "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-win64.zip",
+  "executable": "C:\\Users\\CHENHANG\\AppData\\Local\\RenderWeave\\browsers\\win64\\159.0.8154.112\\chrome-win64\\chrome.exe",
+  "expected_sha256_verified": false,
+  "install_dir": "C:\\Users\\CHENHANG\\AppData\\Local\\RenderWeave\\browsers\\win64\\159.0.8154.112",
+  "platform": "win64",
+  "reused": true,
+  "revision": "1739869",
+  "schema": "renderweave.browser-install.v1",
+  "version": "159.0.8154.112"
+}

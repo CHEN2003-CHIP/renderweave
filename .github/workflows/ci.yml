@@ -145,6 +145,12 @@ jobs:
             --chrome-disable-sandbox \
             --input fixtures/web/chrome-backend-seek.html \
             --output chrome-ci/frame.png --width 32 --height 24 --time 0.25
+          INSTALL_ROOT="$RUNNER_TEMP/renderweave-browser"
+          "$BIN" install-chrome --version stable --install-dir "$INSTALL_ROOT" \
+            > chrome-ci/install.json
+          RW_CHROME_INSTALL_ROOT="$INSTALL_ROOT" \
+            "$BIN" doctor --chrome-disable-sandbox --probe-chrome \
+            > chrome-ci/installed-doctor.json
           python - <<'PY'
           import json
           from pathlib import Path
@@ -158,6 +164,16 @@ jobs:
               assert probe["gpu"]["software"] is True, probe
           assert probe["capture_mode"] in {"begin_frame", "screenshot"}, probe
           assert Path("chrome-ci/frame.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+          installed = json.loads(Path("chrome-ci/install.json").read_text(encoding="utf-8"))
+          installed_report = json.loads(Path("chrome-ci/installed-doctor.json").read_text(encoding="utf-8"))
+          installed_probe = installed_report["chrome"]["render_probe"]
+          assert installed["reused"] is False, installed
+          assert installed["expected_sha256_verified"] is False, installed
+          assert Path(installed["executable"]).is_file(), installed
+          assert installed["version"] in installed_report["chrome"]["version"], installed_report
+          assert installed_report["chrome"]["available"] is True, installed_report
+          assert installed_probe["passed"] is True, installed_probe
+          assert installed_probe["gpu"]["webgl2"] is True, installed_probe
           print(json.dumps(probe, ensure_ascii=False))
           PY
       - name: Upload Chrome runtime evidence

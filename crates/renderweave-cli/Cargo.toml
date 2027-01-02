@@ -18,7 +18,7 @@ renderweave-html = { path = "../renderweave-html" }
 renderweave-encode = { path = "../renderweave-encode" }
 renderweave-agent = { path = "../renderweave-agent" }
 renderweave-web = { path = "../renderweave-web" }
-renderweave-chrome = { path = "../renderweave-chrome" }
+renderweave-chrome = { path = "../renderweave-chrome", features = ["provision"] }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 schemars.workspace = true
 clap.workspace = true

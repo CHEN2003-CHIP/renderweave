@@ -23,6 +23,9 @@ use renderweave_encode::{
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use thiserror::Error;
+
+#[cfg(feature = "provision")]
+pub mod provision;
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
@@ -484,6 +487,17 @@ pub enum ChromeError {
         /// Operating-system error.
         #[source]
         source: std::io::Error,
+    },
+    /// Browser provisioning failed while resolving, downloading, verifying or extracting.
+    #[error("Chrome provisioning failed: {0}")]
+    Provision(String),
+    /// A caller-supplied archive digest did not match the downloaded or recorded digest.
+    #[error("browser archive SHA-256 mismatch: expected {expected}, got {actual}")]
+    Sha256Mismatch {
+        /// Caller-supplied or recorded digest.
+        expected: String,
+        /// Digest computed from the archive under inspection.
+        actual: String,
     },
 }
 
@@ -2931,6 +2945,12 @@ fn discover_chrome() -> Option<PathBuf> {
             return Some(path);
         }
     }
+    if let Some(path) = candidate_installed_chrome_paths()
+        .into_iter()
+        .find(|path| path.is_file())
+    {
+        return Some(path);
+    }
     candidate_chrome_paths()
         .into_iter()
         .find(|path| path.is_file())
@@ -2985,6 +3005,104 @@ fn candidate_chrome_paths() -> Vec<PathBuf> {
         ]);
     }
     candidates
+}
+
+/// Per-user root used by `rweave install-chrome` and automatic browser discovery.
+///
+/// `RW_CHROME_INSTALL_ROOT` overrides the platform default. Custom `--install-dir` values
+/// remain explicit and are returned to the caller.
+pub fn default_chrome_install_root() -> Result<PathBuf, ChromeError> {
+    if let Some(path) = std::env::var_os("RW_CHROME_INSTALL_ROOT")
+        && !path.is_empty()
+    {
+        return Ok(PathBuf::from(path));
+    }
+    if cfg!(windows) {
+        if let Some(root) = std::env::var_os("LOCALAPPDATA") {
+            return Ok(PathBuf::from(root).join("RenderWeave").join("browsers"));
+        }
+    } else if cfg!(target_os = "macos") {
+        if let Some(home) = std::env::var_os("HOME") {
+            return Ok(PathBuf::from(home).join("Library/Caches/renderweave/browsers"));
+        }
+    } else {
+        if let Some(cache) = std::env::var_os("XDG_CACHE_HOME") {
+            return Ok(PathBuf::from(cache).join("renderweave/browsers"));
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            return Ok(PathBuf::from(home).join(".cache/renderweave/browsers"));
+        }
+    }
+    Err(ChromeError::Provision(
+        "cannot resolve a per-user browser directory; set RW_CHROME_INSTALL_ROOT".to_owned(),
+    ))
+}
+
+fn candidate_installed_chrome_paths() -> Vec<PathBuf> {
+    let Ok(root) = default_chrome_install_root() else {
+        return Vec::new();
+    };
+    let platform = if cfg!(windows) {
+        if cfg!(target_arch = "x86") {
+            "win32"
+        } else {
+            "win64"
+        }
+    } else if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") {
+            "mac-arm64"
+        } else {
+            "mac-x64"
+        }
+    } else if cfg!(target_arch = "aarch64") {
+        "linux-arm64"
+    } else {
+        "linux64"
+    };
+    let Ok(entries) = fs::read_dir(root.join(platform)) else {
+        return Vec::new();
+    };
+    let mut installed = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let version = entry.file_name().into_string().ok()?;
+            let directory = entry.path();
+            let marker: Value = serde_json::from_slice(
+                &fs::read(directory.join(".renderweave-browser.json")).ok()?,
+            )
+            .ok()?;
+            if marker.get("schema").and_then(Value::as_str)
+                != Some("renderweave.browser-install.v1")
+                || marker.get("status").and_then(Value::as_str) != Some("complete")
+                || marker.get("platform").and_then(Value::as_str) != Some(platform)
+                || marker.get("version").and_then(Value::as_str) != Some(version.as_str())
+            {
+                return None;
+            }
+            let relative = PathBuf::from(marker.get("executable")?.as_str()?);
+            if relative.is_absolute()
+                || relative
+                    .components()
+                    .any(|component| !matches!(component, std::path::Component::Normal(_)))
+            {
+                return None;
+            }
+            Some((version, directory.join(relative)))
+        })
+        .collect::<Vec<_>>();
+    installed.sort_by_key(|entry| std::cmp::Reverse(version_sort_key(&entry.0)));
+    installed
+        .into_iter()
+        .map(|(_, executable)| executable)
+        .collect()
+}
+
+fn version_sort_key(version: &str) -> [u64; 4] {
+    let mut key = [0_u64; 4];
+    for (slot, part) in key.iter_mut().zip(version.split('.')) {
+        *slot = part.parse().unwrap_or(0);
+    }
+    key
 }
 
 const fn default_chrome_name() -> &'static str {

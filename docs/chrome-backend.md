@@ -4,6 +4,36 @@ Chrome 后端用于复杂 WebGL/PBR、媒体滤镜和需要浏览器兼容性的
 依赖键、调度、取消/恢复、缓存、观测、最终拼接与编码；Chrome/headless-shell 由调用者
 提供并遵守其许可。默认后端仍是Rust。
 
+## 安装固定版本浏览器
+
+发行包不内嵌浏览器，但提供 Rust 安装器从 Chrome for Testing 官方源获取当前平台归档：
+
+```powershell
+# 快速安装当前 Stable，并自动记录解析后的固定版本
+rweave install-chrome --version stable
+
+# 可复现安装：精确版本与受信任 SHA-256 双重约束
+rweave install-chrome --version 159.0.8154.112 `
+  --sha256 15213afbf51b58d415731ad42d53fac7e2151b534c4325c2b14c5899e9ca9f31
+
+# 离线或内网：安装已通过可信渠道取得的官方归档
+rweave install-chrome --version 159.0.8154.112 --archive C:/downloads/chrome-win64.zip `
+  --sha256 15213afbf51b58d415731ad42d53fac7e2151b534c4325c2b14c5899e9ca9f31
+```
+
+默认安装到平台用户缓存下的`RenderWeave/browsers`，可用`--install-dir`覆盖；之后
+`doctor`、`render-web-preview`与`render-web`无需再传`--chrome`即可发现使用，显式
+`--chrome`和`RW_CHROME_EXECUTABLE`继续优先。安装器只从清单或精确版本生成的官方
+`chrome-for-testing-public`存储地址下载，流式计算 SHA-256，校验ZIP路径、符号链接
+边界、内部精确版本manifest、预期可执行文件，并在完整验证后原子发布。相同版本再次
+安装直接复用。
+
+`--version stable|beta|dev|canary`解析当时的官方channel；长期构建、CI和回放应使用
+精确版本与此前审核的`--sha256`。不传`--sha256`时仍校验TLS、官方地址与归档完整性，
+计算并记录摘要，但它不是预先固定的信任根；`expected_sha256_verified`会如实为
+`false`。该命令下载浏览器到用户指定位置，不会把Chrome二进制重新打进RenderWeave
+发行归档，浏览器本身仍受Chrome for Testing随包许可约束。
+
 ## 最小命令
 
 ```powershell

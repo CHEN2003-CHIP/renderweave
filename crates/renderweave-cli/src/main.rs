@@ -83,6 +83,21 @@ enum Command {
         #[arg(long)]
         chrome_disable_sandbox: bool,
     },
+    /// Install a pinned or channel-selected Chrome for Testing browser.
+    InstallChrome {
+        /// `stable`, `beta`, `dev`, `canary` or an exact four-part Chrome version.
+        #[arg(long, default_value = "stable")]
+        version: String,
+        /// Browser installation root; defaults to the per-user `RenderWeave` browser cache.
+        #[arg(long)]
+        install_dir: Option<PathBuf>,
+        /// Require this trusted SHA-256 for the downloaded archive.
+        #[arg(long)]
+        sha256: Option<String>,
+        /// Install an already-downloaded official archive instead of using the network.
+        #[arg(long)]
+        archive: Option<PathBuf>,
+    },
     /// Evict inactive Chrome PNG keys and old encoded segments to a byte budget.
     CachePrune {
         #[arg(long)]
@@ -397,6 +412,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     },
                     "browser_execution": {
                         "chrome_backend": true,
+                        "browser_provisioning": true,
                         "persistent_worker": true,
                         "bounded_worker_pool": true,
                         "shared_screenshot_worker_pool": true,
@@ -436,6 +452,40 @@ fn run(cli: Cli) -> Result<(), String> {
                     "render_probe_performed": render_probe.is_some(),
                     "render_probe": render_probe,
                 },
+            }))
+        }
+        Command::InstallChrome {
+            version,
+            install_dir,
+            sha256,
+            archive,
+        } => {
+            let root = install_dir
+                .map_or_else(renderweave_chrome::default_chrome_install_root, Ok)
+                .map_err(|error| error.to_string())?;
+            let report = if let Some(archive) = archive {
+                renderweave_chrome::provision::install_chrome_from_archive(
+                    &version,
+                    &root,
+                    &archive,
+                    sha256.as_deref(),
+                )
+            } else {
+                renderweave_chrome::provision::install_chrome(&version, &root, sha256.as_deref())
+            }
+            .map_err(|error| error.to_string())?;
+            print_json(&json!({
+                "schema": "renderweave.browser-install.v1",
+                "version": report.version,
+                "revision": report.revision,
+                "platform": report.platform,
+                "executable": report.executable,
+                "install_dir": report.install_dir,
+                "archive_url": report.archive_url,
+                "archive_sha256": report.archive_sha256,
+                "archive_bytes": report.archive_bytes,
+                "reused": report.reused,
+                "expected_sha256_verified": report.expected_sha256_verified,
             }))
         }
         Command::CachePrune {

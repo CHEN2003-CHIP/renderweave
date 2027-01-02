@@ -701,6 +701,10 @@ fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
         report["capabilities"]["browser_execution"]["bounded_worker_pool"],
         true
     );
+    assert_eq!(
+        report["capabilities"]["browser_execution"]["browser_provisioning"],
+        true
+    );
     assert!(
         !unsupported
             .iter()
