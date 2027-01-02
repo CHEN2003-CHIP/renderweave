@@ -18,6 +18,10 @@ rweave render-web --backend chrome --chrome C:/path/chrome-headless-shell.exe `
 `doctor --probe-chrome`实际启动浏览器、等待页面异步seek、捕获像素并读取WebGL2适配器；
 不带该开关时只查版本与路径。`render-web-preview`也接受`--backend chrome`用于单帧。
 
+在受信任页面运行的容器或 CI 中，如果 Chromium 因内核限制无法启动自身沙箱，可显式传入
+`--chrome-disable-sandbox`（`doctor`、`render-web-preview`与`render-web`均支持）。该开关
+只关闭 Chromium 的进程沙箱，不应处理不可信页面；普通桌面运行无需设置。
+
 ## 捕获与并发
 
 - `--chrome-capture-mode auto|begin-frame|screenshot`：auto对兼容headless-shell使用

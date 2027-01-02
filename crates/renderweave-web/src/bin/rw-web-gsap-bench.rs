@@ -109,7 +109,7 @@ fn write_ppm(path: &Path, frame: &WebFrame) -> std::io::Result<()> {
     let mut output = Vec::with_capacity(frame.pixels().len() / 4 * 3 + 32);
     let header = format!("P6\n{} {}\n255\n", frame.width(), frame.height());
     output.extend_from_slice(header.as_bytes());
-    for pixel in frame.pixels().chunks_exact(4) {
+    for pixel in frame.pixels().as_chunks::<4>().0 {
         output.extend_from_slice(&pixel[..3]);
     }
     fs::write(path, output)

@@ -524,8 +524,10 @@ fn render_web_preserves_canvas_readback_dependent_audio_probe() {
     );
     let samples = decoded
         .stdout
-        .chunks_exact(4)
-        .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|bytes| f32::from_le_bytes(*bytes))
         .collect::<Vec<_>>();
     assert!(samples.len() >= 16_000);
     let sample_count = f64::from(u32::try_from(samples.len()).unwrap());
@@ -647,8 +649,8 @@ fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
     assert_eq!(report["product"]["name"], "RenderWeave");
     assert_eq!(report["product"]["binary"], "rweave");
     assert_eq!(report["product"]["version"], env!("CARGO_PKG_VERSION"));
-    assert!(!report["target"]["os"].as_str().unwrap().is_empty());
-    assert!(!report["target"]["arch"].as_str().unwrap().is_empty());
+    assert_ne!(report["target"]["os"].as_str().unwrap(), "");
+    assert_ne!(report["target"]["arch"].as_str().unwrap(), "");
     assert_eq!(report["capabilities"]["rendering"]["canvas_2d"], true);
     assert_eq!(report["capabilities"]["modules"]["scoped_mappings"], true);
     assert_eq!(

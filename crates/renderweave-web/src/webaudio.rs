@@ -2912,7 +2912,7 @@ fn waveshaper_curve_value(input: f64, curve: &[f64]) -> f64 {
     if curve.is_empty() {
         return input;
     }
-    let virtual_index = 0.5 * (input + 1.0) * (curve.len() - 1) as f64;
+    let virtual_index = f64::midpoint(input, 1.0) * (curve.len() - 1) as f64;
     if virtual_index < 0.0 {
         curve[0]
     } else if virtual_index >= (curve.len() - 1) as f64 {
@@ -3054,15 +3054,16 @@ fn mix_into(
             target[4] += source[2];
             target[5] += source[3];
         }
-        (2, 1) => target[0] += 0.5 * (source[0] + source[1]),
+        (2, 1) => target[0] += f64::midpoint(source[0], source[1]),
         (4, 1) => target[0] += 0.25 * (source[0] + source[1] + source[2] + source[3]),
         (6, 1) => {
-            target[0] +=
-                root_half * (source[0] + source[1]) + source[2] + 0.5 * (source[4] + source[5]);
+            target[0] += root_half * (source[0] + source[1])
+                + source[2]
+                + f64::midpoint(source[4], source[5]);
         }
         (4, 2) => {
-            target[0] += 0.5 * (source[0] + source[2]);
-            target[1] += 0.5 * (source[1] + source[3]);
+            target[0] += f64::midpoint(source[0], source[2]);
+            target[1] += f64::midpoint(source[1], source[3]);
         }
         (6, 2) => {
             target[0] += source[0] + root_half * (source[2] + source[4]);
@@ -3180,7 +3181,7 @@ mod tests {
         let oscillator = graph.create_node(0).unwrap();
         let first_gain = graph.create_node(1).unwrap();
         let second_gain = graph.create_node(1).unwrap();
-        assert!(graph.render(0.1).unwrap().is_empty());
+        assert_eq!(graph.render(0.1).unwrap(), [] as [f32; 0]);
         assert!(graph.connect(oscillator, first_gain));
         assert!(graph.connect(first_gain, second_gain));
         assert!(!graph.connect(second_gain, first_gain));
@@ -3428,7 +3429,7 @@ mod tests {
         assert!(graph.connect_param(stereo, gain, 0, GAIN_PARAM));
 
         let rendered = graph.render(1.0 / f64::from(SAMPLE_RATE)).unwrap();
-        let expected = 0.5 + 0.5 * (0.8 + 0.4) - 0.2;
+        let expected = 0.5 + f64::midpoint(0.8, 0.4) - 0.2;
         assert!((f64::from(rendered[0]) - expected).abs() < 1e-7);
     }
 

@@ -1972,7 +1972,7 @@ impl ScriptedWebDocument {
                         return Vec::new();
                     };
                     let mut output = Vec::with_capacity(pixels.len());
-                    for pixel in pixels.chunks_exact(4) {
+                    for pixel in pixels.as_chunks::<4>().0 {
                         let alpha = pixel[3];
                         let unpremultiply = |channel: u8| -> u8 {
                             if alpha == 0 {

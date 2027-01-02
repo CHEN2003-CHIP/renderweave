@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         render_total += started.elapsed();
         let mut ppm = Vec::with_capacity(32 + rendered.pixels().len() / 4 * 3);
         ppm.extend_from_slice(format!("P6\n{width} {height}\n255\n").as_bytes());
-        for pixel in rendered.pixels().chunks_exact(4) {
+        for pixel in rendered.pixels().as_chunks::<4>().0 {
             ppm.extend_from_slice(&pixel[..3]);
         }
         fs::write(format!("{}-{frame:04}.ppm", arguments[2]), ppm)?;

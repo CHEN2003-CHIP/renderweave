@@ -35,23 +35,6 @@ fn encoder_availability(output: &str) -> (bool, bool) {
     (has("libx264"), has("aac"))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::encoder_availability;
-
-    #[test]
-    fn parses_ffmpeg_encoder_rows_by_name_column() {
-        let output = "Encoders:\n V....D libx264   libx264 H.264 codec\n A....D aac   AAC\n";
-        assert_eq!(encoder_availability(output), (true, true));
-    }
-
-    #[test]
-    fn does_not_treat_descriptions_as_encoder_names() {
-        let output = "Encoders:\n V....D mpeg4   mentions libx264 in description\n";
-        assert_eq!(encoder_availability(output), (false, false));
-    }
-}
-
 #[derive(Parser)]
 #[command(
     name = "rweave",
@@ -96,6 +79,9 @@ enum Command {
         /// Launch the selected browser, seek a built-in page and verify a captured pixel.
         #[arg(long)]
         probe_chrome: bool,
+        /// Disable Chromium's process sandbox for trusted CI or container pages.
+        #[arg(long)]
+        chrome_disable_sandbox: bool,
     },
     /// Evict inactive Chrome PNG keys and old encoded segments to a byte budget.
     CachePrune {
@@ -190,6 +176,9 @@ enum Command {
         /// Chrome or compatible Chromium executable; defaults to a standard installation.
         #[arg(long)]
         chrome: Option<PathBuf>,
+        /// Disable Chromium's process sandbox for trusted CI or container pages.
+        #[arg(long)]
+        chrome_disable_sandbox: bool,
     },
     /// Render a scripted Web/Three.js page into an H.264 MP4.
     RenderWeb {
@@ -246,6 +235,9 @@ enum Command {
         /// Chrome or compatible Chromium executable; defaults to a standard installation.
         #[arg(long)]
         chrome: Option<PathBuf>,
+        /// Disable Chromium's process sandbox for trusted CI or container pages.
+        #[arg(long)]
+        chrome_disable_sandbox: bool,
         /// Launch one browser process per worker instead of sharing one browser across pages.
         #[arg(long)]
         chrome_separate_browsers: bool,
@@ -314,6 +306,7 @@ fn run(cli: Cli) -> Result<(), String> {
             ffmpeg,
             chrome,
             probe_chrome: run_chrome_probe,
+            chrome_disable_sandbox,
         } => {
             let version_output = std::process::Command::new(&ffmpeg).arg("-version").output();
             let (available, version, libx264, aac) = match version_output {
@@ -336,6 +329,7 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             let chrome_options = ChromeOptions {
                 executable: chrome,
+                disable_sandbox: chrome_disable_sandbox,
                 ..ChromeOptions::default()
             };
             let chrome_availability = probe_chrome(&chrome_options);
@@ -578,6 +572,7 @@ fn run(cli: Cli) -> Result<(), String> {
             time,
             backend,
             chrome,
+            chrome_disable_sandbox,
         } => {
             let started = Instant::now();
             match backend {
@@ -624,6 +619,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 WebBackend::Chrome => {
                     let options = ChromeOptions {
                         executable: chrome,
+                        disable_sandbox: chrome_disable_sandbox,
                         ..ChromeOptions::default()
                     };
                     let mut renderer = ChromeRenderer::open(&input, width, height, &options)
@@ -683,6 +679,7 @@ fn run(cli: Cli) -> Result<(), String> {
             cancel_file,
             backend,
             chrome,
+            chrome_disable_sandbox,
             chrome_separate_browsers,
             chrome_capture_mode,
         } => {
@@ -754,6 +751,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     }
                     let options = ChromeOptions {
                         executable: chrome,
+                        disable_sandbox: chrome_disable_sandbox,
                         shared_worker_browser: !chrome_separate_browsers,
                         capture_mode: chrome_capture_mode_value(chrome_capture_mode),
                         ..ChromeOptions::default()
@@ -1099,5 +1097,22 @@ fn parse_preset(value: &str) -> Result<Preset, String> {
         "slower" => Ok(Preset::Slower),
         "veryslow" => Ok(Preset::VerySlow),
         _ => Err(format!("unknown preset: {value}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encoder_availability;
+
+    #[test]
+    fn parses_ffmpeg_encoder_rows_by_name_column() {
+        let output = "Encoders:\n V....D libx264   libx264 H.264 codec\n A....D aac   AAC\n";
+        assert_eq!(encoder_availability(output), (true, true));
+    }
+
+    #[test]
+    fn does_not_treat_descriptions_as_encoder_names() {
+        let output = "Encoders:\n V....D mpeg4   mentions libx264 in description\n";
+        assert_eq!(encoder_availability(output), (false, false));
     }
 }

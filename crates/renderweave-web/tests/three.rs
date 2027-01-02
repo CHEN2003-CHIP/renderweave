@@ -138,7 +138,7 @@ globalThis.__rw_three_texture_ready = true;
     let pixels = frame.pixels();
     let mut red = 0_u32;
     let mut blue = 0_u32;
-    for pixel in pixels.chunks_exact(4) {
+    for pixel in pixels.as_chunks::<4>().0 {
         let red_channel = u16::from(pixel[0]);
         let blue_channel = u16::from(pixel[2]);
         if red_channel > blue_channel + 80 {
@@ -274,7 +274,9 @@ globalThis.__rw_three_lambert_ready = true;
     let frame = document.render_at_time(0.0).unwrap();
     let lit = frame
         .pixels()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[0] > 20 && pixel[1] > 80 && pixel[2] > 50)
         .count();
     assert!(
@@ -345,7 +347,9 @@ globalThis.__rw_three_phong_ready = true;
     let frame = document.render_at_time(0.0).unwrap();
     let lit = frame
         .pixels()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[0] > 20 && pixel[1] > 80 && pixel[2] > 50)
         .count();
     assert!(
@@ -417,7 +421,9 @@ globalThis.__rw_three_points_ready = true;
     let frame = document.render_at_time(0.0).unwrap();
     let lit = frame
         .pixels()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[0] > 20 && pixel[1] > 70 && pixel[2] > 15)
         .count();
     assert!(
@@ -486,7 +492,9 @@ globalThis.__rw_three_spot_ready = true;
     let frame = document.render_at_time(0.0).unwrap();
     let lit = frame
         .pixels()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[0] > 20 && pixel[1] > 70 && pixel[2] > 15)
         .count();
     assert!(
@@ -557,7 +565,9 @@ globalThis.__rw_three_standard_ready = true;
     let frame = document.render_at_time(0.0).unwrap();
     let lit = frame
         .pixels()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[0] > 20 && pixel[1] > 70 && pixel[2] > 15)
         .count();
     assert!(
@@ -629,7 +639,9 @@ globalThis.__rw_three_physical_ready = true;
     let frame = document.render_at_time(0.0).unwrap();
     let lit = frame
         .pixels()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[0] > 20 && pixel[1] > 70 && pixel[2] > 15)
         .count();
     assert!(
@@ -711,7 +723,9 @@ globalThis.__rw_three_standard_map_ready = true;
     let frame = document.render_at_time(0.0).unwrap();
     let lit = frame
         .pixels()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[0] > 20 || pixel[2] > 20)
         .count();
     assert!(
@@ -788,12 +802,16 @@ globalThis.__rw_three_normal_map_ready = true;
     let mapped_pixels = mapped.pixels();
     let flat_pixels = flat.pixels();
     let visible = mapped_pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[0] > 20 && pixel[1] > 40 && pixel[2] > 40)
         .count();
     let changed = mapped_pixels
-        .chunks_exact(4)
-        .zip(flat_pixels.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(flat_pixels.as_chunks::<4>().0.iter())
         .filter(|(mapped, flat)| (0..3).any(|channel| mapped[channel].abs_diff(flat[channel]) > 2))
         .count();
     assert!(
@@ -858,7 +876,7 @@ globalThis.__rw_three_shadow_ready = true;
     let mut shadowed = 0_u32;
     let mut lit = 0_u32;
     let mut caster = 0_u32;
-    for pixel in frame.pixels().chunks_exact(4) {
+    for pixel in frame.pixels().as_chunks::<4>().0 {
         if (20..=55).contains(&pixel[0])
             && (35..=80).contains(&pixel[1])
             && (25..=65).contains(&pixel[2])

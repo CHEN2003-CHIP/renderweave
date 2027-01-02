@@ -1535,7 +1535,7 @@ impl CanvasSurface {
                 pixels
             } else {
                 let mut encoded = Vec::with_capacity(expected);
-                for component in pixels.chunks_exact(4) {
+                for component in pixels.as_chunks::<4>().0 {
                     let value = if bytes_per_channel == 2 {
                         f16_to_f32(u16::from_le_bytes([component[0], component[1]]))
                     } else {
@@ -2370,7 +2370,7 @@ impl CanvasSurface {
         let scissor = inner.webgl_scissor_mask();
         let original = (inner.webgl.color_mask != [true; 4]).then(|| inner.pixmap.clone());
         let mut changed = false;
-        for triangle in vertices.chunks_exact(3) {
+        for triangle in vertices.as_chunks::<3>().0 {
             let mut builder = PathBuilder::new();
             builder.move_to(triangle[0].0, triangle[0].1);
             builder.line_to(triangle[1].0, triangle[1].1);
@@ -2530,7 +2530,7 @@ impl CanvasSurface {
         paint.anti_alias = true;
         let scissor = inner.webgl_scissor_mask();
         let original = (inner.webgl.color_mask != [true; 4]).then(|| inner.pixmap.clone());
-        for triangle in positions.chunks_exact(3) {
+        for triangle in positions.as_chunks::<3>().0 {
             let mut builder = PathBuilder::new();
             builder.move_to(triangle[0].0, triangle[0].1);
             builder.line_to(triangle[1].0, triangle[1].1);
@@ -3105,7 +3105,7 @@ impl CanvasSurface {
     fn snapshot_straight_rgba(&self) -> (u32, u32, Vec<u8>) {
         let (width, height, pixels) = self.snapshot();
         let mut straight = Vec::with_capacity(pixels.0.len());
-        for pixel in pixels.0.chunks_exact(4) {
+        for pixel in pixels.0.as_chunks::<4>().0 {
             let alpha = pixel[3];
             let unpremultiply = |channel: u8| -> u8 {
                 if alpha == 0 {
@@ -3143,7 +3143,7 @@ impl CanvasSurface {
         self.note_paint_observation();
         let (width, height, pixels) = self.snapshot();
         let mut rgb = Vec::with_capacity(pixels.0.len() / 4 * 3);
-        for pixel in pixels.0.chunks_exact(4) {
+        for pixel in pixels.0.as_chunks::<4>().0 {
             rgb.extend_from_slice(&pixel[..3]);
         }
         let quality = if quality.is_finite() {
@@ -4396,8 +4396,8 @@ impl Widget for DecodedImageWidget {
             // local correction a 0.7x/1.4x ancestor transform shifts the sampled
             // frame by several screen pixels even though the element rectangle
             // is identical.
-            let border_x = ((border_left + border_right) * 0.5 * scale - 1.0).max(0.0);
-            let border_y = ((border_top + border_bottom) * 0.5 * scale - 1.0).max(0.0);
+            let border_x = (f64::midpoint(border_left, border_right) * scale - 1.0).max(0.0);
+            let border_y = (f64::midpoint(border_top, border_bottom) * scale - 1.0).max(0.0);
             content.x = border_x * (1.0 - 1.0 / device_scale_x);
             content.y = border_y * (1.0 - 1.0 / device_scale_y);
         }
@@ -5920,8 +5920,8 @@ fn webgl_viewport_position(
 ) -> (f32, f32) {
     let [x, y, width, height] = viewport.map(|value| value as f32);
     (
-        x + (ndc_x + 1.0) * 0.5 * width,
-        canvas_height as f32 - (y + (ndc_y + 1.0) * 0.5 * height),
+        x + f32::midpoint(ndc_x, 1.0) * width,
+        canvas_height as f32 - (y + f32::midpoint(ndc_y, 1.0) * height),
     )
 }
 
@@ -6644,7 +6644,7 @@ fn collect_glsl_fragments(
     let mut input_dy = input_dx.clone();
     let left_i32 = i32::try_from(left).unwrap_or(i32::MAX);
     let top_i32 = i32::try_from(top_row).unwrap_or(i32::MAX);
-    for triangle in vertices.chunks_exact(3) {
+    for triangle in vertices.as_chunks::<3>().0 {
         let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
         let front = triangle_is_front(state, a, b, c);
         if triangle_is_culled(state, front) {
@@ -6788,8 +6788,13 @@ fn gpu_native_composite_destination(inner: &CanvasInner) -> Option<Vec<u8>> {
         }
         let data = inner.pixmap.data();
         let expected = usize::try_from(width.checked_mul(height)?.checked_mul(4)?).ok()?;
-        return (data.len() == expected && data.chunks_exact(4).all(|pixel| pixel[3] == u8::MAX))
-            .then(|| data.to_vec());
+        return (data.len() == expected
+            && data
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| pixel[3] == u8::MAX))
+        .then(|| data.to_vec());
     }
     let (width, height) = framebuffer_color_dimensions(&inner.webgl)?;
     if !gpu_native_composite_state_admission(&inner.webgl, width, height) {
@@ -7268,7 +7273,7 @@ fn gpu_fragment_admission(
 
 fn select_gpu_vertices(state: &WebGlState, vertices: &[GlslVertex]) -> Vec<GlslVertex> {
     let mut selected = Vec::with_capacity(vertices.len());
-    for triangle in vertices.chunks_exact(3) {
+    for triangle in vertices.as_chunks::<3>().0 {
         let front = triangle_is_front(state, &triangle[0], &triangle[1], &triangle[2]);
         if triangle_is_culled(state, front) {
             continue;
@@ -7312,7 +7317,7 @@ fn reconcile_gpu_coverage(
     let width = frame.width() as usize;
     let height = frame.height() as usize;
     let mut covered = vec![usize::MAX; width * height];
-    for (triangle_index, triangle) in vertices.chunks_exact(3).enumerate() {
+    for (triangle_index, triangle) in vertices.as_chunks::<3>().0.iter().enumerate() {
         let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
         let (ax, ay) = a.screen;
         let (bx, by) = b.screen;
@@ -7483,7 +7488,7 @@ fn reconcile_native_blend_edges(
         ));
     }
     let mut candidates = vec![false; pixel_count];
-    for triangle in vertices.chunks_exact(3) {
+    for triangle in vertices.as_chunks::<3>().0 {
         let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
         let (ax, ay) = a.screen;
         let (bx, by) = b.screen;
@@ -7555,7 +7560,7 @@ fn reconcile_native_blend_edges(
             destination[destination_offset + 2],
             destination[destination_offset + 3],
         ];
-        for triangle in vertices.chunks_exact(3) {
+        for triangle in vertices.as_chunks::<3>().0 {
             let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
             let (ax, ay) = a.screen;
             let (bx, by) = b.screen;
@@ -7676,7 +7681,7 @@ fn native_blend_edge_candidates(
 ) -> Vec<usize> {
     const EDGE_BAND_PIXELS: f32 = 0.05;
     let mut candidates = vec![false; width.saturating_mul(height)];
-    for triangle in vertices.chunks_exact(3) {
+    for triangle in vertices.as_chunks::<3>().0 {
         let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
         let (ax, ay) = a.screen;
         let (bx, by) = b.screen;
@@ -7743,7 +7748,7 @@ fn replay_native_blend_pixel(
     let px = x as f32 + 0.5;
     let py = y as f32 + 0.5;
     let uses_derivatives = executor.uses_derivatives();
-    for triangle in draw.vertices.chunks_exact(3) {
+    for triangle in draw.vertices.as_chunks::<3>().0 {
         let (a, b, c) = (&triangle[0], &triangle[1], &triangle[2]);
         let (ax, ay) = a.screen;
         let (bx, by) = b.screen;
@@ -8341,7 +8346,7 @@ fn apply_gpu_frame_to_framebuffer(
     }
     let width = frame.width() as usize;
     let mut writes = Vec::new();
-    for (index, pixel) in frame.pixels().chunks_exact(4).enumerate() {
+    for (index, pixel) in frame.pixels().as_chunks::<4>().0.iter().enumerate() {
         if pixel.iter().all(|channel| channel.is_nan()) {
             continue;
         }
@@ -8389,7 +8394,7 @@ fn apply_composited_gpu_frame(
         .pixmap
         .pixels_mut()
         .iter_mut()
-        .zip(frame.pixels().chunks_exact(4))
+        .zip(frame.pixels().as_chunks::<4>().0.iter())
     {
         let red = channel_from_unit(pixel[0].clamp(0.0, 1.0));
         let green = channel_from_unit(pixel[1].clamp(0.0, 1.0));
@@ -8453,7 +8458,7 @@ fn apply_composited_gpu_frame_to_framebuffer(
     if level.pixels.len() != pixels * 4 {
         return false;
     }
-    for (top_down_index, pixel) in frame.pixels().chunks_exact(4).enumerate() {
+    for (top_down_index, pixel) in frame.pixels().as_chunks::<4>().0.iter().enumerate() {
         let x = top_down_index % width;
         let y = top_down_index / width;
         let storage_y = height - 1 - y;
@@ -9718,7 +9723,9 @@ mod tests {
         assert!(
             surface
                 .get_image_data(0, 0, 4, 4)
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .all(|pixel| pixel[3] == 0)
         );
 
@@ -9727,7 +9734,9 @@ mod tests {
         assert!(
             surface
                 .get_image_data(0, 0, 4, 4)
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .all(|pixel| pixel[3] == 255)
         );
     }

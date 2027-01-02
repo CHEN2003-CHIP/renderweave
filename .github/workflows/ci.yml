@@ -140,8 +140,9 @@ jobs:
           BIN=target/release/rweave
           if [[ "$RUNNER_OS" == "Windows" ]]; then BIN="$BIN.exe"; fi
           mkdir -p chrome-ci
-          "$BIN" doctor --chrome "$CHROME_PATH" --probe-chrome > chrome-ci/doctor.json
+          "$BIN" doctor --chrome "$CHROME_PATH" --probe-chrome --chrome-disable-sandbox > chrome-ci/doctor.json
           "$BIN" render-web-preview --backend chrome --chrome "$CHROME_PATH" \
+            --chrome-disable-sandbox \
             --input fixtures/web/chrome-backend-seek.html \
             --output chrome-ci/frame.png --width 32 --height 24 --time 0.25
           python - <<'PY'

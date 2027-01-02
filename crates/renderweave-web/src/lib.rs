@@ -408,7 +408,7 @@ impl WebDocument {
             return None;
         }
         let mut premultiplied = Vec::with_capacity(expected);
-        for pixel in rgba.chunks_exact(4) {
+        for pixel in rgba.as_chunks::<4>().0 {
             let alpha = u16::from(pixel[3]);
             for channel in &pixel[..3] {
                 let value = (u16::from(*channel) * alpha + 127) / 255;
@@ -1219,7 +1219,7 @@ impl WebDocument {
                     .filter_map(|value| value.parse::<f64>().ok())
                     .collect::<Vec<_>>();
                 let mut length = 0.0;
-                for pair in points.chunks_exact(2).collect::<Vec<_>>().windows(2) {
+                for pair in points.as_chunks::<2>().0.windows(2) {
                     length += (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
                 }
                 if tag == "polygon" && points.len() >= 6 {

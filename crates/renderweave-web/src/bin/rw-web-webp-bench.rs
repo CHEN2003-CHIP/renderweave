@@ -73,8 +73,10 @@ fn psnr(rgba: &[u8]) -> Option<f64> {
         .to_rgba8();
     let source = source_pixels();
     let squared_error: f64 = source
-        .chunks_exact(4)
-        .zip(decoded.as_raw().chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(decoded.as_raw().as_chunks::<4>().0.iter())
         .flat_map(|(left, right)| {
             (0..3).map(move |c| (f64::from(left[c]) - f64::from(right[c])).powi(2))
         })
@@ -152,7 +154,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     PngEncoder::new(&mut png).write_image(&source, WIDTH, HEIGHT, ExtendedColorType::Rgba8)?;
     let mut jpeg = Vec::new();
     let rgb: Vec<u8> = source
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|pixel| [pixel[0], pixel[1], pixel[2]])
         .collect();
     JpegEncoder::new_with_quality(&mut jpeg, 92).write_image(

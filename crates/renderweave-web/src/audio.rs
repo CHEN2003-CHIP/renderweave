@@ -284,7 +284,7 @@ fn read_pcm16_stereo_wav(path: &Path) -> Result<Vec<f32>, EncodeError> {
                 ));
             }
             let mut samples = Vec::with_capacity(length / 2);
-            for pair in bytes[start..end].chunks_exact(2) {
+            for pair in bytes[start..end].as_chunks::<2>().0 {
                 samples.push(f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_768.0);
             }
             return Ok(samples);

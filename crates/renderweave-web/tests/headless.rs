@@ -44,7 +44,9 @@ fn ordinary_classes_variables_and_flex_render_without_a_window() {
     assert!(
         frame
             .pixels()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|pixel| pixel[0] > 150 && pixel[1] > 40)
     );
 }
@@ -291,7 +293,9 @@ fn text_filter_drop_shadow_list_paints_offsets() {
     .unwrap();
     let white_shadow_pixels = frame
         .pixels()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|pixel| pixel[0] > 240 && pixel[1] > 240 && pixel[2] > 240)
         .count();
     assert!(
@@ -810,7 +814,7 @@ fn dynamic_classic_scripts_execute_in_queue_order_with_nested_insertions_and_loa
             ",
         )
         .unwrap();
-    assert!(document.diagnostics().is_empty());
+    assert_eq!(document.diagnostics(), [] as [std::string::String; 0]);
 }
 
 #[test]
