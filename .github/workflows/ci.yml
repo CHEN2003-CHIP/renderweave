@@ -153,6 +153,9 @@ jobs:
           probe = report["chrome"]["render_probe"]
           assert probe["passed"] is True, probe
           assert probe["gpu"]["webgl2"] is True, probe
+          renderer = probe["gpu"]["renderer"] or ""
+          if "swiftshader" in renderer.lower() or "microsoft basic render driver" in renderer.lower():
+              assert probe["gpu"]["software"] is True, probe
           assert probe["capture_mode"] in {"begin_frame", "screenshot"}, probe
           assert Path("chrome-ci/frame.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
           print(json.dumps(probe, ensure_ascii=False))

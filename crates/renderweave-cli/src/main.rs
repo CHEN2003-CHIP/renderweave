@@ -1029,7 +1029,7 @@ fn chrome_render_probe(options: &ChromeOptions) -> Value {
                         const debug = gl.getExtension('WEBGL_debug_renderer_info');
                         const vendor = debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
                         const adapter = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-                        return { webgl2: true, vendor, renderer: adapter, software: /swiftshader|llvmpipe|software/i.test(String(adapter)) };
+                        return { webgl2: true, vendor, renderer: adapter, software: /swiftshader|llvmpipe|softpipe|lavapipe|swrast|microsoft basic render driver|software/i.test(String(adapter)) };
                     })()";
                     renderer
                         .capture_at_time(0.25)

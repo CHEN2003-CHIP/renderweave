@@ -24,7 +24,8 @@ rweave render-web --backend chrome --chrome C:/path/chrome-headless-shell.exe `
 
 Linux 默认优先使用硬件 ANGLE/EGL；没有可用硬件 GL 时允许 Chromium 回退到
 SwiftShader。探针会如实报告 `webgl2` 与 `software`，调用者可用这两个字段决定是否接受
-CPU 渲染的质量或速度结果。
+CPU 渲染的质量或速度结果。`software`按浏览器返回的适配器名称识别 SwiftShader、
+llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性能基准。
 
 ## 捕获与并发
 
