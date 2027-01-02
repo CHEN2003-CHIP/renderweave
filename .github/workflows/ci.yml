@@ -127,32 +127,27 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes pkg-config libfontconfig1-dev fonts-dejavu-core
-      - name: Install Chrome for Testing
-        id: chrome
-        uses: browser-actions/setup-chrome@v1
       - name: Install FFmpeg
         uses: FedericoCarboni/setup-ffmpeg@v3
       - name: Build RenderWeave CLI
         run: cargo build --locked --release -p renderweave-cli
       - name: Real Chrome doctor, capture and video probes
         shell: bash
-        env:
-          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
         run: |
           BIN=target/release/rweave
           if [[ "$RUNNER_OS" == "Windows" ]]; then BIN="$BIN.exe"; fi
           mkdir -p chrome-ci
-          "$BIN" doctor --chrome "$CHROME_PATH" --probe-chrome --chrome-disable-sandbox > chrome-ci/doctor.json
-          "$BIN" render-web-preview --backend chrome --chrome "$CHROME_PATH" \
-            --chrome-disable-sandbox \
-            --input fixtures/web/chrome-backend-seek.html \
-            --output chrome-ci/frame.png --width 32 --height 24 --time 0.25
           INSTALL_ROOT="$RUNNER_TEMP/renderweave-browser"
           "$BIN" install-chrome --version stable --install-dir "$INSTALL_ROOT" \
             > chrome-ci/install.json
           RW_CHROME_INSTALL_ROOT="$INSTALL_ROOT" \
             "$BIN" doctor --chrome-disable-sandbox --probe-chrome \
-            > chrome-ci/installed-doctor.json
+            > chrome-ci/doctor.json
+          RW_CHROME_INSTALL_ROOT="$INSTALL_ROOT" \
+            "$BIN" render-web-preview --backend chrome --chrome-disable-sandbox \
+            --input fixtures/web/chrome-backend-seek.html \
+            --output chrome-ci/frame.png --width 32 --height 24 --time 0.25 \
+            > chrome-ci/preview.json
           RW_CHROME_INSTALL_ROOT="$INSTALL_ROOT" \
             "$BIN" render-web --backend chrome --chrome-disable-sandbox \
             --input examples/chrome-backend/index.html --output chrome-ci/shared.mp4 \
@@ -186,15 +181,11 @@ jobs:
           assert probe["capture_mode"] in {"begin_frame", "screenshot"}, probe
           assert Path("chrome-ci/frame.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
           installed = json.loads(Path("chrome-ci/install.json").read_text(encoding="utf-8"))
-          installed_report = json.loads(Path("chrome-ci/installed-doctor.json").read_text(encoding="utf-8"))
-          installed_probe = installed_report["chrome"]["render_probe"]
           assert installed["reused"] is False, installed
           assert installed["expected_sha256_verified"] is False, installed
           assert Path(installed["executable"]).is_file(), installed
-          assert installed["version"] in installed_report["chrome"]["version"], installed_report
-          assert installed_report["chrome"]["available"] is True, installed_report
-          assert installed_probe["passed"] is True, installed_probe
-          assert installed_probe["gpu"]["webgl2"] is True, installed_probe
+          assert installed["version"] in report["chrome"]["version"], report
+          assert report["chrome"]["available"] is True, report
 
           shared = json.loads(Path("chrome-ci/shared.json").read_text(encoding="utf-8"))
           isolated = json.loads(Path("chrome-ci/isolated.json").read_text(encoding="utf-8"))
