@@ -29,9 +29,9 @@ Linux, Windows and macOS binary artifacts.
 ## Delivery estimate
 
 The current estimate is **about 89% (credible range 87%–90%)** under the four equally
-weighted dimensions requested for this project: capability coverage 92%, output quality
-83%, measured performance/token benefit 84%, and engineering maturity 96% (weighted
-average 88.75%). The old
+weighted dimensions requested for this project: capability coverage 93%, output quality
+83%, measured performance/token benefit 84%, and engineering maturity 97% (weighted
+average 89.25%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -96,6 +96,12 @@ A local `v0.1.0-rc.13-local` Windows archive preflight includes the Chrome guide
 its extracted binary matches the manifest and independently passes doctor probing and a
 60-frame example render/decode. This raises capability to 92 and engineering maturity to
 96. The archive is explicitly local, not a public tag; Linux/macOS CI remains required.
+The official `v0.1.0-rc.13` prerelease then completed all three package jobs and publish
+in run `53259159944`; all public archives re-downloaded and matched `SHA256SUMS`, and the
+public Windows binary passed the real Chrome GPU probe in 519 ms. Capability rises to 93
+and engineering maturity to 97; this is installable supported-scope software, not a
+claim of arbitrary Chrome equivalence or stable 1.0. See
+[the RC13 release report](results/release-v0.1.0-rc.13.md).
 
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation
