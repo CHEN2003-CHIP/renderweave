@@ -66,9 +66,12 @@ cargo run --release -q -p renderweave-cli -- render-html \
 需要 allowlisted HTTPS 脚本、样式或素材时，按[固定网络资产](docs/network.md)同时配置
 主机允许列表与内容缓存目录；网络默认关闭。
 
-当前发行候选 [v0.1.0-rc.17](https://github.com/CHEN2003-CHIP/renderweave/releases/tag/v0.1.0-rc.17)
-是RC16的并发热修复：非overlap分段编码在规划阶段按内容键去重，防止相同内容分段被
-多个线程同时写入/哈希。它保留RC16的容器阴影、RSS观测/硬上限与捕获/编码两侧降载。
+当前公开预发布 [v0.1.0-rc.17](https://github.com/CHEN2003-CHIP/renderweave/releases/tag/v0.1.0-rc.17)
+由Release run `53295362386`的attempt 2成功发布，三份归档与`SHA256SUMS`已重新下载校验。
+它是RC16的并发热修复：非overlap分段编码在规划阶段按内容键去重，防止相同内容分段被
+多个线程同时写入/哈希；公开Windows包用8帧、2帧分段、2编码线程的纯色页实测只创建
+1个编码段并正常成片。它保留RC16的容器阴影、RSS观测/硬上限与捕获/编码两侧降载，详见
+[RC17发布报告](docs/results/release-v0.1.0-rc.17.md)。
 
 **实测收益（均与具体测试场景绑定）**
 
@@ -114,7 +117,7 @@ cargo run --release -q -p renderweave-cli -- render-html \
 - 历史公开预发布 **`v0.1.0-rc.14`** 汇总固定浏览器安装、实时RAM规划、共享后台页修复与三平台真实成片CI：Ubuntu、macOS arm64、Windows均用产品安装器取得当前Stable浏览器，完成实机WebGL2探针、30帧共享/隔离成片一致性及3帧自动规划。Release run `53272814270` 全绿并发布三平台归档，重新下载的三份包均通过`SHA256SUMS`；公开Windows包通过1,046 ms实机Chrome探针和包内10帧成片。该候选不改变无模型实验的吞吐/token结论；详见[RC14发布报告](docs/results/release-v0.1.0-rc.14.md)与[跨平台安装与成片CI](docs/results/chrome-cross-platform-install-video-ci.md)。
 - 历史公开预发布 **`v0.1.0-rc.15`** 把显式捕获/编码重叠、180帧且有效预算≥1536 MiB时的`evidence-auto`自动选择、以及带具体固有尺寸CSS SVG背景的`feTurbulence`颗粒纳入安装包。Release run `53280197818`全绿并发布三平台归档，重新下载的三份包均通过`SHA256SUMS`；公开Windows包实际通过Chrome实机探针、自动重叠成片与程序化颗粒预览。该候选不新增模型调用或token结论；详见[RC15发布报告](docs/results/release-v0.1.0-rc.15.md)。
 - 历史公开预发布 **`v0.1.0-rc.16`** 汇总容器级单节点CSS `drop-shadow`修补、25 ms进程树RSS回执、`--max-rss-mb`协作硬上限，以及`--rss-high-water-mb`驱动捕获与分段编码的运行中降载。Release run `53289430878`的attempt 2最终全绿，三平台归档公开并通过重新下载校验；公开Windows包完成阴影Chrome对照、捕获/编码两侧降载、硬上限失败和无输出验证。该候选不新增模型调用或token结论；详见[RC16发布报告](docs/results/release-v0.1.0-rc.16.md)。
-- 当前发行候选 **`v0.1.0-rc.17`** 修复非overlap内容寻址分段的同键竞争：规划阶段只调度一个编码任务，其他相同内容段复用同一结果，避免Windows Access denied及跨平台恢复竞态。三平台归档与`SHA256SUMS`待Release工作流绑定不可变标签。
+- 当前公开预发布 **`v0.1.0-rc.17`** 修复非overlap内容寻址分段的同键竞争：规划阶段只调度一个编码任务，其他相同内容段复用同一结果，避免Windows Access denied及跨平台恢复竞态。Release run `53295362386`的attempt 2完成三平台构建与发布，三份归档重新下载均通过`SHA256SUMS`；公开Windows包用4个同键分段实测只创建1段并正常成片，详见[RC17发布报告](docs/results/release-v0.1.0-rc.17.md)。
 - 公开RC15二进制创建28个校验PNG后被取消，升级到公开RC16后全部命中并补齐剩余152帧；随后完全缓存运行命中180帧与12个编码段、启动0个浏览器。中断输出、升级续跑、完全缓存与全新基线成片逐字节相同，见[跨版本升级恢复报告](docs/results/release-upgrade-compatibility.md)。该验证仅覆盖Windows上的RC15→RC16方向。
 - 连续升级链RC14→RC15→RC16已验证：RC14留下18帧、RC15继续到39帧后再次中断；破坏其中一个旧PNG后，RC16校验命中38帧、修复1帧、补142帧并产出与全新基线逐字节相同的成片，完全缓存运行启动0个浏览器。详见[连续版本升级报告](docs/results/release-upgrade-compatibility.md)。
 - Chrome 运行时 CI run [`53264711916`](https://github.com/CHEN2003-CHIP/renderweave/actions/runs/53264711916) 的 8 个 job 全部成功。Ubuntu、Windows、macOS 均真实启动 Chromium 162、异步 seek、截图并取得 WebGL2；Linux 走 SwiftShader、Windows 走 WARP 且都正确报告 `software=true`，macOS 报告 Apple Paravirtual Metal 与 `software=false`。三平台受控 PNG 逐字节相同。该阶段只增加跨平台运行证据与部署修复，不改长视频性能/token 结论；综合更新为约 **90%**，详见[三平台 CI 报告](docs/results/chrome-runtime-ci-matrix.md)。

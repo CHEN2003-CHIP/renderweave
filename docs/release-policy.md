@@ -51,4 +51,10 @@ RC16首次运行中macOS hosted runner多次分配失败；Linux/Windows成功ar
 `v0.1.0-rc.17`是RC16的并发热修复。RC16跨版本恢复在三平台CI中暴露：内容相同的多个分段
 可能得到相同内容键，两个非overlap编码线程同时写入/哈希该文件，在Windows上产生
 Access denied、macOS上出现恢复失败。RC17在规划阶段按内容键去重，只调度一次编码，
-其他相同段复用不可变结果。该候选不改变版本线或稳定门槛。
+其他相同段复用不可变结果。
+
+RC17随后由Release run `53295362386`成功发布。attempt 1中macOS hosted runner未分配，
+标准`rerun-failed-jobs`的attempt 2保留Linux/Windows成功归档并完成macOS与publish；
+三份公开归档重新下载均通过`SHA256SUMS`，公开Windows包用4个同键分段实测只创建1个
+编码段。详见[RC17发布报告](results/release-v0.1.0-rc.17.md)。该候选不改变版本线或
+稳定门槛。

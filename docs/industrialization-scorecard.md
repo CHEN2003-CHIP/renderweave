@@ -78,7 +78,7 @@ previous values, and minimum PSNR rose from 28.31 to 28.35 dB. Output quality ri
 from 84 to 85 while the other dimensions stay 94/85/98, yielding 90.5%, reported as about
 90%. See [CSS container shadows](results/css-container-drop-shadow.md).
 
-`v0.1.0-rc.16` is now the current public prerelease. Release run `53289430878` attempt 1
+`v0.1.0-rc.16` became the prior public prerelease. Release run `53289430878` attempt 1
 delivered successful Linux and Windows archives but lost its macOS hosted runner; the
 standard failed-jobs rerun in attempt 2 retained those artifacts, passed macOS tests/build,
 and published all three archives. Downloads match `SHA256SUMS`. The public Windows binary
@@ -87,6 +87,18 @@ downshifts under a forced RSS threshold, rejected a render at the 64 MiB ceiling
 publishing output, and passed a 1,093 ms Chrome probe. No new speed/token experiment ran;
 the dimensions remain 97/85/85/99, equal-weight 91.5%, reported as about 92%. See
 [the RC16 release report](results/release-v0.1.0-rc.16.md).
+
+`v0.1.0-rc.17` is now the current public prerelease. Its tag carries the duplicate content-key
+fix: non-overlap segments are scheduled once per key and identical segments reuse the immutable
+result. Release run `53295362386` attempt 1 completed Linux and Windows packaging but its macOS
+job received no runner and was cancelled; the standard failed-jobs rerun in attempt 2 retained
+those artifacts, completed macOS tests/build and published at 12:41:41 UTC. All three downloaded
+archives match `SHA256SUMS`. The public Windows binary ran a 64x36 static page for 8 frames with
+2-frame chunks and 2 encode workers: four identical chunks produced `segments_created=1`, two
+launched workers, exit code 0 and a 4,039-byte MP4 in 1,887 ms. This closes the observed public
+RC16 concurrency defect. No new speed/token experiment ran, so the dimensions remain
+97/85/85/99, equal-weight 91.5%, reported as about 92%. See
+[the RC17 release report](results/release-v0.1.0-rc.17.md).
 
 Upgrade recovery was then exercised with two public Windows binaries. RC15 was cancelled
 after 28 digest-checked PNGs had been durably written; public RC16 read that same cache,

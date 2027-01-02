@@ -13,7 +13,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures/web/chrome-backend-seek.html"
-REPORT = ROOT / "docs/results/release-upgrade-rc15-to-rc16.json"
+REPORT = ROOT / "docs/results/release-upgrade-rc16-to-rc17.json"
 
 
 def sha256(path: Path) -> str:
@@ -53,6 +53,9 @@ def main() -> None:
     parser.add_argument("--new-cli", type=Path, required=True)
     parser.add_argument("--chrome", type=Path, required=True)
     parser.add_argument("--chrome-disable-sandbox", action="store_true")
+    parser.add_argument("--from-version", default="v0.1.0-rc.16")
+    parser.add_argument("--to-version", default="v0.1.0-rc.17")
+    parser.add_argument("--platform", default="windows-x86_64")
     parser.add_argument("--report", type=Path, default=REPORT)
     args = parser.parse_args()
     for required in (args.old_cli, args.new_cli, args.chrome, FIXTURE):
@@ -61,7 +64,7 @@ def main() -> None:
     artifacts = ROOT / "target/external-acceptance" / f"upgrade-resume-{time.time_ns()}"
     artifacts.mkdir(parents=True)
     shared_cache = artifacts / "shared-cache"
-    partial_output = artifacts / "rc15-cancelled.mp4"
+    partial_output = artifacts / "old-cancelled.mp4"
     progress = artifacts / "progress.json"
     cancel = artifacts / "cancel.marker"
     old_command = command(args.old_cli, args.chrome, partial_output, shared_cache, args.chrome_disable_sandbox) + [
@@ -88,11 +91,11 @@ def main() -> None:
         raise RuntimeError(f"old release cancellation was not clean: {old.returncode} {old_stdout} {old_stderr}")
     cancel.unlink()
     cached_pngs = len(list(shared_cache.rglob("*.png")))
-    resumed_output = artifacts / "rc16-resumed.mp4"
+    resumed_output = artifacts / "new-resumed.mp4"
     resumed, _ = run_json(command(args.new_cli, args.chrome, resumed_output, shared_cache, args.chrome_disable_sandbox))
-    warm_output = artifacts / "rc16-fully-cached.mp4"
+    warm_output = artifacts / "new-fully-cached.mp4"
     warm, _ = run_json(command(args.new_cli, args.chrome, warm_output, shared_cache, args.chrome_disable_sandbox))
-    baseline_output = artifacts / "rc16-baseline.mp4"
+    baseline_output = artifacts / "new-baseline.mp4"
     baseline, _ = run_json(command(args.new_cli, args.chrome, baseline_output, artifacts / "baseline-cache", args.chrome_disable_sandbox))
     hashes = [sha256(path) for path in (resumed_output, warm_output, baseline_output)]
     checks = {
@@ -105,9 +108,9 @@ def main() -> None:
     report = {
         "schema": "renderweave.release-upgrade-resume.v1",
         "result": "passed" if all(checks.values()) else "failed",
-        "from_version": "v0.1.0-rc.15",
-        "to_version": "v0.1.0-rc.16",
-        "platform": "windows-x86_64",
+        "from_version": args.from_version,
+        "to_version": args.to_version,
+        "platform": args.platform,
         "binaries": {
             "old_sha256": sha256(args.old_cli),
             "new_sha256": sha256(args.new_cli),
@@ -127,7 +130,10 @@ def main() -> None:
         "new_baseline": baseline,
         "outputs": {"resumed": hashes[0], "fully_cached": hashes[1], "baseline": hashes[2]},
         "checks": checks,
-        "limitations": ["one upgrade direction on Windows", "PNG checkpoint and encoded-segment interoperability only; no downgrade claim"],
+        "limitations": [
+            f"one upgrade direction on {args.platform}",
+            "PNG checkpoint and encoded-segment interoperability only; no downgrade claim",
+        ],
     }
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
