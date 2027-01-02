@@ -81,6 +81,7 @@ fn parallel_workers_preserve_ordered_byte_identical_output() {
                 cache_max_bytes: 0,
                 chunk_frames: None,
                 encode_workers: 1,
+                overlap_encode: false,
                 progress_file: None,
                 cancel_file: None,
             },
@@ -96,4 +97,62 @@ fn parallel_workers_preserve_ordered_byte_identical_output() {
     let single_bytes = std::fs::read(&single).unwrap();
     let parallel_bytes = std::fs::read(&parallel).unwrap();
     assert_eq!(single_bytes, parallel_bytes);
+}
+
+#[test]
+#[ignore = "requires local Chrome and FFmpeg"]
+fn overlapped_segment_encoding_matches_capture_then_encode() {
+    if std::process::Command::new("ffmpeg")
+        .arg("-version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let options = ChromeOptions {
+        executable: std::env::var_os("RW_CHROME_EXECUTABLE").map(Into::into),
+        capture_mode: renderweave_chrome::ChromeCaptureMode::Screenshot,
+        ..ChromeOptions::default()
+    };
+    let directory =
+        std::env::temp_dir().join(format!("renderweave-chrome-overlap-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let _cleanup = CleanupDirectory(directory.clone());
+    let baseline_cache = directory.join("baseline-cache");
+    let overlap_cache = directory.join("overlap-cache");
+    let baseline = directory.join("baseline.mp4");
+    let overlapped = directory.join("overlapped.mp4");
+    for (overlap_encode, cache, destination) in [
+        (false, &baseline_cache, &baseline),
+        (true, &overlap_cache, &overlapped),
+    ] {
+        let report = encode_chrome_video(
+            ChromeVideoRequest {
+                input: &fixture(),
+                width: 32,
+                height: 24,
+                fps: 4,
+                frames: 12,
+                workers: 2,
+                options: &options,
+                cache_dir: Some(cache),
+                cache_max_bytes: 0,
+                chunk_frames: Some(3),
+                encode_workers: 2,
+                overlap_encode,
+                progress_file: None,
+                cancel_file: None,
+            },
+            destination,
+            &EncodeOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(report.overlap_encode, overlap_encode);
+        assert_eq!(report.segments_created + report.segments_reused, 4);
+        assert_eq!(report.encode_work_ms > 0, overlap_encode);
+    }
+    assert_eq!(
+        std::fs::read(&baseline).unwrap(),
+        std::fs::read(&overlapped).unwrap()
+    );
 }

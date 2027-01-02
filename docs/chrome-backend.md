@@ -80,6 +80,10 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
 - `--cache-max-bytes`默认32GiB，按最旧非活动键淘汰PNG和旧编码段；`0`关闭预算。
 - `--chunk-frames N --encode-workers M`把编码段按实际PNG内容寻址；未变段复用，
   变化段并发重编码，最终流复制拼接并只编码一次最终AAC。
+- `--overlap-encode`在上述分段模式中，于某段PNG齐全后立即编码，同时继续捕获后续帧。
+  1080p/180帧实测降低15.32%墙钟，但采样峰值RSS增加30.87%，因此默认关闭；进度阶段为
+  `capturing_and_encoding`。相同内容键只在进程内编码一次，取消会停止捕获与编码两侧，
+  恢复复用校验PNG和已完成段。选择前参考[重叠编码实测](results/chrome-overlap-encode.md)。
 - `rweave cache-prune --cache-dir DIR --max-bytes N`可在渲染之外执行同样维护。
 
 ## 已知边界
@@ -88,6 +92,8 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
 项目树级失效，编码段才有像素内容复用；三平台基础运行时已有CI证据，Linux/macOS真实
 项目长任务、性能与故障恢复压力矩阵仍需验证。
 CHUNK/worker自动策略来自当前1080p语料，其他工作负载应提供并行基准。
+重叠编码用内存换吞吐，不会由`evidence-auto`自动开启；共享CPU或内存紧张环境应保留默认
+的先后执行路径。
 可用内存只是启动时快照，实际运行中不会重新规划，也未读取显存；Linux容器与macOS的
 真实快照仍待实机矩阵确认。
 

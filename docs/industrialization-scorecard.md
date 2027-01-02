@@ -30,11 +30,21 @@ Linux, Windows and macOS binary artifacts.
 
 The current estimate is **about 90% (credible range 88%–91%)** under the four equally
 weighted dimensions requested for this project: capability coverage 94%, output quality
-83%, measured performance/token benefit 84%, and engineering maturity 98% (weighted
-average 89.75%). The old
+83%, measured performance/token benefit 85%, and engineering maturity 98% (weighted
+average 90.0%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
+
+The Chrome backend now has an explicit capture/segment-encode overlap mode. In three
+alternating 1080p/180-frame runs it reduced median wall time from 12,787.120 to
+10,828.510 ms (1.181x, 15.32% less) and was faster in all three pairs. All six outputs
+decoded; paired PSNR ranged from 63.517 to 66.581 dB. Overlap raised median sampled peak
+RSS from 817.172 to 1,069.395 MiB, so it remains opt-in. A real cancellation published no
+output; restart reused 10 verified PNGs and 22 encoded segments, then matched the
+uninterrupted baseline in decoded pixels. Performance/token rises from 84 to 85 while
+the other dimensions remain 94/83/98, producing an equal-weight score of 90.0%. See
+[capture/encode overlap](results/chrome-overlap-encode.md).
 
 `v0.1.0-rc.14` is now a public prerelease. Release run `53272814270` completed all three
 package jobs and the publish job, and all three downloaded archives match the combined

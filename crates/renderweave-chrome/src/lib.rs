@@ -4,13 +4,13 @@
 //! transport and final encoding. Chrome is treated as a reusable GPU/browser
 //! executor rather than a process launched for every frame.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -391,6 +391,8 @@ pub struct ChromeVideoRequest<'a> {
     pub chunk_frames: Option<u32>,
     /// Maximum concurrent segment encoders when `chunk_frames` is enabled.
     pub encode_workers: u32,
+    /// Encode completed segments while later frames are still being captured.
+    pub overlap_encode: bool,
     /// Optional atomic JSON progress snapshot updated during the run.
     pub progress_file: Option<&'a Path>,
     /// Optional cooperative cancellation marker checked before frames and publication.
@@ -422,6 +424,10 @@ pub struct ChromeVideoReport {
     pub capture_wall_ms: u64,
     /// Wall time for the final encoder phase after Chrome has been released.
     pub encode_phase_ms: u64,
+    /// Whether completed segments were encoded while later frames were still being captured.
+    pub overlap_encode: bool,
+    /// Longest active duration of one overlapped segment-encoding worker, or zero when disabled.
+    pub encode_work_ms: u64,
     /// Total PNG frame bytes available to the encoder from new captures or verified checkpoints.
     pub spooled_bytes: u64,
     /// Time spent seeking and decoding the first frame.
@@ -1447,8 +1453,152 @@ fn encode_chrome_video_run(
     let mut capture_mode = resolved_capture_mode(request.options);
     let mut browser_processes_launched = 0_u32;
     let mut shared_browser_pool = false;
+    let overlap_active = request.overlap_encode && !missing.is_empty();
+    let mut overlap_result = None;
+    let mut capture_completed_at = None;
+    let mut capture_wall_override = None;
     let workers_launched = if missing.is_empty() {
         0
+    } else if overlap_active {
+        control.set_phase("capturing_and_encoding");
+        let pipeline = OverlapPipeline::new(&paths);
+        let cache_dir = request
+            .cache_dir
+            .expect("validated overlap encode requires cache directory");
+        let store = ChromeSegmentStore::new(cache_dir)?;
+        let segment_options = EncodeOptions {
+            audio: None,
+            ..encode_options.clone()
+        };
+        let chunk_frames = request
+            .chunk_frames
+            .expect("validated overlap encode requires chunk size");
+        let segments = (0..request.frames)
+            .step_by(chunk_frames as usize)
+            .map(|start| (start, chunk_frames.min(request.frames - start)))
+            .collect::<Vec<_>>();
+        let next = AtomicUsize::new(0);
+        let plans = std::sync::Mutex::new(vec![None; segments.len()]);
+        let key_locks = std::sync::Mutex::new(HashMap::<String, Arc<Mutex<()>>>::new());
+        let threads = usize::try_from(request.encode_workers)
+            .unwrap_or(usize::MAX)
+            .min(segments.len().max(1));
+        let (pool, overlapped, completed_at, capture_wall) = std::thread::scope(
+            |scope| -> Result<(WorkerPoolReport, OverlappedSegments, Instant, u64), ChromeError> {
+                let mut handles = Vec::with_capacity(threads);
+                for _ in 0..threads {
+                    let pipeline = &pipeline;
+                    let store = &store;
+                    let next = &next;
+                    let plans = &plans;
+                    let key_locks = &key_locks;
+                    let segments = &segments;
+                    let segment_options = &segment_options;
+                    handles.push(scope.spawn(move || {
+                        overlapped_encode_worker(
+                            &request,
+                            pipeline,
+                            store,
+                            segment_options,
+                            next,
+                            plans,
+                            key_locks,
+                            segments,
+                        )
+                    }));
+                }
+                let capture = capture_png_workers(
+                    &request,
+                    &chrome_options,
+                    &missing,
+                    &spool,
+                    checkpoints.as_ref(),
+                    &mut paths,
+                    Some(&pipeline),
+                    control,
+                    &mut capture_ms,
+                    &mut first_frame_capture_ms,
+                    &mut spooled_bytes,
+                );
+                let completed_at = Instant::now();
+                let capture_wall = elapsed_ms(capture_started);
+                if capture.is_err() {
+                    pipeline.stop.store(true, Ordering::Release);
+                    for handle in handles {
+                        let _ = handle.join();
+                    }
+                    return match capture {
+                        Err(error) => Err(error),
+                        Ok(_) => unreachable!("capture error was checked above"),
+                    };
+                }
+                let mut reused = 0_u32;
+                let mut created = 0_u32;
+                let mut work_ms = 0_u64;
+                let mut first_error = None;
+                for handle in handles {
+                    match handle.join() {
+                        Ok(Ok((worker_reused, worker_created, worker_ms))) => {
+                            reused = reused.saturating_add(worker_reused);
+                            created = created.saturating_add(worker_created);
+                            work_ms = work_ms.max(worker_ms);
+                        }
+                        Ok(Err(error)) => {
+                            pipeline.stop.store(true, Ordering::Release);
+                            if first_error.is_none() {
+                                first_error = Some(error);
+                            }
+                        }
+                        Err(_) if first_error.is_none() => {
+                            pipeline.stop.store(true, Ordering::Release);
+                            first_error = Some(ChromeError::Startup(
+                                "overlapped segment encoder thread panicked".to_owned(),
+                            ));
+                        }
+                        Err(_) => {}
+                    }
+                }
+                if let Some(error) = first_error {
+                    return Err(error);
+                }
+                let mut planned = plans.lock().map_err(|_| {
+                    ChromeError::Startup("segment plan lock was poisoned".to_owned())
+                })?;
+                let mut keys = Vec::with_capacity(planned.len());
+                let mut paths = Vec::with_capacity(planned.len());
+                for (index, plan) in planned.iter_mut().enumerate() {
+                    let Some((key, path, _, _)) = plan.take() else {
+                        return Err(ChromeError::Startup(format!(
+                            "overlapped encoder pool completed without segment {index}"
+                        )));
+                    };
+                    keys.push(key);
+                    paths.push(path);
+                }
+                Ok((
+                    capture?,
+                    OverlappedSegments {
+                        keys,
+                        paths,
+                        reused,
+                        created,
+                        work_ms,
+                    },
+                    completed_at,
+                    capture_wall,
+                ))
+            },
+        )?;
+        capture_completed_at = Some(completed_at);
+        capture_wall_override = Some(capture_wall);
+        overlap_result = Some(overlapped);
+        worker_startups_ms = pool.worker_startups_ms;
+        timings = pool.timings;
+        diagnostics = pool.diagnostics;
+        capture_mode = pool.capture_mode;
+        browser_processes_launched = pool.browser_processes_launched;
+        shared_browser_pool = pool.shared_browser_pool;
+        pool.workers_launched
     } else {
         control.set_phase("capturing");
         let pool = capture_png_workers(
@@ -1458,6 +1608,7 @@ fn encode_chrome_video_run(
             &spool,
             checkpoints.as_ref(),
             &mut paths,
+            None,
             control,
             &mut capture_ms,
             &mut first_frame_capture_ms,
@@ -1472,7 +1623,7 @@ fn encode_chrome_video_run(
         pool.workers_launched
     };
     let startup_ms = worker_startups_ms.iter().copied().max().unwrap_or(0);
-    let capture_wall_ms = elapsed_ms(capture_started);
+    let capture_wall_ms = capture_wall_override.unwrap_or_else(|| elapsed_ms(capture_started));
     control.check_cancel()?;
     let paths = paths
         .into_iter()
@@ -1506,8 +1657,38 @@ fn encode_chrome_video_run(
     } else {
         "encoding"
     });
-    let encode_started = Instant::now();
-    let mut encode = if request.chunk_frames.is_some() {
+    let encode_started = capture_completed_at.unwrap_or_else(Instant::now);
+    let mut overlap_encode_performed = false;
+    let mut encode_work_ms = 0_u64;
+    let mut encode = if let Some(overlapped) = overlap_result {
+        let mut report = concat_mp4_segments(
+            &overlapped.paths,
+            request.frames,
+            destination,
+            encode_options,
+        )
+        .map_err(map_encode_error)?;
+        report.frames = request.frames;
+        let pruned = ChromeSegmentStore::new(
+            request
+                .cache_dir
+                .expect("validated overlap encode requires cache directory"),
+        )?
+        .prune(
+            request
+                .cache_max_bytes
+                .saturating_sub(cache_remaining_bytes),
+            &overlapped.keys,
+        );
+        segments_reused = overlapped.reused;
+        segments_created = overlapped.created;
+        cache_evicted_keys = cache_evicted_keys.saturating_add(pruned.keys);
+        cache_evicted_bytes = cache_evicted_bytes.saturating_add(pruned.bytes);
+        cache_remaining_bytes = cache_remaining_bytes.saturating_add(pruned.remaining_bytes);
+        overlap_encode_performed = true;
+        encode_work_ms = overlapped.work_ms;
+        report
+    } else if request.chunk_frames.is_some() {
         let segmented = encode_chunked_chrome_frames(
             &request,
             &paths,
@@ -1564,6 +1745,8 @@ fn encode_chrome_video_run(
         total_ms: elapsed_ms(started),
         capture_wall_ms,
         encode_phase_ms,
+        overlap_encode: overlap_encode_performed,
+        encode_work_ms,
         spooled_bytes,
         first_frame_capture_ms,
         capture_ms,
@@ -1804,6 +1987,157 @@ enum CaptureEvent {
     Failed(ChromeError),
 }
 
+struct OverlapPipeline {
+    stop: Arc<AtomicBool>,
+    paths: std::sync::Mutex<Vec<Option<PathBuf>>>,
+}
+
+impl OverlapPipeline {
+    fn new(paths: &[Option<PathBuf>]) -> Self {
+        Self {
+            stop: Arc::new(AtomicBool::new(false)),
+            paths: std::sync::Mutex::new(paths.to_vec()),
+        }
+    }
+
+    fn publish(&self, index: u32, path: PathBuf) {
+        if let Ok(mut paths) = self.paths.lock()
+            && let Some(slot) = paths.get_mut(index as usize)
+        {
+            *slot = Some(path);
+        }
+    }
+
+    fn segment_paths(&self, start: u32, count: u32) -> Option<Vec<PathBuf>> {
+        let paths = self.paths.lock().ok()?;
+        paths
+            .get(start as usize..(start + count) as usize)?
+            .iter()
+            .cloned()
+            .collect()
+    }
+}
+
+struct OverlappedSegments {
+    keys: Vec<String>,
+    paths: Vec<PathBuf>,
+    reused: u32,
+    created: u32,
+    work_ms: u64,
+}
+
+type OverlappedPlan = (String, PathBuf, u32, u32);
+
+#[allow(clippy::too_many_arguments)]
+fn overlapped_encode_worker(
+    request: &ChromeVideoRequest<'_>,
+    pipeline: &OverlapPipeline,
+    store: &ChromeSegmentStore,
+    options: &EncodeOptions,
+    next: &AtomicUsize,
+    plans: &std::sync::Mutex<Vec<Option<OverlappedPlan>>>,
+    key_locks: &std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    segments: &[(u32, u32)],
+) -> Result<(u32, u32, u64), ChromeError> {
+    let mut reused = 0_u32;
+    let mut created = 0_u32;
+    let mut busy_ms = 0_u64;
+    loop {
+        if pipeline.stop.load(Ordering::Acquire) {
+            break;
+        }
+        if cancel_marker_present(request.cancel_file) {
+            pipeline.stop.store(true, Ordering::Release);
+            return Err(ChromeError::Cancelled);
+        }
+        let queue = next.fetch_add(1, Ordering::Relaxed);
+        let Some(&(start, count)) = segments.get(queue) else {
+            break;
+        };
+        let frame_paths = loop {
+            if pipeline.stop.load(Ordering::Acquire) {
+                return Ok((reused, created, busy_ms));
+            }
+            if cancel_marker_present(request.cancel_file) {
+                pipeline.stop.store(true, Ordering::Release);
+                return Err(ChromeError::Cancelled);
+            }
+            if let Some(paths) = pipeline.segment_paths(start, count) {
+                break paths;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        };
+        let segment_started = Instant::now();
+        let encoded = (|| {
+            let key = chrome_segment_key(
+                request.width,
+                request.height,
+                request.fps,
+                &frame_paths,
+                options,
+            )?;
+            let key_lock = {
+                let mut locks = key_locks.lock().map_err(|_| {
+                    ChromeError::Startup("segment key lock map was poisoned".to_owned())
+                })?;
+                Arc::clone(
+                    locks
+                        .entry(key.clone())
+                        .or_insert_with(|| Arc::new(Mutex::new(()))),
+                )
+            };
+            let _key_guard = key_lock
+                .lock()
+                .map_err(|_| ChromeError::Startup("segment key lock was poisoned".to_owned()))?;
+            let path = store.segment_path(&key);
+            if store.load_verified(&key, &path) {
+                reused = reused.saturating_add(1);
+            } else {
+                encode_png_frames(
+                    request.width,
+                    request.height,
+                    request.fps,
+                    1,
+                    count,
+                    &path,
+                    options,
+                    |local_index| {
+                        if cancel_marker_present(request.cancel_file) {
+                            return Err(EncodeError::Cancelled);
+                        }
+                        let frame_path = &frame_paths[local_index as usize];
+                        fs::read(frame_path).map_err(|error| {
+                            EncodeError::FrameSource(format!(
+                                "cannot read Chrome capture spool {}: {error}",
+                                frame_path.display()
+                            ))
+                        })
+                    },
+                )
+                .map_err(map_encode_error)?;
+                store.record(&key, &path)?;
+                created = created.saturating_add(1);
+            }
+            let mut planned = plans
+                .lock()
+                .map_err(|_| ChromeError::Startup("segment plan lock was poisoned".to_owned()))?;
+            let Some(slot) = planned.get_mut(queue) else {
+                return Err(ChromeError::Startup(
+                    "segment plan index is out of range".to_owned(),
+                ));
+            };
+            *slot = Some((key, path, start, count));
+            Ok::<(), ChromeError>(())
+        })();
+        busy_ms = busy_ms.saturating_add(elapsed_ms(segment_started));
+        if let Err(error) = encoded {
+            pipeline.stop.store(true, Ordering::Release);
+            return Err(error);
+        }
+    }
+    Ok((reused, created, busy_ms))
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn capture_png_workers(
     request: &ChromeVideoRequest<'_>,
@@ -1812,6 +2146,7 @@ fn capture_png_workers(
     spool: &TempSpool,
     checkpoints: Option<&ChromeCheckpointStore>,
     paths: &mut [Option<PathBuf>],
+    pipeline: Option<&OverlapPipeline>,
     control: &mut ChromeRunControl<'_>,
     capture_ms: &mut u64,
     first_frame_capture_ms: &mut u64,
@@ -1822,7 +2157,10 @@ fn capture_png_workers(
     let shared_browser_pool = options.shared_worker_browser
         && worker_count > 1
         && resolved_capture_mode(options) != ChromeCaptureMode::BeginFrame;
-    let stop = Arc::new(AtomicBool::new(false));
+    let stop = pipeline.map_or_else(
+        || Arc::new(AtomicBool::new(false)),
+        |pipeline| Arc::clone(&pipeline.stop),
+    );
     let (sender, receiver) = mpsc::channel::<CaptureEvent>();
     let mut report = WorkerPoolReport {
         workers_launched: 0,
@@ -1892,13 +2230,23 @@ fn capture_png_workers(
                         || spool.path.join(format!("{index:08}.png")),
                         |store| store.frame_path(index),
                     );
+                    if let Some(pipeline) = pipeline {
+                        pipeline.publish(index, path.clone());
+                    }
                     paths[index as usize] = Some(path);
                     *capture_ms = capture_ms.saturating_add(elapsed_ms);
                     if index == 0 {
                         *first_frame_capture_ms = elapsed_ms;
                     }
                     *spooled_bytes = spooled_bytes.saturating_add(png_bytes);
-                    control.advance(false, "capturing");
+                    control.advance(
+                        false,
+                        if pipeline.is_some() {
+                            "capturing_and_encoding"
+                        } else {
+                            "capturing"
+                        },
+                    );
                 }
                 CaptureEvent::Finished { worker, summary } => {
                     if let Some(summary) = summary {
@@ -2781,6 +3129,11 @@ fn validate_chrome_request(
             "encode-workers greater than one requires chunk-frames".to_owned(),
         ));
     }
+    if request.overlap_encode && request.chunk_frames.is_none() {
+        return Err(ChromeError::InvalidRequest(
+            "overlap-encode requires chunk-frames".to_owned(),
+        ));
+    }
     Ok(())
 }
 
@@ -3337,7 +3690,7 @@ mod tests {
         CHECKPOINT_SCHEMA, ChromeCheckpointLease, ChromeCheckpointStore, ChromeError,
         ChromeOptions, ChromeRunControl, ChromeVideoRequest, PROGRESS_SCHEMA,
         chrome_checkpoint_key, directory_size, encode_chrome_video, file_url, plan_chrome_workers,
-        plan_chrome_workers_with_memory,
+        plan_chrome_workers_with_memory, validate_chrome_request,
     };
     use renderweave_encode::EncodeOptions;
     use std::fs;
@@ -3418,6 +3771,7 @@ mod tests {
             cache_max_bytes: 0,
             chunk_frames: None,
             encode_workers: 1,
+            overlap_encode: false,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
         };
@@ -3473,6 +3827,7 @@ mod tests {
             cache_max_bytes: 0,
             chunk_frames: None,
             encode_workers: 1,
+            overlap_encode: false,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
         };
@@ -3521,6 +3876,7 @@ mod tests {
                 cache_max_bytes: 0,
                 chunk_frames: None,
                 encode_workers: 1,
+                overlap_encode: false,
                 progress_file: None,
                 cancel_file: None,
             },
@@ -3530,6 +3886,34 @@ mod tests {
         .unwrap_err();
         assert!(matches!(error, ChromeError::Spawn { .. }));
         assert!(!output.exists());
+    }
+
+    #[test]
+    fn overlap_encoding_requires_content_addressed_segments() {
+        let input = Path::new("index.html");
+        let output = Path::new("output.mp4");
+        let options = ChromeOptions::default();
+        let request = ChromeVideoRequest {
+            input,
+            width: 16,
+            height: 16,
+            fps: 4,
+            frames: 4,
+            workers: 1,
+            options: &options,
+            cache_dir: None,
+            cache_max_bytes: 0,
+            chunk_frames: None,
+            encode_workers: 1,
+            overlap_encode: true,
+            progress_file: None,
+            cancel_file: None,
+        };
+        assert!(matches!(
+            validate_chrome_request(&request, output),
+            Err(ChromeError::InvalidRequest(message))
+                if message == "overlap-encode requires chunk-frames"
+        ));
     }
 
     #[test]
@@ -3556,6 +3940,7 @@ mod tests {
             cache_max_bytes: 0,
             chunk_frames: None,
             encode_workers: 1,
+            overlap_encode: false,
             progress_file: Some(&progress_one),
             cancel_file: Some(&cancel),
         };

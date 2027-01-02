@@ -232,6 +232,9 @@ enum Command {
         /// Concurrent segment encoders when `--chunk-frames` is used.
         #[arg(long, default_value_t = 1)]
         encode_workers: u32,
+        /// Encode completed Chrome segments while later frames are still being captured.
+        #[arg(long)]
+        overlap_encode: bool,
         /// Chrome worker policy; evidence-auto selects only the measured 1/2-worker elbows.
         #[arg(long, value_enum, default_value = "manual")]
         worker_policy: WorkerPolicyArg,
@@ -723,6 +726,7 @@ fn run(cli: Cli) -> Result<(), String> {
             cache_max_bytes,
             chunk_frames,
             encode_workers,
+            overlap_encode,
             worker_policy,
             memory_budget_mb,
             progress_file,
@@ -749,6 +753,9 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             match backend {
                 WebBackend::Rust => {
+                    if overlap_encode {
+                        return Err("--overlap-encode applies only to --backend chrome".to_owned());
+                    }
                     if matches!(worker_policy, WorkerPolicyArg::EvidenceAuto) {
                         return Err(
                             "--worker-policy evidence-auto applies only to --backend chrome"
@@ -823,6 +830,7 @@ fn run(cli: Cli) -> Result<(), String> {
                             cache_max_bytes,
                             chunk_frames,
                             encode_workers: segment_workers,
+                            overlap_encode,
                             progress_file: progress_file.as_deref(),
                             cancel_file: cancel_file.as_deref(),
                         },
@@ -873,6 +881,8 @@ fn run(cli: Cli) -> Result<(), String> {
                         "output": output,
                         "diagnostics": report.diagnostics,
                     });
+                    receipt["overlap_encode"] = json!(report.overlap_encode);
+                    receipt["encode_work_ms"] = json!(report.encode_work_ms);
                     receipt["worker_plan"] = json!({
                         "policy": match worker_policy {
                             WorkerPolicyArg::Manual => "manual",
