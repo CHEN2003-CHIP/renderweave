@@ -1,3 +1,5 @@
+//! Hardware GPU integration tests and pixel-level regression coverage.
+
 #![cfg(feature = "gpu")]
 #![allow(missing_docs)]
 
@@ -139,7 +141,7 @@ fn hardware_compositing_blends_ordered_triangles_and_honors_scissor() {
             },
         )
         .expect("hardware additive output");
-    for pixel in additive.pixels().chunks_exact(4) {
+    for pixel in additive.pixels().as_chunks::<4>().0 {
         let red = destination_unit[0] + 128.0 / 255.0;
         assert!((pixel[0] - red).abs() < 0.002, "{} vs {red}", pixel[0]);
         assert!((pixel[1] - destination_unit[1]).abs() < 0.002);
@@ -202,8 +204,10 @@ fn hardware_compositor_reuses_its_target_across_destinations() {
             .expect("reused target frame");
         for (pixel, destination) in frame
             .pixels()
-            .chunks_exact(4)
-            .zip(destination.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(destination.as_chunks::<4>().0.iter())
         {
             let red = 0.5 + f32::from(destination[0]) / 255.0 * 0.5;
             let green = f32::from(destination[1]) / 255.0 * 0.5;
@@ -252,7 +256,7 @@ fn hardware_pipeline_cache_is_shared_across_identical_programs() {
         .render_gpu(&vertices, &HashMap::new(), 3, 2)
         .expect("shared cached pipeline output");
     assert_eq!(first_frame.pixels(), second_frame.pixels());
-    for pixel in second_frame.pixels().chunks_exact(4) {
+    for pixel in second_frame.pixels().as_chunks::<4>().0 {
         for (actual, expected) in pixel.iter().zip([0.137, 0.271, 0.409, 1.0]) {
             assert!((actual - expected).abs() < 0.002, "{actual} vs {expected}");
         }
@@ -319,7 +323,7 @@ fn hardware_composite_session_batches_ordered_uniform_snapshots() {
     ));
     assert_eq!(session.draw_count(), 2);
     let frame = session.finish().expect("batched session frame");
-    for pixel in frame.pixels().chunks_exact(4) {
+    for pixel in frame.pixels().as_chunks::<4>().0 {
         for (actual, expected) in
             pixel
                 .iter()
@@ -345,7 +349,7 @@ fn hardware_composite_session_batches_ordered_uniform_snapshots() {
         0b0101,
     ));
     let frame = masked.finish().expect("masked frame");
-    for pixel in frame.pixels().chunks_exact(4) {
+    for pixel in frame.pixels().as_chunks::<4>().0 {
         for (actual, expected) in pixel.iter().zip([1.0, 20.0 / 255.0, 0.0, 1.0]) {
             assert!((actual - expected).abs() < 0.003, "{actual} vs {expected}");
         }
@@ -530,7 +534,7 @@ fn hardware_composite_session_applies_premultiplied_and_multiplicative_factors()
             GpuCompositeSession::new(4, 4, &destination).expect("factor blend GPU session");
         assert!(session.push(&program, &vertices, &HashMap::new(), mode, None,));
         let frame = session.finish().expect("factor blend frame");
-        for pixel in frame.pixels().chunks_exact(4) {
+        for pixel in frame.pixels().as_chunks::<4>().0 {
             for (actual, expected) in pixel
                 .iter()
                 .zip(expected.into_iter().map(|value| f32::from(value) / 255.0))
@@ -596,7 +600,7 @@ fn hardware_composite_session_applies_separate_blend_operations() {
             GpuCompositeSession::new(4, 4, &destination).expect("operation blend session");
         assert!(session.push(&program, &vertices, &HashMap::new(), mode, None));
         let frame = session.finish().expect("operation blend frame");
-        for pixel in frame.pixels().chunks_exact(4) {
+        for pixel in frame.pixels().as_chunks::<4>().0 {
             for (channel, actual) in pixel[..3].iter().enumerate() {
                 let wanted = f32::from(expected[channel]) / 255.0;
                 assert!(
@@ -672,7 +676,7 @@ fn hardware_composite_session_applies_constant_blend_color_factors() {
             GpuCompositeSession::new(4, 4, &destination).expect("constant blend session");
         assert!(session.push(&program, &vertices, &HashMap::new(), mode, None));
         let frame = session.finish().expect("constant blend frame");
-        for pixel in frame.pixels().chunks_exact(4) {
+        for pixel in frame.pixels().as_chunks::<4>().0 {
             for (channel, actual) in pixel[..3].iter().enumerate() {
                 let wanted = f32::from(expected[channel]) / 255.0;
                 assert!(
@@ -734,7 +738,7 @@ fn hardware_backend_samples_texture_through_naga_bindings() {
         .render_gpu(&vertices, &textures, 3, 3)
         .expect("hardware textured output");
     let expected = [20.0 / 255.0, 200.0 / 255.0, 40.0 / 255.0, 1.0];
-    for pixel in frame.pixels().chunks_exact(4) {
+    for pixel in frame.pixels().as_chunks::<4>().0 {
         for (actual, expected) in pixel.iter().zip(expected) {
             assert!((actual - expected).abs() < 0.002, "{actual} vs {expected}");
         }
@@ -880,7 +884,7 @@ fn hardware_backend_packs_float_vector_array_uniforms() {
     let frame = program
         .render_gpu(&vertices, &HashMap::new(), 4, 4)
         .expect("hardware array uniform output");
-    for pixel in frame.pixels().chunks_exact(4) {
+    for pixel in frame.pixels().as_chunks::<4>().0 {
         for (actual, expected) in pixel.iter().zip([0.6, 0.7, 0.8, 1.0]) {
             assert!((actual - expected).abs() < 0.002, "{actual} vs {expected}");
         }
@@ -928,7 +932,7 @@ fn hardware_backend_packs_struct_array_member_uniforms() {
     let frame = program
         .render_gpu(&vertices, &HashMap::new(), 4, 4)
         .expect("hardware struct uniform output");
-    for pixel in frame.pixels().chunks_exact(4) {
+    for pixel in frame.pixels().as_chunks::<4>().0 {
         for (actual, expected) in pixel.iter().zip([0.2, 0.4, 0.6, 1.0]) {
             assert!((actual - expected).abs() < 0.002, "{actual} vs {expected}");
         }
@@ -1328,7 +1332,11 @@ fn hardware_premultiplied_replace_writes_unblended_straight_alpha_output() {
 }
 
 #[test]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines
+)]
 fn hardware_compositor_round_trips_depth_and_stencil_between_per_draw_calls() {
     if !gpu_stencil_supported() {
         return;

@@ -62,7 +62,7 @@ fn element_siblings_preserve_gsap_reparent_position() {
     .unwrap();
     document
         .execute(
-            r#"
+            r"
             const parent = document.getElementById('parent');
             const first = document.getElementById('first');
             const second = document.getElementById('second');
@@ -74,7 +74,7 @@ fn element_siblings_preserve_gsap_reparent_position() {
             document.documentElement.appendChild(first);
             parent.insertBefore(first, anchor);
             if (parent.children[0] !== first || parent.children[1] !== second) throw new Error('temporary reparenting changed element order');
-            "#,
+            ",
         )
         .unwrap();
 }
@@ -120,7 +120,7 @@ fn composition_initializes_timeline_registry_before_author_scripts() {
     .unwrap();
     document
         .execute(
-            r#"if (globalThis.__timelineRegistryMarker !== 'registered-before-script') throw new Error('timeline registry was not initialized before author scripts');"#,
+            r"if (globalThis.__timelineRegistryMarker !== 'registered-before-script') throw new Error('timeline registry was not initialized before author scripts');",
         )
         .unwrap();
 }
@@ -139,7 +139,7 @@ fn abort_controller_and_dataset_match_element_contracts() {
     .unwrap();
     document
         .execute(
-            r#"
+            r"
             const probe = document.getElementById('probe');
             if (probe.dataset.renderer !== 'raster') throw new Error('dataset getter drifted');
             probe.dataset.sampleCount = '64';
@@ -152,7 +152,7 @@ fn abort_controller_and_dataset_match_element_contracts() {
             controller.abort('stop');
             controller.abort('again');
             if (!controller.signal.aborted || controller.signal.reason !== 'stop' || aborts !== 1) throw new Error('AbortController state drifted');
-            "#,
+            ",
         )
         .unwrap();
 }
@@ -170,7 +170,7 @@ fn webgl2_vertex_array_objects_preserve_layout_and_element_buffer_state() {
     .unwrap();
     document
         .execute(
-            r#"
+            r"
             const gl = document.getElementById('gl').getContext('webgl2');
             if (!gl) throw new Error('webgl2 context unavailable');
             const vao = gl.createVertexArray();
@@ -190,7 +190,7 @@ fn webgl2_vertex_array_objects_preserve_layout_and_element_buffer_state() {
             gl.deleteVertexArray(vao);
             if (gl.isVertexArray(vao) || gl.getParameter(gl.VERTEX_ARRAY_BINDING) !== null) throw new Error('deleted VAO remained bound');
             if (gl.getError() !== gl.NO_ERROR) throw new Error('VAO operations produced a GL error');
-            "#,
+            ",
         )
         .unwrap();
 }
@@ -236,7 +236,7 @@ fn webgl2_float_texture_upload_and_immutable_storage_are_available() {
     .unwrap();
     document
         .execute(
-            r#"
+            r"
             const gl = document.getElementById('gl').getContext('webgl2');
             const data = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, data);
@@ -250,7 +250,7 @@ fn webgl2_float_texture_upload_and_immutable_storage_are_available() {
             gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
             if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('immutable render target is incomplete');
             if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL2 storage produced an error');
-            "#,
+            ",
         )
         .unwrap();
 }
@@ -274,13 +274,13 @@ fn relative_external_module_entry_imports_from_its_own_directory() {
 
 #[test]
 fn text_filter_drop_shadow_list_paints_offsets() {
-    let html = r#"<!doctype html><html><head><style>
+    let html = r"<!doctype html><html><head><style>
       html, body { margin: 0; width: 180px; height: 70px; overflow: hidden; background: #000; }
       h1 {
         margin: 4px; color: #ff2d8a; font: 900 48px Arial; white-space: nowrap;
         filter: drop-shadow(6px 6px 0 #fff) drop-shadow(10px 10px 0 rgba(0, 0, 0, 0.2));
       }
-    </style></head><body><h1>M</h1></body></html>"#;
+    </style></head><body><h1>M</h1></body></html>";
     let frame = render_static_html(
         html,
         WebRenderOptions {
