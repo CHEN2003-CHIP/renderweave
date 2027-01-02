@@ -136,6 +136,48 @@ pub const fn plan_chrome_workers(
     }
 }
 
+/// Result of standalone Chrome cache maintenance.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ChromeCachePruneReport {
+    /// Inactive PNG checkpoint keys removed.
+    pub png_keys: u32,
+    /// Bytes reclaimed from PNG checkpoint keys.
+    pub png_bytes: u64,
+    /// Inactive encoded segments removed.
+    pub segment_keys: u32,
+    /// Bytes reclaimed from encoded segments.
+    pub segment_bytes: u64,
+    /// Estimated remaining PNG and segment bytes.
+    pub remaining_bytes: u64,
+}
+
+/// Evicts unlocked inactive Chrome cache entries down to a byte budget.
+///
+/// PNG keys obey OS leases and eviction markers. Encoded segments recently used by another
+/// renderer are protected by the same five-minute grace window as inline maintenance.
+pub fn prune_chrome_cache(
+    cache_dir: &Path,
+    max_bytes: u64,
+) -> Result<ChromeCachePruneReport, ChromeError> {
+    let png_store = ChromeCheckpointStore {
+        root: cache_dir
+            .join("chrome-png-v1")
+            .join("__standalone_maintenance__"),
+        width: 0,
+        height: 0,
+    };
+    let png = png_store.prune(max_bytes);
+    let segment_budget = max_bytes.saturating_sub(png.remaining_bytes);
+    let segments = ChromeSegmentStore::new(cache_dir)?.prune(segment_budget, &[]);
+    Ok(ChromeCachePruneReport {
+        png_keys: png.keys,
+        png_bytes: png.bytes,
+        segment_keys: segments.keys,
+        segment_bytes: segments.bytes,
+        remaining_bytes: png.remaining_bytes.saturating_add(segments.remaining_bytes),
+    })
+}
+
 /// Result of a side-effect-free browser discovery and `--version` probe.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChromeAvailability {

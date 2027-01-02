@@ -11,7 +11,7 @@ use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_cache::FrameCache;
 use renderweave_chrome::{
     ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video, plan_chrome_workers,
-    probe_chrome,
+    probe_chrome, prune_chrome_cache,
 };
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html, parse_color};
@@ -96,6 +96,13 @@ enum Command {
         /// Launch the selected browser, seek a built-in page and verify a captured pixel.
         #[arg(long)]
         probe_chrome: bool,
+    },
+    /// Evict inactive Chrome PNG keys and old encoded segments to a byte budget.
+    CachePrune {
+        #[arg(long)]
+        cache_dir: PathBuf,
+        #[arg(long)]
+        max_bytes: u64,
     },
     /// Print the machine-readable JSON Schema for native Scene revisions.
     SceneSchema,
@@ -435,6 +442,23 @@ fn run(cli: Cli) -> Result<(), String> {
                     "render_probe_performed": render_probe.is_some(),
                     "render_probe": render_probe,
                 },
+            }))
+        }
+        Command::CachePrune {
+            cache_dir,
+            max_bytes,
+        } => {
+            let report =
+                prune_chrome_cache(&cache_dir, max_bytes).map_err(|error| error.to_string())?;
+            print_json(&json!({
+                "schema": "renderweave.chrome-cache-prune.v1",
+                "cache_dir": cache_dir,
+                "max_bytes": max_bytes,
+                "png_keys": report.png_keys,
+                "png_bytes": report.png_bytes,
+                "segment_keys": report.segment_keys,
+                "segment_bytes": report.segment_bytes,
+                "remaining_bytes": report.remaining_bytes,
             }))
         }
         Command::SceneSchema => {

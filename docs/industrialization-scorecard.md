@@ -28,10 +28,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 87% (credible range 85%–89%)** under the four equally
-weighted dimensions requested for this project: capability coverage 89%, output quality
-83%, measured performance/token benefit 84%, and engineering maturity 93% (weighted
-average 87.25%). The old
+The current estimate is **about 88% (credible range 85%–89%)** under the four equally
+weighted dimensions requested for this project: capability coverage 90%, output quality
+83%, measured performance/token benefit 84%, and engineering maturity 94% (weighted
+average 87.75%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -84,6 +84,10 @@ to 93 while keeping the claim narrower than full GPU/PBR validation. The ETA rem
 [the segmented-cache report](results/chrome-segment-cache.md) and
 [the six-second benchmark](results/chrome-large-video-benchmark.md).
 See also [the runtime probe](results/chrome-runtime-probe.md).
+Standalone `cache-prune` now performs the same leased PNG and encoded-segment eviction
+without launching Chrome; a real zero-budget run removed two PNG keys (16,949 B) and five
+old segments (9,776 B). Capability rises to 90 and engineering maturity to 94 while the
+ETA remains 4–8 weeks. See [cache maintenance](results/chrome-cache-prune.md).
 
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation

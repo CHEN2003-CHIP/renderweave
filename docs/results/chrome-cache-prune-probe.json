@@ -1,0 +1,10 @@
+{
+  "cache_dir": "target/external-acceptance/chrome-segment-cache-probe/cache",
+  "max_bytes": 0,
+  "png_bytes": 16949,
+  "png_keys": 2,
+  "remaining_bytes": 0,
+  "schema": "renderweave.chrome-cache-prune.v1",
+  "segment_bytes": 9776,
+  "segment_keys": 5
+}
