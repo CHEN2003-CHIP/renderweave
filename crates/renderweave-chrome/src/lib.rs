@@ -610,6 +610,16 @@ pub enum ChromeError {
     /// The caller-created cancellation marker stopped the render cooperatively.
     #[error("render cancelled")]
     Cancelled,
+    /// The observed process-tree RSS exceeded the caller's cooperative limit.
+    #[error(
+        "Chrome render exceeded the process-tree RSS limit: observed {observed_bytes} bytes, limit {limit_bytes} bytes"
+    )]
+    MemoryLimitExceeded {
+        /// Configured process-tree ceiling in bytes.
+        limit_bytes: u64,
+        /// Sampled RSS that triggered the limit.
+        observed_bytes: u64,
+    },
     /// Reading, hashing or publishing a project or checkpoint file failed.
     #[error("{action} {path}: {source}")]
     Checkpoint {
@@ -1378,6 +1388,7 @@ struct ChromeProcessTreeSample {
     peak_rss_bytes: u64,
     peak_process_count: u32,
     samples: u64,
+    limit_exceeded_bytes: u64,
 }
 
 struct ChromeProcessTreeSampler {
@@ -1386,7 +1397,7 @@ struct ChromeProcessTreeSampler {
 }
 
 impl ChromeProcessTreeSampler {
-    fn start() -> Self {
+    fn start(limit_bytes: Option<u64>, cancel: Option<PathBuf>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let Ok(root) = sysinfo::get_current_pid() else {
             return Self { stop, worker: None };
@@ -1402,6 +1413,21 @@ impl ChromeProcessTreeSampler {
                 loop {
                     let (rss_bytes, process_count) = sample_process_tree_rss(&mut system, root);
                     result.samples = result.samples.saturating_add(1);
+                    if let Some(limit_bytes) = limit_bytes
+                        && rss_bytes > limit_bytes
+                    {
+                        result.limit_exceeded_bytes = result.limit_exceeded_bytes.max(rss_bytes);
+                        if let Some(cancel) = &cancel {
+                            let _ = OpenOptions::new()
+                                .write(true)
+                                .create(true)
+                                .truncate(true)
+                                .open(cancel)
+                                .and_then(|mut file| {
+                                    file.write_all(b"process-tree RSS limit exceeded\n")
+                                });
+                        }
+                    }
                     if rss_bytes > result.peak_rss_bytes {
                         result.peak_rss_bytes = rss_bytes;
                         result.peak_process_count = process_count;
@@ -1417,6 +1443,10 @@ impl ChromeProcessTreeSampler {
             })
             .ok();
         Self { stop, worker }
+    }
+
+    fn is_active(&self) -> bool {
+        self.worker.is_some()
     }
 
     fn finish(self) -> Option<ChromeProcessTreeSample> {
@@ -1470,7 +1500,26 @@ pub fn encode_chrome_video(
     destination: &Path,
     encode_options: &EncodeOptions,
 ) -> Result<ChromeVideoReport, ChromeError> {
+    encode_chrome_video_with_memory_limit(request, destination, encode_options, None)
+}
+
+/// Runs the Chrome video pipeline with an optional cooperative process-tree RSS ceiling.
+///
+/// Exceeding `max_rss_bytes` writes the render's cancellation marker, stops capture or encoding
+/// at the next cooperative check, removes any published output and returns
+/// [`ChromeError::MemoryLimitExceeded`]. This is a sampled guard, not an OS-enforced reservation.
+pub fn encode_chrome_video_with_memory_limit(
+    request: ChromeVideoRequest<'_>,
+    destination: &Path,
+    encode_options: &EncodeOptions,
+    max_rss_bytes: Option<u64>,
+) -> Result<ChromeVideoReport, ChromeError> {
     validate_chrome_request(&request, destination)?;
+    if max_rss_bytes == Some(0) {
+        return Err(ChromeError::InvalidRequest(
+            "max-rss-bytes must be positive".to_owned(),
+        ));
+    }
     if request.frames == 0 {
         return Err(EncodeError::InvalidFrameCount.into());
     }
@@ -1485,23 +1534,48 @@ pub fn encode_chrome_video(
             "workers must be at least one".to_owned(),
         ));
     }
+    let internal_cancel = (max_rss_bytes.is_some() && request.cancel_file.is_none())
+        .then(TempSpool::create)
+        .transpose()?;
+    let internal_cancel_path = internal_cancel
+        .as_ref()
+        .map(|spool| spool.path.join("rss-limit.marker"));
+    let cancel_file = request.cancel_file.or(internal_cancel_path.as_deref());
+    let monitored_request = ChromeVideoRequest {
+        cancel_file,
+        ..request
+    };
     let started = Instant::now();
     let key_started = Instant::now();
-    let checkpoint_key = chrome_checkpoint_key(&request, destination)?;
+    let checkpoint_key = chrome_checkpoint_key(&monitored_request, destination)?;
     let checkpoint_key_ms = elapsed_ms(key_started);
-    let mut control = ChromeRunControl::new(request, checkpoint_key, started);
+    let mut control = ChromeRunControl::new(monitored_request, checkpoint_key, started);
     control.begin()?;
-    let sampler = ChromeProcessTreeSampler::start();
-    let mut result = encode_chrome_video_run(
-        request,
-        destination,
-        encode_options,
-        &mut control,
-        started,
-        checkpoint_key_ms,
-    );
+    let sampler = ChromeProcessTreeSampler::start(max_rss_bytes, cancel_file.map(Path::to_owned));
+    let mut result = if max_rss_bytes.is_some() && !sampler.is_active() {
+        Err(ChromeError::Startup(
+            "cannot start RSS sampler for the requested memory limit".to_owned(),
+        ))
+    } else {
+        encode_chrome_video_run(
+            monitored_request,
+            destination,
+            encode_options,
+            &mut control,
+            started,
+            checkpoint_key_ms,
+        )
+    };
     let memory = sampler.finish();
-    if let Ok(report) = &mut result {
+    if let Some(sample) = memory
+        && sample.limit_exceeded_bytes > 0
+    {
+        let _ = fs::remove_file(destination);
+        result = Err(ChromeError::MemoryLimitExceeded {
+            limit_bytes: max_rss_bytes.unwrap_or_default(),
+            observed_bytes: sample.limit_exceeded_bytes,
+        });
+    } else if let Ok(report) = &mut result {
         report.peak_process_tree_rss_bytes = memory.map(|sample| sample.peak_rss_bytes);
         report.peak_process_tree_process_count = memory.map(|sample| sample.peak_process_count);
         report.memory_samples = memory.map_or(0, |sample| sample.samples);
@@ -4122,12 +4196,23 @@ mod tests {
 
     #[test]
     fn process_tree_sampler_records_current_process() {
-        let sampler = super::ChromeProcessTreeSampler::start();
+        let sampler = super::ChromeProcessTreeSampler::start(None, None);
         std::thread::sleep(std::time::Duration::from_millis(30));
         let sample = sampler.finish().expect("RSS sampler should return samples");
         assert!(sample.peak_rss_bytes > 0);
         assert!(sample.peak_process_count >= 1);
         assert!(sample.samples >= 1);
+    }
+
+    #[test]
+    fn process_tree_sampler_signals_an_exceeded_limit() {
+        let temp = TempDir::new("rss-limit");
+        let marker = temp.0.join("limit.marker");
+        let sampler = super::ChromeProcessTreeSampler::start(Some(1), Some(marker.clone()));
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let sample = sampler.finish().expect("RSS sampler should return samples");
+        assert!(sample.limit_exceeded_bytes > 1);
+        assert!(marker.is_file());
     }
 
     #[test]

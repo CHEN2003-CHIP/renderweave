@@ -29,9 +29,9 @@ Linux, Windows and macOS binary artifacts.
 ## Delivery estimate
 
 The current estimate is **about 90% (credible range 88%–91%)** under the four equally
-weighted dimensions requested for this project: capability coverage 94%, output quality
+weighted dimensions requested for this project: capability coverage 95%, output quality
 85%, measured performance/token benefit 85%, and engineering maturity 99% (weighted
-average 90.75%). The old
+average 91.0%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -45,6 +45,14 @@ product observed 718,737,408 B across 15 processes while an external psutil samp
 reservation, VRAM measurement or runtime re-planning. Engineering maturity rises from 98 to
 99 while the other dimensions remain 94/85/85, giving 90.75%, reported as about 91%. See
 [in-process RSS observation](results/chrome-rss-sampler.md).
+
+The explicit `--max-rss-mb N` option also uses those samples as a cooperative guard. On a
+64 MiB limit the renderer stopped at 509,698,048 B, returned `MemoryLimitExceeded`, wrote a
+failed progress snapshot and left no output. A 2048 MiB limit allowed a separate 180-frame
+render to publish with a measured 732,405,760 B peak across 15 processes. The guard is
+sampled cooperative cancellation rather than an OS hard ceiling and remains opt-in. This
+raises capability coverage from 94 to 95; with engineering at 99 and quality/performance at
+85 each, the equal-weight score is 91.0%. See [RSS limit probe](chrome-rss-limit.json).
 
 The native Web renderer now enables the pinned Vello CPU single-node CSS filter adapter and
 patches a redundant filter-region clip that previously removed the upper part of filtered

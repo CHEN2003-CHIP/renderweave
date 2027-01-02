@@ -1,0 +1,46 @@
+{
+  "schema": "renderweave.chrome-rss-limit-probe.v1",
+  "result": "passed",
+  "candidate_cli_sha256": "dc8c44cbe120c5ed7c5ca886b07dc458b3e75e6c788935050f08403551468290",
+  "controls": {
+    "fixture": "fixtures/web/chrome-backend-seek.html",
+    "fps": 30,
+    "frames": 180,
+    "capture_workers": 2,
+    "chunk_frames": 15,
+    "encode_workers": 2,
+    "capture_mode": "screenshot"
+  },
+  "low_limit": {
+    "width": 640,
+    "height": 360,
+    "max_rss_bytes": 67108864,
+    "exit_code": 1,
+    "published_output": false,
+    "observed_bytes": 509698048,
+    "elapsed_ms": 1322,
+    "progress": {
+      "schema": "renderweave.chrome-render-progress.v1",
+      "state": "failed",
+      "phase": "failed",
+      "frames_ready": 0,
+      "frames_total": 180,
+      "detail": "Chrome render exceeded the process-tree RSS limit: observed 509698048 bytes, limit 67108864 bytes"
+    }
+  },
+  "high_limit": {
+    "width": 64,
+    "height": 36,
+    "max_rss_bytes": 2147483648,
+    "exit_code": 0,
+    "published_output": true,
+    "peak_process_tree_rss_bytes": 732405760,
+    "peak_process_tree_rss_mib": 699,
+    "peak_process_tree_process_count": 15,
+    "memory_samples": 203,
+    "rss_limit_enforced": true,
+    "elapsed_ms": 7357,
+    "output_bytes": 14711,
+    "output_sha256": "52a0528c0537062e400e497623e2a52ab903e367633a1a4d7291b99e1a2ae3e7"
+  }
+}

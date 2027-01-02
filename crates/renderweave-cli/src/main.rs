@@ -10,7 +10,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_cache::FrameCache;
 use renderweave_chrome::{
-    ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video,
+    ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video_with_memory_limit,
     plan_chrome_workers_live, probe_chrome, prune_chrome_cache,
 };
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
@@ -241,6 +241,9 @@ enum Command {
         /// Memory budget used by evidence-auto planning, in MiB.
         #[arg(long, default_value_t = 2048)]
         memory_budget_mb: u64,
+        /// Cooperative process-tree RSS ceiling for Chrome rendering, in MiB.
+        #[arg(long)]
+        max_rss_mb: Option<u64>,
         /// Optional complete-file JSON progress snapshot updated throughout the run.
         #[arg(long)]
         progress_file: Option<PathBuf>,
@@ -729,6 +732,7 @@ fn run(cli: Cli) -> Result<(), String> {
             overlap_encode,
             worker_policy,
             memory_budget_mb,
+            max_rss_mb,
             progress_file,
             cancel_file,
             backend,
@@ -753,6 +757,9 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             match backend {
                 WebBackend::Rust => {
+                    if max_rss_mb.is_some() {
+                        return Err("--max-rss-mb applies only to --backend chrome".to_owned());
+                    }
                     if overlap_encode {
                         return Err("--overlap-encode applies only to --backend chrome".to_owned());
                     }
@@ -819,7 +826,8 @@ fn run(cli: Cli) -> Result<(), String> {
                     let segment_workers = plan.map_or(encode_workers, |value| value.encode_workers);
                     let selected_overlap =
                         overlap_encode || plan.is_some_and(|value| value.overlap_encode);
-                    let report = encode_chrome_video(
+                    let max_rss_bytes = max_rss_mb.map(|mib| mib.saturating_mul(1024 * 1024));
+                    let report = encode_chrome_video_with_memory_limit(
                         ChromeVideoRequest {
                             input: &input,
                             width,
@@ -838,6 +846,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         },
                         &output,
                         &encode_options,
+                        max_rss_bytes,
                     )
                     .map_err(|error| error.to_string())?;
                     let mut receipt = json!({
@@ -914,6 +923,8 @@ fn run(cli: Cli) -> Result<(), String> {
                     receipt["peak_process_tree_process_count"] =
                         json!(report.peak_process_tree_process_count);
                     receipt["memory_samples"] = json!(report.memory_samples);
+                    receipt["max_rss_bytes"] = json!(max_rss_bytes);
+                    receipt["rss_limit_enforced"] = json!(max_rss_bytes.is_some());
                     print_json(&receipt)
                 }
             }

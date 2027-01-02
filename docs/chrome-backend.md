@@ -81,6 +81,8 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
 - `--progress-file`原子更新阶段/帧数；`--cancel-file`在捕获与编码边界协作停止。
 - 每次Chrome渲染在回执中报告25 ms进程树采样的`peak_process_tree_rss_bytes`、峰值时
   进程数和`memory_samples`；它包含Chrome与FFmpeg子孙进程，是实际观测而非静态预算。
+- `--max-rss-mb N`可选设置协作式进程树上限。超限会取消捕获/编码、返回带观测值的
+  `MemoryLimitExceeded`并不发布输出；它是25 ms采样保护，不是OS硬限制，默认关闭。
 - `--cache-max-bytes`默认32GiB，按最旧非活动键淘汰PNG和旧编码段；`0`关闭预算。
 - `--chunk-frames N --encode-workers M`把编码段按实际PNG内容寻址；未变段复用，
   变化段并发重编码，最终流复制拼接并只编码一次最终AAC。
