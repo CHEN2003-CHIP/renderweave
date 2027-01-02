@@ -100,6 +100,21 @@ RC16 concurrency defect. No new speed/token experiment ran, so the dimensions re
 97/85/85/99, equal-weight 91.5%, reported as about 92%. See
 [the RC17 release report](results/release-v0.1.0-rc.17.md).
 
+CI run `53299054876` at commit `5f77a15` then exercised that same public RC16-to-RC17
+upgrade on Linux x86_64, Windows x86_64 and macOS aarch64. Each platform installed a real
+Chrome and rendered the fixed 64x36, 180-frame, 15-frame-chunk task. After cancellation,
+RC16 left 26/28/26 digest-checked PNGs; RC17 reused all of them, captured 154/152/154 missing
+frames, and created two encoded segments. Fully cached reruns hit all 180 frames, reused all
+12 segments and launched zero browsers. On each platform the interrupted-and-resumed,
+fully-cached and fresh-baseline MP4s were byte-identical. All five recovery checks passed on
+all three jobs. Raw receipts are
+[Linux](results/release-upgrade-rc16-to-rc17-linux.json),
+[Windows](results/release-upgrade-rc16-to-rc17-windows.json) and
+[macOS](results/release-upgrade-rc16-to-rc17-macos.json). This establishes an adjacent-version
+upgrade direction across three platforms; downgrade, every future format and a long
+multi-version coexistence window remain open. It adds no speed/token experiment, so the
+dimensions remain 97/85/85/99, equal-weight 91.5%, reported as about 92%.
+
 Upgrade recovery was then exercised with two public Windows binaries. RC15 was cancelled
 after 28 digest-checked PNGs had been durably written; public RC16 read that same cache,
 reused all 28 frames, captured the remaining 152 and produced the same SHA-256 as an

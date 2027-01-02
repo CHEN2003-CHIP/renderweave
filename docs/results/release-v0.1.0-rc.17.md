@@ -45,6 +45,29 @@ publish，保留Linux/Windows成功产物。macOS完整release tests通过，冷
 `77e10ff43de78b42325e9747e84db20b99502c6620312a4fe78a6dec4c9c0e65`。
 公开包不再并发创建四个同键文件，且正常发布成片。
 
+## 三平台 RC16→RC17 升级恢复
+
+CI run `53299054876`在提交`5f77a15`上把公开安装包恢复矩阵扩展到Ubuntu x86_64、
+Windows x86_64与macOS aarch64。每个平台都下载公开RC16与RC17包、安装真实Chrome并运行
+同一固定64×36、30 fps、180帧、2捕获worker、15帧分段、2编码worker探针。
+
+| 平台 | 旧包取消后校验PNG | RC17恢复命中/补捕 | 完全缓存命中/复用/启动浏览器 | 成片SHA-256（三种运行相同） |
+|---|---:|---:|---:|---|
+| Linux x86_64 | 26 | 26 / 154 | 180 / 12段 / 0 | `8e50ace519b6904823fa849e65b6804cce26560bcf016b5d87ac9004a9f432e9` |
+| Windows x86_64 | 28 | 28 / 152 | 180 / 12段 / 0 | `52a0528c0537062e400e497623e2a52ab903e367633a1a4d7291b99e1a2ae3e7` |
+| macOS aarch64 | 26 | 26 / 154 | 180 / 12段 / 0 | `297522b9e0e023787ed959fd2e825daf665a5515ff8f6f3e37786b5260fc5065` |
+
+三个平台的旧RC16都在仍有后续帧时以退出码1正常取消，没有发布半成品MP4；公开RC17
+均命中全部已落盘帧、补齐剩余帧并创建2个新编码段。随后完全缓存运行命中180帧、复用
+12段且启动0个浏览器。每平台的中断续跑、完全缓存与独立空缓存基线成片逐字节相同，
+`old_cancelled_without_output`、`old_cache_has_frames`、`new_reused_old_cache`、
+`fully_cached_run_launched_no_browser`、`all_outputs_byte_identical`全部为`true`。
+
+原始回执见[Linux](release-upgrade-rc16-to-rc17-linux.json)、
+[Windows](release-upgrade-rc16-to-rc17-windows.json)与
+[macOS](release-upgrade-rc16-to-rc17-macos.json)。证据覆盖三个平台的RC16→RC17升级方向；
+没有据此宣称降级、所有未来格式或长期多版本共存。
+
 ## 本候选进入安装包的能力
 
 - 非overlap内容寻址分段的同键规划去重，消除Windows `Access denied`及跨平台恢复竞态；
