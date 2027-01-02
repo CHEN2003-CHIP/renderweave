@@ -30,8 +30,8 @@ Linux, Windows and macOS binary artifacts.
 
 The current estimate is **about 86% (credible range 84%–88%)** under the four equally
 weighted dimensions requested for this project: capability coverage 87%, output quality
-83%, measured performance/token benefit 83%, and engineering maturity 91% (weighted
-average 86.0%). The old
+83%, measured performance/token benefit 84%, and engineering maturity 91% (weighted
+average 86.25%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -63,14 +63,18 @@ On a 1080p/90-frame six-segment matrix, two concurrent encoders reduced the enco
 from 2.967 to 2.040 seconds (1.45x) and end-to-end 7.042 to 6.182 seconds (1.14x) with
 essentially unchanged sampled RSS; four encoders reached 1.880 seconds encode and 5.984
 seconds end-to-end but used 821 versus 668 MiB. This raises capability to 87, performance
-to 83 and engineering maturity to 91. Pixel-level capture skipping,
+to 83 and engineering maturity to 91. A full six-second 180-frame comparison sustains a
+1.89x wall-time gain (7.922 versus 15.006 seconds) while reducing sampled RSS from 1,588
+to 881 MiB and output bytes by 22.05%; the paired decode check remains 44.76 dB PSNR.
+Performance rises to 84. Pixel-level capture skipping,
 concurrent segment encoding, a background cache maintainer and bundled browser
 provisioning remain open. The ETA remains 4–8 weeks. See
 [the Chrome backend report](results/chrome-assisted-backend.md) and
 [the worker-pool report](results/chrome-worker-pool.md) and
 [the shared-browser report](results/chrome-shared-browser-pool.md) and
 [the cache-coordination report](results/chrome-cache-coordination.md) and
-[the segmented-cache report](results/chrome-segment-cache.md).
+[the segmented-cache report](results/chrome-segment-cache.md) and
+[the six-second benchmark](results/chrome-large-video-benchmark.md).
 
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation
