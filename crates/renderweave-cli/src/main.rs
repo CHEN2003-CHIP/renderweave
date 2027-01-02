@@ -202,6 +202,9 @@ enum Command {
         /// Optional verified frame checkpoint directory for resumable runs.
         #[arg(long)]
         cache_dir: Option<PathBuf>,
+        /// Chrome checkpoint byte budget; inactive older keys are evicted (0 disables eviction).
+        #[arg(long, default_value_t = 32 * 1024 * 1024 * 1024)]
+        cache_max_bytes: u64,
         /// Optional independently encoded/cached segment size (requires cache-dir).
         #[arg(long)]
         chunk_frames: Option<u32>,
@@ -372,6 +375,8 @@ fn run(cli: Cli) -> Result<(), String> {
                         "begin_frame_capture": true,
                         "progress_and_cancellation": true,
                         "verified_png_checkpoints": true,
+                        "cross_process_checkpoint_lease": true,
+                        "automatic_cache_eviction": true,
                         "segmented_checkpoint_cache": false,
                     },
                 },
@@ -619,6 +624,7 @@ fn run(cli: Cli) -> Result<(), String> {
             crf,
             audio,
             cache_dir,
+            cache_max_bytes,
             chunk_frames,
             progress_file,
             cancel_file,
@@ -706,6 +712,7 @@ fn run(cli: Cli) -> Result<(), String> {
                             workers,
                             options: &options,
                             cache_dir: cache_dir.as_deref(),
+                            cache_max_bytes,
                             progress_file: progress_file.as_deref(),
                             cancel_file: cancel_file.as_deref(),
                         },
@@ -746,6 +753,9 @@ fn run(cli: Cli) -> Result<(), String> {
                         "checkpoint_repairs": report.checkpoint_repairs,
                         "checkpoint_key": report.checkpoint_key,
                         "checkpoint_key_ms": report.checkpoint_key_ms,
+                        "cache_evicted_keys": report.cache_evicted_keys,
+                        "cache_evicted_bytes": report.cache_evicted_bytes,
+                        "cache_remaining_bytes": report.cache_remaining_bytes,
                         "input": input,
                         "output": output,
                         "diagnostics": report.diagnostics,

@@ -2,9 +2,11 @@
   "aac_available": true,
   "capabilities": {
     "browser_execution": {
+      "automatic_cache_eviction": true,
       "begin_frame_capture": true,
       "bounded_worker_pool": true,
       "chrome_backend": true,
+      "cross_process_checkpoint_lease": true,
       "persistent_worker": true,
       "progress_and_cancellation": true,
       "segmented_checkpoint_cache": false,

@@ -5,8 +5,8 @@
 //! executor rather than a process launched for every frame.
 
 use std::collections::VecDeque;
-use std::fs;
-use std::io::{BufRead as _, BufReader, Read as _};
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -182,6 +182,8 @@ pub struct ChromeVideoRequest<'a> {
     pub options: &'a ChromeOptions,
     /// Optional verified PNG checkpoint directory for restart reuse.
     pub cache_dir: Option<&'a Path>,
+    /// Maximum retained checkpoint bytes across keys; zero disables automatic eviction.
+    pub cache_max_bytes: u64,
     /// Optional atomic JSON progress snapshot updated during the run.
     pub progress_file: Option<&'a Path>,
     /// Optional cooperative cancellation marker checked before frames and publication.
@@ -245,6 +247,12 @@ pub struct ChromeVideoReport {
     pub checkpoint_key: String,
     /// Time spent hashing the browser executable and project tree into `checkpoint_key`.
     pub checkpoint_key_ms: u64,
+    /// Inactive checkpoint keys removed to satisfy `cache_max_bytes`.
+    pub cache_evicted_keys: u32,
+    /// Bytes reclaimed by checkpoint eviction during this run.
+    pub cache_evicted_bytes: u64,
+    /// Remaining checkpoint bytes after optional eviction.
+    pub cache_remaining_bytes: u64,
 }
 
 /// Cumulative timing split for browser capture work.
@@ -1157,6 +1165,11 @@ fn encode_chrome_video_run(
     chrome_options.begin_frame_interval_ms = 1000.0 / f64::from(request.fps);
     let capture_started = Instant::now();
     let spool = TempSpool::create()?;
+    let checkpoint_key = control.checkpoint_key.clone();
+    let checkpoint_lease = request
+        .cache_dir
+        .map(|root| ChromeCheckpointLease::acquire(root, &checkpoint_key, control))
+        .transpose()?;
     let checkpoints = request
         .cache_dir
         .map(|root| {
@@ -1237,6 +1250,19 @@ fn encode_chrome_video_run(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let mut cache_evicted_keys = 0_u32;
+    let mut cache_evicted_bytes = 0_u64;
+    let mut cache_remaining_bytes = 0_u64;
+    if let Some(store) = &checkpoints
+        && request.cache_max_bytes > 0
+    {
+        let pruned = store.prune(request.cache_max_bytes);
+        cache_evicted_keys = pruned.keys;
+        cache_evicted_bytes = pruned.bytes;
+        cache_remaining_bytes = pruned.remaining_bytes;
+        control.record_eviction(pruned.keys, pruned.bytes, pruned.remaining_bytes);
+    }
+    drop(checkpoint_lease);
 
     control.set_phase("encoding");
     let encode_started = Instant::now();
@@ -1296,6 +1322,9 @@ fn encode_chrome_video_run(
         checkpoint_repairs: control.repairs,
         checkpoint_key: control.checkpoint_key.clone(),
         checkpoint_key_ms,
+        cache_evicted_keys,
+        cache_evicted_bytes,
+        cache_remaining_bytes,
     })
 }
 
@@ -1556,6 +1585,9 @@ struct ChromeRunControl<'a> {
     cache_hits: u64,
     cache_misses: u64,
     repairs: u64,
+    evicted_keys: u32,
+    evicted_bytes: u64,
+    remaining_bytes: u64,
     started: Instant,
     phase: &'static str,
     last_emit_ms: u64,
@@ -1576,6 +1608,9 @@ impl<'a> ChromeRunControl<'a> {
             cache_hits: 0,
             cache_misses: 0,
             repairs: 0,
+            evicted_keys: 0,
+            evicted_bytes: 0,
+            remaining_bytes: 0,
             started,
             phase: "initializing",
             last_emit_ms: 0,
@@ -1628,6 +1663,9 @@ impl<'a> ChromeRunControl<'a> {
                 "cache_hits": report.cache_hits,
                 "cache_misses": report.cache_misses,
                 "checkpoint_repairs": self.repairs,
+                "cache_evicted_keys": report.cache_evicted_keys,
+                "cache_evicted_bytes": report.cache_evicted_bytes,
+                "cache_remaining_bytes": report.cache_remaining_bytes,
             })),
         );
     }
@@ -1640,6 +1678,13 @@ impl<'a> ChromeRunControl<'a> {
         };
         self.phase = phase;
         let _ = self.emit(state, true, Some(&json!(error.to_string())));
+    }
+
+    fn record_eviction(&mut self, keys: u32, bytes: u64, remaining_bytes: u64) {
+        self.evicted_keys = keys;
+        self.evicted_bytes = bytes;
+        self.remaining_bytes = remaining_bytes;
+        let _ = self.emit("running", true, None);
     }
 
     fn emit(
@@ -1666,6 +1711,9 @@ impl<'a> ChromeRunControl<'a> {
             "cache_hits": self.cache_hits,
             "cache_misses": self.cache_misses,
             "checkpoint_repairs": self.repairs,
+            "cache_evicted_keys": self.evicted_keys,
+            "cache_evicted_bytes": self.evicted_bytes,
+            "cache_remaining_bytes": self.remaining_bytes,
             "checkpoint_key": self.checkpoint_key,
             "checkpoint_key_ms": self.checkpoint_key_ms,
             "cache_dir": self.cache_dir.map(|value| value.to_string_lossy().into_owned()),
@@ -1687,6 +1735,98 @@ struct ChromeCheckpointStore {
     root: PathBuf,
     width: u32,
     height: u32,
+}
+
+struct ChromeCheckpointLease {
+    _file: File,
+}
+
+impl ChromeCheckpointLease {
+    fn acquire(
+        cache_dir: &Path,
+        key: &str,
+        control: &mut ChromeRunControl<'_>,
+    ) -> Result<Self, ChromeError> {
+        let key_dir = cache_dir.join("chrome-png-v1").join(key);
+        let lock_path = key_dir.join(".lease.lock");
+        let evicting_path = key_dir.join(".evicting");
+        let mut evicting_since = None;
+        let mut file = loop {
+            fs::create_dir_all(&key_dir).map_err(|source| ChromeError::Checkpoint {
+                action: "create checkpoint directory",
+                path: key_dir.clone(),
+                source,
+            })?;
+            let candidate = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(&lock_path)
+                .map_err(|source| ChromeError::Checkpoint {
+                    action: "open checkpoint lease",
+                    path: lock_path.clone(),
+                    source,
+                })?;
+            match candidate.try_lock() {
+                Ok(()) => {
+                    if evicting_path.exists() {
+                        drop(candidate);
+                        control.set_phase("waiting_for_checkpoint_eviction");
+                        control.check_cancel()?;
+                        let _ = control.emit("running", false, None);
+                        let since = evicting_since.get_or_insert_with(Instant::now);
+                        if since.elapsed() > Duration::from_secs(5) {
+                            let _ = fs::remove_file(&evicting_path);
+                            evicting_since = None;
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                        continue;
+                    }
+                    break candidate;
+                }
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    control.set_phase("waiting_for_checkpoint_lock");
+                    control.check_cancel()?;
+                    let _ = control.emit("running", false, None);
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(std::fs::TryLockError::Error(source)) => {
+                    return Err(ChromeError::Checkpoint {
+                        action: "lock checkpoint lease",
+                        path: lock_path,
+                        source,
+                    });
+                }
+            }
+        };
+        let metadata = json!({
+            "schema": "renderweave.chrome-checkpoint-lease.v1",
+            "pid": std::process::id(),
+            "key": key,
+            "acquired_unix_seconds": SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+        });
+        file.set_len(0)
+            .and_then(|()| file.seek(SeekFrom::Start(0)).map(|_| ()))
+            .and_then(|()| writeln!(file, "{metadata}"))
+            .and_then(|()| file.sync_data())
+            .map_err(|source| ChromeError::Checkpoint {
+                action: "write checkpoint lease",
+                path: lock_path,
+                source,
+            })?;
+        control.set_phase("checking_checkpoints");
+        Ok(Self { _file: file })
+    }
+}
+
+struct CheckpointPrune {
+    keys: u32,
+    bytes: u64,
+    remaining_bytes: u64,
 }
 
 impl ChromeCheckpointStore {
@@ -1810,6 +1950,125 @@ impl ChromeCheckpointStore {
         })?;
         Ok(frame_path)
     }
+
+    #[allow(clippy::too_many_lines)]
+    fn prune(&self, max_bytes: u64) -> CheckpointPrune {
+        let Some(base) = self.root.parent() else {
+            return CheckpointPrune {
+                keys: 0,
+                bytes: 0,
+                remaining_bytes: directory_size(&self.root),
+            };
+        };
+        let current_key = self.root.file_name().and_then(|value| value.to_str());
+        let mut candidates = Vec::<(PathBuf, String, u64, SystemTime)>::new();
+        let mut total = 0_u64;
+        let Ok(entries) = fs::read_dir(base) else {
+            return CheckpointPrune {
+                keys: 0,
+                bytes: 0,
+                remaining_bytes: directory_size(&self.root),
+            };
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if !file_type.is_dir() {
+                continue;
+            }
+            if name.starts_with(".evicting-") {
+                let _ = fs::remove_dir_all(entry.path());
+                continue;
+            }
+            if name.starts_with('.') {
+                continue;
+            }
+            let size = directory_size(&entry.path());
+            total = total.saturating_add(size);
+            if current_key == Some(name.as_str()) {
+                continue;
+            }
+            let modified = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .unwrap_or(UNIX_EPOCH);
+            candidates.push((entry.path(), name, size, modified));
+        }
+        candidates.sort_by_key(|(_, _, _, modified)| *modified);
+        let mut evicted_keys = 0_u32;
+        let mut evicted_bytes = 0_u64;
+        for (path, name, size, _) in candidates {
+            if total <= max_bytes {
+                break;
+            }
+            let lock_path = path.join(".lease.lock");
+            let Ok(file) = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(false)
+                .open(&lock_path)
+            else {
+                continue;
+            };
+            match file.try_lock() {
+                Ok(()) => {}
+                Err(std::fs::TryLockError::WouldBlock | std::fs::TryLockError::Error(_)) => {
+                    continue;
+                }
+            }
+            let sequence = PROGRESS_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let quarantine = base.join(format!(
+                ".evicting-{name}-{}-{sequence}",
+                std::process::id()
+            ));
+            let marker = path.join(".evicting");
+            let marker_written =
+                fs::write(&marker, format!("pid={}\n", std::process::id())).is_ok();
+            drop(file);
+            let mut moved = false;
+            if marker_written {
+                for _ in 0..50 {
+                    if fs::rename(&path, &quarantine).is_ok() {
+                        moved = true;
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                if !moved {
+                    let _ = fs::remove_file(&marker);
+                }
+            }
+            if moved && (fs::remove_dir_all(&quarantine).is_ok() || !quarantine.exists()) {
+                total = total.saturating_sub(size);
+                evicted_keys = evicted_keys.saturating_add(1);
+                evicted_bytes = evicted_bytes.saturating_add(size);
+            }
+        }
+        CheckpointPrune {
+            keys: evicted_keys,
+            bytes: evicted_bytes,
+            remaining_bytes: total,
+        }
+    }
+}
+
+fn directory_size(path: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    entries.flatten().fold(0_u64, |total, entry| {
+        let Ok(file_type) = entry.file_type() else {
+            return total;
+        };
+        let size = if file_type.is_dir() {
+            directory_size(&entry.path())
+        } else {
+            entry.metadata().map_or(0, |metadata| metadata.len())
+        };
+        total.saturating_add(size)
+    })
 }
 
 fn write_spool_frame(path: &Path, frame: &[u8]) -> Result<(), ChromeError> {
@@ -2331,8 +2590,9 @@ fn elapsed_ms(started: Instant) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        CHECKPOINT_SCHEMA, ChromeCheckpointStore, ChromeError, ChromeOptions, ChromeRunControl,
-        ChromeVideoRequest, PROGRESS_SCHEMA, chrome_checkpoint_key, encode_chrome_video, file_url,
+        CHECKPOINT_SCHEMA, ChromeCheckpointLease, ChromeCheckpointStore, ChromeError,
+        ChromeOptions, ChromeRunControl, ChromeVideoRequest, PROGRESS_SCHEMA,
+        chrome_checkpoint_key, directory_size, encode_chrome_video, file_url,
     };
     use renderweave_encode::EncodeOptions;
     use std::fs;
@@ -2410,6 +2670,7 @@ mod tests {
             workers: 1,
             options: &options,
             cache_dir: Some(&cache),
+            cache_max_bytes: 0,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
         };
@@ -2462,6 +2723,7 @@ mod tests {
             workers: 1,
             options: &options,
             cache_dir: None,
+            cache_max_bytes: 0,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
         };
@@ -2507,6 +2769,7 @@ mod tests {
                 workers: 2,
                 options: &options,
                 cache_dir: None,
+                cache_max_bytes: 0,
                 progress_file: None,
                 cancel_file: None,
             },
@@ -2516,5 +2779,81 @@ mod tests {
         .unwrap_err();
         assert!(matches!(error, ChromeError::Spawn { .. }));
         assert!(!output.exists());
+    }
+
+    #[test]
+    fn checkpoint_lease_blocks_same_key_and_wait_is_cancellable() {
+        let temp = TempDir::new("lease");
+        let project = temp.0.join("project");
+        let cache = temp.0.join("cache");
+        let input = project.join("index.html");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(&input, "<html></html>").unwrap();
+        let progress_one = temp.0.join("progress-one.json");
+        let progress_two = temp.0.join("progress-two.json");
+        let cancel = temp.0.join("cancel.marker");
+        let options = ChromeOptions::default();
+        let request_one = ChromeVideoRequest {
+            input: &input,
+            width: 16,
+            height: 16,
+            fps: 4,
+            frames: 1,
+            workers: 1,
+            options: &options,
+            cache_dir: Some(&cache),
+            cache_max_bytes: 0,
+            progress_file: Some(&progress_one),
+            cancel_file: Some(&cancel),
+        };
+        let request_two = ChromeVideoRequest {
+            progress_file: Some(&progress_two),
+            ..request_one
+        };
+        let started = std::time::Instant::now();
+        let mut control_one = ChromeRunControl::new(request_one, "key".to_owned(), started);
+        control_one.begin().unwrap();
+        let _lease = ChromeCheckpointLease::acquire(&cache, "key", &mut control_one).unwrap();
+        let mut control_two = ChromeRunControl::new(request_two, "key".to_owned(), started);
+        control_two.begin().unwrap();
+        let result = std::thread::scope(|scope| {
+            let waiter =
+                scope.spawn(|| ChromeCheckpointLease::acquire(&cache, "key", &mut control_two));
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            fs::write(&cancel, "stop waiting").unwrap();
+            waiter.join().unwrap()
+        });
+        assert!(matches!(result, Err(ChromeError::Cancelled)));
+        let waiting: serde_json::Value =
+            serde_json::from_slice(&fs::read(progress_two).unwrap()).unwrap();
+        assert_eq!(waiting["phase"], "waiting_for_checkpoint_lock");
+    }
+
+    #[test]
+    fn checkpoint_prune_removes_oldest_inactive_key_under_budget() {
+        let temp = TempDir::new("prune");
+        let cache = temp.0.join("cache");
+        let png = png_header(2, 3);
+        let create = |key: &str| {
+            let store = ChromeCheckpointStore::new(&cache, key, 2, 3, 30).unwrap();
+            fs::write(store.root.join(".lease.lock"), "{}").unwrap();
+            store.store(0, &png).unwrap();
+            store
+        };
+        let old = create("old");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let middle = create("middle");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let current = create("current");
+        let middle_size = directory_size(&middle.root);
+        let current_size = directory_size(&current.root);
+        let old_size = directory_size(&old.root);
+        let result = current.prune(middle_size + current_size);
+        assert_eq!(result.keys, 1);
+        assert_eq!(result.bytes, old_size);
+        assert!(!old.root.exists());
+        assert!(middle.root.exists());
+        assert!(current.root.exists());
+        assert!(result.remaining_bytes <= middle_size + current_size);
     }
 }

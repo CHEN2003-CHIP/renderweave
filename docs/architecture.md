@@ -83,7 +83,9 @@ targets/sessions; begin-frame stays process-isolated because it drives a browser
 compositor clock. The main thread owns shared-browser lifetime, aggregates events and a
 single encoder preserves frame order. `doctor` reports the browser version, expected
 capture protocol and separate shared-screenshot/shared-begin-frame capabilities.
-Resource-aware worker/protocol calibration, browser provisioning, cache eviction
-and cross-process locks remain open;
+OS file leases protect same-key capture/checkpoint/eviction while allowing independent
+encoders after unlock; explicit byte budgets evict inactive old keys through a Windows-
+safe quarantine rename. Resource-aware worker/protocol calibration, segmented cache
+invalidation, background maintenance and browser provisioning remain open;
 passing one WebGL corpus does not
 make automatic routing safe.

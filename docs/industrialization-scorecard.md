@@ -11,7 +11,7 @@ to a fixture and report; it is not a general website or HyperFrames replacement 
 | `renderweave-html` | Strict supported HTML/CSS importer with typed unsupported errors |
 | `renderweave-script` | QuickJS scripting, timelines and CSS/GSAP-compatible animation sampling |
 | `renderweave-web` | Blitz DOM/layout, TinySkia Canvas2D, WebGL bridge, scripted runtime, video workers/checkpoints |
-| `renderweave-chrome` | Bounded worker pool with isolated begin-frame or shared screenshot browsers, progress/cancel, verified PNG checkpoints, diagnostics |
+| `renderweave-chrome` | Bounded worker pool, isolated/shared browser ownership, progress/cancel, cross-process leased checkpoints, budget eviction, diagnostics |
 | `renderweave-glsl` | GLSL frontend, deterministic interpreter, Naga→wgpu native fragment pipeline |
 | `renderweave-render` | Rust frame scene rasterization |
 | `renderweave-encode` | RGBA or PNG stream→H.264/FFmpeg boundary and atomic publication |
@@ -29,9 +29,9 @@ Linux, Windows and macOS binary artifacts.
 ## Delivery estimate
 
 The current estimate is **about 85% (credible range 83%–88%)** under the four equally
-weighted dimensions requested for this project: capability coverage 85%, output quality
-83%, measured performance/token benefit 82%, and engineering maturity 89% (weighted
-average 84.75%). The old
+weighted dimensions requested for this project: capability coverage 86%, output quality
+83%, measured performance/token benefit 82%, and engineering maturity 90% (weighted
+average 85.25%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -52,11 +52,16 @@ browser-level compositor clock, so auto mode keeps that path process-isolated. S
 mode can share one Chrome across two pages: 3.136 seconds and 475 MiB versus 3.223 seconds
 and 650 MiB for separate screenshot browsers, while remaining about 17% slower than the
 fastest begin-frame path. Capability rises to 85 and engineering maturity to 89; automatic
-resource/protocol calibration, cross-process cache locks and bundled browser provisioning
-remain open. The ETA remains 4–8 weeks. See
+resource/protocol calibration remains open. Operating-system file leases now serialize
+same-key checkpoint work across independent processes; a waiter reused 60 frames without
+launching Chrome and budget eviction removed a 6.33 MB inactive key while retaining the
+current 30.01 MB key and byte-identical output. This raises capability to 86 and
+engineering maturity to 90. Segmented invalidation, a background cache maintainer and
+bundled browser provisioning remain open. The ETA remains 4–8 weeks. See
 [the Chrome backend report](results/chrome-assisted-backend.md) and
 [the worker-pool report](results/chrome-worker-pool.md) and
-[the shared-browser report](results/chrome-shared-browser-pool.md).
+[the shared-browser report](results/chrome-shared-browser-pool.md) and
+[the cache-coordination report](results/chrome-cache-coordination.md).
 
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation

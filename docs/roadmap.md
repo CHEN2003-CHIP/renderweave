@@ -28,9 +28,11 @@ path and expected capture protocol, explicitly without claiming a GPU render pro
 Chrome is not shipped by the installer; callers provide it explicitly. Real Chrome
 multiplexing showed begin-frame uses a browser-level compositor clock, so auto mode
 isolates that path per worker; screenshot mode supports the shared multi-page pool.
-Resource-aware automatic protocol/isolation calibration, cross-process cache locks,
-segmented caches, browser provisioning,
-Linux/macOS and long-media pressure tests remain next. Rust keeps ownership of plans, dependency identity, cached
+Operating-system file leases serialize same-key checkpoint work across processes and a
+budget evicts inactive old keys without removing the active key. Resource-aware automatic
+protocol/isolation calibration, segmented invalidation, a background cache maintainer,
+browser provisioning, Linux/macOS and long-media pressure tests remain next. Rust keeps
+ownership of plans, dependency identity, cached
 frames, run control, observability, final encoding and Agent/MCP tools; Chrome remains an
 executable dependency selected explicitly by the caller.
 
