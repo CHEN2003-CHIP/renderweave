@@ -96,6 +96,12 @@ pub struct ChromeWorkerPlan {
     pub capture_reason: &'static str,
     /// Stable explanation for the segment-encoding choice.
     pub encode_reason: &'static str,
+    /// Whether measured safe conditions select capture/segment-encode overlap.
+    pub overlap_encode: bool,
+    /// Stable explanation for the overlap choice.
+    pub overlap_reason: &'static str,
+    /// Conservative expected overlap peak RSS, or zero when overlap is not selected.
+    pub estimated_overlap_peak_rss_mib: u64,
     /// Memory budget supplied by the caller before host inspection.
     pub requested_memory_budget_mb: u64,
     /// Budget after taking the smaller host-available snapshot into account.
@@ -226,12 +232,27 @@ const fn plan_chrome_workers_with_memory(
     } else {
         "memory budget below 512 MiB keeps one encoder"
     };
+    let enough_overlap_segments = match chunk_frames {
+        Some(chunk) if chunk > 0 => frames >= 180 && frames >= chunk.saturating_mul(2),
+        _ => false,
+    };
+    let overlap_encode = enough_overlap_segments && memory_budget_mb >= 1536;
+    let overlap_reason = if overlap_encode {
+        "at least 180 frames, multiple meaningful segments and 1536 MiB budget cover the measured 1069 MiB overlap peak"
+    } else if !enough_overlap_segments {
+        "overlap requires at least 180 frames and two meaningful encoded segments"
+    } else {
+        "memory budget below 1536 MiB keeps capture and encoding sequential"
+    };
     ChromeWorkerPlan {
         capture_workers,
         encode_workers,
         estimated_capture_rss_mib: if capture_workers == 2 { 700 } else { 400 },
         capture_reason,
         encode_reason,
+        overlap_encode,
+        overlap_reason,
+        estimated_overlap_peak_rss_mib: if overlap_encode { 1100 } else { 0 },
         requested_memory_budget_mb,
         effective_memory_budget_mb: memory_budget_mb,
         available_memory_bytes,
@@ -4000,6 +4021,20 @@ mod tests {
         let full = plan_chrome_workers(90, Some(15), 2048);
         assert_eq!((full.capture_workers, full.encode_workers), (2, 2));
         assert_eq!(full.estimated_capture_rss_mib, 700);
+        assert!(!full.overlap_encode);
+
+        let long = plan_chrome_workers(180, Some(15), 2048);
+        assert_eq!((long.capture_workers, long.encode_workers), (2, 2));
+        assert!(long.overlap_encode);
+        assert_eq!(long.estimated_overlap_peak_rss_mib, 1100);
+
+        let overlap_budget_edge = plan_chrome_workers(180, Some(15), 1536);
+        assert!(overlap_budget_edge.overlap_encode);
+        let below_overlap_budget = plan_chrome_workers(180, Some(15), 1535);
+        assert!(!below_overlap_budget.overlap_encode);
+        assert_eq!(below_overlap_budget.estimated_overlap_peak_rss_mib, 0);
+        assert!(!plan_chrome_workers(179, Some(15), 4096).overlap_encode);
+        assert!(!plan_chrome_workers(180, Some(180), 4096).overlap_encode);
 
         let low_budget = plan_chrome_workers(90, Some(15), 512);
         assert_eq!(
@@ -4015,6 +4050,7 @@ mod tests {
             (unchunked.capture_workers, unchunked.encode_workers),
             (2, 1)
         );
+        assert!(!unchunked.overlap_encode);
         assert_eq!(full.requested_memory_budget_mb, 2048);
         assert_eq!(full.effective_memory_budget_mb, 2048);
         assert_eq!(full.available_memory_bytes, None);

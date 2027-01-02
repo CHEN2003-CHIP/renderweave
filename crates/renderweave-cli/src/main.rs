@@ -817,6 +817,8 @@ fn run(cli: Cli) -> Result<(), String> {
                         .then(|| plan_chrome_workers_live(frames, chunk_frames, memory_budget_mb));
                     let capture_workers = plan.map_or(workers, |value| value.capture_workers);
                     let segment_workers = plan.map_or(encode_workers, |value| value.encode_workers);
+                    let selected_overlap =
+                        overlap_encode || plan.is_some_and(|value| value.overlap_encode);
                     let report = encode_chrome_video(
                         ChromeVideoRequest {
                             input: &input,
@@ -830,7 +832,7 @@ fn run(cli: Cli) -> Result<(), String> {
                             cache_max_bytes,
                             chunk_frames,
                             encode_workers: segment_workers,
-                            overlap_encode,
+                            overlap_encode: selected_overlap,
                             progress_file: progress_file.as_deref(),
                             cancel_file: cancel_file.as_deref(),
                         },
@@ -894,6 +896,10 @@ fn run(cli: Cli) -> Result<(), String> {
                         "memory_source": plan.map_or("not_applicable", |value| value.memory_source),
                         "capture_workers": capture_workers,
                         "encode_workers": segment_workers,
+                        "requested_overlap_encode": overlap_encode,
+                        "selected_overlap_encode": selected_overlap,
+                        "overlap_reason": plan.map(|value| value.overlap_reason),
+                        "estimated_overlap_peak_rss_mib": plan.map(|value| value.estimated_overlap_peak_rss_mib),
                         "estimated_capture_rss_mib": plan.map(|value| value.estimated_capture_rss_mib),
                         "capture_reason": plan.map(|value| value.capture_reason),
                         "encode_reason": plan.map(|value| value.encode_reason),

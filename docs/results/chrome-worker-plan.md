@@ -52,3 +52,10 @@ rweave render-web --backend chrome --chrome C:/path/chrome-headless-shell.exe `
   --input project/index.html --output film.mp4 --frames 30 --chunk-frames 15 `
   --worker-policy evidence-auto --memory-budget-mb 2048 --cache-dir work/cache
 ```
+
+## 后续：自动选择重叠编码
+
+上述初始报告随后增加了捕获/编码重叠路径。`evidence-auto`现对至少180帧、形成至少两个
+有意义分段且有效预算≥1536 MiB的任务自动开启重叠；它引用1,069 MiB实测峰值并报告
+1,100 MiB估算。真实2048/1535 MiB CLI探针分别验证实际重叠与串行回退，成片SHA-256相同；
+规则、回执与边界见[自动重叠规划](chrome-auto-overlap-plan.md)。

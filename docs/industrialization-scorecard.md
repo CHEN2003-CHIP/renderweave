@@ -36,6 +36,15 @@ roadmap-proximity index of “about 99%” is retired because it mixed completio
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
 
+The evidence-auto planner now selects the measured capture/encode overlap only for jobs of
+at least 180 frames with multiple meaningful segments and an effective memory budget of at
+least 1536 MiB. This leaves 467 MiB above the measured 1,069 MiB overlap peak. A real CLI
+probe selected and performed overlap at 2048 MiB, stayed sequential at 1535 MiB, and wrote
+byte-identical MP4 outputs; the receipt explains the choice and reports an 1100 MiB
+estimate. Explicit `--overlap-encode` remains an operator override. This adds no new
+throughput/token experiment or model call, so the dimensions remain 94/84/85/98 and the
+equal-weight score remains 90.25%. See [automatic overlap planning](results/chrome-auto-overlap-plan.md).
+
 CSS SVG backgrounds with concrete intrinsic dimensions and filters now rasterize through
 the pinned resvg 0.50 implementation before the normal CSS raster tiling path. This
 restores Warm Grain's procedural `feTurbulence` instead of drawing a flat cream background.

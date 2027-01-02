@@ -67,7 +67,9 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
 - `--workers N`控制浏览器捕获并发；`--worker-policy evidence-auto`只选择已测1/2拐点，
   `--memory-budget-mb`是调用者提供的预算上限。自动策略启动前还读取一次系统可用内存，
   Linux同时考虑control group剩余额度，并用较小值规划；回执分别记录声明预算、有效
-  预算、可用字节和来源。该快照不是预留，也不是VRAM探测。
+  预算、可用字节和来源。至少180帧、多个有效分段且有效预算达到1536 MiB时自动选择
+  重叠编码，否则保持串行；`manual`策略和显式`--overlap-encode`语义不变。该快照不是
+  预留，也不是VRAM探测。
 - 默认`manual`；自动策略不会选择4+个worker。
 - 共享Screenshot模式中，后台页面不等待不会送达的`requestAnimationFrame`；截图命令
   负责刷新该目标。可见页面仍等待两帧，避免后台页面让整个渲染永久停住。

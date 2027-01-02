@@ -1,0 +1,44 @@
+{
+  "schema": "renderweave.chrome-auto-overlap-plan-probe.v1",
+  "generated_at": "2027-01-02T09:41:42Z",
+  "cli_sha256": "51f2f80010c64139e2cec2b58c12400cc2d09a63b8e8338c269f8722b68741e1",
+  "fixture": "fixtures/web/chrome-backend-seek.html",
+  "controls": {
+    "frames": 180,
+    "width": 32,
+    "height": 24,
+    "fps": 30,
+    "chunk_frames": 15,
+    "policy": "evidence-auto",
+    "requested_capture_workers": 1,
+    "requested_encode_workers": 1
+  },
+  "results": [
+    {
+      "budget_mb": 2048,
+      "effective": 2048,
+      "available": 7031398400,
+      "selected": true,
+      "reason": "at least 180 frames, multiple meaningful segments and 1536 MiB budget cover the measured 1069 MiB overlap peak",
+      "performed": true,
+      "estimated_peak": 1100,
+      "encode_work": 479,
+      "segments": 2,
+      "bytes": 14567,
+      "output_sha256": "70086e0e4bd3cea5a51e5c0c5ad3a2b9d87e532edd783faf860d2e4d294d4adb"
+    },
+    {
+      "budget_mb": 1535,
+      "effective": 1535,
+      "available": 6935916544,
+      "selected": false,
+      "reason": "memory budget below 1536 MiB keeps capture and encoding sequential",
+      "performed": false,
+      "estimated_peak": 0,
+      "encode_work": 0,
+      "segments": 12,
+      "bytes": 14567,
+      "output_sha256": "70086e0e4bd3cea5a51e5c0c5ad3a2b9d87e532edd783faf860d2e4d294d4adb"
+    }
+  ]
+}
