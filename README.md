@@ -81,6 +81,14 @@ cargo run --release -q -p renderweave-cli -- render-html \
 绘制累加计数器。详见[运行时诊断指南](docs/runtime-diagnostics.md)与
 [验证报告](docs/results/runtime-adapter-diagnostics.md)；该能力尚未进入公开RC17包。
 
+Chrome视频后端开发分支新增保守的静态帧复用：`--chrome-static-frame-mode auto`只在
+没有脚本、媒体、外链CSS、CSS/SVG动画或内联事件的静态HTML上捕获一次PNG并复用其余帧；
+动态页面继续逐帧捕获，`off/force`提供显式控制。Windows debug二进制、Chrome 159、
+64×36/90帧的5组交替顺序配对中，外部墙钟中位由3,000.5降至1,651 ms（降低44.98%），
+捕获累计回执中位由3,438降至498 ms（降低85.51%），采样峰值RSS由665降至604 MiB，
+10份视频SHA-256全部相同。这是同一debug二进制的受控归因，不冒充release绝对速度；详见
+[静态帧复用报告](docs/results/chrome-static-frame-reuse.md)。该能力尚未进入公开RC17包。
+
 **实测收益（均与具体测试场景绑定）**
 
 - 1080p、30 帧缓存基准：内存热缓存约 **44.8 ms**，较复用缓冲重渲快约 **5.8×**。

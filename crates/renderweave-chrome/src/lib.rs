@@ -47,6 +47,18 @@ pub enum ChromeCaptureMode {
     Screenshot,
 }
 
+/// Conservative policy for reusing one captured PNG across frames of a static page.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ChromeStaticFrameMode {
+    /// Disable static-frame detection and reuse.
+    Off,
+    /// Reuse one capture only when the local HTML is conservatively classified as time-independent.
+    #[default]
+    Auto,
+    /// Trust the caller that every sampled frame is visually identical.
+    Force,
+}
+
 /// Launch and protocol settings for a persistent Chrome executor.
 #[derive(Clone, Debug)]
 pub struct ChromeOptions {
@@ -418,6 +430,8 @@ pub struct ChromeVideoRequest<'a> {
     pub progress_file: Option<&'a Path>,
     /// Optional cooperative cancellation marker checked before frames and publication.
     pub cancel_file: Option<&'a Path>,
+    /// Policy for proving and reusing a single PNG across visually static frames.
+    pub static_frame_mode: ChromeStaticFrameMode,
 }
 
 /// Browser-assisted encode result and lifecycle observations.
@@ -429,6 +443,14 @@ pub struct ChromeVideoReport {
     pub capture_mode: ChromeCaptureMode,
     /// Requested maximum number of capture workers.
     pub workers: u32,
+    /// Static-frame reuse policy selected by the caller.
+    pub static_frame_mode: ChromeStaticFrameMode,
+    /// Whether this run proved or was explicitly told that every sampled frame is identical.
+    pub static_frames_eligible: bool,
+    /// Stable reason for the static-frame decision.
+    pub static_frame_reason: &'static str,
+    /// Missing frames populated by copying the first captured PNG without another browser capture.
+    pub static_frames_reused: u32,
     /// Number of browser processes that were actually launched for cache misses.
     pub workers_launched: u32,
     /// Number of OS browser processes launched for the pool (`1` for a shared pool).
@@ -708,6 +730,113 @@ fn prepare_input(input: &Path, width: u32, height: u32) -> Result<PathBuf, Chrom
         source,
     })?;
     Ok(input)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct StaticFrameDecision {
+    eligible: bool,
+    reason: &'static str,
+}
+
+fn resolve_static_frame_mode(mode: ChromeStaticFrameMode, input: &Path) -> StaticFrameDecision {
+    match mode {
+        ChromeStaticFrameMode::Off => StaticFrameDecision {
+            eligible: false,
+            reason: "disabled_by_caller",
+        },
+        ChromeStaticFrameMode::Force => StaticFrameDecision {
+            eligible: true,
+            reason: "forced_by_caller",
+        },
+        ChromeStaticFrameMode::Auto => classify_static_input(input),
+    }
+}
+
+fn classify_static_input(input: &Path) -> StaticFrameDecision {
+    const MAX_STATIC_INPUT_BYTES: u64 = 4 * 1024 * 1024;
+    let ineligible = |reason| StaticFrameDecision {
+        eligible: false,
+        reason,
+    };
+    let Ok(metadata) = fs::metadata(input) else {
+        return ineligible("input_unreadable");
+    };
+    if metadata.len() > MAX_STATIC_INPUT_BYTES {
+        return ineligible("input_exceeds_static_classifier_limit");
+    }
+    let Ok(source) = fs::read_to_string(input) else {
+        return ineligible("input_not_utf8_or_unreadable");
+    };
+    let lower = source.to_ascii_lowercase();
+    for (marker, reason) in [
+        ("<script", "script_element_present"),
+        ("<link", "stylesheet_or_linked_resource_present"),
+        ("<img", "image_element_may_animate"),
+        ("<image", "svg_image_may_animate"),
+        ("<video", "video_element_present"),
+        ("<audio", "audio_element_present"),
+        ("<canvas", "canvas_element_present"),
+        ("<iframe", "nested_browsing_context_present"),
+        ("<frame", "nested_browsing_context_present"),
+        ("<portal", "nested_browsing_context_present"),
+        ("<object", "embedded_object_present"),
+        ("<embed", "embedded_object_present"),
+        ("<applet", "embedded_object_present"),
+        ("<input", "editable_or_form_control_present"),
+        ("<textarea", "editable_or_form_control_present"),
+        ("<select", "editable_or_form_control_present"),
+        ("contenteditable", "editable_or_form_control_present"),
+        ("<animate", "declarative_svg_animation_present"),
+        ("<set", "declarative_svg_set_present"),
+        ("<discard", "declarative_svg_discard_present"),
+        ("<use", "external_svg_reference_present"),
+        ("<marquee", "automatic_marquee_present"),
+        ("<blink", "automatic_blink_present"),
+        ("http-equiv", "meta_refresh_or_equiv_present"),
+        ("@import", "imported_css_may_be_time_dependent"),
+        ("@keyframes", "css_keyframes_present"),
+        ("animation", "css_animation_or_animatable_property_present"),
+        ("transition", "css_transition_present"),
+        ("image-set(", "external_or_animated_css_resource_present"),
+        ("url(", "external_or_animated_css_resource_present"),
+    ] {
+        if lower.contains(marker) {
+            return ineligible(reason);
+        }
+    }
+    if has_inline_event_handler(&lower) {
+        return ineligible("inline_event_handler_present");
+    }
+    StaticFrameDecision {
+        eligible: true,
+        reason: "eligible_static_document",
+    }
+}
+
+fn has_inline_event_handler(lower: &str) -> bool {
+    let bytes = lower.as_bytes();
+    for index in 0..bytes.len().saturating_sub(3) {
+        if bytes[index] != b'o'
+            || bytes[index + 1] != b'n'
+            || (index > 0 && !bytes[index - 1].is_ascii_whitespace())
+        {
+            continue;
+        }
+        let mut cursor = index + 2;
+        while cursor < bytes.len() && bytes[cursor].is_ascii_alphabetic() {
+            cursor += 1;
+        }
+        if cursor == index + 2 {
+            continue;
+        }
+        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        if bytes.get(cursor) == Some(&b'=') {
+            return true;
+        }
+    }
+    false
 }
 
 #[allow(clippy::too_many_lines)]
@@ -1793,6 +1922,8 @@ fn encode_chrome_video_run(
     let mut capture_mode = resolved_capture_mode(request.options);
     let mut browser_processes_launched = 0_u32;
     let mut shared_browser_pool = false;
+    let mut static_frames_reused = 0_u32;
+    let static_decision = resolve_static_frame_mode(request.static_frame_mode, request.input);
     let overlap_active = request.overlap_encode && !missing.is_empty();
     let mut overlap_result = None;
     let mut capture_completed_at = None;
@@ -1865,6 +1996,7 @@ fn encode_chrome_video_run(
                     &mut capture_ms,
                     &mut first_frame_capture_ms,
                     &mut spooled_bytes,
+                    static_decision.eligible,
                 );
                 let completed_at = Instant::now();
                 let capture_wall = elapsed_ms(capture_started);
@@ -1944,6 +2076,7 @@ fn encode_chrome_video_run(
         capture_mode = pool.capture_mode;
         browser_processes_launched = pool.browser_processes_launched;
         shared_browser_pool = pool.shared_browser_pool;
+        static_frames_reused = pool.static_frames_reused;
         pool.workers_launched
     } else {
         control.set_phase("capturing");
@@ -1960,6 +2093,7 @@ fn encode_chrome_video_run(
             &mut capture_ms,
             &mut first_frame_capture_ms,
             &mut spooled_bytes,
+            static_decision.eligible,
         )?;
         worker_startups_ms = pool.worker_startups_ms;
         timings = pool.timings;
@@ -1967,6 +2101,7 @@ fn encode_chrome_video_run(
         capture_mode = pool.capture_mode;
         browser_processes_launched = pool.browser_processes_launched;
         shared_browser_pool = pool.shared_browser_pool;
+        static_frames_reused = pool.static_frames_reused;
         pool.workers_launched
     };
     let startup_ms = worker_startups_ms.iter().copied().max().unwrap_or(0);
@@ -2085,6 +2220,10 @@ fn encode_chrome_video_run(
         encode,
         capture_mode,
         workers: request.workers,
+        static_frame_mode: request.static_frame_mode,
+        static_frames_eligible: static_decision.eligible,
+        static_frame_reason: static_decision.reason,
+        static_frames_reused,
         workers_launched,
         browser_processes_launched,
         shared_browser_pool,
@@ -2346,6 +2485,7 @@ struct WorkerPoolReport {
     timings: ChromeCaptureTimings,
     diagnostics: Vec<String>,
     capture_mode: ChromeCaptureMode,
+    static_frames_reused: u32,
 }
 
 struct WorkerSummary {
@@ -2360,6 +2500,7 @@ enum CaptureEvent {
         index: u32,
         elapsed_ms: u64,
         png_bytes: u64,
+        static_reuse: bool,
     },
     Finished {
         worker: usize,
@@ -2558,9 +2699,14 @@ fn capture_png_workers(
     capture_ms: &mut u64,
     first_frame_capture_ms: &mut u64,
     spooled_bytes: &mut u64,
+    static_frames: bool,
 ) -> Result<WorkerPoolReport, ChromeError> {
     let requested = usize::try_from(request.workers).unwrap_or(usize::MAX);
-    let worker_count = requested.min(missing.len()).max(1);
+    let worker_count = if static_frames {
+        1
+    } else {
+        requested.min(missing.len()).max(1)
+    };
     let shared_browser_pool = options.shared_worker_browser
         && worker_count > 1
         && resolved_capture_mode(options) != ChromeCaptureMode::BeginFrame;
@@ -2579,6 +2725,7 @@ fn capture_png_workers(
         timings: ChromeCaptureTimings::default(),
         diagnostics: Vec::new(),
         capture_mode: resolved_capture_mode(options),
+        static_frames_reused: 0,
     };
     let mut shared_browser = shared_browser_pool
         .then(|| SharedChromeBrowser::launch(options))
@@ -2622,6 +2769,7 @@ fn capture_png_workers(
                     &stop,
                     &sender,
                     preopened_renderer,
+                    static_frames,
                 ) {
                     Ok(summary) => {
                         let _ = sender.send(CaptureEvent::Finished { worker, summary });
@@ -2639,6 +2787,7 @@ fn capture_png_workers(
                     index,
                     elapsed_ms,
                     png_bytes,
+                    static_reuse,
                 } => {
                     let path = checkpoints.map_or_else(
                         || spool.path.join(format!("{index:08}.png")),
@@ -2653,6 +2802,9 @@ fn capture_png_workers(
                         *first_frame_capture_ms = elapsed_ms;
                     }
                     *spooled_bytes = spooled_bytes.saturating_add(png_bytes);
+                    if static_reuse {
+                        report.static_frames_reused = report.static_frames_reused.saturating_add(1);
+                    }
                     control.advance(
                         false,
                         if pipeline.is_some() {
@@ -2723,6 +2875,7 @@ fn capture_worker(
     stop: &AtomicBool,
     sender: &mpsc::Sender<CaptureEvent>,
     preopened: Option<(ChromeRenderer, u64)>,
+    static_frames: bool,
 ) -> Result<Option<WorkerSummary>, ChromeError> {
     let (mut renderer, startup_ms) = if let Some(preopened) = preopened {
         preopened
@@ -2732,6 +2885,7 @@ fn capture_worker(
         (renderer, elapsed_ms(opened))
     };
     let mut static_index = worker;
+    let mut retained_png: Option<Vec<u8>> = None;
     'frames: loop {
         if cancel_marker_present(request.cancel_file) {
             return Err(ChromeError::Cancelled);
@@ -2773,8 +2927,22 @@ fn capture_worker(
         };
         let frame_started = Instant::now();
         let time = f64::from(index) / f64::from(request.fps);
-        let frame = renderer.capture_png_at_time(time)?;
-        let elapsed_ms = elapsed_ms(frame_started);
+        let (frame, static_reuse) = if static_frames {
+            if let Some(frame) = retained_png.as_ref() {
+                (frame.clone(), true)
+            } else {
+                let frame = renderer.capture_png_at_time(time)?;
+                retained_png = Some(frame.clone());
+                (frame, false)
+            }
+        } else {
+            (renderer.capture_png_at_time(time)?, false)
+        };
+        let elapsed_ms = if static_reuse {
+            0
+        } else {
+            elapsed_ms(frame_started)
+        };
         if let Some(store) = checkpoints {
             store.store(index, &frame)?;
         } else {
@@ -2786,6 +2954,7 @@ fn capture_worker(
                 index,
                 elapsed_ms,
                 png_bytes: u64::try_from(frame.len()).unwrap_or(u64::MAX),
+                static_reuse,
             })
             .is_err()
         {
@@ -2910,6 +3079,10 @@ impl<'a> ChromeRunControl<'a> {
                 "cache_evicted_keys": report.cache_evicted_keys,
                 "cache_evicted_bytes": report.cache_evicted_bytes,
                 "cache_remaining_bytes": report.cache_remaining_bytes,
+                "static_frame_mode": static_frame_mode_name(report.static_frame_mode),
+                "static_frames_eligible": report.static_frames_eligible,
+                "static_frame_reason": report.static_frame_reason,
+                "static_frames_reused": report.static_frames_reused,
             })),
         );
     }
@@ -3613,6 +3786,18 @@ fn chrome_checkpoint_key(
     hash_field(&mut hasher, &request.height.to_le_bytes());
     hash_field(&mut hasher, &request.fps.to_le_bytes());
     hash_field(&mut hasher, capture_mode_name(capture_mode).as_bytes());
+    let static_policy = match request.static_frame_mode {
+        ChromeStaticFrameMode::Force => Some("force"),
+        ChromeStaticFrameMode::Auto
+            if resolve_static_frame_mode(request.static_frame_mode, &input).eligible =>
+        {
+            Some("auto_static_reuse")
+        }
+        ChromeStaticFrameMode::Auto | ChromeStaticFrameMode::Off => None,
+    };
+    if let Some(static_policy) = static_policy {
+        hash_field(&mut hasher, static_policy.as_bytes());
+    }
     for argument in &request.options.extra_args {
         hash_field(&mut hasher, argument.as_bytes());
     }
@@ -3766,6 +3951,14 @@ const fn capture_mode_name(mode: ChromeCaptureMode) -> &'static str {
         ChromeCaptureMode::Auto => "auto",
         ChromeCaptureMode::BeginFrame => "begin_frame",
         ChromeCaptureMode::Screenshot => "screenshot",
+    }
+}
+
+const fn static_frame_mode_name(mode: ChromeStaticFrameMode) -> &'static str {
+    match mode {
+        ChromeStaticFrameMode::Auto => "auto",
+        ChromeStaticFrameMode::Off => "off",
+        ChromeStaticFrameMode::Force => "force",
     }
 }
 
@@ -4138,9 +4331,10 @@ fn elapsed_ms(started: Instant) -> u64 {
 mod tests {
     use super::{
         CHECKPOINT_SCHEMA, ChromeCheckpointLease, ChromeCheckpointStore, ChromeError,
-        ChromeOptions, ChromeRunControl, ChromeVideoRequest, PROGRESS_SCHEMA,
-        chrome_checkpoint_key, directory_size, encode_chrome_video, file_url, plan_chrome_workers,
-        plan_chrome_workers_with_memory, validate_chrome_request,
+        ChromeOptions, ChromeRunControl, ChromeStaticFrameMode, ChromeVideoRequest,
+        PROGRESS_SCHEMA, StaticFrameDecision, chrome_checkpoint_key, directory_size,
+        encode_chrome_video, file_url, plan_chrome_workers, plan_chrome_workers_with_memory,
+        resolve_static_frame_mode, validate_chrome_request,
     };
     use renderweave_encode::EncodeOptions;
     use std::fs;
@@ -4224,6 +4418,7 @@ mod tests {
             overlap_encode: false,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
+            static_frame_mode: ChromeStaticFrameMode::Off,
         };
         let original = chrome_checkpoint_key(&request, &output).unwrap();
         fs::write(&progress, "{}").unwrap();
@@ -4232,6 +4427,20 @@ mod tests {
         assert_ne!(chrome_checkpoint_key(&request, &output).unwrap(), original);
         fs::write(&module, "export const value = 1;").unwrap();
         assert_eq!(chrome_checkpoint_key(&request, &output).unwrap(), original);
+        let mut forced = request;
+        forced.static_frame_mode = ChromeStaticFrameMode::Force;
+        assert_ne!(chrome_checkpoint_key(&forced, &output).unwrap(), original);
+        let mut automatic = request;
+        automatic.static_frame_mode = ChromeStaticFrameMode::Auto;
+        assert_eq!(
+            chrome_checkpoint_key(&automatic, &output).unwrap(),
+            original,
+            "an ineligible auto-mode page must retain the existing frame-by-frame key"
+        );
+        fs::write(&input, "<html><body>static</body></html>").unwrap();
+        let off_static = chrome_checkpoint_key(&request, &output).unwrap();
+        let auto_static = chrome_checkpoint_key(&automatic, &output).unwrap();
+        assert_ne!(auto_static, off_static);
     }
 
     #[test]
@@ -4280,6 +4489,7 @@ mod tests {
             overlap_encode: false,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
+            static_frame_mode: ChromeStaticFrameMode::Off,
         };
         let mut control =
             ChromeRunControl::new(request, "key".to_owned(), std::time::Instant::now());
@@ -4329,6 +4539,7 @@ mod tests {
                 overlap_encode: false,
                 progress_file: None,
                 cancel_file: None,
+                static_frame_mode: ChromeStaticFrameMode::Off,
             },
             &output,
             &EncodeOptions::default(),
@@ -4358,6 +4569,7 @@ mod tests {
             overlap_encode: true,
             progress_file: None,
             cancel_file: None,
+            static_frame_mode: ChromeStaticFrameMode::Off,
         };
         assert!(matches!(
             validate_chrome_request(&request, output),
@@ -4393,6 +4605,7 @@ mod tests {
             overlap_encode: false,
             progress_file: Some(&progress_one),
             cancel_file: Some(&cancel),
+            static_frame_mode: ChromeStaticFrameMode::Off,
         };
         let request_two = ChromeVideoRequest {
             progress_file: Some(&progress_two),
@@ -4596,5 +4809,80 @@ mod tests {
             (caller_limit.capture_workers, caller_limit.encode_workers),
             (1, 2)
         );
+    }
+
+    #[test]
+    fn static_frame_classifier_is_conservative_and_reports_stable_reasons() {
+        let temp = TempDir::new("static-classifier");
+        let input = temp.0.join("page.html");
+        fs::write(
+            &input,
+            "<!doctype html><style>body{margin:0;background:linear-gradient(#123,#456)}</style><h1>Static title depending on values</h1>",
+        )
+        .unwrap();
+        assert_eq!(
+            resolve_static_frame_mode(ChromeStaticFrameMode::Auto, &input),
+            StaticFrameDecision {
+                eligible: true,
+                reason: "eligible_static_document"
+            }
+        );
+        assert_eq!(
+            resolve_static_frame_mode(ChromeStaticFrameMode::Off, &input),
+            StaticFrameDecision {
+                eligible: false,
+                reason: "disabled_by_caller"
+            }
+        );
+        assert_eq!(
+            resolve_static_frame_mode(ChromeStaticFrameMode::Force, &input),
+            StaticFrameDecision {
+                eligible: true,
+                reason: "forced_by_caller"
+            }
+        );
+
+        for (source, reason) in [
+            ("<script>draw()</script>", "script_element_present"),
+            (
+                "<style>.x{animation:spin 1s linear infinite}</style>",
+                "css_animation_or_animatable_property_present",
+            ),
+            (
+                "<style>.x{background:url(tile.gif)}</style>",
+                "external_or_animated_css_resource_present",
+            ),
+            (
+                "<body onload = 'start()'></body>",
+                "inline_event_handler_present",
+            ),
+            (
+                "<svg><animate attributeName='x'/></svg>",
+                "declarative_svg_animation_present",
+            ),
+            ("<img src='frame.gif'>", "image_element_may_animate"),
+            (
+                "<style>.x{background-image:image-set('frame.gif' 1x)}</style>",
+                "external_or_animated_css_resource_present",
+            ),
+            (
+                "<input autofocus value='caret'>",
+                "editable_or_form_control_present",
+            ),
+            (
+                "<meta http-equiv='refresh' content='1'>",
+                "meta_refresh_or_equiv_present",
+            ),
+        ] {
+            fs::write(&input, source).unwrap();
+            assert_eq!(
+                resolve_static_frame_mode(ChromeStaticFrameMode::Auto, &input),
+                StaticFrameDecision {
+                    eligible: false,
+                    reason
+                },
+                "source: {source}"
+            );
+        }
     }
 }

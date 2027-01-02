@@ -88,10 +88,13 @@ encoders after unlock; explicit byte budgets evict inactive old keys through a W
 safe quarantine rename. Resource-aware worker/protocol calibration is implemented with a
 startup available-RAM snapshot, explicit memory budget and observed process-tree RSS
 downshifting/upshifting. Encoded cache invalidation uses content-addressed H.264 segments,
-concurrent segment encoding and optional capture/encode overlap; PNG capture still uses
-whole-tree checkpoint keys. Browser provisioning is implemented. Pixel-level capture
-skipping, background maintenance, durable telemetry sinks and VRAM measurement remain open;
-passing one WebGL corpus does not make automatic routing safe.
+concurrent segment encoding and optional capture/encode overlap. PNG capture still uses
+whole-tree checkpoint keys across edits; within a run, a conservatively classified static
+document captures once and reuses that PNG for every missing frame, while scripted or
+time-dependent pages remain frame-by-frame. Browser provisioning is implemented. Arbitrary
+pixel-dependency capture skipping across edits, background maintenance, durable telemetry
+sinks and VRAM measurement remain open; passing one WebGL corpus does not make automatic
+routing safe.
 
 The Rust Web Runtime uses versioned `renderweave.web-diagnostics.v1` receipts alongside its
 legacy diagnostic strings. Known skipped script/media behaviors carry stable codes and an

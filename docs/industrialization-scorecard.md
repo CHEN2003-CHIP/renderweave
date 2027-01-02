@@ -118,6 +118,25 @@ dimensions remain 97/85/85/99, equal-weight 91.5%, reported as about 92%.
 The overall CI run later concluded `success` at 12:57:18 UTC, including the remaining
 Windows and macOS Chrome-runtime jobs.
 
+The Chrome video backend then added conservative static-frame reuse. `auto` accepts only a
+local UTF-8 HTML document up to 4 MiB with no script, linked resource, image/media/canvas,
+embedded document, editable/form control, CSS animation or transition, external CSS image
+resource, declarative SVG animation/reference or inline event handler; `off` disables it and `force` is an explicit caller assertion. Effective static
+reuse uses a separate checkpoint marker, while `off` and ineligible `auto` retain the RC17
+frame-by-frame key. Receipts report the stable decision reason and reused count.
+On Windows with Chrome 159, FFmpeg 9.1, a 64x36/30 fps/90-frame debug workload and five
+alternating-order pairs after warmup, median wall time fell from 3,000.5 to 1,651 ms
+(44.98% lower, 1.817x), capture work receipt median from 3,438 to 498 ms (85.51% lower),
+and sampled peak process-tree RSS from 665 to 604 MiB. All ten MP4s were 5,388 bytes with
+one SHA-256; `force` matched as well. A real scripted fixture under `auto` was rejected as
+`script_element_present`, retained two capture workers and remained byte-identical to the
+single-worker output. This is controlled attribution on one debug binary, not a release
+absolute-speed or HyperFrames comparison; arbitrary script-animation dependency skipping
+remains open. Chrome library unit tests passed 15/15 and all four real-Chrome integration
+tests passed, including the dynamic overlap case corrected to RC17's unique-segment
+accounting. No score is raised without broader release evidence. See
+[static frame reuse](results/chrome-static-frame-reuse.md).
+
 The Rust Web Runtime now emits `renderweave.web-diagnostics.v1` alongside the existing
 diagnostic strings in preview, video, MCP and completed progress receipts. Known script and
 media gaps receive stable codes, category, severity and an explicit browser-fallback flag.
@@ -1239,9 +1258,10 @@ paths together; its complete result is recorded in the
    nonlinear effects) and broader media-source graphs,
    shared/hardware video decode and
    larger cross-model token trials beyond the current structured-edit fixtures.
-5. Production operations: structured Rust Web adapter fallback diagnostics are implemented;
-   extend verified recovery to the generic encoder, add durable telemetry sinks, VRAM
-   accounting and pixel-level Chrome frame-dependency capture skipping.
+5. Production operations: structured Rust Web adapter fallback diagnostics and conservative
+   static-page capture reuse are implemented; extend verified recovery to the generic
+   encoder, add durable telemetry sinks and VRAM accounting, and establish fine-grained
+   frame-dependency skipping for scripted or time-dependent pages across edits.
 
 The evidence supports a maturing Rust renderer with strong fixture-specific GPU gains,
 verified token savings on structured editing and high small-fixture visual agreement.

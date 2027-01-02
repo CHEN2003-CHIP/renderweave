@@ -62,6 +62,11 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
 
 - `--chrome-capture-mode auto|begin-frame|screenshot`：auto对兼容headless-shell使用
   beginFrame，普通Chrome使用Page.captureScreenshot。
+- `--chrome-static-frame-mode auto|off|force`默认`auto`：只有输入能被保守规则证明为
+  时间无关的本地静态HTML时，才让Chrome捕获1帧并复用其余缺失帧；脚本、媒体、外链CSS、
+  CSS动画/过渡、SVG动画/外部引用、交互控件或内联事件等都会拒绝自动复用并保持逐帧捕获。`force`由调用者
+  承担画面恒定断言。回执记录决策原因与实际复用帧数；实际复用/强制策略使用独立
+  检查点键，未启用复用的页面保留原逐帧键。
 - beginFrame使用浏览器级合成时钟，因此每worker一个Chrome进程；Screenshot默认共享
   单Chrome多页面，`--chrome-separate-browsers`可强制进程隔离。
 - `--workers N`控制浏览器捕获并发；`--worker-policy evidence-auto`只选择已测1/2拐点，
@@ -96,12 +101,13 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
 
 ## 已知边界
 
-任意Chrome API、未固定远程资源、跨GPU驱动像素和任意网站均无等价保证。低层PNG仍是
-项目树级失效，编码段才有像素内容复用；三平台基础运行时已有CI证据，Linux/macOS真实
-项目长任务、性能与故障恢复压力矩阵仍需验证。
+任意Chrome API、未固定远程资源、跨GPU驱动像素和任意网站均无等价保证。低层PNG跨项目
+仍是项目树级失效；同一运行中的静态页可复用唯一捕获，编码段才按像素内容跨失效复用。
+静态分类器不会尝试证明任意脚本动画为静态，`force`可能冻结动态页面。三平台基础运行时
+已有CI证据，Linux/macOS真实项目长任务、性能与故障恢复压力矩阵仍需验证。
 CHUNK/worker自动策略来自当前1080p语料，其他工作负载应提供并行基准。
-重叠编码用内存换吞吐，不会由`evidence-auto`自动开启；共享CPU或内存紧张环境应保留默认
-的先后执行路径。
+重叠编码用内存换吞吐；`evidence-auto`只在已声明的任务长度、分段数与有效预算门槛均
+满足时开启，低预算或共享CPU/内存紧张环境保持先后执行。
 可用内存只是启动时快照，实际运行中不会重新规划，也未读取显存；Linux容器与macOS的
 真实快照仍待实机矩阵确认。
 

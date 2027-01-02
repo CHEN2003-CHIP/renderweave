@@ -62,6 +62,13 @@ enum ChromeCaptureModeArg {
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
+enum ChromeStaticFrameModeArg {
+    Auto,
+    Off,
+    Force,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
 enum WorkerPolicyArg {
     Manual,
     EvidenceAuto,
@@ -268,6 +275,9 @@ enum Command {
         /// Override Chrome frame capture protocol for controlled compatibility/benchmark runs.
         #[arg(long, value_enum, default_value = "auto")]
         chrome_capture_mode: ChromeCaptureModeArg,
+        /// Reuse one PNG for an auto-detected static page, disable detection, or force reuse.
+        #[arg(long, value_enum, default_value = "auto")]
+        chrome_static_frame_mode: ChromeStaticFrameModeArg,
     },
     /// Stream native frames to `FFmpeg` and publish an H.264 MP4.
     Encode {
@@ -746,6 +756,7 @@ fn run(cli: Cli) -> Result<(), String> {
             chrome_disable_sandbox,
             chrome_separate_browsers,
             chrome_capture_mode,
+            chrome_static_frame_mode,
         } => {
             if progress_file.as_ref().is_some_and(|path| path == &input)
                 || cancel_file.as_ref().is_some_and(|path| path == &input)
@@ -856,6 +867,9 @@ fn run(cli: Cli) -> Result<(), String> {
                             overlap_encode: selected_overlap,
                             progress_file: progress_file.as_deref(),
                             cancel_file: cancel_file.as_deref(),
+                            static_frame_mode: chrome_static_frame_mode_value(
+                                chrome_static_frame_mode,
+                            ),
                         },
                         &output,
                         &encode_options,
@@ -906,6 +920,11 @@ fn run(cli: Cli) -> Result<(), String> {
                         "output": output,
                         "diagnostics": report.diagnostics,
                     });
+                    receipt["static_frame_mode"] =
+                        json!(static_frame_mode_name(report.static_frame_mode));
+                    receipt["static_frames_eligible"] = json!(report.static_frames_eligible);
+                    receipt["static_frame_reason"] = json!(report.static_frame_reason);
+                    receipt["static_frames_reused"] = json!(report.static_frames_reused);
                     receipt["overlap_encode"] = json!(report.overlap_encode);
                     receipt["encode_work_ms"] = json!(report.encode_work_ms);
                     receipt["worker_plan"] = json!({
@@ -1196,6 +1215,24 @@ fn chrome_capture_mode_value(mode: ChromeCaptureModeArg) -> renderweave_chrome::
         ChromeCaptureModeArg::Auto => renderweave_chrome::ChromeCaptureMode::Auto,
         ChromeCaptureModeArg::BeginFrame => renderweave_chrome::ChromeCaptureMode::BeginFrame,
         ChromeCaptureModeArg::Screenshot => renderweave_chrome::ChromeCaptureMode::Screenshot,
+    }
+}
+
+fn static_frame_mode_name(mode: renderweave_chrome::ChromeStaticFrameMode) -> &'static str {
+    match mode {
+        renderweave_chrome::ChromeStaticFrameMode::Auto => "auto",
+        renderweave_chrome::ChromeStaticFrameMode::Off => "off",
+        renderweave_chrome::ChromeStaticFrameMode::Force => "force",
+    }
+}
+
+fn chrome_static_frame_mode_value(
+    mode: ChromeStaticFrameModeArg,
+) -> renderweave_chrome::ChromeStaticFrameMode {
+    match mode {
+        ChromeStaticFrameModeArg::Auto => renderweave_chrome::ChromeStaticFrameMode::Auto,
+        ChromeStaticFrameModeArg::Off => renderweave_chrome::ChromeStaticFrameMode::Off,
+        ChromeStaticFrameModeArg::Force => renderweave_chrome::ChromeStaticFrameMode::Force,
     }
 }
 

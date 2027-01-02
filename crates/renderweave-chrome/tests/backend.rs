@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use renderweave_chrome::{ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video};
+use renderweave_chrome::{
+    ChromeOptions, ChromeRenderer, ChromeStaticFrameMode, ChromeVideoRequest, encode_chrome_video,
+};
 use renderweave_encode::EncodeOptions;
 
 fn fixture() -> PathBuf {
@@ -84,6 +86,7 @@ fn parallel_workers_preserve_ordered_byte_identical_output() {
                 overlap_encode: false,
                 progress_file: None,
                 cancel_file: None,
+                static_frame_mode: ChromeStaticFrameMode::Auto,
             },
             destination,
             &EncodeOptions::default(),
@@ -93,6 +96,9 @@ fn parallel_workers_preserve_ordered_byte_identical_output() {
         assert_eq!(report.workers_launched, workers);
         assert_eq!(report.browser_processes_launched, 1);
         assert_eq!(report.shared_browser_pool, workers > 1);
+        assert!(!report.static_frames_eligible);
+        assert_eq!(report.static_frame_reason, "script_element_present");
+        assert_eq!(report.static_frames_reused, 0);
     }
     let single_bytes = std::fs::read(&single).unwrap();
     let parallel_bytes = std::fs::read(&parallel).unwrap();
@@ -142,13 +148,18 @@ fn overlapped_segment_encoding_matches_capture_then_encode() {
                 overlap_encode,
                 progress_file: None,
                 cancel_file: None,
+                static_frame_mode: ChromeStaticFrameMode::Off,
             },
             destination,
             &EncodeOptions::default(),
         )
         .unwrap();
         assert_eq!(report.overlap_encode, overlap_encode);
-        assert_eq!(report.segments_created + report.segments_reused, 4);
+        // The fixture has two unique visual segments across four logical chunks. RC17
+        // schedules each content key once; only the overlapping path counts the two
+        // later duplicate chunks as observations of an already-scheduled result.
+        assert_eq!(report.segments_created, 2);
+        assert_eq!(report.segments_reused, if overlap_encode { 2 } else { 0 });
         assert_eq!(report.encode_work_ms > 0, overlap_encode);
     }
     assert_eq!(
@@ -179,6 +190,7 @@ fn chunked_encoding_schedules_identical_content_keys_once() {
     std::fs::create_dir_all(&directory).unwrap();
     let _cleanup = CleanupDirectory(directory.clone());
     let input = directory.join("index.html");
+    let progress = directory.join("progress.json");
     std::fs::write(
         &input,
         "<!doctype html><style>html,body{margin:0;width:16px;height:16px;background:#123456}</style>",
@@ -199,13 +211,26 @@ fn chunked_encoding_schedules_identical_content_keys_once() {
             chunk_frames: Some(2),
             encode_workers: 2,
             overlap_encode: false,
-            progress_file: None,
+            progress_file: Some(&progress),
             cancel_file: None,
+            static_frame_mode: ChromeStaticFrameMode::Auto,
         },
         &output,
         &EncodeOptions::default(),
     )
     .unwrap();
     assert_eq!(report.segments_created, 1);
+    assert!(report.static_frames_eligible);
+    assert_eq!(report.static_frame_reason, "eligible_static_document");
+    assert_eq!(report.static_frames_reused, 7);
+    assert_eq!(report.workers_launched, 1);
+    let snapshot: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(progress).unwrap()).unwrap();
+    assert_eq!(snapshot["detail"]["static_frames_eligible"], true);
+    assert_eq!(
+        snapshot["detail"]["static_frame_reason"],
+        "eligible_static_document"
+    );
+    assert_eq!(snapshot["detail"]["static_frames_reused"], 7);
     assert!(output.is_file());
 }

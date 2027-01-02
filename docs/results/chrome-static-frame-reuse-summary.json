@@ -1,0 +1,22 @@
+[
+  {
+    "mode": "off",
+    "runs": 5,
+    "wall_median_ms": 3000.5,
+    "elapsed_median_ms": 2851,
+    "capture_ms_median_ms": 3438,
+    "peak_rss_median_mib": 665,
+    "all_same_sha": true,
+    "sha256": "855c0c8b79729b6294a623d333882b824c23c6b11526395a5bb8e4c692d0091c"
+  },
+  {
+    "mode": "auto",
+    "runs": 5,
+    "wall_median_ms": 1651,
+    "elapsed_median_ms": 1506.5,
+    "capture_ms_median_ms": 498,
+    "peak_rss_median_mib": 604,
+    "all_same_sha": true,
+    "sha256": "855c0c8b79729b6294a623d333882b824c23c6b11526395a5bb8e4c692d0091c"
+  }
+]

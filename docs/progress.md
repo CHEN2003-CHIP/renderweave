@@ -14,6 +14,7 @@
 - 固定语料上已经得到可复查的性能和 token 收益：公开 `v0.1.0-rc.10` Windows 二进制在 640×360、720p、1080p 完整媒体富页面相对 HyperFrames 0.10.81 分别为 **8.26x / 降低 87.90% 墙钟**、**5.92x / 降低 83.10% 墙钟**与 **4.82x / 降低 79.25% 墙钟**；三档全部通过成片质量门槛，跨批耗时仅作观察，优化归因使用受控二进制对照。结构化 Agent 编辑的实测总 token 降幅分布在 **51.25%–90.0%**，具体数值受任务、工具调用方式、模型与数据集约束。
 - 同一 1080p 场景已拆成 HTML、独立 CSS、独立经典 JavaScript 和本地媒体资产目录；Rust 与 HyperFrames 的多文件成片哈希都与各自内联版本完全相同，证明目录化组织没有改变字体、背景、Canvas、视频或音频结果。
 - 同一场景的入口已改为 `type="module"` 并相对 import 独立 `chart.js`；两侧 ES 模块成片哈希再次与内联及经典脚本版本完全相同，覆盖延迟初始化与模块导出函数。
+- Chrome视频后端新增`--chrome-static-frame-mode auto|off|force`：自动模式只对保守证明为时间无关的本地静态HTML捕获1帧并复用其余PNG，动态页面保持逐帧捕获；实际复用策略进入检查点键，动态`auto`与`off`沿用RC17逐帧键，回执记录原因与复用帧数。
 - Rust Web Runtime的预览、视频、MCP与完成进度现在输出`renderweave.web-diagnostics.v1`：已知脚本/媒体差距有稳定代码和`requires_browser_fallback`，WebGL绘制分别统计GPU、延迟GPU、CPU参考回退与未归类路径。旧`diagnostics`字符串数组保留；完整artifact缓存命中明确标为未重新求值。
 - `v0.1.0-rc.17` 是当前公开 GitHub prerelease，Release run `53295362386`首个attempt因macOS hosted runner未分配而缺少artifact，保留Linux/Windows产物并用标准rerun-failed-jobs完成attempt 2。三份公开归档重新下载均通过`SHA256SUMS`；公开Windows包用4个同键分段实测只创建1个编码段并正常成片。
 - `v0.1.0-rc.16` 保留为历史公开预发布，其三平台归档、公开包阴影、RSS上限/降载与Chrome探针复验继续保留。
@@ -32,7 +33,40 @@
 - Chrome 后端已支持版本化进度、协作取消、校验 PNG 检查点、损坏修复、断点恢复、有界 worker 池、共享截图页面、跨进程键租约、预算淘汰和内容寻址分段编码。项目后半段变色探针重新捕获12帧，却复用1个未变编码段、只重建2段；再次运行复用3段并启动0个浏览器。
 - Chrome后端新增显式分段捕获/编码重叠：1080p、180帧三轮中位由12,787ms降至10,829ms（1.181× / 降低15.32%），3/3配对更快，最低配对解码PSNR 63.52dB；代价是采样峰值RSS由817MiB升至1,069MiB（+30.87%），因此默认关闭并在进度中报告`capturing_and_encoding`。真实取消后重启命中10帧、复用22段、只创建8段，成片解码像素等于未中断基线。该能力位于RC14之后，尚未进入公开安装包。
 
-## 最新阶段：结构化运行时与WebGL回退诊断
+## 最新阶段：Chrome静态帧安全复用
+
+Chrome视频后端新增`ChromeStaticFrameMode::{Auto,Off,Force}`及CLI
+`--chrome-static-frame-mode`，默认`auto`。分类器只接受不超过4 MiB的本机UTF-8静态HTML，
+并拒绝脚本、链接资源、图片/音视频/Canvas/嵌入式文档、交互控件、CSS动画/过渡/外链
+资源、SVG声明动画/外部引用与内联事件等；不能证明的页面继续逐帧捕获。`force`只作调用者显式断言。
+
+启用时只启动1个捕获页面，第一张PNG复用于余下缺失帧，检查点与重叠编码仍看到每个
+帧索引的完整PNG；worker、浏览器进程、实际PNG传输、复用帧数和稳定原因进入回执与完成
+进度detail。静态`auto`/`force`写入独立检查点哈希，`off`及未启用的`auto`保持RC17
+逐帧键，既防止复用/逐帧混用，也避免动态页面升级后无故全量重捕。
+
+固定Windows、Chrome 159、FFmpeg 9.1、64×36/30fps/90帧、2请求worker、Screenshot和
+ultrafast的开发debug受控对照，预热后做5组交替顺序配对：
+
+| 指标 | off | auto | 变化 |
+|---|---:|---:|---:|
+| 外部墙钟中位 | 3,000.5 ms | **1,651 ms** | **降低44.98% / 1.817×** |
+| 捕获累计回执中位 | 3,438 ms | **498 ms** | 降低85.51% / 6.904× |
+| 实际捕获页面 | 2 | **1** | 复用89帧 |
+| 采样峰值进程树RSS中位 | 665 MiB | **604 MiB** | 降低9.17% |
+
+10份成片全部5,388字节且SHA-256同为`855c0c8b…91c`，`force`冒烟也相同。
+`chrome-backend-seek.html`真实动态夹具在`auto`下报告`script_element_present`、复用0帧，
+两个worker仍逐帧捕获且单/双worker输出相同。原始数据见
+[静态帧复用报告](results/chrome-static-frame-reuse.md)。
+
+Chrome库单元15/15与真实Chrome集成4/4通过（持久页、静态复用、动态并行、重叠编码）。
+该收益限于可保守分类的静态视频；
+任意脚本动画的帧依赖跳过仍未实现，且本轮为同debug二进制归因、无HyperFrames对照或
+模型调用，因此四项分数保持97/85/85/99，等权91.5%，报告约**92%**。下一阶段继续任意
+页面的像素级依赖清单、持久化遥测/VRAM与真实项目稳定窗口，ETA仍滚动4–8周。
+
+## 上一阶段：结构化运行时与WebGL回退诊断
 
 Rust Web Runtime的`render-web-preview`、`render-web`、MCP回执和完成进度新增
 `adapter_diagnostics`。原有`diagnostics`字符串数组不变；新对象包含稳定代码、类别、
