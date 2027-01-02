@@ -208,6 +208,9 @@ enum Command {
         /// Optional independently encoded/cached segment size (requires cache-dir).
         #[arg(long)]
         chunk_frames: Option<u32>,
+        /// Concurrent segment encoders when `--chunk-frames` is used.
+        #[arg(long, default_value_t = 1)]
+        encode_workers: u32,
         /// Optional complete-file JSON progress snapshot updated throughout the run.
         #[arg(long)]
         progress_file: Option<PathBuf>,
@@ -623,6 +626,7 @@ fn run(cli: Cli) -> Result<(), String> {
             cache_dir,
             cache_max_bytes,
             chunk_frames,
+            encode_workers,
             progress_file,
             cancel_file,
             backend,
@@ -708,6 +712,7 @@ fn run(cli: Cli) -> Result<(), String> {
                             cache_dir: cache_dir.as_deref(),
                             cache_max_bytes,
                             chunk_frames,
+                            encode_workers,
                             progress_file: progress_file.as_deref(),
                             cancel_file: cancel_file.as_deref(),
                         },
@@ -753,6 +758,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         "cache_remaining_bytes": report.cache_remaining_bytes,
                         "segments_reused": report.segments_reused,
                         "segments_created": report.segments_created,
+                        "encode_workers": report.encode_workers,
                         "input": input,
                         "output": output,
                         "diagnostics": report.diagnostics,

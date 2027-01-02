@@ -188,6 +188,8 @@ pub struct ChromeVideoRequest<'a> {
     pub cache_max_bytes: u64,
     /// Optional independently encoded frame segment size; requires `cache_dir`.
     pub chunk_frames: Option<u32>,
+    /// Maximum concurrent segment encoders when `chunk_frames` is enabled.
+    pub encode_workers: u32,
     /// Optional atomic JSON progress snapshot updated during the run.
     pub progress_file: Option<&'a Path>,
     /// Optional cooperative cancellation marker checked before frames and publication.
@@ -261,6 +263,8 @@ pub struct ChromeVideoReport {
     pub segments_reused: u32,
     /// Encoded segments created during this run.
     pub segments_created: u32,
+    /// Requested maximum concurrent segment encoder count.
+    pub encode_workers: u32,
 }
 
 /// Cumulative timing split for browser capture work.
@@ -1358,6 +1362,7 @@ fn encode_chrome_video_run(
         cache_remaining_bytes,
         segments_reused,
         segments_created,
+        encode_workers: request.encode_workers,
     })
 }
 
@@ -1368,6 +1373,7 @@ struct SegmentedEncodeResult {
     pruned: SegmentPrune,
 }
 
+#[allow(clippy::too_many_lines)]
 fn encode_chunked_chrome_frames(
     request: &ChromeVideoRequest<'_>,
     paths: &[PathBuf],
@@ -1387,10 +1393,9 @@ fn encode_chunked_chrome_frames(
         audio: None,
         ..encode_options.clone()
     };
-    let mut segment_paths = Vec::new();
-    let mut current_keys = Vec::new();
+    let mut plans = Vec::<(String, PathBuf, u32, u32)>::new();
+    let mut missing = Vec::<usize>::new();
     let mut reused = 0_u32;
-    let mut created = 0_u32;
     let mut start = 0_u32;
     while start < request.frames {
         control.check_cancel()?;
@@ -1403,29 +1408,110 @@ fn encode_chunked_chrome_frames(
             &paths[start as usize..end as usize],
             &segment_options,
         )?;
-        current_keys.push(key.clone());
         let path = store.segment_path(&key);
         if store.load_verified(&key, &path) {
             reused = reused.saturating_add(1);
-            segment_paths.push(path);
         } else {
-            encode_png_frames(
-                request.width,
-                request.height,
-                request.fps,
-                1,
-                count,
-                &path,
-                &segment_options,
-                |local_index| read_frame_for_encode(paths, control, start + local_index),
-            )
-            .map_err(map_encode_error)?;
-            store.record(&key, &path)?;
-            created = created.saturating_add(1);
-            segment_paths.push(path);
+            missing.push(plans.len());
         }
+        plans.push((key, path, start, count));
         start = end;
     }
+    let mut created = 0_u32;
+    if !missing.is_empty() {
+        let stop = AtomicBool::new(false);
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let control_ref: &ChromeRunControl<'_> = control;
+        let options_ref = &segment_options;
+        let store_ref = &store;
+        let threads = usize::try_from(request.encode_workers)
+            .unwrap_or(usize::MAX)
+            .min(missing.len());
+        let (created_count, first_error) = std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(threads);
+            for _ in 0..threads {
+                let stop = &stop;
+                let next = &next;
+                let missing = &missing;
+                let plans = &plans;
+                handles.push(scope.spawn(move || {
+                    let mut count = 0_u32;
+                    loop {
+                        if stop.load(Ordering::Acquire)
+                            || cancel_marker_present(request.cancel_file)
+                        {
+                            break;
+                        }
+                        let queue = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(index) = missing.get(queue).copied() else {
+                            break;
+                        };
+                        let (key, path, start, frames) = &plans[index];
+                        let encoded = encode_png_frames(
+                            request.width,
+                            request.height,
+                            request.fps,
+                            1,
+                            *frames,
+                            path,
+                            options_ref,
+                            |local_index| {
+                                if cancel_marker_present(request.cancel_file) {
+                                    return Err(EncodeError::Cancelled);
+                                }
+                                read_frame_for_encode(paths, control_ref, start + local_index)
+                            },
+                        )
+                        .map_err(map_encode_error)
+                        .and_then(|_| store_ref.record(key, path));
+                        match encoded {
+                            Ok(()) => count = count.saturating_add(1),
+                            Err(error) => {
+                                stop.store(true, Ordering::Release);
+                                return (count, Some(error));
+                            }
+                        }
+                    }
+                    (count, None)
+                }));
+            }
+            let mut created = 0_u32;
+            let mut first_error = None;
+            for handle in handles {
+                match handle.join() {
+                    Ok((count, Some(error))) => {
+                        created = created.saturating_add(count);
+                        if first_error.is_none() {
+                            first_error = Some(error);
+                        }
+                    }
+                    Ok((count, None)) => created = created.saturating_add(count),
+                    Err(_) if first_error.is_none() => {
+                        first_error = Some(ChromeError::Startup(
+                            "segment encoder thread panicked".to_owned(),
+                        ));
+                    }
+                    Err(_) => {}
+                }
+            }
+            (created, first_error)
+        });
+        created = created_count;
+        if let Some(error) = first_error {
+            return Err(error);
+        }
+        if cancel_marker_present(request.cancel_file) {
+            return Err(ChromeError::Cancelled);
+        }
+    }
+    let segment_paths = plans
+        .iter()
+        .map(|(_, path, _, _)| path.clone())
+        .collect::<Vec<_>>();
+    let current_keys = plans
+        .iter()
+        .map(|(key, _, _, _)| key.clone())
+        .collect::<Vec<_>>();
     let mut report =
         concat_mp4_segments(&segment_paths, request.frames, destination, encode_options)
             .map_err(map_encode_error)?;
@@ -2462,6 +2548,16 @@ fn validate_chrome_request(
             "chunk-frames requires cache-dir".to_owned(),
         ));
     }
+    if request.encode_workers == 0 {
+        return Err(ChromeError::InvalidRequest(
+            "encode-workers must be at least one".to_owned(),
+        ));
+    }
+    if request.encode_workers > 1 && request.chunk_frames.is_none() {
+        return Err(ChromeError::InvalidRequest(
+            "encode-workers greater than one requires chunk-frames".to_owned(),
+        ));
+    }
     Ok(())
 }
 
@@ -2993,6 +3089,7 @@ mod tests {
             cache_dir: Some(&cache),
             cache_max_bytes: 0,
             chunk_frames: None,
+            encode_workers: 1,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
         };
@@ -3047,6 +3144,7 @@ mod tests {
             cache_dir: None,
             cache_max_bytes: 0,
             chunk_frames: None,
+            encode_workers: 1,
             progress_file: Some(&progress),
             cancel_file: Some(&cancel),
         };
@@ -3094,6 +3192,7 @@ mod tests {
                 cache_dir: None,
                 cache_max_bytes: 0,
                 chunk_frames: None,
+                encode_workers: 1,
                 progress_file: None,
                 cancel_file: None,
             },
@@ -3128,6 +3227,7 @@ mod tests {
             cache_dir: Some(&cache),
             cache_max_bytes: 0,
             chunk_frames: None,
+            encode_workers: 1,
             progress_file: Some(&progress_one),
             cancel_file: Some(&cancel),
         };

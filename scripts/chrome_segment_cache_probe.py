@@ -95,6 +95,8 @@ def run(chrome: Path, project: Path, output: Path, cache: Path, log: Path) -> di
             str(cache),
             "--chunk-frames",
             str(CHUNK),
+            "--encode-workers",
+            "2",
             "--chrome-capture-mode",
             "screenshot",
         ],
@@ -124,6 +126,8 @@ def main() -> None:
     write_project(project, "rgb(37, 99, 235)")
     output_v1 = ARTIFACTS / "v1.mp4"
     receipt_v1 = run(chrome, project, output_v1, cache, ARTIFACTS / "v1.log")
+    if receipt_v1["encode_workers"] != 2:
+        raise RuntimeError(f"encode worker request was not reported: {receipt_v1}")
     if receipt_v1["segments_reused"] != 0 or receipt_v1["segments_created"] != 3:
         raise RuntimeError(f"v1 segment accounting failed: {receipt_v1}")
 
