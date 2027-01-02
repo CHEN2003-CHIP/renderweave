@@ -10,8 +10,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_cache::FrameCache;
 use renderweave_chrome::{
-    ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video, plan_chrome_workers,
-    probe_chrome, prune_chrome_cache,
+    ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video,
+    plan_chrome_workers_live, probe_chrome, prune_chrome_cache,
 };
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html, parse_color};
@@ -807,7 +807,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         ..ChromeOptions::default()
                     };
                     let plan = matches!(worker_policy, WorkerPolicyArg::EvidenceAuto)
-                        .then(|| plan_chrome_workers(frames, chunk_frames, memory_budget_mb));
+                        .then(|| plan_chrome_workers_live(frames, chunk_frames, memory_budget_mb));
                     let capture_workers = plan.map_or(workers, |value| value.capture_workers);
                     let segment_workers = plan.map_or(encode_workers, |value| value.encode_workers);
                     let report = encode_chrome_video(
@@ -878,7 +878,10 @@ fn run(cli: Cli) -> Result<(), String> {
                             WorkerPolicyArg::Manual => "manual",
                             WorkerPolicyArg::EvidenceAuto => "evidence-auto",
                         },
-                        "memory_budget_mb": memory_budget_mb,
+                        "requested_memory_budget_mb": memory_budget_mb,
+                        "effective_memory_budget_mb": plan.map_or(memory_budget_mb, |value| value.effective_memory_budget_mb),
+                        "available_memory_bytes": plan.and_then(|value| value.available_memory_bytes),
+                        "memory_source": plan.map_or("not_applicable", |value| value.memory_source),
                         "capture_workers": capture_workers,
                         "encode_workers": segment_workers,
                         "estimated_capture_rss_mib": plan.map(|value| value.estimated_capture_rss_mib),

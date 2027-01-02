@@ -119,6 +119,19 @@ benchmark and no model ran. All jobs used the full Chromium `screenshot` path, s
 cross-platform begin-frame equivalence and arbitrary Chrome support remain open. See
 [the runtime CI matrix](results/chrome-runtime-ci-matrix.md).
 
+Automatic planning now takes one host-memory snapshot before launch. On Windows, a
+1,048,576 MiB caller budget was bounded to the observed 6,199 MiB available memory; Linux
+also takes the remaining cgroup allowance. The receipt preserves the requested and
+effective budgets, byte count and source. Threshold tests select (1,2) capture/encode
+workers at a 600 MiB snapshot and (1,1) at 300 MiB, while a smaller caller budget remains
+authoritative. A real shared-browser run exposed a background target that never receives
+`requestAnimationFrame`; the renderer now waits for two frames only when the target is
+visible and relies on the screenshot flush otherwise. Its 30-frame output is byte-identical
+to the isolated-browser path. This closes a launch-time RAM blind spot and a shared-page
+hang, but does not measure throughput, add model-token evidence, probe VRAM, reserve memory
+or re-plan a running render. It is one Windows host, so the four scores remain 94/83/84/98
+and delivery remains rolling 4–8 weeks. See [live memory and shared-page evidence](results/chrome-live-memory.md).
+
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation
 properties and GSAP update callbacks. With five hash-pinned OFL fonts and a minimal

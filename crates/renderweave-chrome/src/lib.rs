@@ -96,6 +96,59 @@ pub struct ChromeWorkerPlan {
     pub capture_reason: &'static str,
     /// Stable explanation for the segment-encoding choice.
     pub encode_reason: &'static str,
+    /// Memory budget supplied by the caller before host inspection.
+    pub requested_memory_budget_mb: u64,
+    /// Budget after taking the smaller host-available snapshot into account.
+    pub effective_memory_budget_mb: u64,
+    /// Available host memory observed while planning, in bytes.
+    pub available_memory_bytes: Option<u64>,
+    /// Source of the memory observation, or `not_probed` for the pure planner.
+    pub memory_source: &'static str,
+}
+
+/// Point-in-time host memory observation used by automatic Chrome worker planning.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ChromeHostMemory {
+    /// Memory that can be made available without swapping, in bytes.
+    pub available_bytes: u64,
+    /// Logical RAM visible to this process or its Linux control group, in bytes.
+    pub total_bytes: u64,
+    /// Observation source: `system` or `system+cgroup`.
+    pub source: &'static str,
+}
+
+/// Reads a short-lived host memory snapshot for `evidence-auto` planning.
+///
+/// On Linux, the smaller of system-available memory and the remaining control-group
+/// allowance is reported. Other platforms report the operating system's available memory.
+/// The result is advisory: it is neither a reservation nor a GPU/VRAM measurement.
+pub fn probe_chrome_host_memory() -> Option<ChromeHostMemory> {
+    let system = sysinfo::System::new_with_specifics(
+        sysinfo::RefreshKind::nothing().with_memory(sysinfo::MemoryRefreshKind::everything()),
+    )
+    .ok()?;
+    let system_total = system.total_memory();
+    let system_available = system.available_memory();
+    if system_total == 0 {
+        return None;
+    }
+    let mut available = system_available;
+    let mut total = system_total;
+    let mut source = "system";
+    if let Some(limits) = system.cgroup_limits()
+        && limits.total_memory > 0
+    {
+        // The library reports the hard limit minus current charge. This deliberately does
+        // not count reclaimable cache, keeping the planning snapshot conservative.
+        available = available.min(limits.free_memory);
+        total = total.min(limits.total_memory);
+        source = "system+cgroup";
+    }
+    Some(ChromeHostMemory {
+        available_bytes: available,
+        total_bytes: total,
+        source,
+    })
 }
 
 /// Plans workers conservatively from measured elbows instead of scaling to all CPUs.
@@ -108,10 +161,53 @@ pub const fn plan_chrome_workers(
     chunk_frames: Option<u32>,
     memory_budget_mb: u64,
 ) -> ChromeWorkerPlan {
+    plan_chrome_workers_with_memory(
+        frames,
+        chunk_frames,
+        memory_budget_mb,
+        memory_budget_mb,
+        None,
+        "not_probed",
+    )
+}
+
+/// Plans workers from a fresh host-available memory snapshot.
+///
+/// The caller's budget remains an upper bound. If less host memory is currently available,
+/// the smaller allowance is used at the same measured worker thresholds. Planning does not
+/// reserve memory, inspect VRAM or continuously re-plan a running render.
+pub fn plan_chrome_workers_live(
+    frames: u32,
+    chunk_frames: Option<u32>,
+    memory_budget_mb: u64,
+) -> ChromeWorkerPlan {
+    let snapshot = probe_chrome_host_memory();
+    let available_mb = snapshot.map(|memory| memory.available_bytes / (1024 * 1024));
+    let effective = available_mb.map_or(memory_budget_mb, |available| {
+        memory_budget_mb.min(available)
+    });
+    plan_chrome_workers_with_memory(
+        frames,
+        chunk_frames,
+        memory_budget_mb,
+        effective,
+        snapshot.map(|memory| memory.available_bytes),
+        snapshot.map_or("unavailable", |memory| memory.source),
+    )
+}
+
+const fn plan_chrome_workers_with_memory(
+    frames: u32,
+    chunk_frames: Option<u32>,
+    requested_memory_budget_mb: u64,
+    memory_budget_mb: u64,
+    available_memory_bytes: Option<u64>,
+    memory_source: &'static str,
+) -> ChromeWorkerPlan {
     let allow_two_capture = frames >= 24 && memory_budget_mb >= 768;
     let capture_workers = if allow_two_capture { 2 } else { 1 };
     let capture_reason = if capture_workers == 2 {
-        "long-enough job and at least 768 MiB budget for two measured begin-frame workers"
+        "long-enough job and at least 768 MiB budget for two measured capture workers"
     } else if frames < 24 {
         "short job keeps one capture worker to avoid duplicate startup"
     } else {
@@ -136,6 +232,10 @@ pub const fn plan_chrome_workers(
         estimated_capture_rss_mib: if capture_workers == 2 { 700 } else { 400 },
         capture_reason,
         encode_reason,
+        requested_memory_budget_mb,
+        effective_memory_budget_mb: memory_budget_mb,
+        available_memory_bytes,
+        memory_source,
     }
 }
 
@@ -923,10 +1023,13 @@ impl ChromeRenderer {
                 message: format!("invalid seek time {time}"),
             });
         }
+        // A background page target does not receive animation frames. Waiting for them in a
+        // shared Chrome can block forever even though captureScreenshot can paint that target.
+        // Visible pages still wait for two frames; hidden pages rely on the screenshot flush.
         let settle = if self.capture_mode == ChromeCaptureMode::BeginFrame {
             "return waits.length;"
         } else {
-            "await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); return waits.length;"
+            "if (document.visibilityState === 'visible') await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); return waits.length;"
         };
         let expression = format!(
             r"(async () => {{
@@ -3234,6 +3337,7 @@ mod tests {
         CHECKPOINT_SCHEMA, ChromeCheckpointLease, ChromeCheckpointStore, ChromeError,
         ChromeOptions, ChromeRunControl, ChromeVideoRequest, PROGRESS_SCHEMA,
         chrome_checkpoint_key, directory_size, encode_chrome_video, file_url, plan_chrome_workers,
+        plan_chrome_workers_with_memory,
     };
     use renderweave_encode::EncodeOptions;
     use std::fs;
@@ -3525,6 +3629,58 @@ mod tests {
         assert_eq!(
             (unchunked.capture_workers, unchunked.encode_workers),
             (2, 1)
+        );
+        assert_eq!(full.requested_memory_budget_mb, 2048);
+        assert_eq!(full.effective_memory_budget_mb, 2048);
+        assert_eq!(full.available_memory_bytes, None);
+        assert_eq!(full.memory_source, "not_probed");
+    }
+
+    #[test]
+    fn live_memory_snapshot_can_only_reduce_the_caller_budget() {
+        let available_bytes = 600 * 1024 * 1024;
+        let clamped = plan_chrome_workers_with_memory(
+            90,
+            Some(15),
+            2048,
+            600,
+            Some(available_bytes),
+            "system",
+        );
+        assert_eq!(clamped.requested_memory_budget_mb, 2048);
+        assert_eq!(clamped.effective_memory_budget_mb, 600);
+        assert_eq!(clamped.available_memory_bytes, Some(available_bytes));
+        assert_eq!(clamped.memory_source, "system");
+        assert_eq!((clamped.capture_workers, clamped.encode_workers), (1, 2));
+
+        let severely_clamped = plan_chrome_workers_with_memory(
+            90,
+            Some(15),
+            2048,
+            300,
+            Some(300 * 1024 * 1024),
+            "system+cgroup",
+        );
+        assert_eq!(
+            (
+                severely_clamped.capture_workers,
+                severely_clamped.encode_workers
+            ),
+            (1, 1)
+        );
+
+        let caller_limit = plan_chrome_workers_with_memory(
+            90,
+            Some(15),
+            512,
+            512,
+            Some(8 * 1024 * 1024 * 1024),
+            "system",
+        );
+        assert_eq!(caller_limit.effective_memory_budget_mb, 512);
+        assert_eq!(
+            (caller_limit.capture_workers, caller_limit.encode_workers),
+            (1, 2)
         );
     }
 }

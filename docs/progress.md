@@ -16,6 +16,7 @@
 - 同一场景的入口已改为 `type="module"` 并相对 import 独立 `chart.js`；两侧 ES 模块成片哈希再次与内联及经典脚本版本完全相同，覆盖延迟初始化与模块导出函数。
 - `v0.1.0-rc.13` 是当前公开 GitHub prerelease，Release run `53259159944` 的 Linux、macOS、Windows 与 publish 全部成功；三份公开归档重新下载均通过 `SHA256SUMS`，解压的 Windows 二进制实际通过Chrome实机探针。
 - Chrome 运行时 CI run `53264711916` 在 Ubuntu、Windows、macOS 上全部成功：三平台均真实启动 Chromium 162、完成异步 seek、截图和 WebGL2 上下文探测；Linux 验证 SwiftShader 回退，Windows 验证并正确识别 WARP，受控 PNG 在三平台逐字节相同。
+- `evidence-auto`现在读取启动时的系统可用内存，Linux同时考虑control group剩余额度，并用调用者预算与可用内存的较小值选择已验证的worker拐点；回执记录原始预算、有效预算、可用字节和来源。Windows真机把1,048,576 MiB声明预算收缩为当时6,199 MiB可用内存。共享Screenshot后台页不再死等`requestAnimationFrame`，修复后30帧成片与隔离浏览器逐字节相同；本次不调整四项分数，仍为能力94、质量83、性能与token 84、工程98，综合约90%。
 - 发行包新增零外部依赖的 `examples/web-importmap/`：inline import map 映射 `@demo/draw` 到相对 Canvas 模块；公开 RC10 二进制已将其渲染为 24 帧 H.264 示例。
 - 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域、动态映射与 SHA-2 SRI 完整性校验；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
 - 开发分支进一步支持本地 `#` package imports 的精确映射、最长尾斜杠前缀、作用域逐级回退到全局映射，以及静态和字面量动态 import；真实 Chrome 与 Rust 的模块结果、执行顺序和 80×40 最终图像素完全一致。mapped 模块也已纳入成片依赖摘要，修改或恢复文件会相应改变/恢复缓存键。该能力尚未进入公开安装包。
@@ -25,7 +26,28 @@
 - “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把约 90% 解读成“任意项目直接替换”。
 - Chrome 后端已支持版本化进度、协作取消、校验 PNG 检查点、损坏修复、断点恢复、有界 worker 池、共享截图页面、跨进程键租约、预算淘汰和内容寻址分段编码。项目后半段变色探针重新捕获12帧，却复用1个未变编码段、只重建2段；再次运行复用3段并启动0个浏览器。
 
-## 最新阶段：Chrome 运行时三平台 CI 与软件回退
+## 最新阶段：自动规划读取实时可用内存并修复共享后台页
+
+`plan_chrome_workers_live`在`evidence-auto`启动时读取一次可用RAM；Linux使用
+`system+cgroup`，其余平台使用操作系统快照。有效预算只能小于或等于调用者预算，手动
+策略和原有纯规划API保持不变。CLI回执新增`requested_memory_budget_mb`、
+`effective_memory_budget_mb`、`available_memory_bytes`和`memory_source`。Windows真机
+声明1,048,576 MiB、探测6,500,429,824 B，实际按6,199 MiB选择(2,2)个捕获/编码worker；
+纯规划回归验证600 MiB快照会把捕获并发降为1，300 MiB则降为(1,1)。
+
+首次共享浏览器实测还发现一个稳定性缺陷：后台页面不接收动画帧，旧代码无条件等待
+双重`requestAnimationFrame`，导致一个页面完成15个奇数帧后，另一个在首帧等待
+`Runtime.evaluate`直到180秒超时。现仅在页面可见时等待两帧，后台目标由截图刷新。
+修复后的640×360/30帧共享Screenshot在2,128ms内完成，只启动1个Chrome、2个捕获页面
+和2个编码worker，输出8,166 B H.264；显式隔离浏览器输出SHA-256相同，均为
+`32dadd4f91e4449edfbfe74e3e1af01a4f0cbb1be2afaa90f485ec59c41fd6f3`。
+
+库13项、CLI 17项和需要本机Chrome/FFmpeg的2项集成测试通过。该轮没有受控吞吐提升或模型调用，且只取得Windows真实快照，
+因此不改变能力/质量/性能/工程四项分数。Linux cgroup、macOS、VRAM和运行中重新规划
+仍未验证或实现；整体滚动估计仍为4–8周。原始数据与边界见
+[实时内存与共享页修复](results/chrome-live-memory.md)。
+
+### 上一子阶段：Chrome 运行时三平台 CI 与软件回退
 
 代码提交`1a1ba76`的 CI run [`53264711916`](https://github.com/CHEN2003-CHIP/renderweave/actions/runs/53264711916)全部**8/8**成功。Ubuntu、Windows、macOS矩阵分别安装Chromium 162.0.8255.0，构建release CLI，运行`doctor --probe-chrome`，并用Chrome后端从同一夹具捕获32×24 PNG；探针耗时分别为725、2,538与7,723ms。Linux识别ANGLE/Vulkan SwiftShader且`software=true`，Windows识别ANGLE D3D11 Microsoft Basic Render Driver（WARP）且`software=true`，macOS识别ANGLE Metal Apple Paravirtual device且`software=false`。三平台均`passed=true`、WebGL2可用、首像素`[34,197,94,255]`；三个134字节PNG的SHA-256同为`dd5426c31c4f8437d1196ee14af8d4bc86361fb809fe2bb1bc00c640e28c53ab`。
 

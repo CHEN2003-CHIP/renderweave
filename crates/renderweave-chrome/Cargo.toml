@@ -12,6 +12,7 @@ image = { version = "=0.25.10", default-features = false, features = ["png"] }
 renderweave-encode = { path = "../renderweave-encode" }
 serde_json.workspace = true
 sha2.workspace = true
+sysinfo = { version = "=0.40.5", default-features = false, features = ["system"] }
 thiserror.workspace = true
 tungstenite = "0.30.0"
 ureq = { version = "=3.6.1", default-features = false, features = ["native-tls"], optional = true }

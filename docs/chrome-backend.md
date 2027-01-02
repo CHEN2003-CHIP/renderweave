@@ -64,8 +64,12 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
 - beginFrame使用浏览器级合成时钟，因此每worker一个Chrome进程；Screenshot默认共享
   单Chrome多页面，`--chrome-separate-browsers`可强制进程隔离。
 - `--workers N`控制浏览器捕获并发；`--worker-policy evidence-auto`只选择已测1/2拐点，
-  `--memory-budget-mb`是调用者提供的规划预算，不是实时内存探测。
+  `--memory-budget-mb`是调用者提供的预算上限。自动策略启动前还读取一次系统可用内存，
+  Linux同时考虑control group剩余额度，并用较小值规划；回执分别记录声明预算、有效
+  预算、可用字节和来源。该快照不是预留，也不是VRAM探测。
 - 默认`manual`；自动策略不会选择4+个worker。
+- 共享Screenshot模式中，后台页面不等待不会送达的`requestAnimationFrame`；截图命令
+  负责刷新该目标。可见页面仍等待两帧，避免后台页面让整个渲染永久停住。
 
 ## 缓存、取消与恢复
 
@@ -83,6 +87,8 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
 项目树级失效，编码段才有像素内容复用；三平台基础运行时已有CI证据，Linux/macOS真实
 项目长任务、性能与故障恢复压力矩阵仍需验证。
 CHUNK/worker自动策略来自当前1080p语料，其他工作负载应提供并行基准。
+可用内存只是启动时快照，实际运行中不会重新规划，也未读取显存；Linux容器与macOS的
+真实快照仍待实机矩阵确认。
 
 完整阶段证据从[Chrome后端总览](results/chrome-assisted-backend.md)开始，包括worker池、
 共享浏览器、租约、分段缓存、运行探针与长视频对照。
