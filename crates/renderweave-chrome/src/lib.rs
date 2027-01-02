@@ -1021,6 +1021,14 @@ impl ChromeRenderer {
         self.diagnostics.iter().cloned().collect()
     }
 
+    /// Evaluates a page expression and returns its JSON value after awaiting promises.
+    ///
+    /// This is intended for bounded diagnostics and state inspection. Rendering itself still
+    /// uses explicit seeks and captures; callers must serialize access through `&mut self`.
+    pub fn evaluate_json(&mut self, expression: &str) -> Result<Value, ChromeError> {
+        self.evaluate("evaluating JSON", expression)
+    }
+
     /// Returns the resolved capture protocol used by this page.
     pub const fn capture_mode(&self) -> ChromeCaptureMode {
         self.capture_mode

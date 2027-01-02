@@ -1024,32 +1024,48 @@ fn chrome_render_probe(options: &ChromeOptions) -> Value {
             ChromeRenderer::open(&path, 32, 24, options)
                 .map_err(|error| error.to_string())
                 .and_then(|mut renderer| {
+                    let gpu_probe = r"(() => {
+                        const canvas = document.createElement('canvas');
+                        const gl = canvas.getContext('webgl2');
+                        if (!gl) return { webgl2: false, vendor: null, renderer: null, software: null };
+                        const debug = gl.getExtension('WEBGL_debug_renderer_info');
+                        const vendor = debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+                        const adapter = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+                        return { webgl2: true, vendor, renderer: adapter, software: /swiftshader|llvmpipe|software/i.test(String(adapter)) };
+                    })()";
                     renderer
                         .capture_at_time(0.25)
-                        .map(|frame| (renderer.capture_mode(), frame))
                         .map_err(|error| error.to_string())
+                        .and_then(|frame| {
+                            renderer
+                                .evaluate_json(gpu_probe)
+                                .map(|gpu| (renderer.capture_mode(), frame, gpu))
+                                .map_err(|error| error.to_string())
+                        })
                 })
         });
     let _ = fs::remove_file(&path);
     let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     match result {
-        Ok((mode, frame)) => {
+        Ok((mode, frame, gpu)) => {
             let pixel = frame.rgba().get(..4).unwrap_or_default();
             json!({
-                "scope": "launch, hf-seek async wait, capture and solid-color pixel check; not a full GPU/PBR probe",
+                "scope": "launch, async seek, capture pixel, WebGL2 context/adapter discovery; not a PBR quality or performance probe",
                 "passed": pixel == [34, 197, 94, 255],
                 "capture_mode": capture_mode_name(mode),
                 "elapsed_ms": elapsed_ms,
                 "pixel_rgba": pixel,
+                "gpu": gpu,
                 "error": Value::Null,
             })
         }
         Err(error) => json!({
-            "scope": "launch, hf-seek async wait, capture and solid-color pixel check; not a full GPU/PBR probe",
+            "scope": "launch, async seek, capture pixel, WebGL2 context/adapter discovery; not a PBR quality or performance probe",
             "passed": false,
             "capture_mode": Value::Null,
             "elapsed_ms": elapsed_ms,
             "pixel_rgba": Value::Null,
+            "gpu": Value::Null,
             "error": error,
         }),
     }
