@@ -42,8 +42,10 @@ containers. On a fixed Chrome oracle fixture, the patched renderer raises whole-
 from 23.841735 to 28.771293 dB, reduces shadow-band MAE from 10.822698 to 0.608413, and
 keeps sticker-body MAE at 1.505682 instead of the upstream-feature regression to 4.006993.
 Three sampled pixels for source, original sticker and offset shadow match Chrome exactly.
-Multi-node graph chains still fall back whole rather than applying a partial filter, and
-the complete official Play Mode project still needs revalidation. Output quality rises
+Multi-node graph chains still fall back whole rather than applying a partial filter. The
+complete official Play Mode project was then re-rendered against HyperFrames 0.10.81 at
+seven exact timestamps: sticker stages gained 0.04-0.37 dB, unchanged stages held their
+previous values, and minimum PSNR rose from 28.31 to 28.35 dB. Output quality rises
 from 84 to 85 while the other dimensions stay 94/85/98, yielding 90.5%, reported as about
 90%. See [CSS container shadows](results/css-container-drop-shadow.md).
 

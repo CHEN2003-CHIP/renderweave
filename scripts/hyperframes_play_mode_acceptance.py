@@ -214,10 +214,10 @@ def main() -> None:
             "white 8px bordered video, GSAP elastic/back easing, scale/translate camera moves",
             "Nunito 400/700/900, colored background interpolation and three animated sticker layouts",
             "text-only CSS drop-shadow list painted as ordered glyph shadows",
+            "single-node container drop-shadow painted by the patched Vello CPU filter layer without clipping source content",
         ],
         "open_gaps": [
-            "one official registry project remains: path-traced-3d",
-            "Vello CPU's optional single-node filter path was rejected because it regressed drop-shadow edges; container-level sticker filter shadows remain approximate/missing while text-only shadow lists are rendered",
+            "multi-node container CSS filter chains, non-uniform blur, backdrop filters and arbitrary SVG filter graphs still fall back or remain outside verified scope",
             "this acceptance renders exact-time PNG previews and does not mux the A-roll audio into an MP4",
         ],
     }
