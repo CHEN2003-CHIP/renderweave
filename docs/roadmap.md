@@ -3,26 +3,30 @@
 This page separates implemented, verified capabilities from planned work. The project is
 still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 
-## Current next gate: operating the browser-assisted backend
+## Current next gate: shared browser pools and deployment
 
 The first browser-assisted delivery is implemented. `renderweave-chrome` owns a temporary
 profile and persistent page, seeks through the HyperFrames `hf-seek` contract, uses
 controlled begin-frame capture on compatible headless-shell binaries, spools one PNG at a
 time, releases the browser and then encodes through the common FFmpeg boundary. On the
-pinned 1080p `path-traced-3d` project, three alternating release rounds measured 3.141 s
-versus HyperFrames 8.067 s for 30 frames, sampled process-tree RSS 478 versus 615 MiB and
-decoded output agreement at 45.17 dB PSNR. The three-frame task measured 1.531 versus
-5.983 s. The pure-Rust diagnostic remains a negative result. See
+pinned 1080p `path-traced-3d` project, single-worker three-round medians measured 3.167 s
+versus HyperFrames 7.957 s for 30 frames, sampled process-tree RSS 479 versus 615 MiB and
+decoded output agreement at 45.17 dB PSNR. Two RenderWeave workers reduced wall time to
+2.642 s, 16.58% below one worker, while RSS rose to 659 MiB; four workers were 0.85%
+slower than two and used 1,354 MiB. The three-frame task measured 1.524 versus 6.398 s.
+The pure-Rust diagnostic remains a negative result. See
 `results/chrome-assisted-backend.md`.
 
 This passes the first quality/throughput/resource gate for one complex WebGL project. Run
 control now includes atomic progress, cooperative cancellation, digest-checked PNG
-checkpoints, corrupt-entry repair and resume; a 60-frame fault injection reused 13 valid
-frames, repaired one corrupt frame and produced byte-identical resumed/cache-only films.
-The backend is still single-worker and rejects segmented cache options. Chrome is not
-shipped by the installer; callers provide it explicitly. The Windows begin-frame path is
-verified, while Linux/macOS, long media, concurrent page pools, cache eviction and browser
-provisioning remain next. Rust keeps ownership of plans, dependency identity, cached
+checkpoints, corrupt-entry repair, resume and a bounded worker pool. Concurrent four-worker
+fault injection stopped at 20 frames, reused 19 valid frames, repaired one corrupt frame
+and produced byte-identical resumed/cache-only films. `doctor` reports browser version,
+path and expected capture protocol, explicitly without claiming a GPU render probe.
+Chrome is not shipped by the installer; callers provide it explicitly. The current pool
+owns one browser per worker rather than shared multi-page browsers. Automatic worker
+calibration, cross-process cache locks, segmented caches, browser provisioning,
+Linux/macOS and long-media pressure tests remain next. Rust keeps ownership of plans, dependency identity, cached
 frames, run control, observability, final encoding and Agent/MCP tools; Chrome remains an
 executable dependency selected explicitly by the caller.
 

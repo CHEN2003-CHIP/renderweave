@@ -9,7 +9,9 @@ use std::time::Instant;
 use clap::{Parser, Subcommand, ValueEnum};
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_cache::FrameCache;
-use renderweave_chrome::{ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video};
+use renderweave_chrome::{
+    ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video, probe_chrome,
+};
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
 use renderweave_html::{ImportOptions, import_html, parse_color};
 use renderweave_ir::Scene;
@@ -74,6 +76,9 @@ enum Command {
     Doctor {
         #[arg(long, default_value = "ffmpeg")]
         ffmpeg: PathBuf,
+        /// Optional Chrome/headless-shell executable; otherwise discover a standard install.
+        #[arg(long)]
+        chrome: Option<PathBuf>,
     },
     /// Print the machine-readable JSON Schema for native Scene revisions.
     SceneSchema,
@@ -263,7 +268,7 @@ fn main() -> ExitCode {
 #[allow(clippy::too_many_lines)]
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
-        Command::Doctor { ffmpeg } => {
+        Command::Doctor { ffmpeg, chrome } => {
             let version_output = std::process::Command::new(&ffmpeg).arg("-version").output();
             let (available, version, libx264, aac) = match version_output {
                 Ok(output) if output.status.success() => {
@@ -283,6 +288,11 @@ fn run(cli: Cli) -> Result<(), String> {
                 }
                 _ => (false, None, false, false),
             };
+            let chrome_options = ChromeOptions {
+                executable: chrome,
+                ..ChromeOptions::default()
+            };
+            let chrome_availability = probe_chrome(&chrome_options);
             print_json(&json!({
                 "report_schema": DOCTOR_REPORT_SCHEMA,
                 "product": {
@@ -340,11 +350,28 @@ fn run(cli: Cli) -> Result<(), String> {
                         "h264_mp4_ready": libx264,
                         "aac_audio_ready": aac,
                     },
+                    "browser_execution": {
+                        "chrome_backend": true,
+                        "persistent_worker": true,
+                        "bounded_worker_pool": true,
+                        "begin_frame_capture": true,
+                        "progress_and_cancellation": true,
+                        "verified_png_checkpoints": true,
+                        "segmented_checkpoint_cache": false,
+                    },
                 },
                 "unsupported": [
                     {
                         "id": "remote_mapped_bare_modules",
                         "reason": "remote module graphs do not resolve mapped bare specifiers",
+                    },
+                    {
+                        "id": "chrome_chunk_frames",
+                        "reason": "the Chrome backend does not yet implement segmented frame caches",
+                    },
+                    {
+                        "id": "bundled_chrome_binary",
+                        "reason": "Chrome/headless-shell must be supplied by the caller under its own license",
                     },
                 ],
                 "ffmpeg_available": available,
@@ -352,6 +379,16 @@ fn run(cli: Cli) -> Result<(), String> {
                 "libx264_available": libx264,
                 "aac_available": aac,
                 "ffmpeg": ffmpeg,
+                "chrome": {
+                    "available": chrome_availability.available,
+                    "executable": chrome_availability.executable,
+                    "version": chrome_availability.version,
+                    "headless_shell": chrome_availability.headless_shell,
+                    "expected_capture_mode": chrome_availability
+                        .expected_capture_mode
+                        .map(capture_mode_name),
+                    "render_probe_performed": false,
+                },
             }))
         }
         Command::SceneSchema => {
@@ -633,12 +670,6 @@ fn run(cli: Cli) -> Result<(), String> {
                     if frames == 0 {
                         return Err("frame count must be positive".to_owned());
                     }
-                    if workers != 1 {
-                        return Err(
-                            "Chrome backend currently requires --workers 1; parallel page pools are not yet enabled"
-                                .to_owned(),
-                        );
-                    }
                     if chunk_frames.is_some() {
                         return Err("Chrome backend does not yet support --chunk-frames".to_owned());
                     }
@@ -653,6 +684,7 @@ fn run(cli: Cli) -> Result<(), String> {
                             height,
                             fps,
                             frames,
+                            workers,
                             options: &options,
                             cache_dir: cache_dir.as_deref(),
                             progress_file: progress_file.as_deref(),
@@ -669,7 +701,9 @@ fn run(cli: Cli) -> Result<(), String> {
                         "width": width,
                         "height": height,
                         "fps": fps,
-                        "workers": 1,
+                        "workers": report.workers,
+                        "workers_launched": report.workers_launched,
+                        "worker_startups_ms": report.worker_startups_ms,
                         "bytes": report.encode.bytes,
                         "elapsed_ms": report.total_ms,
                         "encoder_elapsed_ms": report.encode.elapsed_ms,

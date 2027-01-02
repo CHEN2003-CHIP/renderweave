@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -16,7 +17,6 @@ PROJECT = ROOT / "target/upstream-hyperframes-b458ab3/registry/examples/path-tra
 HYPERFRAMES = ROOT / "target/tools/npm-cache/_npx/5755502c08473b0d/node_modules/hyperframes/bin/hyperframes.mjs"
 RWEAWE = ROOT / "target/release/rweave.exe"
 ARTIFACTS = ROOT / "target/external-acceptance/chrome-run-control-probe"
-REPORT = ROOT / "docs/results/chrome-run-control-1080.json"
 FRAMES = 60
 FPS = 30
 CANCEL_AT = 12
@@ -52,7 +52,14 @@ def chrome_path() -> Path:
     return path
 
 
-def command(chrome: Path, output: Path, cache: Path, progress: Path, cancel: Path) -> list[str]:
+def command(
+    chrome: Path,
+    output: Path,
+    cache: Path,
+    progress: Path,
+    cancel: Path,
+    workers: int,
+) -> list[str]:
     return [
         str(RWEAWE),
         "render-web",
@@ -72,6 +79,8 @@ def command(chrome: Path, output: Path, cache: Path, progress: Path, cancel: Pat
         str(FPS),
         "--frames",
         str(FRAMES),
+        "--workers",
+        str(workers),
         "--crf",
         "18",
         "--preset",
@@ -105,6 +114,16 @@ def run_normal(args: list[str], output: Path) -> tuple[float, dict[str, object]]
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--workers", type=int, default=1)
+    args = parser.parse_args()
+    if args.workers <= 0:
+        parser.error("--workers must be positive")
+    report_path = ROOT / (
+        "docs/results/chrome-run-control-1080.json"
+        if args.workers == 1
+        else f"docs/results/chrome-run-control-1080-{args.workers}w.json"
+    )
     if not RWEAWE.is_file():
         raise RuntimeError("build target/release/rweave.exe first")
     if ARTIFACTS.exists():
@@ -118,7 +137,7 @@ def main() -> None:
 
     started = time.perf_counter()
     process = subprocess.Popen(
-        command(chrome, first_output, cache, progress, cancel),
+        command(chrome, first_output, cache, progress, cancel, args.workers),
         cwd=ROOT,
         text=True,
         encoding="utf-8",
@@ -166,7 +185,7 @@ def main() -> None:
 
     resumed_output = ARTIFACTS / "resumed.mp4"
     resume_wall_ms, resume_receipt = run_normal(
-        command(chrome, resumed_output, cache, progress, cancel), resumed_output
+        command(chrome, resumed_output, cache, progress, cancel, args.workers), resumed_output
     )
     completed_progress = read_json(progress)
     if not completed_progress or completed_progress.get("state") != "completed":
@@ -178,7 +197,7 @@ def main() -> None:
 
     cache_output = ARTIFACTS / "cache-only.mp4"
     cache_wall_ms, cache_receipt = run_normal(
-        command(chrome, cache_output, cache, progress, cancel), cache_output
+        command(chrome, cache_output, cache, progress, cancel, args.workers), cache_output
     )
     if cache_receipt.get("cache_hits") != FRAMES or cache_receipt.get("cache_misses") != 0:
         raise RuntimeError(f"cache-only run did not reuse every frame: {cache_receipt}")
@@ -208,6 +227,7 @@ def main() -> None:
             "height": HEIGHT,
             "fps": FPS,
             "frames": FRAMES,
+            "workers": args.workers,
             "cancel_at_frames_threshold": CANCEL_AT,
         },
         "inputs": {
@@ -243,7 +263,7 @@ def main() -> None:
         },
         "checkpoints": {"frames": len(all_frames), "digests": len(all_digests)},
     }
-    REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 

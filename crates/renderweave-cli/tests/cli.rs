@@ -632,7 +632,13 @@ fn render_html_rejects_unsupported_markup_before_starting_encoder() {
 #[test]
 fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
     let output = Command::new(binary())
-        .args(["doctor", "--ffmpeg", "renderweave-no-such-ffmpeg"])
+        .args([
+            "doctor",
+            "--ffmpeg",
+            "renderweave-no-such-ffmpeg",
+            "--chrome",
+            "renderweave-no-such-chrome",
+        ])
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -685,6 +691,18 @@ fn doctor_reports_a_missing_ffmpeg_as_json_without_panicking() {
     assert_eq!(report["capabilities"]["outputs"]["h264_mp4_ready"], false);
     assert_eq!(report["capabilities"]["outputs"]["aac_audio_ready"], false);
     assert_eq!(report["aac_available"], false);
+    assert_eq!(report["chrome"]["available"], false);
+    assert!(report["chrome"]["version"].is_null());
+    assert_eq!(report["chrome"]["render_probe_performed"], false);
+    assert_eq!(
+        report["capabilities"]["browser_execution"]["bounded_worker_pool"],
+        true
+    );
+    assert!(
+        unsupported
+            .iter()
+            .any(|item| item["id"] == "chrome_chunk_frames")
+    );
 }
 
 #[test]

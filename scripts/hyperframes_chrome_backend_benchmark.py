@@ -150,17 +150,21 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--frames", type=int, default=3)
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
-    if args.frames <= 0 or args.rounds <= 0:
-        parser.error("--frames and --rounds must be positive")
+    if args.frames <= 0 or args.rounds <= 0 or args.workers <= 0:
+        parser.error("--frames, --rounds and --workers must be positive")
     FRAMES = args.frames
     ROUNDS = args.rounds
-    report_path = args.report or ROOT / (
+    default_name = (
         "docs/results/hyperframes-chrome-backend-1080.json"
-        if FRAMES == 3
-        else f"docs/results/hyperframes-chrome-backend-1080-{FRAMES}f.json"
+        if FRAMES == 3 and args.workers == 1
+        else f"docs/results/hyperframes-chrome-backend-1080-{FRAMES}f"
+        + ("" if args.workers == 1 else f"-{args.workers}w")
+        + ".json"
     )
+    report_path = args.report or ROOT / default_name
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     bundle = PROJECT / "assets/vendor/three-path-tracer.min.js"
     if sha256(bundle) != UPSTREAM_BUNDLE_SHA256:
@@ -188,6 +192,8 @@ def main() -> None:
         str(FPS),
         "--frames",
         str(FRAMES),
+        "--workers",
+        str(args.workers),
         "--crf",
         "18",
         "--preset",
@@ -206,7 +212,7 @@ def main() -> None:
         "--fps",
         str(FPS),
         "--workers",
-        "1",
+        str(args.workers),
         "--no-wait",
         "--crf",
         "18",
@@ -272,6 +278,7 @@ def main() -> None:
             "height": HEIGHT,
             "fps": FPS,
             "frames": FRAMES,
+            "workers": args.workers,
             "rounds_per_arm": ROUNDS,
             "order": "alternating each round",
             "no_model_calls": True,
@@ -304,7 +311,10 @@ def main() -> None:
             "Process-tree RSS is sampled every 25 ms and can miss short peaks or exited children.",
             "Both arms use CRF 18, but their encoder wrappers and H.264 presets are not proven identical.",
             "No model calls are made; command-line bytes are not reported as model-token savings.",
-            "The RenderWeave Chrome backend has one worker and no checkpoint, progress or cancellation support yet.",
+            (
+                f"Both arms use {args.workers} independent browser worker(s); process-tree RSS "
+                "includes all browser, renderer, GPU helper and encoder processes."
+            ),
         ],
     }
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

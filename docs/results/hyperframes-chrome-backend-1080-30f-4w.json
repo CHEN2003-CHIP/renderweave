@@ -1,0 +1,232 @@
+{
+  "schema": "renderweave.hyperframes-chrome-backend-benchmark.v1",
+  "created_unix_seconds": 1798865516,
+  "status": "experimental-short-task-gate",
+  "scope": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "frames": 30,
+    "workers": 4,
+    "rounds_per_arm": 3,
+    "order": "alternating each round",
+    "no_model_calls": true
+  },
+  "inputs": {
+    "upstream_commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
+    "project_entry_sha256": "ef6748477b5073c4bbaaca21082139f5d87b43052cff7c819362a501cf02f3ca",
+    "three_path_tracer_bundle_sha256": "a247cb7f88eff8b1d423a2892e5ca27c7d03d83939fe0ca6fa9a11c7f9f21fc9",
+    "rweave_binary_sha256": "54e06a9454ba4436a69a4ffe3a437193539fd14d843eb7f425b5c18d9fe86072"
+  },
+  "environment": {
+    "platform": "nt",
+    "python": "Python 3.9.7",
+    "node": "v24.10.0",
+    "ffmpeg": "ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+    "chrome_version": "Google Chrome for Testing 158.0.8127.107",
+    "browser_path": "C:\\Users\\CHENHANG\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.107\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+    "browser_sha256": "aee9722746aeb07693b43bde860e393ef4f1507bc39508676ab24cbdc8b88f9c",
+    "browser_capture_profile": "HeadlessExperimental.beginFrame with ANGLE D3D11 hardware GPU"
+  },
+  "arms": {
+    "renderweave": {
+      "wall_ms_runs": [
+        2664.599,
+        2735.266,
+        2625.279
+      ],
+      "wall_ms_median": 2664.599,
+      "sampled_peak_process_tree_rss_mib_runs": [
+        1354.09,
+        1368.93,
+        1317.879
+      ],
+      "sampled_peak_process_tree_rss_mib_median": 1354.09,
+      "output_bytes_runs": [
+        245007,
+        245007,
+        245007
+      ],
+      "output_bytes_median": 245007,
+      "internal_receipts": [
+        {
+          "backend": "chrome",
+          "bytes": 245007,
+          "cache_hits": 0,
+          "cache_misses": 30,
+          "capture_mode": "begin_frame",
+          "capture_ms": 3216,
+          "capture_wall_ms": 1814,
+          "checkpoint_key": "154888fbbb6a1e32dcf397d3a1acb8e49a4f565b74613f5e71c2bb0a8868d965",
+          "checkpoint_key_ms": 160,
+          "checkpoint_repairs": 0,
+          "chrome_startup_ms": 947,
+          "decode_ms": 0,
+          "diagnostics": [],
+          "elapsed_ms": 2540,
+          "encode_phase_ms": 565,
+          "encoder_elapsed_ms": 565,
+          "first_frame_capture_ms": 518,
+          "fps": 30,
+          "frames": 30,
+          "height": 1080,
+          "input": "E:\\桌面\\ForGithub\\target\\upstream-hyperframes-b458ab3\\registry\\examples\\path-traced-3d\\index.html",
+          "largest_screenshot_png_bytes": 531690,
+          "max_screenshot_ms": 150,
+          "max_seek_ms": 375,
+          "output": "E:\\桌面\\ForGithub\\target\\external-acceptance\\chrome-backend-benchmark\\renderweave-round-0.mp4",
+          "screenshot_ms": 1646,
+          "seek_ms": 1540,
+          "spooled_png_bytes": 15440505,
+          "total_screenshot_png_bytes": 15440505,
+          "width": 1920,
+          "worker_startups_ms": [
+            751,
+            824,
+            947,
+            886
+          ],
+          "workers": 4,
+          "workers_launched": 4
+        },
+        {
+          "backend": "chrome",
+          "bytes": 245007,
+          "cache_hits": 0,
+          "cache_misses": 30,
+          "capture_mode": "begin_frame",
+          "capture_ms": 3134,
+          "capture_wall_ms": 1863,
+          "checkpoint_key": "4e2e95b241affdf62482ca6cba99739475a48c223028f85c06dbecf4e45cd4a0",
+          "checkpoint_key_ms": 160,
+          "checkpoint_repairs": 0,
+          "chrome_startup_ms": 1016,
+          "decode_ms": 0,
+          "diagnostics": [],
+          "elapsed_ms": 2601,
+          "encode_phase_ms": 577,
+          "encoder_elapsed_ms": 577,
+          "first_frame_capture_ms": 492,
+          "fps": 30,
+          "frames": 30,
+          "height": 1080,
+          "input": "E:\\桌面\\ForGithub\\target\\upstream-hyperframes-b458ab3\\registry\\examples\\path-traced-3d\\index.html",
+          "largest_screenshot_png_bytes": 531690,
+          "max_screenshot_ms": 150,
+          "max_seek_ms": 352,
+          "output": "E:\\桌面\\ForGithub\\target\\external-acceptance\\chrome-backend-benchmark\\renderweave-round-1.mp4",
+          "screenshot_ms": 1648,
+          "seek_ms": 1457,
+          "spooled_png_bytes": 15440505,
+          "total_screenshot_png_bytes": 15440505,
+          "width": 1920,
+          "worker_startups_ms": [
+            812,
+            951,
+            951,
+            1016
+          ],
+          "workers": 4,
+          "workers_launched": 4
+        },
+        {
+          "backend": "chrome",
+          "bytes": 245007,
+          "cache_hits": 0,
+          "cache_misses": 30,
+          "capture_mode": "begin_frame",
+          "capture_ms": 3171,
+          "capture_wall_ms": 1782,
+          "checkpoint_key": "4e2e95b241affdf62482ca6cba99739475a48c223028f85c06dbecf4e45cd4a0",
+          "checkpoint_key_ms": 165,
+          "checkpoint_repairs": 0,
+          "chrome_startup_ms": 888,
+          "decode_ms": 0,
+          "diagnostics": [],
+          "elapsed_ms": 2489,
+          "encode_phase_ms": 541,
+          "encoder_elapsed_ms": 541,
+          "first_frame_capture_ms": 485,
+          "fps": 30,
+          "frames": 30,
+          "height": 1080,
+          "input": "E:\\桌面\\ForGithub\\target\\upstream-hyperframes-b458ab3\\registry\\examples\\path-traced-3d\\index.html",
+          "largest_screenshot_png_bytes": 531690,
+          "max_screenshot_ms": 146,
+          "max_seek_ms": 371,
+          "output": "E:\\桌面\\ForGithub\\target\\external-acceptance\\chrome-backend-benchmark\\renderweave-round-2.mp4",
+          "screenshot_ms": 1649,
+          "seek_ms": 1489,
+          "spooled_png_bytes": 15440505,
+          "total_screenshot_png_bytes": 15440505,
+          "width": 1920,
+          "worker_startups_ms": [
+            790,
+            811,
+            888,
+            888
+          ],
+          "workers": 4,
+          "workers_launched": 4
+        }
+      ]
+    },
+    "hyperframes": {
+      "wall_ms_runs": [
+        8530.293,
+        8520.744,
+        8596.265
+      ],
+      "wall_ms_median": 8530.293,
+      "sampled_peak_process_tree_rss_mib_runs": [
+        2140.656,
+        2150.41,
+        2144.305
+      ],
+      "sampled_peak_process_tree_rss_mib_median": 2144.305,
+      "output_bytes_runs": [
+        313303,
+        313303,
+        313303
+      ],
+      "output_bytes_median": 313303,
+      "internal_rendered_ms_runs": [
+        6000.0,
+        6000.0,
+        6100.0
+      ]
+    }
+  },
+  "external_wall_ratio_hyperframes_over_renderweave": 3.2013,
+  "external_wall_reduction_percent": 68.763,
+  "paired_decoded_frame_quality": [
+    {
+      "psnr_db": 45.17201661094498,
+      "mean_absolute_rgb_difference": 0.8434662818908691,
+      "max_channel_difference": 64,
+      "different_pixels_percent": 63.936177019032925,
+      "round": 0
+    },
+    {
+      "psnr_db": 45.17201661094498,
+      "mean_absolute_rgb_difference": 0.8434662818908691,
+      "max_channel_difference": 64,
+      "different_pixels_percent": 63.936177019032925,
+      "round": 1
+    },
+    {
+      "psnr_db": 45.17201661094498,
+      "mean_absolute_rgb_difference": 0.8434662818908691,
+      "max_channel_difference": 64,
+      "different_pixels_percent": 63.936177019032925,
+      "round": 2
+    }
+  ],
+  "limits": [
+    "This is a 30-frame cold-start inclusive task; it does not establish throughput for long videos or other GPU/media workloads.",
+    "Process-tree RSS is sampled every 25 ms and can miss short peaks or exited children.",
+    "Both arms use CRF 18, but their encoder wrappers and H.264 presets are not proven identical.",
+    "No model calls are made; command-line bytes are not reported as model-token savings.",
+    "Both arms use 4 independent browser worker(s); process-tree RSS includes all browser, renderer, GPU helper and encoder processes."
+  ]
+}

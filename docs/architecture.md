@@ -77,7 +77,11 @@ mixed silently in one scene. The browser backend is selected explicitly today an
 receipt records browser identity, capture protocol, timing and diagnostics. It keeps a
 page resident, acknowledges `hf-seek` work before capture, spools one PNG at a time and
 releases Chrome before the separate encoder phase. Versioned progress, cooperative
-cancellation, digest-checked PNG checkpoints and resume are implemented. Browser
-provisioning, cache eviction, concurrent locks and a production page pool remain open;
+cancellation, digest-checked PNG checkpoints, resume and a bounded worker pool are
+implemented. Each worker owns one persistent browser/page and disjoint frame indices;
+the main thread aggregates events and a single encoder preserves frame order. `doctor`
+reports the selected browser version and expected capture protocol. Shared multi-page
+browser ownership, automatic worker calibration, browser provisioning, cache eviction
+and cross-process locks remain open;
 passing one WebGL corpus does not
 make automatic routing safe.

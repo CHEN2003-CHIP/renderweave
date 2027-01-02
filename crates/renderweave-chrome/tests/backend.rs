@@ -2,7 +2,8 @@
 
 use std::path::PathBuf;
 
-use renderweave_chrome::{ChromeOptions, ChromeRenderer};
+use renderweave_chrome::{ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video};
+use renderweave_encode::EncodeOptions;
 
 fn fixture() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/chrome-backend-seek.html")
@@ -33,4 +34,52 @@ fn persistent_page_seeks_waits_for_page_work_and_preserves_diagnostics() {
         "page warning was not retained: {:?}",
         renderer.diagnostics()
     );
+}
+
+#[test]
+#[ignore = "requires local Chrome and FFmpeg"]
+fn parallel_workers_preserve_ordered_byte_identical_output() {
+    if std::process::Command::new("ffmpeg")
+        .arg("-version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let options = ChromeOptions {
+        executable: std::env::var_os("RW_CHROME_EXECUTABLE").map(Into::into),
+        ..ChromeOptions::default()
+    };
+    let directory = std::env::temp_dir().join(format!(
+        "renderweave-chrome-parallel-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&directory).unwrap();
+    let single = directory.join("single.mp4");
+    let parallel = directory.join("parallel.mp4");
+    for (workers, destination) in [(1, &single), (2, &parallel)] {
+        let report = encode_chrome_video(
+            ChromeVideoRequest {
+                input: &fixture(),
+                width: 32,
+                height: 24,
+                fps: 4,
+                frames: 12,
+                workers,
+                options: &options,
+                cache_dir: None,
+                progress_file: None,
+                cancel_file: None,
+            },
+            destination,
+            &EncodeOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(report.workers, workers);
+        assert_eq!(report.workers_launched, workers);
+    }
+    let single_bytes = std::fs::read(&single).unwrap();
+    let parallel_bytes = std::fs::read(&parallel).unwrap();
+    let _ = std::fs::remove_dir_all(&directory);
+    assert_eq!(single_bytes, parallel_bytes);
 }

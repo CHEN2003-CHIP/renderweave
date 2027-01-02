@@ -11,7 +11,7 @@ to a fixture and report; it is not a general website or HyperFrames replacement 
 | `renderweave-html` | Strict supported HTML/CSS importer with typed unsupported errors |
 | `renderweave-script` | QuickJS scripting, timelines and CSS/GSAP-compatible animation sampling |
 | `renderweave-web` | Blitz DOM/layout, TinySkia Canvas2D, WebGL bridge, scripted runtime, video workers/checkpoints |
-| `renderweave-chrome` | Reusable Chrome/headless-shell executor, begin-frame capture, progress/cancel, verified PNG checkpoints, diagnostics |
+| `renderweave-chrome` | Bounded Chrome/headless-shell worker pool, begin-frame capture, progress/cancel, verified PNG checkpoints, diagnostics |
 | `renderweave-glsl` | GLSL frontend, deterministic interpreter, Naga→wgpu native fragment pipeline |
 | `renderweave-render` | Rust frame scene rasterization |
 | `renderweave-encode` | RGBA or PNG stream→H.264/FFmpeg boundary and atomic publication |
@@ -28,26 +28,31 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 84% (credible range 82%–87%)** under the four equally
-weighted dimensions requested for this project: capability coverage 83%, output quality
-83%, measured performance/token benefit 82%, and engineering maturity 87% (weighted
-average 83.75%). The old
+The current estimate is **about 84% (credible range 82%–88%)** under the four equally
+weighted dimensions requested for this project: capability coverage 84%, output quality
+83%, measured performance/token benefit 82%, and engineering maturity 88% (weighted
+average 84.25%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
 
 The ninth official project, `path-traced-3d`, now has a bounded 1080p pass through the
 new Rust-owned Chrome executor. In alternating three-round comparisons on the pinned
-project, the 30-frame task took a median 3.141 seconds versus HyperFrames 8.067 seconds,
-used a sampled 478 versus 615 MiB process-tree RSS, emitted 245 versus 313 kB, and the
+project, the single-worker 30-frame task took a median 3.167 seconds versus HyperFrames
+7.957 seconds, used a sampled 479 versus 615 MiB process-tree RSS, emitted 245 versus 313 kB, and the
 three decoded output pairs each measured 45.17 dB PSNR. A three-frame task measured
-1.531 versus 5.983 seconds and 316 versus 503 MiB. The previous pure-Rust diagnostic is
+1.524 versus 6.398 seconds and 326 versus 503 MiB. The previous pure-Rust diagnostic is
 retained: it produced only a 22.52 dB derived 192x108 frame in 159.452 seconds. Project
 sample coverage is 9/9, and real fault injection verifies progress, cooperative
 cancellation, digest-checked PNG checkpoints, corrupt-frame repair and resume. The
-backend remains single-worker without a page pool or bundled browser provisioning.
-Engineering rises to 87 from that recovery evidence; the ETA rolls from 6–12 to 4–8 weeks. See
-[the Chrome backend report](results/chrome-assisted-backend.md).
+bounded worker pool drops the 30-frame RenderWeave median to 2.642 seconds with two
+workers, 16.58% below single-worker, at the cost of 37.73% more sampled RSS. Four workers
+are 0.85% slower than two while doubling RSS. The doctor now exposes browser version and
+expected capture protocol. Capability rises to 84 and engineering maturity to 88; the
+backend still lacks a shared multi-page browser, automatic worker calibration and bundled
+browser provisioning. The ETA remains 4–8 weeks. See
+[the Chrome backend report](results/chrome-assisted-backend.md) and
+[the worker-pool report](results/chrome-worker-pool.md).
 
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation

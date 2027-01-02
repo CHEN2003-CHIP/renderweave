@@ -10,7 +10,7 @@ use std::io::{BufRead as _, BufReader, Read as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -75,6 +75,55 @@ impl Default for ChromeOptions {
     }
 }
 
+/// Result of a side-effect-free browser discovery and `--version` probe.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChromeAvailability {
+    /// Executable selected from options, environment, standard paths or `PATH`.
+    pub executable: PathBuf,
+    /// Whether `--version` exited successfully.
+    pub available: bool,
+    /// First line printed by the browser, when available.
+    pub version: Option<String>,
+    /// Capture protocol selected from the executable name and configured mode.
+    pub expected_capture_mode: Option<ChromeCaptureMode>,
+    /// Whether the selected executable is a Chrome headless-shell binary.
+    pub headless_shell: bool,
+}
+
+/// Discovers the configured browser and probes its version without launching a page or GPU.
+pub fn probe_chrome(options: &ChromeOptions) -> ChromeAvailability {
+    let executable = selected_executable(options);
+    let headless_shell = executable_name_is_headless_shell(&executable);
+    let output = std::process::Command::new(&executable)
+        .arg("--version")
+        .output();
+    let version = output.ok().and_then(|output| {
+        if !output.status.success() {
+            return None;
+        }
+        let text = if output.stdout.is_empty() {
+            String::from_utf8_lossy(&output.stderr).into_owned()
+        } else {
+            String::from_utf8_lossy(&output.stdout).into_owned()
+        };
+        text.lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .map(str::to_owned)
+    });
+    let available = version.is_some();
+    let expected_capture_mode = version
+        .as_ref()
+        .map(|_| resolve_capture_mode(options.capture_mode, &executable));
+    ChromeAvailability {
+        executable,
+        available,
+        version,
+        expected_capture_mode,
+        headless_shell,
+    }
+}
+
 /// One fully decoded browser frame plus the original screenshot payload.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChromeFrame {
@@ -124,6 +173,8 @@ pub struct ChromeVideoRequest<'a> {
     pub fps: u32,
     /// Number of frames to sample at `index / fps` seconds.
     pub frames: u32,
+    /// Independent persistent browser workers used to capture missing frames.
+    pub workers: u32,
     /// Browser launch and protocol settings.
     pub options: &'a ChromeOptions,
     /// Optional verified PNG checkpoint directory for restart reuse.
@@ -141,7 +192,13 @@ pub struct ChromeVideoReport {
     pub encode: EncodeReport,
     /// Frame capture protocol used by this run.
     pub capture_mode: ChromeCaptureMode,
-    /// Time spent launching Chrome, attaching a page and completing page load.
+    /// Requested maximum number of capture workers.
+    pub workers: u32,
+    /// Number of browser processes that were actually launched for cache misses.
+    pub workers_launched: u32,
+    /// Startup time observed for each launched browser worker.
+    pub worker_startups_ms: Vec<u64>,
+    /// Maximum startup time among launched browser workers, or zero when every frame was cached.
     pub startup_ms: u64,
     /// Wall time from request start through atomic MP4 publication.
     pub total_ms: u64,
@@ -350,11 +407,7 @@ impl ChromeRenderer {
             path: input.clone(),
             source,
         })?;
-        let executable = options
-            .executable
-            .clone()
-            .or_else(discover_chrome)
-            .unwrap_or_else(|| PathBuf::from(default_chrome_name()));
+        let executable = selected_executable(options);
         let capture_mode = resolve_capture_mode(options.capture_mode, &executable);
         let profile = TempProfile::create()?;
         let port = reserve_loopback_port()?;
@@ -885,6 +938,11 @@ pub fn encode_chrome_video(
         )
         .into());
     }
+    if request.workers == 0 {
+        return Err(ChromeError::InvalidRequest(
+            "workers must be at least one".to_owned(),
+        ));
+    }
     let started = Instant::now();
     let key_started = Instant::now();
     let checkpoint_key = chrome_checkpoint_key(&request, destination)?;
@@ -933,9 +991,11 @@ fn encode_chrome_video_run(
             )
         })
         .transpose()?;
-    let mut paths = Vec::new();
-    let mut renderer = None;
-    let mut startup_ms = 0_u64;
+    let frame_capacity = usize::try_from(request.frames)
+        .map_err(|_| ChromeError::InvalidRequest("frame count exceeds this platform".to_owned()))?;
+    let mut paths = vec![None; frame_capacity];
+    let mut missing = Vec::new();
+    let mut worker_startups_ms = Vec::new();
     let mut capture_ms = 0_u64;
     let mut first_frame_capture_ms = 0_u64;
     let mut spooled_bytes = 0_u64;
@@ -947,62 +1007,54 @@ fn encode_chrome_video_run(
                 control.repairs = control.repairs.saturating_add(1);
             }
             if let Some(frame) = cached {
-                paths.push(store.frame_path(index));
+                paths[index as usize] = Some(store.frame_path(index));
                 spooled_bytes =
                     spooled_bytes.saturating_add(u64::try_from(frame.len()).unwrap_or(u64::MAX));
                 control.advance(true, "checking_checkpoints");
                 continue;
             }
         }
-        if renderer.is_none() {
-            control.check_cancel()?;
-            let open_started = Instant::now();
-            renderer = Some(ChromeRenderer::open(
-                request.input,
-                request.width,
-                request.height,
-                &chrome_options,
-            )?);
-            startup_ms = elapsed_ms(open_started);
-            control.set_phase("capturing");
-        }
-        let active_renderer = renderer
-            .as_mut()
-            .expect("renderer is opened before a cache miss is captured");
-        let frame_started = Instant::now();
-        let time = f64::from(index) / f64::from(request.fps);
-        let frame = active_renderer.capture_png_at_time(time)?;
-        let elapsed = elapsed_ms(frame_started);
-        capture_ms = capture_ms.saturating_add(elapsed);
-        if index == 0 {
-            first_frame_capture_ms = elapsed;
-        }
-        let path = if let Some(store) = &checkpoints {
-            store.store(index, &frame)?
-        } else {
-            let path = spool.path.join(format!("{index:08}.png"));
-            write_spool_frame(&path, &frame)?;
-            path
-        };
-        spooled_bytes =
-            spooled_bytes.saturating_add(u64::try_from(frame.len()).unwrap_or(u64::MAX));
-        paths.push(path);
-        control.advance(false, "capturing");
+        missing.push(index);
     }
+    let mut timings = ChromeCaptureTimings::default();
+    let mut diagnostics = Vec::new();
+    let mut capture_mode = resolved_capture_mode(request.options);
+    let workers_launched = if missing.is_empty() {
+        0
+    } else {
+        control.set_phase("capturing");
+        let pool = capture_png_workers(
+            &request,
+            &chrome_options,
+            &missing,
+            &spool,
+            checkpoints.as_ref(),
+            &mut paths,
+            control,
+            &mut capture_ms,
+            &mut first_frame_capture_ms,
+            &mut spooled_bytes,
+        )?;
+        worker_startups_ms = pool.worker_startups_ms;
+        timings = pool.timings;
+        diagnostics = pool.diagnostics;
+        capture_mode = pool.capture_mode;
+        pool.workers_launched
+    };
+    let startup_ms = worker_startups_ms.iter().copied().max().unwrap_or(0);
     let capture_wall_ms = elapsed_ms(capture_started);
     control.check_cancel()?;
-    let timings = renderer.as_ref().map_or_else(
-        ChromeCaptureTimings::default,
-        ChromeRenderer::capture_timings,
-    );
-    let diagnostics = renderer
-        .as_ref()
-        .map_or_else(Vec::new, ChromeRenderer::diagnostics);
-    let capture_mode = renderer.as_ref().map_or_else(
-        || resolved_capture_mode(request.options),
-        ChromeRenderer::capture_mode,
-    );
-    drop(renderer);
+    let paths = paths
+        .into_iter()
+        .enumerate()
+        .map(|(index, path)| {
+            path.ok_or_else(|| {
+                ChromeError::InvalidRequest(format!(
+                    "worker pool completed without a path for frame {index}"
+                ))
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
 
     control.set_phase("encoding");
     let encode_started = Instant::now();
@@ -1037,6 +1089,9 @@ fn encode_chrome_video_run(
     Ok(ChromeVideoReport {
         encode,
         capture_mode,
+        workers: request.workers,
+        workers_launched,
+        worker_startups_ms,
         startup_ms,
         total_ms: elapsed_ms(started),
         capture_wall_ms,
@@ -1060,6 +1115,214 @@ fn encode_chrome_video_run(
     })
 }
 
+struct WorkerPoolReport {
+    workers_launched: u32,
+    worker_startups_ms: Vec<u64>,
+    timings: ChromeCaptureTimings,
+    diagnostics: Vec<String>,
+    capture_mode: ChromeCaptureMode,
+}
+
+struct WorkerSummary {
+    startup_ms: u64,
+    timings: ChromeCaptureTimings,
+    diagnostics: Vec<String>,
+    capture_mode: ChromeCaptureMode,
+}
+
+enum CaptureEvent {
+    Frame {
+        index: u32,
+        elapsed_ms: u64,
+        png_bytes: u64,
+    },
+    Finished {
+        worker: usize,
+        summary: Option<WorkerSummary>,
+    },
+    Failed(ChromeError),
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn capture_png_workers(
+    request: &ChromeVideoRequest<'_>,
+    options: &ChromeOptions,
+    missing: &[u32],
+    spool: &TempSpool,
+    checkpoints: Option<&ChromeCheckpointStore>,
+    paths: &mut [Option<PathBuf>],
+    control: &mut ChromeRunControl<'_>,
+    capture_ms: &mut u64,
+    first_frame_capture_ms: &mut u64,
+    spooled_bytes: &mut u64,
+) -> Result<WorkerPoolReport, ChromeError> {
+    let requested = usize::try_from(request.workers).unwrap_or(usize::MAX);
+    let worker_count = requested.min(missing.len()).max(1);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (sender, receiver) = mpsc::channel::<CaptureEvent>();
+    let mut report = WorkerPoolReport {
+        workers_launched: 0,
+        worker_startups_ms: Vec::with_capacity(worker_count),
+        timings: ChromeCaptureTimings::default(),
+        diagnostics: Vec::new(),
+        capture_mode: resolved_capture_mode(options),
+    };
+    let mut first_error = None;
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(worker_count);
+        for worker in 0..worker_count {
+            let sender = sender.clone();
+            let stop = Arc::clone(&stop);
+            handles.push(scope.spawn(move || {
+                match capture_worker(
+                    worker,
+                    worker_count,
+                    request,
+                    options,
+                    missing,
+                    spool,
+                    checkpoints,
+                    &stop,
+                    &sender,
+                ) {
+                    Ok(summary) => {
+                        let _ = sender.send(CaptureEvent::Finished { worker, summary });
+                    }
+                    Err(error) => {
+                        let _ = sender.send(CaptureEvent::Failed(error));
+                    }
+                }
+            }));
+        }
+        drop(sender);
+        for event in receiver {
+            match event {
+                CaptureEvent::Frame {
+                    index,
+                    elapsed_ms,
+                    png_bytes,
+                } => {
+                    let path = checkpoints.map_or_else(
+                        || spool.path.join(format!("{index:08}.png")),
+                        |store| store.frame_path(index),
+                    );
+                    paths[index as usize] = Some(path);
+                    *capture_ms = capture_ms.saturating_add(elapsed_ms);
+                    if index == 0 {
+                        *first_frame_capture_ms = elapsed_ms;
+                    }
+                    *spooled_bytes = spooled_bytes.saturating_add(png_bytes);
+                    control.advance(false, "capturing");
+                }
+                CaptureEvent::Finished { worker, summary } => {
+                    if let Some(summary) = summary {
+                        report.workers_launched = report.workers_launched.saturating_add(1);
+                        report.worker_startups_ms.push(summary.startup_ms);
+                        merge_capture_timings(&mut report.timings, summary.timings);
+                        report.capture_mode = summary.capture_mode;
+                        report.diagnostics.extend(
+                            summary
+                                .diagnostics
+                                .into_iter()
+                                .map(|message| format!("worker {}: {message}", worker + 1)),
+                        );
+                    }
+                }
+                CaptureEvent::Failed(error) => {
+                    stop.store(true, Ordering::Release);
+                    let replace = first_error.is_none()
+                        || (matches!(error, ChromeError::Cancelled)
+                            && !matches!(first_error, Some(ChromeError::Cancelled)));
+                    if replace {
+                        first_error = Some(error);
+                    }
+                }
+            }
+        }
+        for (worker, handle) in handles.into_iter().enumerate() {
+            if handle.join().is_err() && first_error.is_none() {
+                first_error = Some(ChromeError::Startup(format!(
+                    "Chrome capture worker {} panicked",
+                    worker + 1
+                )));
+            }
+        }
+    });
+    if let Some(error) = first_error {
+        Err(error)
+    } else {
+        Ok(report)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn capture_worker(
+    worker: usize,
+    worker_count: usize,
+    request: &ChromeVideoRequest<'_>,
+    options: &ChromeOptions,
+    missing: &[u32],
+    spool: &TempSpool,
+    checkpoints: Option<&ChromeCheckpointStore>,
+    stop: &AtomicBool,
+    sender: &mpsc::Sender<CaptureEvent>,
+) -> Result<Option<WorkerSummary>, ChromeError> {
+    let opened = Instant::now();
+    let mut renderer = ChromeRenderer::open(request.input, request.width, request.height, options)?;
+    let startup_ms = elapsed_ms(opened);
+    for index in missing.iter().copied().skip(worker).step_by(worker_count) {
+        if cancel_marker_present(request.cancel_file) {
+            return Err(ChromeError::Cancelled);
+        }
+        if stop.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+        let frame_started = Instant::now();
+        let time = f64::from(index) / f64::from(request.fps);
+        let frame = renderer.capture_png_at_time(time)?;
+        let elapsed_ms = elapsed_ms(frame_started);
+        if let Some(store) = checkpoints {
+            store.store(index, &frame)?;
+        } else {
+            let path = spool.path.join(format!("{index:08}.png"));
+            write_spool_frame(&path, &frame)?;
+        }
+        if sender
+            .send(CaptureEvent::Frame {
+                index,
+                elapsed_ms,
+                png_bytes: u64::try_from(frame.len()).unwrap_or(u64::MAX),
+            })
+            .is_err()
+        {
+            return Ok(None);
+        }
+    }
+    Ok(Some(WorkerSummary {
+        startup_ms,
+        timings: renderer.capture_timings(),
+        diagnostics: renderer.diagnostics(),
+        capture_mode: renderer.capture_mode(),
+    }))
+}
+
+fn cancel_marker_present(path: Option<&Path>) -> bool {
+    path.is_some_and(Path::exists)
+}
+
+fn merge_capture_timings(target: &mut ChromeCaptureTimings, source: ChromeCaptureTimings) {
+    target.seek_ms = target.seek_ms.saturating_add(source.seek_ms);
+    target.screenshot_ms = target.screenshot_ms.saturating_add(source.screenshot_ms);
+    target.decode_ms = target.decode_ms.saturating_add(source.decode_ms);
+    target.captures = target.captures.saturating_add(source.captures);
+    target.max_screenshot_ms = target.max_screenshot_ms.max(source.max_screenshot_ms);
+    target.max_seek_ms = target.max_seek_ms.max(source.max_seek_ms);
+    target.largest_png_bytes = target.largest_png_bytes.max(source.largest_png_bytes);
+    target.total_png_bytes = target
+        .total_png_bytes
+        .saturating_add(source.total_png_bytes);
+}
+
 struct ChromeRunControl<'a> {
     progress_file: Option<&'a Path>,
     cancel_file: Option<&'a Path>,
@@ -1067,6 +1330,7 @@ struct ChromeRunControl<'a> {
     checkpoint_key: String,
     checkpoint_key_ms: u64,
     frames_total: u32,
+    workers: u32,
     frames_ready: u32,
     cache_hits: u64,
     cache_misses: u64,
@@ -1086,6 +1350,7 @@ impl<'a> ChromeRunControl<'a> {
             checkpoint_key,
             checkpoint_key_ms,
             frames_total: request.frames,
+            workers: request.workers,
             frames_ready: 0,
             cache_hits: 0,
             cache_misses: 0,
@@ -1175,6 +1440,7 @@ impl<'a> ChromeRunControl<'a> {
             "state": state,
             "phase": self.phase,
             "frames_total": self.frames_total,
+            "workers": self.workers,
             "frames_ready": self.frames_ready,
             "cache_hits": self.cache_hits,
             "cache_misses": self.cache_misses,
@@ -1581,11 +1847,7 @@ const fn capture_mode_name(mode: ChromeCaptureMode) -> &'static str {
 }
 
 fn resolved_capture_mode(options: &ChromeOptions) -> ChromeCaptureMode {
-    let executable = options
-        .executable
-        .clone()
-        .or_else(discover_chrome)
-        .unwrap_or_else(|| PathBuf::from(default_chrome_name()));
+    let executable = selected_executable(options);
     resolve_capture_mode(options.capture_mode, &executable)
 }
 
@@ -1675,16 +1937,28 @@ fn resolve_capture_mode(mode: ChromeCaptureMode, executable: &Path) -> ChromeCap
     if mode != ChromeCaptureMode::Auto {
         return mode;
     }
+    if executable_name_is_headless_shell(executable) {
+        ChromeCaptureMode::BeginFrame
+    } else {
+        ChromeCaptureMode::Screenshot
+    }
+}
+
+fn selected_executable(options: &ChromeOptions) -> PathBuf {
+    options
+        .executable
+        .clone()
+        .or_else(discover_chrome)
+        .unwrap_or_else(|| PathBuf::from(default_chrome_name()))
+}
+
+fn executable_name_is_headless_shell(executable: &Path) -> bool {
     let name = executable
         .file_name()
         .and_then(|value| value.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if name.contains("headless-shell") || name.contains("headless_shell") {
-        ChromeCaptureMode::BeginFrame
-    } else {
-        ChromeCaptureMode::Screenshot
-    }
+    name.contains("headless-shell") || name.contains("headless_shell")
 }
 
 fn candidate_chrome_paths() -> Vec<PathBuf> {
@@ -1837,8 +2111,9 @@ fn elapsed_ms(started: Instant) -> u64 {
 mod tests {
     use super::{
         CHECKPOINT_SCHEMA, ChromeCheckpointStore, ChromeError, ChromeOptions, ChromeRunControl,
-        ChromeVideoRequest, PROGRESS_SCHEMA, chrome_checkpoint_key, file_url,
+        ChromeVideoRequest, PROGRESS_SCHEMA, chrome_checkpoint_key, encode_chrome_video, file_url,
     };
+    use renderweave_encode::EncodeOptions;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -1911,6 +2186,7 @@ mod tests {
             height: 16,
             fps: 30,
             frames: 3,
+            workers: 1,
             options: &options,
             cache_dir: Some(&cache),
             progress_file: Some(&progress),
@@ -1962,6 +2238,7 @@ mod tests {
             height: 16,
             fps: 30,
             frames: 3,
+            workers: 1,
             options: &options,
             cache_dir: None,
             progress_file: Some(&progress),
@@ -1983,5 +2260,40 @@ mod tests {
         assert_eq!(snapshot["state"], "cancelled");
         assert_eq!(snapshot["frames_ready"], 1);
         assert_eq!(snapshot["cache_misses"], 1);
+    }
+
+    #[test]
+    fn worker_failure_is_typed_and_does_not_publish_output() {
+        let temp = TempDir::new("worker-failure");
+        let project = temp.0.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let input = project.join("index.html");
+        let fake_chrome = temp.0.join("fake-chrome.exe");
+        let output = temp.0.join("output.mp4");
+        fs::write(&input, "<html></html>").unwrap();
+        fs::write(&fake_chrome, "not an executable").unwrap();
+        let options = ChromeOptions {
+            executable: Some(fake_chrome),
+            ..ChromeOptions::default()
+        };
+        let error = encode_chrome_video(
+            ChromeVideoRequest {
+                input: &input,
+                width: 16,
+                height: 16,
+                fps: 4,
+                frames: 4,
+                workers: 2,
+                options: &options,
+                cache_dir: None,
+                progress_file: None,
+                cancel_file: None,
+            },
+            &output,
+            &EncodeOptions::default(),
+        )
+        .unwrap_err();
+        assert!(matches!(error, ChromeError::Spawn { .. }));
+        assert!(!output.exists());
     }
 }
