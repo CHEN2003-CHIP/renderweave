@@ -28,10 +28,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 89% (credible range 87%–90%)** under the four equally
-weighted dimensions requested for this project: capability coverage 93%, output quality
-83%, measured performance/token benefit 84%, and engineering maturity 97% (weighted
-average 89.25%). The old
+The current estimate is **about 90% (credible range 88%–91%)** under the four equally
+weighted dimensions requested for this project: capability coverage 94%, output quality
+83%, measured performance/token benefit 84%, and engineering maturity 98% (weighted
+average 89.75%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -102,6 +102,22 @@ public Windows binary passed the real Chrome GPU probe in 519 ms. Capability ris
 and engineering maturity to 97; this is installable supported-scope software, not a
 claim of arbitrary Chrome equivalence or stable 1.0. See
 [the RC13 release report](results/release-v0.1.0-rc.13.md).
+
+The branch CI runtime matrix then completed all eight jobs in run `53264711916` at
+commit `1a1ba76`. Ubuntu, Windows and macOS each launched Chromium 162.0.8255.0, waited
+for asynchronous `hf-seek` work and captured the same 32x24 fixture. Linux passed with
+ANGLE/Vulkan SwiftShader (`software=true`), Windows passed with ANGLE D3D11 Microsoft
+Basic Render Driver/WARP (`software=true`), and macOS passed with ANGLE Metal on an Apple
+Paravirtual device (`software=false`). All three returned pixel `[34,197,94,255]` and
+byte-identical 134-byte PNGs with SHA-256
+`dd5426c31c4f8437d1196ee14af8d4bc86361fb809fe2bb1bc00c640e28c53ab`. The work exposed
+and fixed restricted-container browser startup, added an explicit trusted-CI sandbox
+switch, enabled the Linux software WebGL fallback and corrected WARP classification.
+Capability rises to 94 and engineering maturity to 98; quality and measured
+performance/token stay at 83 and 84 because the probe is not an output-quality or speed
+benchmark and no model ran. All jobs used the full Chromium `screenshot` path, so
+cross-platform begin-frame equivalence and arbitrary Chrome support remain open. See
+[the runtime CI matrix](results/chrome-runtime-ci-matrix.md).
 
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation

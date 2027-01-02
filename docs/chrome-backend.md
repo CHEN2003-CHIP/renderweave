@@ -50,7 +50,8 @@ llvmpipe、WARP/Microsoft Basic Render Driver 等 CPU 光栅器；它不是性�
 ## 已知边界
 
 任意Chrome API、未固定远程资源、跨GPU驱动像素和任意网站均无等价保证。低层PNG仍是
-项目树级失效，编码段才有像素内容复用；后台段维护和Linux/macOS实机矩阵仍需验证。
+项目树级失效，编码段才有像素内容复用；三平台基础运行时已有CI证据，Linux/macOS真实
+项目长任务、性能与故障恢复压力矩阵仍需验证。
 CHUNK/worker自动策略来自当前1080p语料，其他工作负载应提供并行基准。
 
 完整阶段证据从[Chrome后端总览](results/chrome-assisted-backend.md)开始，包括worker池、

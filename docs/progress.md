@@ -4,27 +4,36 @@
 
 当前阶段：`feat/highres-chrome-conformance`
 
-管理完成度估计：**约 89%（合理区间 87%–90%）**，四维为能力覆盖 **93%**、输出质量 **83%**、性能与 token **84%**、工程化成熟度 **97%**。
+管理完成度估计：**约 90%（合理区间 88%–91%）**，四维为能力覆盖 **94%**、输出质量 **83%**、性能与 token **84%**、工程化成熟度 **98%**。
 
 这里按用户指定的四个维度等权评估：能力覆盖、输出质量、性能与 token 收益、工程化成熟度。旧报告中的“约 99%”是内部路线图贴近度，已废止；它会让读者把大量固定语料成果误当成真实 HyperFrames 项目的高替换率。现行评分及证据见[工业化记分卡](industrialization-scorecard.md)。
 
-## 当前可以怎么理解约 86%
+## 当前可以怎么理解约 90%
 
 - Rust 已经拥有从脚本执行、DOM/CSS 布局、Canvas 2D、WebGL、音视频处理到 H.264/AAC 编码的完整自有主链，不再以逐帧启动 Chrome 截图作为生产路径。
 - 固定语料上已经得到可复查的性能和 token 收益：公开 `v0.1.0-rc.10` Windows 二进制在 640×360、720p、1080p 完整媒体富页面相对 HyperFrames 0.10.81 分别为 **8.26x / 降低 87.90% 墙钟**、**5.92x / 降低 83.10% 墙钟**与 **4.82x / 降低 79.25% 墙钟**；三档全部通过成片质量门槛，跨批耗时仅作观察，优化归因使用受控二进制对照。结构化 Agent 编辑的实测总 token 降幅分布在 **51.25%–90.0%**，具体数值受任务、工具调用方式、模型与数据集约束。
 - 同一 1080p 场景已拆成 HTML、独立 CSS、独立经典 JavaScript 和本地媒体资产目录；Rust 与 HyperFrames 的多文件成片哈希都与各自内联版本完全相同，证明目录化组织没有改变字体、背景、Canvas、视频或音频结果。
 - 同一场景的入口已改为 `type="module"` 并相对 import 独立 `chart.js`；两侧 ES 模块成片哈希再次与内联及经典脚本版本完全相同，覆盖延迟初始化与模块导出函数。
 - `v0.1.0-rc.13` 是当前公开 GitHub prerelease，Release run `53259159944` 的 Linux、macOS、Windows 与 publish 全部成功；三份公开归档重新下载均通过 `SHA256SUMS`，解压的 Windows 二进制实际通过Chrome实机探针。
+- Chrome 运行时 CI run `53264711916` 在 Ubuntu、Windows、macOS 上全部成功：三平台均真实启动 Chromium 162、完成异步 seek、截图和 WebGL2 上下文探测；Linux 验证 SwiftShader 回退，Windows 验证并正确识别 WARP，受控 PNG 在三平台逐字节相同。
 - 发行包新增零外部依赖的 `examples/web-importmap/`：inline import map 映射 `@demo/draw` 到相对 Canvas 模块；公开 RC10 二进制已将其渲染为 24 帧 H.264 示例。
 - 模块加载现支持 inline 与本地外部 import map 的精确、前缀、作用域、动态映射与 SHA-2 SRI 完整性校验；真实 1080p `@app/chart.js → assets/` 项目的 RenderWeave 与 HyperFrames 成片哈希继续与内联控制完全相同。
 - 开发分支进一步支持本地 `#` package imports 的精确映射、最长尾斜杠前缀、作用域逐级回退到全局映射，以及静态和字面量动态 import；真实 Chrome 与 Rust 的模块结果、执行顺序和 80×40 最终图像素完全一致。mapped 模块也已纳入成片依赖摘要，修改或恢复文件会相应改变/恢复缓存键。该能力尚未进入公开安装包。
 - `rweave doctor` 现输出版本化的 `renderweave.doctor.v1` 自检合同：报告二进制版本与目标平台、已编译的渲染/媒体/模块能力、FFmpeg/`libx264`/AAC 就绪度和已知不支持边界；缺依赖时仍返回可机器处理的成功 JSON。
 - 官方 HyperFrames registry 提交 `b458ab3` 的 `nyt-graph`、`decision-tree`、`product-promo`、`kinetic-type`、`swiss-grid`、`vignelli`、`warm-grain`、`play-mode` 与 `path-traced-3d` 默认画面均已有本地化通过证据。Play Mode 七帧为 **28.31–36.76 dB**，覆盖Nunito、动态内在尺寸视频、祖先缩放预过滤、BT.709/采样相位与文本drop-shadow链；项目样本覆盖为 **9/9**，不等于任意模式或任意时长均通过。
 - 最后一个 `path-traced-3d` 的纯 Rust 路径仍是已保留的负结果：派生 192×108 帧只有22.52 dB且耗时159.452秒，原始1080p超过6分钟无输出。`renderweave-chrome` 的最终候选单worker 3帧 **1.579秒对6.612秒**，30帧 **3.127秒对8.135秒**；最快2 worker beginFrame为 **2.680秒**。显式Screenshot时2页面可共享1个Chrome，3.136秒、475MiB，比独立截图浏览器快2.78%、内存低26.86%，但比最快beginFrame慢17.02%。完整证据见[共享页面池报告](results/chrome-shared-browser-pool.md)。
-- “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把约 86% 解读成“任意项目直接替换”。
+- “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把约 90% 解读成“任意项目直接替换”。
 - Chrome 后端已支持版本化进度、协作取消、校验 PNG 检查点、损坏修复、断点恢复、有界 worker 池、共享截图页面、跨进程键租约、预算淘汰和内容寻址分段编码。项目后半段变色探针重新捕获12帧，却复用1个未变编码段、只重建2段；再次运行复用3段并启动0个浏览器。
 
-## 最新阶段：内容寻址分段编码与局部失效
+## 最新阶段：Chrome 运行时三平台 CI 与软件回退
+
+代码提交`1a1ba76`的 CI run [`53264711916`](https://github.com/CHEN2003-CHIP/renderweave/actions/runs/53264711916)全部**8/8**成功。Ubuntu、Windows、macOS矩阵分别安装Chromium 162.0.8255.0，构建release CLI，运行`doctor --probe-chrome`，并用Chrome后端从同一夹具捕获32×24 PNG；探针耗时分别为725、2,538与7,723ms。Linux识别ANGLE/Vulkan SwiftShader且`software=true`，Windows识别ANGLE D3D11 Microsoft Basic Render Driver（WARP）且`software=true`，macOS识别ANGLE Metal Apple Paravirtual device且`software=false`。三平台均`passed=true`、WebGL2可用、首像素`[34,197,94,255]`；三个134字节PNG的SHA-256同为`dd5426c31c4f8437d1196ee14af8d4bc86361fb809fe2bb1bc00c640e28c53ab`。
+
+本阶段修复了受限容器的Chromium沙箱启动、Linux无硬件GL时的SwiftShader回退，以及Windows把Microsoft Basic Render Driver误报为硬件的诊断错误。`--chrome-disable-sandbox`只供受信任CI/容器显式使用；普通桌面保持沙箱。GitHub runner的探针耗时受冷启动和负载影响，不是速度基准，也没有模型调用或token收益声明。矩阵使用完整Chromium并实际走`screenshot`，所以不宣称beginFrame已在Linux/macOS通过，也不把虚拟/软件适配器写成物理GPU加速。
+
+能力覆盖因新增三平台真实运行与无GPU回退从93升至94，工程化成熟度因运行时矩阵和软件适配器回归断言从97升至98；输出质量83、性能与token仍84，等权89.75%，报告约**90%**。下一阶段是固定版本浏览器安装、三平台真实项目长任务、资源/故障注入和实时预算探测；跨平台项目矩阵预计1–2周，整体受支持范围仍滚动估计4–8周。原始回执与完整边界见[三平台CI报告](results/chrome-runtime-ci-matrix.md)。
+
+### 上一子阶段：内容寻址分段编码与局部失效
 
 `--chunk-frames`已接入Chrome后端，`--encode-workers N`用动态索引队列并发编码缺失段。每段H.264文件按段内PNG实际摘要、尺寸/fps、FFmpeg指纹、preset和CRF生成SHA-256键，带独立摘要sidecar；缺失或损坏段才重编码。未变段以`-c:v copy`无损拼接，配置音频时只在最终mux编码AAC。当前运行使用的段始终保留，其余段使用PNG淘汰后的剩余预算，并对最近5分钟的段设置保护窗口。
 
