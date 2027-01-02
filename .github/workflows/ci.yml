@@ -130,9 +130,11 @@ jobs:
       - name: Install Chrome for Testing
         id: chrome
         uses: browser-actions/setup-chrome@v1
+      - name: Install FFmpeg
+        uses: FedericoCarboni/setup-ffmpeg@v3
       - name: Build RenderWeave CLI
         run: cargo build --locked --release -p renderweave-cli
-      - name: Real Chrome doctor and capture probe
+      - name: Real Chrome doctor, capture and video probes
         shell: bash
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
@@ -151,6 +153,25 @@ jobs:
           RW_CHROME_INSTALL_ROOT="$INSTALL_ROOT" \
             "$BIN" doctor --chrome-disable-sandbox --probe-chrome \
             > chrome-ci/installed-doctor.json
+          RW_CHROME_INSTALL_ROOT="$INSTALL_ROOT" \
+            "$BIN" render-web --backend chrome --chrome-disable-sandbox \
+            --input examples/chrome-backend/index.html --output chrome-ci/shared.mp4 \
+            --width 160 --height 90 --fps 30 --frames 30 \
+            --workers 2 --chunk-frames 15 --encode-workers 2 \
+            --cache-dir chrome-ci/cache-shared > chrome-ci/shared.json
+          RW_CHROME_INSTALL_ROOT="$INSTALL_ROOT" \
+            "$BIN" render-web --backend chrome --chrome-disable-sandbox \
+            --chrome-separate-browsers \
+            --input examples/chrome-backend/index.html --output chrome-ci/isolated.mp4 \
+            --width 160 --height 90 --fps 30 --frames 30 \
+            --workers 2 --chunk-frames 15 --encode-workers 2 \
+            --cache-dir chrome-ci/cache-isolated > chrome-ci/isolated.json
+          RW_CHROME_INSTALL_ROOT="$INSTALL_ROOT" \
+            "$BIN" render-web --backend chrome --chrome-disable-sandbox \
+            --input examples/chrome-backend/index.html --output chrome-ci/live-memory.mp4 \
+            --width 160 --height 90 --fps 30 --frames 3 --chunk-frames 2 \
+            --worker-policy evidence-auto --memory-budget-mb 4096 \
+            --cache-dir chrome-ci/cache-live-memory > chrome-ci/live-memory.json
           python - <<'PY'
           import json
           from pathlib import Path
@@ -174,7 +195,40 @@ jobs:
           assert installed_report["chrome"]["available"] is True, installed_report
           assert installed_probe["passed"] is True, installed_probe
           assert installed_probe["gpu"]["webgl2"] is True, installed_probe
-          print(json.dumps(probe, ensure_ascii=False))
+
+          shared = json.loads(Path("chrome-ci/shared.json").read_text(encoding="utf-8"))
+          isolated = json.loads(Path("chrome-ci/isolated.json").read_text(encoding="utf-8"))
+          assert shared["shared_browser_pool"] is True, shared
+          assert shared["browser_processes_launched"] == 1, shared
+          assert shared["workers_launched"] == 2, shared
+          assert shared["cache_misses"] == 30 and shared["cache_hits"] == 0, shared
+          assert shared["encode_workers"] == 2, shared
+          assert shared["segments_created"] == 2, shared
+          assert shared["diagnostics"] == [], shared
+          assert isolated["shared_browser_pool"] is False, isolated
+          assert isolated["browser_processes_launched"] == 2, isolated
+          assert isolated["workers_launched"] == 2, isolated
+          assert isolated["diagnostics"] == [], isolated
+          shared_bytes = Path("chrome-ci/shared.mp4").read_bytes()
+          isolated_bytes = Path("chrome-ci/isolated.mp4").read_bytes()
+          assert shared_bytes and shared_bytes == isolated_bytes
+
+          live = json.loads(Path("chrome-ci/live-memory.json").read_text(encoding="utf-8"))
+          plan = live["worker_plan"]
+          assert plan["policy"] == "evidence-auto", plan
+          assert plan["memory_source"] in {"system", "system+cgroup"}, plan
+          assert plan["available_memory_bytes"] > 0, plan
+          assert plan["effective_memory_budget_mb"] <= 4096, plan
+          assert plan["capture_workers"] == 1, plan
+          assert plan["encode_workers"] == 2, plan
+          assert Path("chrome-ci/live-memory.mp4").stat().st_size > 0
+          print(json.dumps({
+              "doctor": probe,
+              "shared_bytes": len(shared_bytes),
+              "shared_elapsed_ms": shared["elapsed_ms"],
+              "isolated_elapsed_ms": isolated["elapsed_ms"],
+              "live_memory_plan": plan,
+          }, ensure_ascii=False))
           PY
       - name: Upload Chrome runtime evidence
         uses: actions/upload-artifact@v4
