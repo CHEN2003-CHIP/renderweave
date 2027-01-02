@@ -22,6 +22,10 @@ rweave render-web --backend chrome --chrome C:/path/chrome-headless-shell.exe `
 `--chrome-disable-sandbox`（`doctor`、`render-web-preview`与`render-web`均支持）。该开关
 只关闭 Chromium 的进程沙箱，不应处理不可信页面；普通桌面运行无需设置。
 
+Linux 默认优先使用硬件 ANGLE/EGL；没有可用硬件 GL 时允许 Chromium 回退到
+SwiftShader。探针会如实报告 `webgl2` 与 `software`，调用者可用这两个字段决定是否接受
+CPU 渲染的质量或速度结果。
+
 ## 捕获与并发
 
 - `--chrome-capture-mode auto|begin-frame|screenshot`：auto对兼容headless-shell使用

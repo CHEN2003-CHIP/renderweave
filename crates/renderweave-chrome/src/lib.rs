@@ -3026,7 +3026,7 @@ fn hardware_gpu_args() -> &'static [&'static str] {
         "--use-angle=gl-egl",
         "--enable-gpu-rasterization",
         "--ignore-gpu-blocklist",
-        "--disable-software-rasterizer",
+        "--enable-unsafe-swiftshader",
         "--enable-unsafe-webgpu",
     ]
 }
