@@ -200,7 +200,6 @@ fn publish_archive(
 
     let relative_executable = platform.executable_relative();
     let staged_executable = staging.path().join(&relative_executable);
-    validate_extracted_version(staging.path(), platform, &selected.version)?;
     if !staged_executable.is_file() {
         return Err(ChromeError::Provision(format!(
             "archive did not contain expected executable {}",
@@ -208,6 +207,12 @@ fn publish_archive(
         )));
     }
     mark_executable(&staged_executable)?;
+    validate_extracted_version(
+        staging.path(),
+        platform,
+        &selected.version,
+        &staged_executable,
+    )?;
     let marker = serde_json::json!({
         "schema": INSTALL_SCHEMA,
         "status": "complete",
@@ -695,23 +700,43 @@ fn validate_extracted_version(
     destination: &Path,
     platform: InstallPlatform,
     expected: &str,
+    executable: &Path,
 ) -> Result<(), ChromeError> {
+    // Windows packages carry VERSION; the official Linux package does not. Always probe
+    // the staged executable so every platform proves that it runs and reports the version.
     let archive_root = destination.join(platform.archive_root());
-    if archive_root.join(format!("{expected}.manifest")).is_file() {
-        return Ok(());
-    }
-    if let Ok(actual) = fs::read_to_string(archive_root.join("VERSION")) {
-        if actual.trim() == expected {
-            return Ok(());
-        }
+    if let Ok(actual) = fs::read_to_string(archive_root.join("VERSION"))
+        && actual.trim() != expected
+    {
         return Err(ChromeError::Provision(format!(
             "browser archive VERSION {} does not match requested {expected}",
             actual.trim()
         )));
     }
-    Err(ChromeError::Provision(format!(
-        "browser archive contains neither {expected}.manifest nor matching VERSION"
-    )))
+    let output = std::process::Command::new(executable)
+        .arg("--version")
+        .output()
+        .map_err(|error| {
+            ChromeError::Provision(format!(
+                "cannot run staged browser {} --version: {error}",
+                executable.display()
+            ))
+        })?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() || !version_output_matches(&stdout, expected) {
+        return Err(ChromeError::Provision(format!(
+            "staged browser --version did not report {expected}: status {}, stdout {:?}, stderr {:?}",
+            output.status,
+            stdout.trim(),
+            stderr.trim()
+        )));
+    }
+    Ok(())
+}
+
+fn version_output_matches(output: &str, expected: &str) -> bool {
+    output.split_whitespace().any(|token| token == expected)
 }
 
 fn completed_installation(
@@ -953,5 +978,21 @@ mod tests {
                 .executable_relative()
                 .ends_with("chrome")
         );
+    }
+
+    #[test]
+    fn executable_version_must_match_a_complete_token() {
+        assert!(version_output_matches(
+            "Google Chrome for Testing 159.0.8154.112\n",
+            "159.0.8154.112"
+        ));
+        assert!(!version_output_matches(
+            "Chromium 159.0.8154.1120\n",
+            "159.0.8154.112"
+        ));
+        assert!(!version_output_matches(
+            "Chromium stable\n",
+            "159.0.8154.112"
+        ));
     }
 }

@@ -25,7 +25,8 @@ rweave install-chrome --version 159.0.8154.112 --archive C:/downloads/chrome-win
 `doctor`、`render-web-preview`与`render-web`无需再传`--chrome`即可发现使用，显式
 `--chrome`和`RW_CHROME_EXECUTABLE`继续优先。安装器只从清单或精确版本生成的官方
 `chrome-for-testing-public`存储地址下载，流式计算 SHA-256，校验ZIP路径、符号链接
-边界、内部精确版本manifest、预期可执行文件，并在完整验证后原子发布。相同版本再次
+边界、可选的内部版本文件、预期可执行文件，并实际运行暂存浏览器的`--version`核对
+精确版本，然后原子发布；官方Linux归档不带`VERSION`，因此不能把该文件当作通用门槛。相同版本再次
 安装直接复用。
 
 `--version stable|beta|dev|canary`解析当时的官方channel；长期构建、CI和回放应使用
