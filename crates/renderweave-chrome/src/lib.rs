@@ -481,6 +481,12 @@ pub struct ChromeVideoReport {
     pub checkpoint_key: String,
     /// Time spent hashing the browser executable and project tree into `checkpoint_key`.
     pub checkpoint_key_ms: u64,
+    /// Peak resident memory observed across this process and its descendants.
+    pub peak_process_tree_rss_bytes: Option<u64>,
+    /// Largest number of processes in the sampled tree at the peak-RSS observation.
+    pub peak_process_tree_process_count: Option<u32>,
+    /// Number of successful in-process memory samples collected during the render.
+    pub memory_samples: u64,
     /// Inactive checkpoint keys removed to satisfy `cache_max_bytes`.
     pub cache_evicted_keys: u32,
     /// Bytes reclaimed by checkpoint eviction during this run.
@@ -1365,6 +1371,94 @@ impl Drop for ChromeRenderer {
     }
 }
 
+const RSS_SAMPLE_INTERVAL: Duration = Duration::from_millis(25);
+
+#[derive(Clone, Copy, Debug, Default)]
+struct ChromeProcessTreeSample {
+    peak_rss_bytes: u64,
+    peak_process_count: u32,
+    samples: u64,
+}
+
+struct ChromeProcessTreeSampler {
+    stop: Arc<AtomicBool>,
+    worker: Option<std::thread::JoinHandle<ChromeProcessTreeSample>>,
+}
+
+impl ChromeProcessTreeSampler {
+    fn start() -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let Ok(root) = sysinfo::get_current_pid() else {
+            return Self { stop, worker: None };
+        };
+        let thread_stop = Arc::clone(&stop);
+        let worker = std::thread::Builder::new()
+            .name("renderweave-rss-sampler".to_owned())
+            .spawn(move || {
+                let mut result = ChromeProcessTreeSample::default();
+                let Ok(mut system) = sysinfo::System::new() else {
+                    return result;
+                };
+                loop {
+                    let (rss_bytes, process_count) = sample_process_tree_rss(&mut system, root);
+                    result.samples = result.samples.saturating_add(1);
+                    if rss_bytes > result.peak_rss_bytes {
+                        result.peak_rss_bytes = rss_bytes;
+                        result.peak_process_count = process_count;
+                    } else if rss_bytes == result.peak_rss_bytes {
+                        result.peak_process_count = result.peak_process_count.max(process_count);
+                    }
+                    if thread_stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    std::thread::sleep(RSS_SAMPLE_INTERVAL);
+                }
+                result
+            })
+            .ok();
+        Self { stop, worker }
+    }
+
+    fn finish(self) -> Option<ChromeProcessTreeSample> {
+        self.stop.store(true, Ordering::Release);
+        self.worker
+            .and_then(|worker| worker.join().ok())
+            .filter(|sample| sample.samples > 0)
+    }
+}
+
+fn sample_process_tree_rss(system: &mut sysinfo::System, root: sysinfo::Pid) -> (u64, u32) {
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::nothing()
+            .with_memory()
+            .without_tasks(),
+    );
+    let processes = system.processes();
+    let mut tree = vec![root];
+    loop {
+        let before = tree.len();
+        for (pid, process) in processes {
+            if !tree.contains(pid)
+                && process
+                    .parent()
+                    .is_some_and(|parent| tree.contains(&parent))
+            {
+                tree.push(*pid);
+            }
+        }
+        if tree.len() == before {
+            break;
+        }
+    }
+    let rss_bytes = tree.iter().fold(0_u64, |total, pid| {
+        total.saturating_add(processes.get(pid).map_or(0, sysinfo::Process::memory))
+    });
+    let process_count = u32::try_from(tree.len()).unwrap_or(u32::MAX);
+    (rss_bytes, process_count)
+}
+
 /// Captures a reusable browser page to a bounded temporary PNG sequence, then encodes it.
 ///
 /// Chrome is launched once and retained through every capture. Each PNG is written before the
@@ -1397,7 +1491,8 @@ pub fn encode_chrome_video(
     let checkpoint_key_ms = elapsed_ms(key_started);
     let mut control = ChromeRunControl::new(request, checkpoint_key, started);
     control.begin()?;
-    let result = encode_chrome_video_run(
+    let sampler = ChromeProcessTreeSampler::start();
+    let mut result = encode_chrome_video_run(
         request,
         destination,
         encode_options,
@@ -1405,6 +1500,12 @@ pub fn encode_chrome_video(
         started,
         checkpoint_key_ms,
     );
+    let memory = sampler.finish();
+    if let Ok(report) = &mut result {
+        report.peak_process_tree_rss_bytes = memory.map(|sample| sample.peak_rss_bytes);
+        report.peak_process_tree_process_count = memory.map(|sample| sample.peak_process_count);
+        report.memory_samples = memory.map_or(0, |sample| sample.samples);
+    }
     match &result {
         Ok(report) => control.complete(report),
         Err(error) => control.fail(error),
@@ -1784,6 +1885,9 @@ fn encode_chrome_video_run(
         checkpoint_repairs: control.repairs,
         checkpoint_key: control.checkpoint_key.clone(),
         checkpoint_key_ms,
+        peak_process_tree_rss_bytes: None,
+        peak_process_tree_process_count: None,
+        memory_samples: 0,
         cache_evicted_keys,
         cache_evicted_bytes,
         cache_remaining_bytes,
@@ -4014,6 +4118,16 @@ mod tests {
         assert!(middle.root.exists());
         assert!(current.root.exists());
         assert!(result.remaining_bytes <= middle_size + current_size);
+    }
+
+    #[test]
+    fn process_tree_sampler_records_current_process() {
+        let sampler = super::ChromeProcessTreeSampler::start();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let sample = sampler.finish().expect("RSS sampler should return samples");
+        assert!(sample.peak_rss_bytes > 0);
+        assert!(sample.peak_process_count >= 1);
+        assert!(sample.samples >= 1);
     }
 
     #[test]

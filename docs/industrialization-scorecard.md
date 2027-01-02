@@ -30,11 +30,21 @@ Linux, Windows and macOS binary artifacts.
 
 The current estimate is **about 90% (credible range 88%–91%)** under the four equally
 weighted dimensions requested for this project: capability coverage 94%, output quality
-85%, measured performance/token benefit 85%, and engineering maturity 98% (weighted
-average 90.5%). The old
+85%, measured performance/token benefit 85%, and engineering maturity 99% (weighted
+average 90.75%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
+
+Every successful Chrome video render now records a 25 ms in-process process-tree RSS
+observation covering the Rust parent, Chrome descendants and FFmpeg children. The receipt
+contains peak bytes, process count at that peak and successful sample count, with null/zero
+semantics when sampling is unavailable. On the real 180-frame automatic-overlap probe, the
+product observed 718,737,408 B across 15 processes while an external psutil sampler observed
+718,700,544 B across 15 processes: a 36,864 B difference. This is observation rather than
+reservation, VRAM measurement or runtime re-planning. Engineering maturity rises from 98 to
+99 while the other dimensions remain 94/85/85, giving 90.75%, reported as about 91%. See
+[in-process RSS observation](results/chrome-rss-sampler.md).
 
 The native Web renderer now enables the pinned Vello CPU single-node CSS filter adapter and
 patches a redundant filter-region clip that previously removed the upper part of filtered

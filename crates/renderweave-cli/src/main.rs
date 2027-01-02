@@ -904,6 +904,16 @@ fn run(cli: Cli) -> Result<(), String> {
                         "capture_reason": plan.map(|value| value.capture_reason),
                         "encode_reason": plan.map(|value| value.encode_reason),
                     });
+                    receipt["peak_process_tree_rss_bytes"] =
+                        json!(report.peak_process_tree_rss_bytes);
+                    receipt["peak_process_tree_rss_mib"] = json!(
+                        report
+                            .peak_process_tree_rss_bytes
+                            .map(|bytes| bytes.div_ceil(1024 * 1024))
+                    );
+                    receipt["peak_process_tree_process_count"] =
+                        json!(report.peak_process_tree_process_count);
+                    receipt["memory_samples"] = json!(report.memory_samples);
                     print_json(&receipt)
                 }
             }

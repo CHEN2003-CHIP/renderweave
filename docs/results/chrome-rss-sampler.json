@@ -1,0 +1,34 @@
+{
+  "schema": "renderweave.chrome-rss-sampler-probe.v1",
+  "result": "passed",
+  "cli_sha256": "abc961a2612e6c705cfc790abc592ce3f4593e9160faf5d9d27676fcb0f10cfc",
+  "chrome_sha256": "4b1329067f1aff5e187ddee67383f26281951f6435569cd5129659b7b429d521",
+  "controls": {
+    "width": 32,
+    "height": 24,
+    "frames": 180,
+    "chunk_frames": 15,
+    "sampling_ms": 25
+  },
+  "external_psutil": {
+    "peak_process_tree_rss_bytes": 718700544,
+    "peak_process_tree_rss_mib": 685.406,
+    "process_count_at_peak": 15,
+    "maximum_observed_process_count": 15,
+    "successful_samples": 132
+  },
+  "renderer_receipt": {
+    "peak_process_tree_rss_bytes": 718737408,
+    "peak_process_tree_rss_mib": 686,
+    "process_count_at_peak": 15,
+    "successful_samples": 175,
+    "elapsed_ms": 6036,
+    "overlap_encode": true,
+    "encode_work_ms": 104
+  },
+  "comparison": {
+    "internal_minus_external_bytes": 36864,
+    "allowed_abs_difference_bytes": 107805081,
+    "consistent": true
+  }
+}
