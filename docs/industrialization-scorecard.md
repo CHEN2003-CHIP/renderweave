@@ -27,10 +27,10 @@ Linux, Windows and macOS binary artifacts.
 
 ## Delivery estimate
 
-The current estimate is **about 82% (credible range 79%–85%)** under the four equally
-weighted dimensions requested for this project: capability coverage 81%, output quality
-81%, measured performance/token benefit 80%, and engineering maturity 85% (weighted
-average 81.75%). The old
+The current estimate is **about 83% (credible range 80%–86%)** under the four equally
+weighted dimensions requested for this project: capability coverage 82%, output quality
+82%, measured performance/token benefit 80%, and engineering maturity 86% (weighted
+average 82.5%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
@@ -106,6 +106,20 @@ SVG background path yet; the flat background-band residual is small (mean channe
 difference about 0.388, region PSNR about 53.4) and disclosed rather than counted as an
 implemented effect. See the [warm-grain acceptance](results/hyperframes-warm-grain-acceptance.md).
 Official coverage is seven of nine projects.
+
+The official `play-mode` is the eighth external project. Seven exact-time frames from
+0.8s through 14.6s measure **28.3095–36.7569 dB PSNR**. Its author scripts require
+`window.__timelines` before the root declarations execute, and its `width:100%; height:auto`
+video exposed missing layout invalidation when a custom widget supplied intrinsic
+dimensions. Both contracts are now implemented. The shared video path also gained
+BT.709 accurate conversion, border-correct content coordinates, transform-aware Lanczos
+prefiltering and scale-dependent compositor sampling phase; Swiss Grid and Kinetic Type
+spot checks improved without regression. Complete text drop-shadow lists are painted by
+the glyph shadow path. The optional Vello CPU filter feature was measured and rejected
+because it degraded sticker edges; container-level sticker drop shadows remain an open
+effect gap alongside Warm Grain's procedural turbulence. See the
+[play-mode acceptance](results/hyperframes-play-mode-acceptance.md). Official coverage is
+eight of nine projects.
 
 ## End-to-end media-rich HyperFrames comparison
 

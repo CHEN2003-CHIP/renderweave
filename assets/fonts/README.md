@@ -13,6 +13,9 @@ weight-600 supplemental face. It uses the same embedded Inter license.
 unmodified `@fontsource/outfit` faces from the same HyperFrames font map. Their license is
 in `LICENSE-Outfit.txt`.
 
+`Nunito-400.woff2`, `Nunito-700.woff2`, and `Nunito-900.woff2` are the unmodified
+`@fontsource/nunito` faces from that map, with the license in `LICENSE-Nunito.txt`.
+
 RenderWeave embeds them only for composition documents that use HyperFrames' mapped
 font families. This keeps the family fallback independent of fonts installed on the
 render host. Ordinary HTML retains the browser's normal system-font resolution.
@@ -26,3 +29,6 @@ render host. Ordinary HTML retains the browser's normal system-font resolution.
 | `Outfit-400.woff2` | `71f028fd2349990b3f8aa643abe767e82e0f596be407ae66f0004ff164121bdb` |
 | `Outfit-700.woff2` | `5d5e3734089a74707292ce8a3e186def34cd63e33879f9ac3689a8d8da9d0706` |
 | `Outfit-900.woff2` | `090bdae2e8f2fdc962732c8f918d57c5501737c6826be989bcd770860ec19f85` |
+| `Nunito-400.woff2` | `a5906e15ceb68f73d3b2c2076b4057c3f6ed401186d56283b45ce12944ca0735` |
+| `Nunito-700.woff2` | `fa89300b9bbb3bd0f60d6991aa055965d98e2ccca27bf8688fe0c39cdc796846` |
+| `Nunito-900.woff2` | `9ca32f5d8334579387361096944286df451272a557bb09bd906254a623aba99e` |

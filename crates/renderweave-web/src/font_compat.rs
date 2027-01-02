@@ -23,9 +23,13 @@ const INTER_900: &[u8] = include_bytes!("../../../assets/fonts/Inter-900.woff2")
 const OUTFIT_400: &[u8] = include_bytes!("../../../assets/fonts/Outfit-400.woff2");
 const OUTFIT_700: &[u8] = include_bytes!("../../../assets/fonts/Outfit-700.woff2");
 const OUTFIT_900: &[u8] = include_bytes!("../../../assets/fonts/Outfit-900.woff2");
+const NUNITO_400: &[u8] = include_bytes!("../../../assets/fonts/Nunito-400.woff2");
+const NUNITO_700: &[u8] = include_bytes!("../../../assets/fonts/Nunito-700.woff2");
+const NUNITO_900: &[u8] = include_bytes!("../../../assets/fonts/Nunito-900.woff2");
 
 const INTER_FAMILIES: [&str; 4] = ["Inter", "Helvetica", "Helvetica Neue", "Arial"];
 const OUTFIT_FAMILIES: [&str; 1] = ["Outfit"];
+const NUNITO_FAMILIES: [&str; 1] = ["Nunito"];
 
 /// Returns `source` with the deterministic `HyperFrames` font aliases when it is
 /// a composition document. Authored `@font-face` declarations for a family win
@@ -56,6 +60,12 @@ pub(crate) fn with_hyperframes_aliases<'a>(
         &authored,
         &OUTFIT_FAMILIES,
         &[(400, OUTFIT_400), (700, OUTFIT_700), (900, OUTFIT_900)],
+    );
+    append_font_faces(
+        &mut css,
+        &authored,
+        &NUNITO_FAMILIES,
+        &[(400, NUNITO_400), (700, NUNITO_700), (900, NUNITO_900)],
     );
     if css.is_empty() {
         return Cow::Borrowed(source);
@@ -193,7 +203,11 @@ mod tests {
         let original = expanded.find("<style>p{").expect("authored style");
         let body = expanded.find("<body>").expect("body");
         assert!(injected < original && original < body);
-        for family in INTER_FAMILIES.into_iter().chain(OUTFIT_FAMILIES) {
+        for family in INTER_FAMILIES
+            .into_iter()
+            .chain(OUTFIT_FAMILIES)
+            .chain(NUNITO_FAMILIES)
+        {
             assert!(expanded.contains(&format!("font-family:\"{family}\"")));
         }
         assert!(expanded.contains("data:font/woff2;base64,"));

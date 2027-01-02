@@ -115,6 +115,7 @@ fn process_custom_widget_node(
 ) -> Option<Scene> {
     use blitz_dom::node::{CustomWidgetStatus, ProxyRenderContext};
 
+    let content_scale = widget_content_scale(doc, node_id);
     let node = doc.get_node_mut(node_id)?;
     let width = (node.final_layout().size.width as f64 * scale) as u32;
     let height = (node.final_layout().size.height as f64 * scale) as u32;
@@ -139,7 +140,44 @@ fn process_custom_widget_node(
 
     let widget_scene = widget_data
         .widget
-        .paint(&mut render_ctx, &style, width, height, scale);
+        .paint(
+            &mut render_ctx,
+            &style,
+            width,
+            height,
+            scale,
+            content_scale,
+        );
 
     Some(widget_scene)
+}
+
+#[cfg(feature = "custom-widget")]
+fn widget_content_scale(doc: &BaseDocument, node_id: NodeId) -> [f32; 2] {
+    let mut chain = Vec::new();
+    let mut current = Some(node_id);
+    while let Some(id) = current {
+        let Some(node) = doc.get_node(id) else {
+            break;
+        };
+        chain.push(id);
+        current = node.parent;
+    }
+
+    let mut transform = kurbo::Affine::IDENTITY;
+    for id in chain.into_iter().rev() {
+        let Some(node) = doc.get_node(id) else {
+            continue;
+        };
+        let location = node.final_layout().location;
+        transform *= kurbo::Affine::translate((
+            f64::from(location.x),
+            f64::from(location.y),
+        ));
+        if let Some(local) = node.transform().as_deref() {
+            transform *= *local;
+        }
+    }
+    let [a, b, c, d, _, _] = transform.as_coeffs();
+    [(a.hypot(b)) as f32, (c.hypot(d)) as f32]
 }

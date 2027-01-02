@@ -660,7 +660,23 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                 let unscrolled_transform = cx.transform;
 
                 let border_box = cx.frame.border_box_path().bounding_box();
-                let filter = convert_filters(&effects.filter.0, border_box).map(Arc::new);
+                // A text-only element's complete drop-shadow list is painted by
+                // the glyph shadow path. Feeding the same filter into the generic
+                // layer would apply its first shadow a second time because the CPU
+                // Scene currently consumes only one node of a filter chain.
+                let text_only_drop_shadows = crate::filters::is_drop_shadow_list(
+                    &effects.filter.0,
+                ) && !node.children.is_empty()
+                    && node.children.iter().all(|child_id| {
+                        matches!(
+                            &self.dom.as_ref().tree()[*child_id].data,
+                            NodeData::Text(_) | NodeData::Comment { .. }
+                        )
+                    });
+                let filter = (!text_only_drop_shadows)
+                    .then(|| convert_filters(&effects.filter.0, border_box))
+                    .flatten()
+                    .map(Arc::new);
                 let backdrop_filter =
                     convert_filters(&effects.backdrop_filter.0, border_box).map(Arc::new);
 

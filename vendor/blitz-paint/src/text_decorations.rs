@@ -163,8 +163,11 @@ pub(crate) fn resolve_decoration_entry(
 
     // `text-shadow` inherits, so the run's innermost node carries the effective list.
     // Lengths are in CSS pixels; glyph runs are laid out in device pixels, so scale here.
-    let text_shadows = (!itext.text_shadow.0.is_empty()).then(|| {
-        itext
+    let filters = &styles.get_effects().filter.0;
+    let text_only_drop_shadows = crate::filters::is_drop_shadow_list(filters);
+    let shadow_count = itext.text_shadow.0.len() + usize::from(text_only_drop_shadows) * filters.len();
+    let text_shadows = (shadow_count > 0).then(|| {
+        let mut shadows = itext
             .text_shadow
             .0
             .iter()
@@ -181,7 +184,29 @@ pub(crate) fn resolve_decoration_entry(
                     .resolve_to_absolute(&itext.color)
                     .as_srgb_color(),
             })
-            .collect::<Arc<[_]>>()
+            .collect::<Vec<_>>();
+        if text_only_drop_shadows {
+            // Vello CPU currently consumes only the first node of a CSS filter
+            // chain. For an element whose entire filter is drop-shadow, painting
+            // the glyphs again is equivalent and preserves the complete list.
+            shadows.extend(filters.iter().filter_map(|filter| {
+                let style::computed_values::filter::single_value::T::DropShadow(shadow) = filter else {
+                    return None;
+                };
+                Some(ResolvedTextShadow {
+                    offset: Vec2::new(
+                        shadow.horizontal.px() as f64 * scale,
+                        shadow.vertical.px() as f64 * scale,
+                    ),
+                    std_dev: shadow.blur.px() as f64 * scale / 2.0,
+                    color: shadow
+                        .color
+                        .resolve_to_absolute(&itext.color)
+                        .as_srgb_color(),
+                })
+            }));
+        }
+        Arc::from(shadows)
     });
     // `text-shadow` is usually inherited unchanged, so share the parent's list: the shadow
     // painter batches runs by `Arc` identity, and this keeps e.g. `<b>`/`<i>` children of

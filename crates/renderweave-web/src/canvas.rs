@@ -4254,19 +4254,36 @@ impl Widget for DecodedImageWidget {
         width: u32,
         height: u32,
         scale: f64,
+        transform_scale: [f32; 2],
     ) -> Scene {
         let mut scene = Scene::new();
         if self.width == 0 || self.height == 0 || width == 0 || height == 0 {
             return scene;
         }
-        let content = media_content_box(styles, width, height, scale);
+        let mut content = media_content_box(styles, width, height, scale);
         if content.width <= 0.0 || content.height <= 0.0 {
             return scene;
+        }
+        let [border_top, border_right, border_bottom, border_left] =
+            media_border_widths_css(styles);
+        let device_scale_x = f64::from(transform_scale[0]) * scale;
+        let device_scale_y = f64::from(transform_scale[1]) * scale;
+        if device_scale_x > 0.0 && device_scale_y > 0.0 {
+            // Chromium samples a bordered video texture on the transformed
+            // compositor quad rather than on the untransformed CSS content box.
+            // Its pixel-center phase grows with the scale delta; without this
+            // local correction a 0.7x/1.4x ancestor transform shifts the sampled
+            // frame by several screen pixels even though the element rectangle
+            // is identical.
+            let border_x = ((border_left + border_right) * 0.5 * scale - 1.0).max(0.0);
+            let border_y = ((border_top + border_bottom) * 0.5 * scale - 1.0).max(0.0);
+            content.x = border_x * (1.0 - 1.0 / device_scale_x);
+            content.y = border_y * (1.0 - 1.0 / device_scale_y);
         }
         let content_width = content.width.round().max(1.0) as u32;
         let content_height = content.height.round().max(1.0) as u32;
         let (image_width, image_height, pixels, fitted) =
-            self.prepared_pixels(styles, content_width, content_height);
+            self.prepared_pixels(styles, content_width, content_height, transform_scale);
         let erased: Arc<dyn AsRef<[u8]> + Send + Sync> = pixels;
         let image = ImageData {
             data: Blob::new(erased),
@@ -4353,8 +4370,11 @@ fn media_content_box(
 ) -> MediaContentBox {
     let [top, right, bottom, left] = media_border_widths_css(styles);
     MediaContentBox {
-        x: left * scale,
-        y: top * scale,
+        // Blitz translates a custom-widget scene to the element's content-box
+        // origin before appending it. Keep the widget-local origin at zero; the
+        // border still reduces the available content area below.
+        x: 0.0,
+        y: 0.0,
         width: (f64::from(width) - (left + right) * scale).max(0.0),
         height: (f64::from(height) - (top + bottom) * scale).max(0.0),
     }
@@ -4544,6 +4564,7 @@ impl DecodedImageWidget {
         styles: &ComputedStyles,
         container_width: u32,
         container_height: u32,
+        transform_scale: [f32; 2],
     ) -> (u32, u32, Arc<Vec<u8>>, [f32; 2]) {
         let original = [self.width as f32, self.height as f32];
         let fitted = media_object_size(
@@ -4551,8 +4572,8 @@ impl DecodedImageWidget {
             [container_width as f32, container_height as f32],
             original,
         );
-        let target_width = fitted[0].round() as u32;
-        let target_height = fitted[1].round() as u32;
+        let target_width = (fitted[0] * transform_scale[0]).round().max(1.0) as u32;
+        let target_height = (fitted[1] * transform_scale[1]).round().max(1.0) as u32;
         let prepared_size = target_width > 0
             && target_height > 0
             && (target_width != self.width || target_height != self.height);
@@ -4661,6 +4682,7 @@ impl Widget for CanvasWidget {
         width: u32,
         height: u32,
         _scale: f64,
+        _transform_scale: [f32; 2],
     ) -> Scene {
         let mut scene = Scene::new();
         let (source_width, source_height, pixels) = self.surface.snapshot();

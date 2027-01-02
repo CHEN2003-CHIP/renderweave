@@ -20,6 +20,12 @@ type Variables = BTreeMap<String, serde_json::Value>;
 #[allow(clippy::too_many_lines)]
 pub(crate) fn expand(source: &str, base_dir: Option<&Path>) -> Result<String, String> {
     if !source.contains("data-composition-src") {
+        if source.contains("data-composition-id") {
+            return inject_after_body_open(
+                source,
+                "<script>globalThis.__rw_scene_timelines=globalThis.__rw_scene_timelines||{};window.__timelines=window.__timelines||{};</script>",
+            );
+        }
         return Ok(source.to_owned());
     }
     let host_pattern = Regex::new(
@@ -88,7 +94,7 @@ pub(crate) fn expand(source: &str, base_dir: Option<&Path>) -> Result<String, St
     }
     output = inject_after_body_open(
         &output,
-        "<script>globalThis.__rw_scene_timelines=globalThis.__rw_scene_timelines||{};</script>",
+        "<script>globalThis.__rw_scene_timelines=globalThis.__rw_scene_timelines||{};window.__timelines=window.__timelines||{};</script>",
     )?;
     let host_ids = mounts
         .iter()

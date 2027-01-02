@@ -140,8 +140,9 @@ pub trait Widget {
         width: u32,
         height: u32,
         scale: f64,
+        transform_scale: [f32; 2],
     ) -> Scene {
-        let _ = (render_ctx, styles, width, height, scale);
+        let _ = (render_ctx, styles, width, height, scale, transform_scale);
         Scene::new()
     }
 

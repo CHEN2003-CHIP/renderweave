@@ -102,6 +102,58 @@ fn inline_svg_fill_current_color_uses_inherited_color() {
 }
 
 #[test]
+fn composition_initializes_timeline_registry_before_author_scripts() {
+    let html = r#"<!doctype html><html><body>
+      <main data-composition-id="probe"></main>
+      <script>
+        window.__timelines.probe = 'registered-before-script';
+        globalThis.__timelineRegistryMarker = window.__timelines.probe;
+      </script>
+    </body></html>"#;
+    let document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 20,
+            height: 20,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r#"if (globalThis.__timelineRegistryMarker !== 'registered-before-script') throw new Error('timeline registry was not initialized before author scripts');"#,
+        )
+        .unwrap();
+}
+
+#[test]
+fn text_filter_drop_shadow_list_paints_offsets() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 180px; height: 70px; overflow: hidden; background: #000; }
+      h1 {
+        margin: 4px; color: #ff2d8a; font: 900 48px Arial; white-space: nowrap;
+        filter: drop-shadow(6px 6px 0 #fff) drop-shadow(10px 10px 0 rgba(0, 0, 0, 0.2));
+      }
+    </style></head><body><h1>M</h1></body></html>"#;
+    let frame = render_static_html(
+        html,
+        WebRenderOptions {
+            width: 180,
+            height: 70,
+        },
+    )
+    .unwrap();
+    let white_shadow_pixels = frame
+        .pixels()
+        .chunks_exact(4)
+        .filter(|pixel| pixel[0] > 240 && pixel[1] > 240 && pixel[2] > 240)
+        .count();
+    assert!(
+        white_shadow_pixels > 50,
+        "the first drop-shadow must paint a visible white glyph offset"
+    );
+}
+
+#[test]
 fn replaced_image_widget_clips_to_css_border_radius() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 64px; height: 64px; overflow: hidden; background: #0000ff; }

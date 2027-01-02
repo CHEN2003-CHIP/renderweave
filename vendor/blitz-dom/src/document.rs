@@ -1079,15 +1079,38 @@ impl BaseDocument {
 
     #[cfg(feature = "custom-widget")]
     pub fn set_custom_widget(&mut self, node_id: NodeId, widget: Box<dyn crate::Widget>) {
+        let new_intrinsic = widget.intrinsic_sizes();
+        let previous_intrinsic = self.nodes[node_id]
+            .element_data()
+            .and_then(ElementData::custom_widget_data)
+            .map(|data| data.widget.intrinsic_sizes());
         self.nodes[node_id]
             .element_data_mut()
             .unwrap()
             .set_custom_widget(widget);
         self.custom_widget_nodes.insert(node_id);
+        // Replaced-element layout depends on widget intrinsic dimensions. A video
+        // frame update replaces the widget every frame but normally keeps the same
+        // dimensions, so only damage layout when that intrinsic contract changes.
+        let intrinsic_changed = previous_intrinsic.is_none_or(|previous| {
+            previous.width != new_intrinsic.width
+                || previous.height != new_intrinsic.height
+                || previous.ratio != new_intrinsic.ratio
+        });
+        if intrinsic_changed {
+            self.nodes[node_id].insert_damage(ALL_DAMAGE);
+        }
     }
 
     #[cfg(feature = "custom-widget")]
     pub fn remove_custom_widget(&mut self, node_id: NodeId) {
+        let had_intrinsic = self.nodes[node_id]
+            .element_data()
+            .and_then(ElementData::custom_widget_data)
+            .is_some_and(|data| {
+                let intrinsic = data.widget.intrinsic_sizes();
+                intrinsic.width.is_some() || intrinsic.height.is_some() || intrinsic.ratio.is_some()
+            });
         let resources_to_deallocate = self.nodes[node_id]
             .element_data_mut()
             .unwrap()
@@ -1095,6 +1118,9 @@ impl BaseDocument {
         self.pending_resource_deallocations
             .extend_from_slice(&resources_to_deallocate);
         self.custom_widget_nodes.remove(&node_id);
+        if had_intrinsic {
+            self.nodes[node_id].insert_damage(ALL_DAMAGE);
+        }
     }
 
     pub fn root_node(&self) -> &Node {

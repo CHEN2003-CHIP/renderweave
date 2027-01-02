@@ -16,6 +16,13 @@ pub(crate) fn convert_filters(filters: &[StyloFilter], bounds: Rect) -> Option<F
     ))
 }
 
+pub(crate) fn is_drop_shadow_list(filters: &[StyloFilter]) -> bool {
+    !filters.is_empty()
+        && filters
+            .iter()
+            .all(|filter| matches!(filter, StyloFilter::DropShadow(_)))
+}
+
 pub(crate) fn convert_single_filter(filter: &StyloFilter) -> Option<FilterEffect> {
     Some(match filter {
         StyloFilter::Blur(radius) => FilterEffect::blur(radius.px()),

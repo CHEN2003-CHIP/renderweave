@@ -1,0 +1,267 @@
+{
+  "schema": "renderweave.hyperframes-play-mode-acceptance.v1",
+  "generated_at": "2027-01-02T02:28:39Z",
+  "upstream": {
+    "repository": "https://github.com/heygen-com/hyperframes",
+    "commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
+    "path": "registry/examples/play-mode",
+    "files_sha256": {
+      "compositions/captions.html": "03dc22c7c7b4af0ab7f9fbbc242eb3cca6dcd251209d3281ecbe0f7de7cdee3b",
+      "compositions/intro.html": "44f3ff10c4276245fc811f0ce5b072c3ab4580b1d7dfe123273da7024bdd0f95",
+      "compositions/stats.html": "74f34062087f4907ac7679d30fb27f2ab5dec19cc73a1dba5a90faa06c8f39fb",
+      "index.html": "8e679a41ab1300b5ac7820466beea05bd72b86a5d434f7078a6e66fca004d096",
+      "registry-item.json": "020c23a915b88e8be1790af1186607340a8b641e00c3ddd49fa055d578e9e037"
+    }
+  },
+  "migration": {
+    "changes": [
+      "remote GSAP replaced by vendored gsap@3.14.2; duplicate nested loads removed",
+      "remote A-roll replaced by locally pinned MP4 with matching URL digest",
+      "__VIDEO_SRC__ and __VIDEO_DURATION__ filled with assets/a-roll.mp4 and 14.72",
+      "external Nunito Google Fonts link removed; the composition uses embedded deterministic Nunito faces"
+    ],
+    "nested_changes": {
+      "compositions/intro.html": [
+        "duplicate nested GSAP removed",
+        "video duration placeholders filled with 14.72"
+      ],
+      "compositions/captions.html": [
+        "duplicate nested GSAP removed",
+        "video duration placeholders filled with 14.72"
+      ],
+      "compositions/stats.html": [
+        "video duration placeholders filled with 14.72"
+      ]
+    },
+    "gsap_sha256": "c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280",
+    "video_sha256": "7a1943dcffd08baa22e117e05868097f9cb1a6a0c9e55de3a6bc681644dd7819",
+    "video_bytes": 9671596,
+    "fonts_sha256": {
+      "Nunito-400.woff2": "a5906e15ceb68f73d3b2c2076b4057c3f6ed401186d56283b45ce12944ca0735",
+      "Nunito-700.woff2": "fa89300b9bbb3bd0f60d6991aa055965d98e2ccca27bf8688fe0c39cdc796846",
+      "Nunito-900.woff2": "9ca32f5d8334579387361096944286df451272a557bb09bd906254a623aba99e",
+      "LICENSE-Nunito.txt": "580df76c95a1ec5ab878ceb25bb3d85c6a076804e9c970c8c6972aea775fdf65"
+    },
+    "network_disabled": true
+  },
+  "renderweave": {
+    "binary_sha256": "34599c8ce253e137578e005c5d04dcfe0d738259a29c664d6af90378cf3ae242",
+    "renders": [
+      {
+        "time": 0.8,
+        "wall_seconds": 10.0768,
+        "receipt": {
+          "bytes": 1316032,
+          "elapsed_ms": 9868,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\renderweave-time0.8.png",
+          "pixel_hash_fnv64": "bf73f78035258f82",
+          "time": 0.8,
+          "width": 1920
+        },
+        "image_sha256": "a423f516a0573abd80d986cf80501a64216f4510117b55aea7380bd4263528c4"
+      },
+      {
+        "time": 1.2,
+        "wall_seconds": 10.1416,
+        "receipt": {
+          "bytes": 1370847,
+          "elapsed_ms": 9972,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\renderweave-time1.2.png",
+          "pixel_hash_fnv64": "38b35d1d82d32716",
+          "time": 1.2,
+          "width": 1920
+        },
+        "image_sha256": "a921c257625deab6b472b2d3d697a35e7487deae8b3fba4bb2f76195c15b3704"
+      },
+      {
+        "time": 2.8,
+        "wall_seconds": 10.804,
+        "receipt": {
+          "bytes": 1791248,
+          "elapsed_ms": 10619,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\renderweave-time2.8.png",
+          "pixel_hash_fnv64": "e7531a4cc4998874",
+          "time": 2.8,
+          "width": 1920
+        },
+        "image_sha256": "79d274f9f37d114045f5c95d07561dfa67b561a9e82a2a84957959316c5b51cb"
+      },
+      {
+        "time": 5.5,
+        "wall_seconds": 9.1716,
+        "receipt": {
+          "bytes": 1076962,
+          "elapsed_ms": 8998,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\renderweave-time5.5.png",
+          "pixel_hash_fnv64": "edde69701084ccc3",
+          "time": 5.5,
+          "width": 1920
+        },
+        "image_sha256": "6a81f779b740edf453eeeaf0a088be6d4a0c5da6580449bb430d9ef02f5e7183"
+      },
+      {
+        "time": 9.5,
+        "wall_seconds": 11.8501,
+        "receipt": {
+          "bytes": 1577396,
+          "elapsed_ms": 11657,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\renderweave-time9.5.png",
+          "pixel_hash_fnv64": "80523af07a04d2af",
+          "time": 9.5,
+          "width": 1920
+        },
+        "image_sha256": "dc7e0809e8db2db53a3d3bc42dd6d50a5f3d05ca8757c101f022265e7bb77e96"
+      },
+      {
+        "time": 12.5,
+        "wall_seconds": 12.6244,
+        "receipt": {
+          "bytes": 1489532,
+          "elapsed_ms": 12444,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\renderweave-time12.5.png",
+          "pixel_hash_fnv64": "415b7d359ca13e3a",
+          "time": 12.5,
+          "width": 1920
+        },
+        "image_sha256": "28ffe6f5a77b648059d2618eaca3e4d9a80a6e4dc795109e8ed49780fc99c857"
+      },
+      {
+        "time": 14.6,
+        "wall_seconds": 12.8759,
+        "receipt": {
+          "bytes": 1985053,
+          "elapsed_ms": 12704,
+          "height": 1080,
+          "input": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\project\\index.html",
+          "output": "E:\\\u684c\u9762\\ForGithub\\target\\external-acceptance\\play-mode\\renderweave-time14.6.png",
+          "pixel_hash_fnv64": "14a9ab46b5734e0d",
+          "time": 14.6,
+          "width": 1920
+        },
+        "image_sha256": "b667a9ef568813e7c1f005bdde8709e34c498190118013aacbd6620f80022e8a"
+      }
+    ]
+  },
+  "hyperframes_reference": {
+    "version": "0.10.81",
+    "command": "render --format png-sequence --start T-0.1 --end T+0.1 --fps 10 --workers 1 --no-browser-gpu --no-wait",
+    "end_exclusive": true,
+    "reference_background": {
+      "kind": "solid",
+      "rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    "frames": {
+      "0.8": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "972e4c165fdc72b55737c43ff65613b3f7a36fa40343df92a1beef7f772eda19"
+      },
+      "1.2": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "c07dd6cab260a67264318b9f9bb67b76677b0ec4bb8998311bd8368873347f03"
+      },
+      "2.8": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "41c151507d6681fb71ac1af4845913d986ff92bcae166668d66baff92f7f9822"
+      },
+      "5.5": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "5ba4fdad8c6e773b3516c15106495a038c8cdc5f903c90a29779c566dfd93bdd"
+      },
+      "9.5": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "8c7b17c8b6df8724cb814f4e65e301b355380e933bc19a7679683e5927d1781f"
+      },
+      "12.5": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "b10f16e78a470f25d4eff662dfc56316e932613befdade68ffbceb576bdc94bc"
+      },
+      "14.6": {
+        "frames": 2,
+        "last_frame": "frame_000002.png",
+        "sha256": "6e43aa8f42eb203c3446e3347ca14eae251389fb3935c39389098a18e04205f7"
+      }
+    }
+  },
+  "comparisons": {
+    "0.8": {
+      "mean_absolute_channel_difference": 1.9837472672325103,
+      "maximum_channel_difference": 160.0,
+      "rgb_psnr_db": 33.67484232489093,
+      "fraction_channels_over_16_levels": 0.011814396862139918
+    },
+    "1.2": {
+      "mean_absolute_channel_difference": 2.0064573688271605,
+      "maximum_channel_difference": 150.0,
+      "rgb_psnr_db": 33.78876754434486,
+      "fraction_channels_over_16_levels": 0.00991431970164609
+    },
+    "2.8": {
+      "mean_absolute_channel_difference": 2.1134072788065845,
+      "maximum_channel_difference": 255.0,
+      "rgb_psnr_db": 30.80844526720029,
+      "fraction_channels_over_16_levels": 0.01082497427983539
+    },
+    "5.5": {
+      "mean_absolute_channel_difference": 1.5939721579218107,
+      "maximum_channel_difference": 255.0,
+      "rgb_psnr_db": 28.30954355013135,
+      "fraction_channels_over_16_levels": 0.00848974408436214
+    },
+    "9.5": {
+      "mean_absolute_channel_difference": 1.9919518389917696,
+      "maximum_channel_difference": 255.0,
+      "rgb_psnr_db": 31.79390604861497,
+      "fraction_channels_over_16_levels": 0.007703671553497942
+    },
+    "12.5": {
+      "mean_absolute_channel_difference": 2.0428469007201646,
+      "maximum_channel_difference": 255.0,
+      "rgb_psnr_db": 31.616327399440813,
+      "fraction_channels_over_16_levels": 0.006602687757201646
+    },
+    "14.6": {
+      "mean_absolute_channel_difference": 2.0185267168209875,
+      "maximum_channel_difference": 139.0,
+      "rgb_psnr_db": 36.756940663583094,
+      "fraction_channels_over_16_levels": 0.002192804783950617
+    }
+  },
+  "minimum_rgb_psnr_db": 28.30954355013135,
+  "acceptance_threshold_db": 24.0,
+  "outcome": "accepted",
+  "verified": [
+    "author timeline registry initialized before root background scripts",
+    "fixed intrinsic video sizing under width:100%/height:auto and dynamic frame replacement",
+    "BT.709 accurate video conversion, transform-aware prefiltering and compositor sampling phase",
+    "white 8px bordered video, GSAP elastic/back easing, scale/translate camera moves",
+    "Nunito 400/700/900, colored background interpolation and three animated sticker layouts",
+    "text-only CSS drop-shadow list painted as ordered glyph shadows"
+  ],
+  "open_gaps": [
+    "one official registry project remains: path-traced-3d",
+    "Vello CPU's optional single-node filter path was rejected because it regressed drop-shadow edges; container-level sticker filter shadows remain approximate/missing while text-only shadow lists are rendered",
+    "this acceptance renders exact-time PNG previews and does not mux the A-roll audio into an MP4"
+  ]
+}
