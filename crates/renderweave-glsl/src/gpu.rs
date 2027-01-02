@@ -1375,12 +1375,12 @@ impl PendingGpuFrame {
             let start = row.checked_mul(self.padded as usize)?;
             if self.color_format == COMPOSITE_TARGET_FORMAT {
                 let end = start.checked_add(self.width as usize * 4)?;
-                for value in mapped.get(start..end)?.chunks_exact(4) {
+                for value in mapped.get(start..end)?.as_chunks::<4>().0 {
                     pixels.extend(value.iter().map(|channel| f32::from(*channel) / 255.0));
                 }
             } else {
                 let end = start.checked_add(self.width as usize * 8)?;
-                for components in mapped.get(start..end)?.chunks_exact(2) {
+                for components in mapped.get(start..end)?.as_chunks::<2>().0 {
                     pixels.push(
                         f16::from_bits(u16::from_ne_bytes([components[0], components[1]])).to_f32(),
                     );
@@ -1392,7 +1392,7 @@ impl PendingGpuFrame {
         for row in 0..self.height as usize {
             let start = self.depth_offset as usize + row.checked_mul(self.depth_padded as usize)?;
             let end = start.checked_add(self.width as usize * 4)?;
-            for value in mapped.get(start..end)?.chunks_exact(4) {
+            for value in mapped.get(start..end)?.as_chunks::<4>().0 {
                 depths.push(f32::from_ne_bytes([value[0], value[1], value[2], value[3]]));
             }
         }
@@ -2653,7 +2653,7 @@ impl Program {
             let (front_pipeline, back_pipeline) = split_pipelines?;
             let mut start = 0_usize;
             let mut draw_front = None;
-            for (triangle, vertices) in vertices.chunks_exact(3).enumerate() {
+            for (triangle, vertices) in vertices.as_chunks::<3>().0.iter().enumerate() {
                 let [a, b, c] = [&vertices[0], &vertices[1], &vertices[2]];
                 let area = (b.clip_position[0] - a.clip_position[0])
                     * (c.clip_position[1] - a.clip_position[1])
@@ -2909,7 +2909,9 @@ impl Program {
                     SelectedGpuPipeline::Split { front, back } => {
                         let mut start = 0_usize;
                         let mut draw_front = None;
-                        for (triangle, triangle_vertices) in vertices.chunks_exact(3).enumerate() {
+                        for (triangle, triangle_vertices) in
+                            vertices.as_chunks::<3>().0.iter().enumerate()
+                        {
                             let [a, b, c] = [
                                 &triangle_vertices[0],
                                 &triangle_vertices[1],
