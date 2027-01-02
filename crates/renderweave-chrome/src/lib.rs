@@ -10,7 +10,7 @@ use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as 
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -487,6 +487,14 @@ pub struct ChromeVideoReport {
     pub peak_process_tree_process_count: Option<u32>,
     /// Number of successful in-process memory samples collected during the render.
     pub memory_samples: u64,
+    /// Configured capture-concurrency high-water RSS, when adaptive capture is enabled.
+    pub rss_high_water_bytes: Option<u64>,
+    /// Number of observed downshifts to one capture worker.
+    pub rss_downshift_count: u32,
+    /// Number of observed restorations above the 80% recovery threshold.
+    pub rss_upshift_count: u32,
+    /// Minimum active capture-worker allowance selected by adaptive RSS control.
+    pub minimum_active_capture_workers: Option<u32>,
     /// Inactive checkpoint keys removed to satisfy `cache_max_bytes`.
     pub cache_evicted_keys: u32,
     /// Bytes reclaimed by checkpoint eviction during this run.
@@ -1389,6 +1397,9 @@ struct ChromeProcessTreeSample {
     peak_process_count: u32,
     samples: u64,
     limit_exceeded_bytes: u64,
+    rss_downshift_count: u32,
+    rss_upshift_count: u32,
+    minimum_active_capture_workers: u32,
 }
 
 struct ChromeProcessTreeSampler {
@@ -1397,7 +1408,11 @@ struct ChromeProcessTreeSampler {
 }
 
 impl ChromeProcessTreeSampler {
-    fn start(limit_bytes: Option<u64>, cancel: Option<PathBuf>) -> Self {
+    fn start(
+        limit_bytes: Option<u64>,
+        cancel: Option<PathBuf>,
+        adaptive: Option<(u64, Arc<AtomicU32>)>,
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let Ok(root) = sysinfo::get_current_pid() else {
             return Self { stop, worker: None };
@@ -1407,6 +1422,10 @@ impl ChromeProcessTreeSampler {
             .name("renderweave-rss-sampler".to_owned())
             .spawn(move || {
                 let mut result = ChromeProcessTreeSample::default();
+                let planned_capture_workers = adaptive
+                    .as_ref()
+                    .map_or(1, |(_, workers)| workers.load(Ordering::Acquire));
+                result.minimum_active_capture_workers = planned_capture_workers;
                 let Ok(mut system) = sysinfo::System::new() else {
                     return result;
                 };
@@ -1426,6 +1445,22 @@ impl ChromeProcessTreeSampler {
                                 .and_then(|mut file| {
                                     file.write_all(b"process-tree RSS limit exceeded\n")
                                 });
+                        }
+                    }
+                    if let Some((high_water_bytes, workers)) = &adaptive {
+                        let (downshifted, upshifted) = update_adaptive_capture_workers(
+                            rss_bytes,
+                            *high_water_bytes,
+                            planned_capture_workers,
+                            workers,
+                        );
+                        if downshifted {
+                            result.minimum_active_capture_workers = 1;
+                            result.rss_downshift_count =
+                                result.rss_downshift_count.saturating_add(1);
+                        }
+                        if upshifted {
+                            result.rss_upshift_count = result.rss_upshift_count.saturating_add(1);
                         }
                     }
                     if rss_bytes > result.peak_rss_bytes {
@@ -1454,6 +1489,24 @@ impl ChromeProcessTreeSampler {
         self.worker
             .and_then(|worker| worker.join().ok())
             .filter(|sample| sample.samples > 0)
+    }
+}
+
+fn update_adaptive_capture_workers(
+    rss_bytes: u64,
+    high_water_bytes: u64,
+    planned_workers: u32,
+    workers: &AtomicU32,
+) -> (bool, bool) {
+    let active = workers.load(Ordering::Acquire).max(1);
+    if rss_bytes > high_water_bytes && active > 1 {
+        workers.store(1, Ordering::Release);
+        (true, false)
+    } else if rss_bytes < high_water_bytes.saturating_mul(4) / 5 && active < planned_workers {
+        workers.store(planned_workers, Ordering::Release);
+        (false, true)
+    } else {
+        (false, false)
     }
 }
 
@@ -1514,10 +1567,36 @@ pub fn encode_chrome_video_with_memory_limit(
     encode_options: &EncodeOptions,
     max_rss_bytes: Option<u64>,
 ) -> Result<ChromeVideoReport, ChromeError> {
+    encode_chrome_video_with_resource_policy(
+        request,
+        destination,
+        encode_options,
+        max_rss_bytes,
+        None,
+    )
+}
+
+/// Runs the Chrome video pipeline with optional RSS guard and capture-concurrency feedback.
+///
+/// When `rss_high_water_bytes` is exceeded, adaptive capture reduces its active worker allowance
+/// to one. It restores the requested concurrency after RSS falls below 80% of that high water
+/// mark. `max_rss_bytes` remains an independent cooperative stop ceiling.
+pub fn encode_chrome_video_with_resource_policy(
+    request: ChromeVideoRequest<'_>,
+    destination: &Path,
+    encode_options: &EncodeOptions,
+    max_rss_bytes: Option<u64>,
+    rss_high_water_bytes: Option<u64>,
+) -> Result<ChromeVideoReport, ChromeError> {
     validate_chrome_request(&request, destination)?;
     if max_rss_bytes == Some(0) {
         return Err(ChromeError::InvalidRequest(
             "max-rss-bytes must be positive".to_owned(),
+        ));
+    }
+    if rss_high_water_bytes == Some(0) {
+        return Err(ChromeError::InvalidRequest(
+            "rss-high-water-bytes must be positive".to_owned(),
         ));
     }
     if request.frames == 0 {
@@ -1551,21 +1630,27 @@ pub fn encode_chrome_video_with_memory_limit(
     let checkpoint_key_ms = elapsed_ms(key_started);
     let mut control = ChromeRunControl::new(monitored_request, checkpoint_key, started);
     control.begin()?;
-    let sampler = ChromeProcessTreeSampler::start(max_rss_bytes, cancel_file.map(Path::to_owned));
-    let mut result = if max_rss_bytes.is_some() && !sampler.is_active() {
-        Err(ChromeError::Startup(
-            "cannot start RSS sampler for the requested memory limit".to_owned(),
-        ))
-    } else {
-        encode_chrome_video_run(
-            monitored_request,
-            destination,
-            encode_options,
-            &mut control,
-            started,
-            checkpoint_key_ms,
-        )
-    };
+    let active_capture_workers =
+        rss_high_water_bytes.map(|_| Arc::new(AtomicU32::new(monitored_request.workers)));
+    let adaptive = rss_high_water_bytes.zip(active_capture_workers.clone());
+    let sampler =
+        ChromeProcessTreeSampler::start(max_rss_bytes, cancel_file.map(Path::to_owned), adaptive);
+    let mut result =
+        if (max_rss_bytes.is_some() || rss_high_water_bytes.is_some()) && !sampler.is_active() {
+            Err(ChromeError::Startup(
+                "cannot start RSS sampler for the requested resource policy".to_owned(),
+            ))
+        } else {
+            encode_chrome_video_run(
+                monitored_request,
+                destination,
+                encode_options,
+                &mut control,
+                started,
+                checkpoint_key_ms,
+                active_capture_workers.as_deref(),
+            )
+        };
     let memory = sampler.finish();
     if let Some(sample) = memory
         && sample.limit_exceeded_bytes > 0
@@ -1579,6 +1664,11 @@ pub fn encode_chrome_video_with_memory_limit(
         report.peak_process_tree_rss_bytes = memory.map(|sample| sample.peak_rss_bytes);
         report.peak_process_tree_process_count = memory.map(|sample| sample.peak_process_count);
         report.memory_samples = memory.map_or(0, |sample| sample.samples);
+        report.rss_high_water_bytes = rss_high_water_bytes;
+        report.rss_downshift_count = memory.map_or(0, |sample| sample.rss_downshift_count);
+        report.rss_upshift_count = memory.map_or(0, |sample| sample.rss_upshift_count);
+        report.minimum_active_capture_workers =
+            memory.map(|sample| sample.minimum_active_capture_workers);
     }
     match &result {
         Ok(report) => control.complete(report),
@@ -1595,6 +1685,7 @@ fn encode_chrome_video_run(
     control: &mut ChromeRunControl<'_>,
     started: Instant,
     checkpoint_key_ms: u64,
+    active_capture_workers: Option<&AtomicU32>,
 ) -> Result<ChromeVideoReport, ChromeError> {
     control.check_cancel()?;
     control.set_phase("checking_checkpoints");
@@ -1711,6 +1802,7 @@ fn encode_chrome_video_run(
                     checkpoints.as_ref(),
                     &mut paths,
                     Some(&pipeline),
+                    active_capture_workers,
                     control,
                     &mut capture_ms,
                     &mut first_frame_capture_ms,
@@ -1805,6 +1897,7 @@ fn encode_chrome_video_run(
             checkpoints.as_ref(),
             &mut paths,
             None,
+            active_capture_workers,
             control,
             &mut capture_ms,
             &mut first_frame_capture_ms,
@@ -1962,6 +2055,10 @@ fn encode_chrome_video_run(
         peak_process_tree_rss_bytes: None,
         peak_process_tree_process_count: None,
         memory_samples: 0,
+        rss_high_water_bytes: None,
+        rss_downshift_count: 0,
+        rss_upshift_count: 0,
+        minimum_active_capture_workers: None,
         cache_evicted_keys,
         cache_evicted_bytes,
         cache_remaining_bytes,
@@ -2346,6 +2443,7 @@ fn capture_png_workers(
     checkpoints: Option<&ChromeCheckpointStore>,
     paths: &mut [Option<PathBuf>],
     pipeline: Option<&OverlapPipeline>,
+    active_capture_workers: Option<&AtomicU32>,
     control: &mut ChromeRunControl<'_>,
     capture_ms: &mut u64,
     first_frame_capture_ms: &mut u64,
@@ -2361,6 +2459,8 @@ fn capture_png_workers(
         |pipeline| Arc::clone(&pipeline.stop),
     );
     let (sender, receiver) = mpsc::channel::<CaptureEvent>();
+    let next_frame = AtomicUsize::new(0);
+    let capture_exhausted = AtomicBool::new(false);
     let mut report = WorkerPoolReport {
         workers_launched: 0,
         browser_processes_launched: 0,
@@ -2391,6 +2491,8 @@ fn capture_png_workers(
     let mut first_error = None;
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(worker_count);
+        let next_frame = active_capture_workers.map(|_| &next_frame);
+        let capture_exhausted_ref = &capture_exhausted;
         for worker in 0..worker_count {
             let sender = sender.clone();
             let stop = Arc::clone(&stop);
@@ -2404,6 +2506,9 @@ fn capture_png_workers(
                     missing,
                     spool,
                     checkpoints,
+                    next_frame,
+                    active_capture_workers,
+                    capture_exhausted_ref,
                     &stop,
                     &sender,
                     preopened_renderer,
@@ -2502,6 +2607,9 @@ fn capture_worker(
     missing: &[u32],
     spool: &TempSpool,
     checkpoints: Option<&ChromeCheckpointStore>,
+    next_frame: Option<&AtomicUsize>,
+    active_capture_workers: Option<&AtomicU32>,
+    capture_exhausted: &AtomicBool,
     stop: &AtomicBool,
     sender: &mpsc::Sender<CaptureEvent>,
     preopened: Option<(ChromeRenderer, u64)>,
@@ -2513,13 +2621,46 @@ fn capture_worker(
         let renderer = ChromeRenderer::open(request.input, request.width, request.height, options)?;
         (renderer, elapsed_ms(opened))
     };
-    for index in missing.iter().copied().skip(worker).step_by(worker_count) {
+    let mut static_index = worker;
+    'frames: loop {
         if cancel_marker_present(request.cancel_file) {
             return Err(ChromeError::Cancelled);
         }
         if stop.load(Ordering::Acquire) {
             return Ok(None);
         }
+        let index = if let (Some(next_frame), Some(active_workers)) =
+            (next_frame, active_capture_workers)
+        {
+            while worker.saturating_add(
+                usize::try_from(active_workers.load(Ordering::Acquire).max(1))
+                    .unwrap_or(usize::MAX),
+            ) < worker_count
+            {
+                if cancel_marker_present(request.cancel_file) {
+                    return Err(ChromeError::Cancelled);
+                }
+                if stop.load(Ordering::Acquire) {
+                    return Ok(None);
+                }
+                if capture_exhausted.load(Ordering::Acquire) {
+                    break 'frames;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let queue = next_frame.fetch_add(1, Ordering::Relaxed);
+            let Some(index) = missing.get(queue).copied() else {
+                capture_exhausted.store(true, Ordering::Release);
+                break 'frames;
+            };
+            index
+        } else {
+            let Some(index) = missing.get(static_index).copied() else {
+                break;
+            };
+            static_index = static_index.saturating_add(worker_count);
+            index
+        };
         let frame_started = Instant::now();
         let time = f64::from(index) / f64::from(request.fps);
         let frame = renderer.capture_png_at_time(time)?;
@@ -4196,7 +4337,7 @@ mod tests {
 
     #[test]
     fn process_tree_sampler_records_current_process() {
-        let sampler = super::ChromeProcessTreeSampler::start(None, None);
+        let sampler = super::ChromeProcessTreeSampler::start(None, None, None);
         std::thread::sleep(std::time::Duration::from_millis(30));
         let sample = sampler.finish().expect("RSS sampler should return samples");
         assert!(sample.peak_rss_bytes > 0);
@@ -4208,11 +4349,46 @@ mod tests {
     fn process_tree_sampler_signals_an_exceeded_limit() {
         let temp = TempDir::new("rss-limit");
         let marker = temp.0.join("limit.marker");
-        let sampler = super::ChromeProcessTreeSampler::start(Some(1), Some(marker.clone()));
+        let sampler = super::ChromeProcessTreeSampler::start(Some(1), Some(marker.clone()), None);
         std::thread::sleep(std::time::Duration::from_millis(30));
         let sample = sampler.finish().expect("RSS sampler should return samples");
         assert!(sample.limit_exceeded_bytes > 1);
         assert!(marker.is_file());
+    }
+
+    #[test]
+    fn process_tree_sampler_downshifts_capture_concurrency() {
+        let workers = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(2));
+        let sampler = super::ChromeProcessTreeSampler::start(
+            None,
+            None,
+            Some((1, std::sync::Arc::clone(&workers))),
+        );
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let sample = sampler.finish().expect("RSS sampler should return samples");
+        assert_eq!(workers.load(std::sync::atomic::Ordering::Acquire), 1);
+        assert_eq!(sample.minimum_active_capture_workers, 1);
+        assert!(sample.rss_downshift_count >= 1);
+    }
+
+    #[test]
+    fn adaptive_capture_uses_hysteresis_for_recovery() {
+        let workers = std::sync::atomic::AtomicU32::new(2);
+        assert_eq!(
+            super::update_adaptive_capture_workers(1_001, 1_000, 2, &workers),
+            (true, false)
+        );
+        assert_eq!(workers.load(std::sync::atomic::Ordering::Acquire), 1);
+        assert_eq!(
+            super::update_adaptive_capture_workers(800, 1_000, 2, &workers),
+            (false, false)
+        );
+        assert_eq!(workers.load(std::sync::atomic::Ordering::Acquire), 1);
+        assert_eq!(
+            super::update_adaptive_capture_workers(799, 1_000, 2, &workers),
+            (false, true)
+        );
+        assert_eq!(workers.load(std::sync::atomic::Ordering::Acquire), 2);
     }
 
     #[test]

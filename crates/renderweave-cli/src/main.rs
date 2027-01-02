@@ -10,7 +10,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use renderweave_agent::{NodePatch, apply_patch, apply_patches};
 use renderweave_cache::FrameCache;
 use renderweave_chrome::{
-    ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video_with_memory_limit,
+    ChromeOptions, ChromeRenderer, ChromeVideoRequest, encode_chrome_video_with_resource_policy,
     plan_chrome_workers_live, probe_chrome, prune_chrome_cache,
 };
 use renderweave_encode::{EncodeOptions, Preset, encode_scene};
@@ -244,6 +244,9 @@ enum Command {
         /// Cooperative process-tree RSS ceiling for Chrome rendering, in MiB.
         #[arg(long)]
         max_rss_mb: Option<u64>,
+        /// RSS high-water mark that temporarily reduces adaptive capture concurrency.
+        #[arg(long)]
+        rss_high_water_mb: Option<u64>,
         /// Optional complete-file JSON progress snapshot updated throughout the run.
         #[arg(long)]
         progress_file: Option<PathBuf>,
@@ -733,6 +736,7 @@ fn run(cli: Cli) -> Result<(), String> {
             worker_policy,
             memory_budget_mb,
             max_rss_mb,
+            rss_high_water_mb,
             progress_file,
             cancel_file,
             backend,
@@ -757,8 +761,11 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             match backend {
                 WebBackend::Rust => {
-                    if max_rss_mb.is_some() {
-                        return Err("--max-rss-mb applies only to --backend chrome".to_owned());
+                    if max_rss_mb.is_some() || rss_high_water_mb.is_some() {
+                        return Err(
+                            "--max-rss-mb and --rss-high-water-mb apply only to --backend chrome"
+                                .to_owned(),
+                        );
                     }
                     if overlap_encode {
                         return Err("--overlap-encode applies only to --backend chrome".to_owned());
@@ -827,7 +834,9 @@ fn run(cli: Cli) -> Result<(), String> {
                     let selected_overlap =
                         overlap_encode || plan.is_some_and(|value| value.overlap_encode);
                     let max_rss_bytes = max_rss_mb.map(|mib| mib.saturating_mul(1024 * 1024));
-                    let report = encode_chrome_video_with_memory_limit(
+                    let rss_high_water_bytes =
+                        rss_high_water_mb.map(|mib| mib.saturating_mul(1024 * 1024));
+                    let report = encode_chrome_video_with_resource_policy(
                         ChromeVideoRequest {
                             input: &input,
                             width,
@@ -847,6 +856,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         &output,
                         &encode_options,
                         max_rss_bytes,
+                        rss_high_water_bytes,
                     )
                     .map_err(|error| error.to_string())?;
                     let mut receipt = json!({
@@ -925,6 +935,11 @@ fn run(cli: Cli) -> Result<(), String> {
                     receipt["memory_samples"] = json!(report.memory_samples);
                     receipt["max_rss_bytes"] = json!(max_rss_bytes);
                     receipt["rss_limit_enforced"] = json!(max_rss_bytes.is_some());
+                    receipt["rss_high_water_bytes"] = json!(report.rss_high_water_bytes);
+                    receipt["rss_downshift_count"] = json!(report.rss_downshift_count);
+                    receipt["rss_upshift_count"] = json!(report.rss_upshift_count);
+                    receipt["minimum_active_capture_workers"] =
+                        json!(report.minimum_active_capture_workers);
                     print_json(&receipt)
                 }
             }
