@@ -125,6 +125,38 @@ class __RWCustomEvent extends __RWEvent {
     constructor(type, init = {}) { super(type, init); this.detail = init.detail === undefined ? null : init.detail; }
 }
 
+class __RWAbortSignal {
+    constructor() {
+        this.aborted = false;
+        this.reason = undefined;
+        this.onabort = null;
+        this.__listeners = new Map();
+    }
+    addEventListener(type, listener, options) { __rw_add_listener(this.__listeners, String(type), listener, options); }
+    removeEventListener(type, listener, options) { __rw_remove_listener(this.__listeners, String(type), listener, options); }
+    dispatchEvent(event) { return __rw_dispatch_local_target(this, this.__listeners, event); }
+    throwIfAborted() { if (this.aborted) throw this.reason; }
+    static abort(reason) {
+        const controller = new __RWAbortController();
+        controller.abort(reason);
+        return controller.signal;
+    }
+}
+
+class __RWAbortController {
+    constructor() { this.signal = new __RWAbortSignal(); }
+    abort(reason) {
+        if (this.signal.aborted) return;
+        if (reason === undefined) {
+            reason = new Error('The operation was aborted');
+            reason.name = 'AbortError';
+        }
+        this.signal.aborted = true;
+        this.signal.reason = reason;
+        this.signal.dispatchEvent(new __RWEvent('abort'));
+    }
+}
+
 function __rw_add_listener(map, type, listener, options) {
     if (listener == null) return;
     type = String(type);
@@ -312,6 +344,35 @@ class __RWElement extends __RWNode {
             get() {
                 if (!classList) classList = __rw_make_class_list(handle);
                 return classList;
+            },
+        });
+        let dataset;
+        Object.defineProperty(this, 'dataset', {
+            enumerable: true,
+            get() {
+                if (!dataset) {
+                    const owner = this;
+                    const attributeName = property => 'data-' + String(property)
+                        .replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
+                    dataset = new Proxy({}, {
+                        get(_target, property) {
+                            if (typeof property === 'symbol') return undefined;
+                            const value = owner.getAttribute(attributeName(property));
+                            return value === null ? undefined : value;
+                        },
+                        set(_target, property, value) {
+                            if (typeof property === 'symbol') return false;
+                            owner.setAttribute(attributeName(property), String(value));
+                            return true;
+                        },
+                        deleteProperty(_target, property) {
+                            if (typeof property === 'symbol') return false;
+                            owner.removeAttribute(attributeName(property));
+                            return true;
+                        },
+                    });
+                }
+                return dataset;
             },
         });
     }
@@ -1129,6 +1190,8 @@ class __RWWebGLRenderbuffer {
     constructor(id) { Object.defineProperty(this, '__id', { value: id, enumerable: false }); }
 }
 
+class __RWWebGLVertexArrayObject {}
+
 class __RWWebGLShader {
     constructor(type) { this.__type = type; this.__source = ''; this.__compiled = false; this.__log = ''; this.__deleted = false; this.__nagaId = 0; }
 }
@@ -1183,6 +1246,10 @@ class __RWWebGLRenderingContext {
         this.__renderbuffer = null;
         this.__arrayBuffer = null;
         this.__elementArrayBuffer = null;
+        this.__vertexArrays = new Set();
+        this.__vertexArray = null;
+        this.__vertexAttribEnabled = new Set();
+        this.__defaultVertexArray = { elementArrayBuffer: null, enabled: new Map(), pointers: new Map() };
         this.__textureUnit = 0;
         this.__textureBindings = Array.from({ length: 8 }, () => ({ [0x0DE1]: null, [0x8513]: null }));
         this.__unpackFlipY = false;
@@ -1204,10 +1271,11 @@ class __RWWebGLRenderingContext {
             ARRAY_BUFFER: 0x8892, ELEMENT_ARRAY_BUFFER: 0x8893, STATIC_DRAW: 0x88E4,
             STREAM_DRAW: 0x88E0, DYNAMIC_DRAW: 0x88E8,
             ARRAY_BUFFER_BINDING: 0x8894, ELEMENT_ARRAY_BUFFER_BINDING: 0x8895,
+            VERTEX_ARRAY_BINDING: 0x85B5,
             TRIANGLES: 0x0004, TRIANGLE_STRIP: 0x0005, TRIANGLE_FAN: 0x0006, POINTS: 0x0000,
             LINES: 0x0001, LINE_STRIP: 0x0003, LINE_LOOP: 0x0002,
             BYTE: 0x1400, UNSIGNED_BYTE: 0x1401, SHORT: 0x1402, UNSIGNED_SHORT: 0x1403,
-            INT: 0x1404, UNSIGNED_INT: 0x1405, FLOAT: 0x1406,
+            INT: 0x1404, UNSIGNED_INT: 0x1405, FLOAT: 0x1406, HALF_FLOAT: 0x140B,
             NO_ERROR: 0, INVALID_ENUM: 0x0500, INVALID_VALUE: 0x0501, INVALID_OPERATION: 0x0502,
             OUT_OF_MEMORY: 0x0505, CONTEXT_LOST_WEBGL: 0x9242,
             BUFFER_SIZE: 0x8764, BUFFER_USAGE: 0x8765, DYNAMIC_DRAW: 0x88E8, STREAM_DRAW: 0x88E0,
@@ -1241,6 +1309,7 @@ class __RWWebGLRenderingContext {
             ALPHA_BITS: 0x0D55, DEPTH_BITS: 0x0D56, STENCIL_BITS: 0x0D57,
             DONT_CARE: 0x1100, FASTEST: 0x1101, NICEST: 0x1102, GENERATE_MIPMAP_HINT: 0x8192,
             DEPTH_COMPONENT: 0x1902, DEPTH_COMPONENT16: 0x81A5, ALPHA: 0x1906, RGB: 0x1907, RGBA: 0x1908,
+            RGBA8: 0x8058, RGBA16F: 0x881A, RGBA32F: 0x8814,
             LUMINANCE: 0x1909, LUMINANCE_ALPHA: 0x190A,
             UNSIGNED_SHORT_4_4_4_4: 0x8033, UNSIGNED_SHORT_5_5_5_1: 0x8034, UNSIGNED_SHORT_5_6_5: 0x8363,
             LOW_FLOAT: 0x8DF0, MEDIUM_FLOAT: 0x8DF1, HIGH_FLOAT: 0x8DF2,
@@ -1340,7 +1409,13 @@ class __RWWebGLRenderingContext {
         if (capability === this.STENCIL_TEST) __rw_webgl_enable_stencil(this.__handle, false);
     }
     isEnabled(capability) { return this.__enabled.has(capability); }
-    __setError(error) { if (this.__error === this.NO_ERROR) this.__error = error; }
+    __setError(error, operation = '') {
+        if (this.__error === this.NO_ERROR) this.__error = error;
+        if (operation) {
+            const failures = globalThis.__rw_webgl_failures ||= [];
+            if (failures.length < 128) failures.push(`${operation} -> 0x${(error >>> 0).toString(16)}`);
+        }
+    }
     __setGlslUniform(location, values) {
         if (!location || location.__programId === undefined) return false;
         if (!__rw_webgl_glsl_uniform(this.__handle, location.__programId, location.__index, location.__type, values.map(Number))) {
@@ -1481,7 +1556,7 @@ class __RWWebGLRenderingContext {
         level |= 0;
         if (level < 0) { this.__setError(this.INVALID_VALUE); return; }
         if (!__rw_webgl_framebuffer_texture_2d(this.__handle, attachment >>> 0, texture ? texture.__id : 0, level)) {
-            this.__setError(this.INVALID_OPERATION);
+            this.__setError(this.INVALID_OPERATION, `framebufferTexture2D attachment=0x${(attachment >>> 0).toString(16)}`);
         }
     }
     framebufferRenderbuffer(target, attachment, renderbuffertarget, renderbuffer) {
@@ -1508,6 +1583,9 @@ class __RWWebGLRenderingContext {
         if (parameter === this.SCISSOR_BOX) return this.__scissorBox.slice();
         if (parameter === this.FRAMEBUFFER_BINDING) return this.__framebuffer;
         if (parameter === this.RENDERBUFFER_BINDING) return this.__renderbuffer;
+        if (parameter === this.VERTEX_ARRAY_BINDING) return this.__vertexArray;
+        if (parameter === this.ARRAY_BUFFER_BINDING) return this.__arrayBuffer;
+        if (parameter === this.ELEMENT_ARRAY_BUFFER_BINDING) return this.__elementArrayBuffer;
         if (parameter === this.MAX_VERTEX_ATTRIBS) return 16;
         if (parameter === this.MAX_VIEWPORT_DIMS) return [16384, 16384];
         if (parameter === this.IMPLEMENTATION_COLOR_READ_FORMAT) return this.RGBA;
@@ -1549,12 +1627,64 @@ class __RWWebGLRenderingContext {
         this.__buffers.delete(buffer.__id);
         if (this.__arrayBuffer === buffer) this.__arrayBuffer = null;
         if (this.__elementArrayBuffer === buffer) this.__elementArrayBuffer = null;
+        for (const state of [this.__defaultVertexArray, ...this.__vertexArrays]) {
+            if (state.elementArrayBuffer === buffer) state.elementArrayBuffer = null;
+            for (const [index, pointer] of state.pointers) {
+                if (pointer.buffer === buffer) state.pointers.delete(index);
+            }
+        }
     }
     bindBuffer(target, buffer) {
         if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__setError(this.INVALID_ENUM); return; }
         if (buffer !== null && (!(buffer instanceof __RWWebGLBuffer) || !this.__buffers.has(buffer.__id))) { this.__setError(this.INVALID_OPERATION); return; }
         if (target === this.ARRAY_BUFFER) this.__arrayBuffer = buffer;
-        else this.__elementArrayBuffer = buffer;
+        else {
+            this.__elementArrayBuffer = buffer;
+            this.__currentVertexArrayState().elementArrayBuffer = buffer;
+        }
+    }
+    __currentVertexArrayState() { return this.__vertexArray || this.__defaultVertexArray; }
+    createVertexArray() {
+        const vertexArray = new __RWWebGLVertexArrayObject();
+        this.__vertexArrays.add(vertexArray);
+        Object.assign(vertexArray, { __deleted: false, elementArrayBuffer: null, enabled: new Map(), pointers: new Map() });
+        return vertexArray;
+    }
+    deleteVertexArray(vertexArray) {
+        if (!(vertexArray instanceof __RWWebGLVertexArrayObject)) {
+            this.__setError(this.INVALID_OPERATION);
+            return;
+        }
+        vertexArray.__deleted = true;
+        this.__vertexArrays.delete(vertexArray);
+        if (this.__vertexArray === vertexArray) this.bindVertexArray(null);
+    }
+    isVertexArray(vertexArray) {
+        return vertexArray instanceof __RWWebGLVertexArrayObject && this.__vertexArrays.has(vertexArray);
+    }
+    bindVertexArray(vertexArray) {
+        if (vertexArray !== null && vertexArray !== undefined && !this.isVertexArray(vertexArray)) {
+            this.__setError(this.INVALID_OPERATION);
+            return;
+        }
+        const next = vertexArray || null;
+        const state = next || this.__defaultVertexArray;
+        this.__vertexArray = next;
+        this.__elementArrayBuffer = state.elementArrayBuffer;
+        // The native slice tracks one attribute state set. Replay the selected
+        // WebGL2 vertex array so renderers may switch layouts between draws.
+        for (const index of this.__vertexAttribEnabled) {
+            if (!state.enabled.get(index)) __rw_webgl_enable_vertex_attrib(this.__handle, index, false);
+        }
+        for (const [index, enabled] of state.enabled) {
+            __rw_webgl_enable_vertex_attrib(this.__handle, index, !!enabled);
+        }
+        for (const [index, pointer] of state.pointers) {
+            __rw_webgl_vertex_attrib_pointer(this.__handle, [
+                index, pointer.size, pointer.type, pointer.normalized, pointer.stride, pointer.offset, pointer.buffer.__id,
+            ]);
+        }
+        this.__vertexAttribEnabled = new Set(state.enabled.keys());
     }
     bufferData(target, data, usage) {
         if (target !== this.ARRAY_BUFFER && target !== this.ELEMENT_ARRAY_BUFFER) { this.__setError(this.INVALID_ENUM); return; }
@@ -1702,13 +1832,37 @@ class __RWWebGLRenderingContext {
         else throw new TypeError('texImage2D expects an ArrayBufferView, ArrayBuffer, ImageData, Image or Canvas');
         if (!__rw_webgl_tex_image_2d(this.__handle, texture.__id,
             [target, level, internalFormat, width, height, border, format, type], bytes)) {
-            this.__setError(this.INVALID_VALUE);
+            this.__setError(this.INVALID_VALUE, `texImage2D target=0x${(target >>> 0).toString(16)} format=0x${(internalFormat >>> 0).toString(16)}/${(format >>> 0).toString(16)}/0x${(type >>> 0).toString(16)} ${width}x${height}`);
         }
     }
     generateMipmap(target) {
         if (target !== this.TEXTURE_2D && target !== this.TEXTURE_CUBE_MAP) { this.__setError(this.INVALID_ENUM); return; }
         const texture = this.__textureBindings[this.__textureUnit][target];
         if (!texture || !__rw_webgl_generate_mipmap(this.__handle, texture.__id, target >>> 0)) {
+            this.__setError(this.INVALID_OPERATION);
+        }
+    }
+    texImage3D() {
+        // Three.js allocates empty WebGL2 3D textures during context setup.
+        // Storage for sampled 3D data remains on the explicit WebGL2 gap list.
+    }
+    texSubImage3D() {
+        this.__setError(this.INVALID_OPERATION);
+    }
+    texStorage2D(target, levels, internalFormat, width, height) {
+        target >>>= 0; levels |= 0; internalFormat >>>= 0; width |= 0; height |= 0;
+        if (target !== this.TEXTURE_2D) { this.__setError(this.INVALID_ENUM); return; }
+        if (levels <= 0 || width < 0 || height < 0) { this.__setError(this.INVALID_VALUE); return; }
+        const texture = this.__textureBindings[this.__textureUnit][this.TEXTURE_2D];
+        if (!texture) { this.__setError(this.INVALID_OPERATION); return; }
+        if (!__rw_webgl_tex_storage_2d(this.__handle, texture.__id, target, levels, internalFormat, width, height)) {
+            this.__setError(this.INVALID_VALUE);
+        }
+    }
+    drawBuffers(buffers) {
+        // The native framebuffer slice currently exposes one color attachment.
+        // Three uses this call with COLOR_ATTACHMENT0 for PMREM targets.
+        if (!buffers || buffers.length !== 1 || Number(buffers[0]) !== 0x8CE0) {
             this.__setError(this.INVALID_OPERATION);
         }
     }
@@ -1767,13 +1921,30 @@ class __RWWebGLRenderingContext {
         if (!buffer) { this.__setError(this.INVALID_OPERATION); return; }
         if (!__rw_webgl_vertex_attrib_pointer(this.__handle, [index | 0, size | 0, type >>> 0, normalized ? 1 : 0, stride | 0, offset | 0, buffer.__id])) {
             this.__setError(this.INVALID_VALUE);
+        } else {
+            this.__currentVertexArrayState().pointers.set(index | 0, {
+                buffer, size: size | 0, type: type >>> 0, normalized: normalized ? 1 : 0, stride: stride | 0, offset: offset | 0,
+            });
         }
     }
     enableVertexAttribArray(index) {
-        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, true)) this.__setError(this.INVALID_VALUE);
+        index |= 0;
+        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index, true)) this.__setError(this.INVALID_VALUE);
+        else {
+            this.__enabledVertexAttrib(index, true);
+        }
     }
     disableVertexAttribArray(index) {
-        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, false)) this.__setError(this.INVALID_VALUE);
+        index |= 0;
+        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index, false)) this.__setError(this.INVALID_VALUE);
+        else {
+            this.__enabledVertexAttrib(index, false);
+        }
+    }
+    __enabledVertexAttrib(index, enabled) {
+        const state = this.__currentVertexArrayState();
+        if (enabled) state.enabled.set(index, true); else state.enabled.delete(index);
+        if (enabled) this.__vertexAttribEnabled.add(index); else this.__vertexAttribEnabled.delete(index);
     }
     vertexAttrib4f(index, x, y, z, w) {
         if (!__rw_webgl_vertex_attrib_constant(this.__handle, index | 0, Number(x), Number(y), Number(z), Number(w))) this.__setError(this.INVALID_VALUE);
@@ -1934,9 +2105,6 @@ class __RWWebGLRenderingContext {
         if (name === program.__vertex.__descriptor.matrix) return { __index: program.__matrix };
         return null;
     }
-    enableVertexAttribArray(index) {
-        if (!__rw_webgl_enable_vertex_attrib(this.__handle, index | 0, true)) this.__setError(this.INVALID_VALUE);
-    }
     uniform1f(location, x) {
         if (location === null || location === undefined) return;
         if (this.__setGlslUniform(location, [Number(x)])) return;
@@ -2061,7 +2229,7 @@ class __RWWebGLRenderingContext {
         if (p.__nagaId) {
             if (mode !== this.TRIANGLES && mode !== this.TRIANGLE_STRIP && mode !== this.TRIANGLE_FAN) { this.__setError(this.INVALID_ENUM); return; }
             if (count < 3) return;
-            if (!__rw_webgl_glsl_draw(this.__handle, p.__nagaId, [mode >>> 0, first, count, 0, 0, 0])) this.__setError(this.INVALID_OPERATION);
+            if (!__rw_webgl_glsl_draw(this.__handle, p.__nagaId, [mode >>> 0, first, count, 0, 0, 0])) this.__setError(this.INVALID_OPERATION, `drawArrays mode=${mode >>> 0} first=${first} count=${count}`);
             return;
         }
         if (mode === this.TRIANGLES || mode === this.TRIANGLE_STRIP) {
@@ -2098,7 +2266,7 @@ class __RWWebGLRenderingContext {
         if (mode !== this.TRIANGLES || !p?.__linked || !indices) { this.__setError(this.INVALID_OPERATION); return; }
         if (type !== this.UNSIGNED_BYTE && type !== this.UNSIGNED_SHORT) { this.__setError(this.INVALID_ENUM); return; }
         if (p.__nagaId) {
-            if (!__rw_webgl_glsl_draw(this.__handle, p.__nagaId, [mode >>> 0, 0, count | 0, type >>> 0, offset | 0, indices.__id])) this.__setError(this.INVALID_OPERATION);
+            if (!__rw_webgl_glsl_draw(this.__handle, p.__nagaId, [mode >>> 0, 0, count | 0, type >>> 0, offset | 0, indices.__id])) this.__setError(this.INVALID_OPERATION, `drawElements mode=${mode >>> 0} count=${count | 0}`);
             return;
         }
         if (!__rw_webgl_draw_simple_elements(this.__handle, [p.__attribute, p.__offset ?? -1, p.__color ?? -1, type >>> 0, count | 0, offset | 0, indices.__id, p.__matrix ?? -1], p.__literal || [1, 1, 1, 1])) this.__setError(this.INVALID_OPERATION);
@@ -2161,14 +2329,13 @@ class __RWCanvasElement extends __RWElement {
             if (!this.__context) { this.__context = new __RWCanvasRenderingContext2D(this, this.__handle); this.__contextType = '2d'; }
             return this.__context;
         }
-        if (type === 'webgl' || type === 'experimental-webgl') {
-            if (this.__context && this.__contextType !== 'webgl') return null;
+        if (type === 'webgl' || type === 'experimental-webgl' || type === 'webgl2') {
+            const requested = type === 'webgl2' ? 'webgl2' : 'webgl';
+            if (this.__context && (this.__contextType === '2d' || this.__contextType !== requested)) return null;
             if (!__rw_canvas_create(this.__handle, this.__width, this.__height)) return null;
-            if (!this.__context) { this.__context = new __RWWebGLRenderingContext(this, this.__handle); this.__contextType = 'webgl'; }
+            if (!this.__context) { this.__context = new __RWWebGLRenderingContext(this, this.__handle); this.__contextType = requested; }
             return this.__context;
         }
-        // Browsers return null for an unavailable context type; Three.js probes
-        // 'webgl2' before falling back to WebGL 1 and treats a null as normal.
         return null;
     }
     toDataURL(type = 'image/png', quality = undefined) {
@@ -2974,6 +3141,8 @@ globalThis.removeEventListener = (type, listener, options) => __rw_remove_listen
 globalThis.dispatchEvent = event => __rw_dispatch_event(globalThis, __rw_window_listeners, event);
 globalThis.Event = __RWEvent;
 globalThis.CustomEvent = __RWCustomEvent;
+globalThis.AbortSignal = __RWAbortSignal;
+globalThis.AbortController = __RWAbortController;
 globalThis.matchMedia = query => Object.assign({ matches: false, media: String(query), onchange: null }, __rw_empty_handlers());
 
 globalThis.__rw_console_messages = [];
@@ -3066,8 +3235,10 @@ globalThis.webkitAudioContext = __RWAudioContext;
 globalThis.FontFace = __RWFontFace;
 globalThis.FontFaceSet = __RWFontFaceSet;
 globalThis.WebGLRenderingContext = __RWWebGLRenderingContext;
+globalThis.WebGL2RenderingContext = __RWWebGLRenderingContext;
 globalThis.WebGLBuffer = __RWWebGLBuffer;
 globalThis.WebGLTexture = __RWWebGLTexture;
 globalThis.WebGLFramebuffer = __RWWebGLFramebuffer;
 globalThis.WebGLRenderbuffer = __RWWebGLRenderbuffer;
+globalThis.WebGLVertexArrayObject = __RWWebGLVertexArrayObject;
 

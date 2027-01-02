@@ -1025,9 +1025,17 @@ fn fragment_color(
         return Ok(None);
     };
     let fields = entry_result_fields(&shader.module, &entry.function, output);
+    // GLSL ES 1.00 is lowered to the internal `__rw_fragColor` output. ES 3.00
+    // shaders declare their own location-zero output (Three.js calls it
+    // `pc_fragColor`), so accept that single output under its reflected name.
+    let position = fields
+        .iter()
+        .position(|(name, _)| name.as_deref() == Some("__rw_fragColor"))
+        .or_else(|| (!fields.is_empty()).then_some(0))
+        .ok_or_else(|| ShaderError::Runtime("fragment shader produced no color".to_owned()))?;
     let color = fields
         .into_iter()
-        .find(|(name, _)| name.as_deref() == Some("__rw_fragColor"))
+        .nth(position)
         .map(|(_, value)| value)
         .ok_or_else(|| ShaderError::Runtime("fragment shader produced no color".to_owned()))?;
     let color = color.as_vector().ok_or_else(|| {

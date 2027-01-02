@@ -126,6 +126,153 @@ fn composition_initializes_timeline_registry_before_author_scripts() {
 }
 
 #[test]
+fn abort_controller_and_dataset_match_element_contracts() {
+    let html =
+        r#"<!doctype html><html><body><div id="probe" data-renderer="raster"></div></body></html>"#;
+    let document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 20,
+            height: 20,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r#"
+            const probe = document.getElementById('probe');
+            if (probe.dataset.renderer !== 'raster') throw new Error('dataset getter drifted');
+            probe.dataset.sampleCount = '64';
+            if (probe.getAttribute('data-sample-count') !== '64' || probe.dataset.sampleCount !== '64') throw new Error('dataset setter drifted');
+            delete probe.dataset.sampleCount;
+            if (probe.hasAttribute('data-sample-count')) throw new Error('dataset delete drifted');
+            const controller = new AbortController();
+            let aborts = 0;
+            controller.signal.addEventListener('abort', () => { aborts++; }, { once: true });
+            controller.abort('stop');
+            controller.abort('again');
+            if (!controller.signal.aborted || controller.signal.reason !== 'stop' || aborts !== 1) throw new Error('AbortController state drifted');
+            "#,
+        )
+        .unwrap();
+}
+
+#[test]
+fn webgl2_vertex_array_objects_preserve_layout_and_element_buffer_state() {
+    let html = r#"<!doctype html><html><body><canvas id="gl" width="8" height="8"></canvas></body></html>"#;
+    let document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 8,
+            height: 8,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r#"
+            const gl = document.getElementById('gl').getContext('webgl2');
+            if (!gl) throw new Error('webgl2 context unavailable');
+            const vao = gl.createVertexArray();
+            if (!(vao instanceof WebGLVertexArrayObject) || !gl.isVertexArray(vao)) throw new Error('VAO identity drifted');
+            const positions = gl.createBuffer();
+            const indices = gl.createBuffer();
+            gl.bindVertexArray(vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+            gl.enableVertexAttribArray(0);
+            if (gl.getParameter(gl.VERTEX_ARRAY_BINDING) !== vao) throw new Error('VAO binding was not recorded');
+            gl.bindVertexArray(null);
+            if (gl.getParameter(gl.VERTEX_ARRAY_BINDING) !== null || gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING) !== null) throw new Error('default VAO state leaked');
+            gl.bindVertexArray(vao);
+            if (gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING) !== indices) throw new Error('element buffer state was not restored');
+            gl.deleteVertexArray(vao);
+            if (gl.isVertexArray(vao) || gl.getParameter(gl.VERTEX_ARRAY_BINDING) !== null) throw new Error('deleted VAO remained bound');
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('VAO operations produced a GL error');
+            "#,
+        )
+        .unwrap();
+}
+
+#[test]
+fn hyperframes_seek_waits_for_promises_settled_by_virtual_timers() {
+    let html = r#"<!doctype html><html><body><div id="frame" style="width:4px;height:4px;background:#000"></div><script>
+        window.addEventListener('hf-seek', event => {
+            event.detail.waitUntil(new Promise(resolve => setTimeout(() => {
+                document.getElementById('frame').style.background = '#22c55e';
+                globalThis.__seekTime = event.detail.time;
+                globalThis.__seekSettled = true;
+                resolve();
+            }, 10)));
+        });
+    </script></body></html>"#;
+    let mut document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 4,
+            height: 4,
+        },
+    )
+    .unwrap();
+    document.sample_at_time(0.25).unwrap();
+    document
+        .execute(
+            "if (__seekSettled !== true || __seekTime !== 0.25) throw new Error('hf-seek did not settle its explicit time');",
+        )
+        .unwrap();
+}
+
+#[test]
+fn webgl2_float_texture_upload_and_immutable_storage_are_available() {
+    let html = r#"<!doctype html><html><body><canvas id="gl" width="8" height="8"></canvas></body></html>"#;
+    let document = ScriptedWebDocument::new(
+        html,
+        WebRenderOptions {
+            width: 8,
+            height: 8,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            r#"
+            const gl = document.getElementById('gl').getContext('webgl2');
+            const data = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, data);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 2, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array([1, 0, 0, 1, 0, 1, 0, 1]));
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('float texture upload failed');
+            const target = gl.createTexture();
+            const framebuffer = gl.createFramebuffer();
+            gl.bindTexture(gl.TEXTURE_2D, target);
+            gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, 4, 4);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
+            if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('immutable render target is incomplete');
+            if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL2 storage produced an error');
+            "#,
+        )
+        .unwrap();
+}
+
+#[test]
+fn relative_external_module_entry_imports_from_its_own_directory() {
+    let document = ScriptedWebDocument::from_file(
+        Path::new("../../fixtures/web/module-loader.html"),
+        WebRenderOptions {
+            width: 80,
+            height: 40,
+        },
+    )
+    .unwrap();
+    document
+        .execute(
+            "if (__moduleWebOrder.join(',') !== 'classic,helper,main:42,inline:42,DOMContentLoaded') throw new Error('relative module graph failed');",
+        )
+        .unwrap();
+}
+
+#[test]
 fn text_filter_drop_shadow_list_paints_offsets() {
     let html = r#"<!doctype html><html><head><style>
       html, body { margin: 0; width: 180px; height: 70px; overflow: hidden; background: #000; }

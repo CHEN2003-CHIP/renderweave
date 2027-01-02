@@ -1882,6 +1882,31 @@ pub(crate) fn math(
                 .into(),
             ));
         }
+        F::Reflect => {
+            let incident = arg.as_vector().ok_or_else(|| {
+                ShaderError::Runtime("reflect incident is not a vector".to_owned())
+            })?;
+            let normal = arg1
+                .and_then(|value| value.as_vector())
+                .ok_or_else(|| ShaderError::Runtime("reflect normal is not a vector".to_owned()))?;
+            if incident.len() != normal.len() {
+                return Err(ShaderError::Runtime(
+                    "reflect vector lengths differ".to_owned(),
+                ));
+            }
+            let projection = incident
+                .iter()
+                .zip(&normal)
+                .map(|(incident, normal)| incident * normal)
+                .sum::<f32>()
+                * 2.0;
+            let values = incident
+                .iter()
+                .zip(&normal)
+                .map(|(incident, normal)| incident - projection * normal)
+                .collect::<Vec<_>>();
+            return float_result(&arg, &values);
+        }
         F::Transpose => {
             let Value::Matrix {
                 columns,

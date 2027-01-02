@@ -3,6 +3,25 @@
 This page separates implemented, verified capabilities from planned work. The project is
 still pre-1.0 and does not claim full HTML, CSS, browser or media compatibility.
 
+## Current next gate: browser-assisted heavy rendering
+
+The `path-traced-3d` diagnostic is the first measured case where expanding the pure-Rust
+GPU emulation stack is not the shortest route to a promotable product. A derived
+192x108 viewport can now produce the Three.js scene, but takes 159.452 seconds and scores
+22.52 dB against a downsampled HyperFrames reference; the unmodified 1920x1080 run did not
+finish within more than six minutes. The official registry result therefore remains 8/9.
+
+The next delivery is a backend boundary for browser-assisted rendering. Rust remains the
+owner of composition planning, dependency pinning, scheduling, cache, cancellation,
+recovery, diagnostics, encoding and Agent/MCP editing. Chrome is a reusable execution
+backend for complex WebGL/PBR, media filters and other cases where native equivalence is
+not yet economical. The implementation gate includes a persistent browser/page pool,
+explicit seek and frame-ready acknowledgement, bounded capture backpressure, shader/texture
+cache reuse and amortized cold start. A reproducible Rust-native/Chrome/HyperFrames
+three-arm benchmark must show an acceptable quality and throughput or recovery benefit
+before routing production work to that backend. See
+`results/hyperframes-path-traced-3d-diagnostic.md`.
+
 ## Verified now
 
 - Versioned immutable Scene IR with canonical SHA-256 revisions.

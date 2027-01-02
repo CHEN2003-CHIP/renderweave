@@ -7,33 +7,151 @@ use crate::ShaderStage;
 /// by Naga's modern GLSL frontend. Preprocessor conditionals are deliberately left intact
 /// for Naga to evaluate against the caller's `#define`s.
 pub(crate) fn legacy_glsl_to_vulkan(stage: ShaderStage, source: &str) -> String {
-    let mut translated = format!("#version 450 core\n{source}")
-        .replace("attribute ", "in ")
+    let trimmed = source.trim_start();
+    let (modern_es, body) = trimmed
+        .strip_prefix("#version 300 es")
+        .map_or((false, source), |body| (true, body));
+    let mut translated = format!("#version 450 core\n{body}")
         // Naga's GLSL parser does not accept the redundant `in` direction on const
         // parameters emitted by Three.js; `const` alone has identical value semantics.
         .replace("const in ", "const ")
         .replace("gl_FragDepthEXT", "gl_FragDepth");
+    if !modern_es {
+        translated = translated.replace("attribute ", "in ");
+    }
+    if modern_es {
+        // Desktop GLSL has no default-precision statements, and Naga rejects
+        // ES sampler precision declarations such as `precision highp sampler2D;`.
+        // RenderWeave uses f32 arithmetic for every stage, so they are redundant.
+        translated = translated
+            .lines()
+            .filter(|line| {
+                let line = line.trim_start();
+                !line.starts_with("precision ")
+                    && !line.starts_with("#define attribute ")
+                    && !line.starts_with("#define varying ")
+                    && !line.starts_with("#define gl_FragColor ")
+                    && !line.starts_with("#define gl_FragDepth ")
+                    && !line.starts_with("#define texture2D ")
+                    && !line.starts_with("#define textureCube ")
+                    && !line.starts_with("#define texture2DProj ")
+                    && !line.starts_with("#define texture2DLodEXT ")
+                    && !line.starts_with("#define texture2DProjLodEXT ")
+                    && !line.starts_with("#define textureCubeLodEXT ")
+                    && !line.starts_with("#define texture2DGradEXT ")
+                    && !line.starts_with("#define texture2DProjGradEXT ")
+                    && !line.starts_with("#define textureCubeGradEXT ")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        translated = translated.replace("attribute ", "in ");
+        translated = match stage {
+            ShaderStage::Vertex => translated.replace("varying ", "out "),
+            ShaderStage::Fragment => translated
+                .replace("varying ", "in ")
+                .replace("gl_FragColor", "pc_fragColor"),
+        };
+    }
     translated = strip_precision_qualifiers(&translated);
     translated = lower_boolean_uniforms(&translated);
     translated = negate_d_fdy_calls(&translated);
-    translated = match stage {
-        ShaderStage::Vertex => translated.replace("varying ", "out "),
-        ShaderStage::Fragment => translated
-            .replace("varying ", "in ")
-            .replace("gl_FragColor", "__rw_fragColor"),
-    };
-    if stage == ShaderStage::Fragment {
+    if !modern_es {
+        translated = match stage {
+            ShaderStage::Vertex => translated.replace("varying ", "out "),
+            ShaderStage::Fragment => translated
+                .replace("varying ", "in ")
+                .replace("gl_FragColor", "__rw_fragColor"),
+        };
+    }
+    if stage == ShaderStage::Fragment && !modern_es {
         translated = translated.replace(
             "#version 450 core\n",
             "#version 450 core\nout vec4 __rw_fragColor;\n",
         );
     }
-    translated = rewrite_samplers(&translated)
-        .replace("texture2D(", "texture(")
-        .replace("textureCube(", "texture(");
+    if modern_es {
+        translated = normalize_texture_call_names(&translated);
+    }
+    translated = rewrite_samplers(&translated, modern_es);
+    if !modern_es {
+        translated = normalize_texture_call_names(&translated);
+    }
     // Vulkan-style GLSL requires explicit bindings on every global uniform. Binding numbers
     // are local to this module; Program::link joins stages by uniform name and type.
-    add_uniform_bindings(&translated)
+    translated = add_uniform_bindings(&translated);
+    lower_modf_calls(&translated)
+}
+
+fn normalize_texture_call_names(source: &str) -> String {
+    let mut source = source.to_owned();
+    for (legacy, modern) in [
+        ("texture2DProjLodEXT", "textureProjLod"),
+        ("texture2DProjGradEXT", "textureProjGrad"),
+        ("textureCubeLodEXT", "textureLod"),
+        ("textureCubeGradEXT", "textureGrad"),
+        ("texture2DLodEXT", "textureLod"),
+        ("texture2DGradEXT", "textureGrad"),
+        ("texture2DProj", "textureProj"),
+        ("textureCube", "texture"),
+        ("texture2D", "texture"),
+    ] {
+        source = rename_function_calls(&source, legacy, modern);
+    }
+    source
+}
+
+fn rename_function_calls(source: &str, from: &str, to: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut output = String::with_capacity(source.len());
+    let mut cursor = 0_usize;
+    while cursor < bytes.len() {
+        if !(bytes[cursor].is_ascii_alphabetic() || bytes[cursor] == b'_') {
+            let character = source[cursor..]
+                .chars()
+                .next()
+                .expect("cursor is within UTF-8 source");
+            output.push(character);
+            cursor += character.len_utf8();
+            continue;
+        }
+        let start = cursor;
+        cursor += 1;
+        while bytes
+            .get(cursor)
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        {
+            cursor += 1;
+        }
+        let identifier = &source[start..cursor];
+        let mut probe = cursor;
+        while bytes.get(probe).is_some_and(u8::is_ascii_whitespace) {
+            probe += 1;
+        }
+        if identifier == from && bytes.get(probe) == Some(&b'(') {
+            output.push_str(to);
+        } else {
+            output.push_str(identifier);
+        }
+    }
+    output
+}
+
+fn lower_modf_calls(source: &str) -> String {
+    let renamed = rename_function_calls(source, "modf", "__rw_modf");
+    if renamed == source {
+        return renamed;
+    }
+    let helpers = r#"
+float __rw_modf(float value, out float integral) { integral = trunc(value); return value - integral; }
+vec2 __rw_modf(vec2 value, out vec2 integral) { integral = trunc(value); return value - integral; }
+vec3 __rw_modf(vec3 value, out vec3 integral) { integral = trunc(value); return value - integral; }
+vec4 __rw_modf(vec4 value, out vec4 integral) { integral = trunc(value); return value - integral; }
+"#;
+    renamed.replacen(
+        "#version 450 core\n",
+        &format!("#version 450 core\n{helpers}"),
+        1,
+    )
 }
 
 fn negate_d_fdy_calls(source: &str) -> String {
@@ -307,7 +425,7 @@ fn parse_sampler_declaration(line: &str) -> Option<(String, Option<usize>)> {
     (bytes.get(cursor) == Some(&b';')).then_some((name, length))
 }
 
-fn rewrite_samplers(source: &str) -> String {
+fn rewrite_samplers(source: &str, modern_es: bool) -> String {
     let mut samplers = Vec::new();
     let mut declarations = Vec::with_capacity(source.lines().count());
     for line in source.lines() {
@@ -364,6 +482,22 @@ fn rewrite_samplers(source: &str) -> String {
         rewrite_sampler_function_calls(&translated, &sampler_functions, &samplers, &local_samplers);
     translated = rewrite_sampler_parameters(&translated);
     translated = rewrite_texture2d_arguments(&translated, &samplers, &local_samplers);
+    if modern_es {
+        // GLSL ES 3.00 already calls the modern `texture*` entry points. Naga's
+        // desktop frontend still requires combined sampler uniforms to be split,
+        // so attach the separately declared sampler state at each call site.
+        for function in [
+            "texture",
+            "textureLod",
+            "textureGrad",
+            "textureProj",
+            "textureProjLod",
+            "textureProjGrad",
+        ] {
+            translated =
+                rewrite_texture_arguments(&translated, function, &samplers, &local_samplers);
+        }
+    }
     translated
 }
 
@@ -631,14 +765,26 @@ fn rewrite_texture2d_arguments(
     samplers: &[SamplerRewrite],
     local_samplers: &HashSet<String>,
 ) -> String {
+    rewrite_texture_arguments(source, "texture2D", samplers, local_samplers)
+}
+
+fn rewrite_texture_arguments(
+    source: &str,
+    function: &str,
+    samplers: &[SamplerRewrite],
+    local_samplers: &HashSet<String>,
+) -> String {
     let mut output = String::with_capacity(source.len() + 64);
     let mut copied = 0_usize;
     let bytes = source.as_bytes();
-    for (index, _) in source.match_indices("texture2D") {
+    for (index, _) in source.match_indices(function) {
         if index < copied {
             continue;
         }
-        let mut open = index + "texture2D".len();
+        if index > 0 && (bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_') {
+            continue;
+        }
+        let mut open = index + function.len();
         while bytes.get(open).is_some_and(u8::is_ascii_whitespace) {
             open += 1;
         }
@@ -744,6 +890,34 @@ mod tests {
         let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
         assert!(result.contains("layout(binding = 0) uniform texture2D map; layout(binding = 1) uniform sampler map__rw_sampler;"));
         assert!(result.contains("texture( sampler2D(map, map__rw_sampler), vUv )"));
+    }
+
+    #[test]
+    fn lifts_es300_combined_samplers_at_modern_texture_call_sites() {
+        let source = "#version 300 es\nprecision highp float;\nprecision highp sampler2D;\nuniform highp sampler2D envMap;\nin highp vec2 vUv;\nout highp vec4 color;\nvec4 sampleMap(sampler2D map, vec2 uv) { return textureLod(map, uv, 0.0); }\nvoid main(){ color = texture(envMap, vUv) + textureGrad(envMap, vUv, dFdx(vUv), dFdy(vUv)) + sampleMap(envMap, vUv); }";
+        let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
+        assert_eq!(result.matches("#version").count(), 1);
+        assert!(result.starts_with("#version 450 core\n"));
+        assert!(!result.contains("precision highp"));
+        assert!(result.contains(
+            "layout(binding = 0) uniform texture2D envMap; layout(binding = 1) uniform sampler envMap__rw_sampler;"
+        ));
+        assert!(result.contains("texture(sampler2D(envMap, envMap__rw_sampler), vUv)"));
+        assert!(result.contains("textureGrad(sampler2D(envMap, envMap__rw_sampler), vUv"));
+        assert!(result.contains("sampleMap(envMap, envMap__rw_sampler, vUv)"));
+        assert!(result.contains("textureLod(sampler2D(map, map__rw_sampler), uv, 0.0)"));
+    }
+
+    #[test]
+    fn normalizes_spaced_legacy_texture_calls_and_lowers_modf() {
+        let source = "#version 300 es\nprecision highp float;\nuniform sampler2D envMap;\nin vec2 vUv;\nout vec4 color;\nfloat split(float value, out float integral){ return modf(value, integral); }\nvoid main(){ float integral; float fraction = modf(3.5, integral); color = vec4(fraction, integral, texture2D ( envMap, vUv ).r, 1.0); }";
+        let result = legacy_glsl_to_vulkan(ShaderStage::Fragment, source);
+        assert!(result.contains("texture ( sampler2D(envMap, envMap__rw_sampler), vUv )"));
+        assert!(result.contains("float __rw_modf(float value, out float integral)"));
+        assert!(result.contains("return __rw_modf(value, integral);"));
+        assert!(result.contains("float fraction = __rw_modf(3.5, integral);"));
+        assert!(!result.contains("texture2D ("));
+        assert!(!result.contains("= modf("));
     }
 
     #[test]

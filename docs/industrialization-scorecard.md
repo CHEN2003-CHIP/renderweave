@@ -35,6 +35,16 @@ roadmap-proximity index of “about 99%” is retired because it mixed completio
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
 
+The ninth official project, `path-traced-3d`, is now a bounded diagnostic rather than an
+unexplored failure. Its derived 192x108 frame is visible but scores 22.52 dB against a
+downsampled HyperFrames reference and takes 159.452 seconds; the unmodified 1920x1080
+attempt exceeded six minutes without a frame. Official coverage stays 8/9 and the four
+scores remain 82/82/80/86 because no new quality or controlled performance gate passed.
+The result raises the promotion ETA to 6-12 weeks and makes a reusable Chrome acceleration
+backend the next architectural gate, with Rust retaining orchestration, caching,
+observability, recovery, encoding and Agent/MCP ownership. Raw evidence is in
+`results/hyperframes-path-traced-3d-diagnostic.json`.
+
 The official HyperFrames registry `nyt-graph` at upstream commit `b458ab3` now runs
 through nested compositions, SVG length animation, author-stylesheet presentation
 properties and GSAP update callbacks. With five hash-pinned OFL fonts and a minimal

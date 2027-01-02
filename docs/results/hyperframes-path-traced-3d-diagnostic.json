@@ -1,0 +1,63 @@
+{
+  "schema": "renderweave.hyperframes-path-traced-3d-diagnostic.v1",
+  "upstream_commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
+  "official_project_passed": false,
+  "official_coverage": "8/9",
+  "status": "visible-derived-frame-quality-and-performance-gates-failed",
+  "variables": {
+    "derived_project_changes": [
+      "1920x1080 -> 192x108 viewport",
+      "root data-width -> 192",
+      "root data-height -> 108"
+    ],
+    "renderweave_backend_env": {
+      "RW_GPU_FRAGMENTS": "1"
+    },
+    "hyperframes_command": "render --format png-sequence --start 0 --end 0.1001 --fps 10 --workers 1 --no-browser-gpu --no-wait"
+  },
+  "inputs": {
+    "three_path_tracer_bundle_sha256": "a247cb7f88eff8b1d423a2892e5ca27c7d03d83939fe0ca6fa9a11c7f9f21fc9",
+    "rweave_binary_sha256": "fa3f708dd4931d3f8c936d6d3ceac82c06b698411543a5d816b95c8fd34bb8a8"
+  },
+  "receipt": {
+    "bytes": 9416,
+    "diagnostics": [
+      "console: THREE.WebGLRenderer: EXT_color_buffer_float extension not supported.",
+      "console: THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+    ],
+    "elapsed_ms": 159452,
+    "height": 108,
+    "input": "target/upstream-hyperframes-b458ab3/registry/examples/path-traced-3d/.rw-debug-index.html",
+    "output": "target/external-acceptance/path-debug-gpu.png",
+    "pixel_hash_fnv64": "fee6ce9a824cf7cc",
+    "time": 0.0,
+    "width": 192
+  },
+  "measurements": {
+    "renderweave": {
+      "dimensions": [
+        192,
+        108
+      ],
+      "sha256": "bf1ebff96d65f06fb9ba5e8f59af9c01119f360c45a900e03664f171c4d91305",
+      "psnr_vs_downsampled_hyperframes_db": 22.517094371850106,
+      "mean_absolute_rgb_difference": 10.241962432861328,
+      "non_background_pixels_percent": 40.123456790123456
+    },
+    "hyperframes": {
+      "dimensions": [
+        1920,
+        1080
+      ],
+      "sha256": "19700fe2be4c99796bf753241f3906f551c651879834bff99e6abf530e583c8c",
+      "non_background_pixels_percent": 61.80555555555556,
+      "reported_render_seconds_in_log": 4.7
+    }
+  },
+  "limits": [
+    "RenderWeave used a derived 192x108 viewport; HyperFrames used the original 1920x1080 project.",
+    "The diagnostic proves visible output, not official-project acceptance, PBR equivalence or a controlled benchmark.",
+    "The unmodified 1920x1080 RenderWeave attempt was manually stopped after more than six minutes and produced no frame.",
+    "No audio or path-renderer opt-in mode was validated."
+  ]
+}

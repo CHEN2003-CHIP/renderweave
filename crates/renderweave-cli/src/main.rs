@@ -474,6 +474,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 .map_err(|error| format!("cannot inspect {}: {error}", output.display()))?
                 .len();
             let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let diagnostics = document.diagnostics();
             print_json(&json!({
                 "width": frame.width(),
                 "height": frame.height(),
@@ -483,6 +484,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 "pixel_hash_fnv64": format!("{:016x}", frame_hash(&frame)),
                 "input": input,
                 "output": output,
+                "diagnostics": diagnostics,
             }))
         }
         Command::RenderWeb {

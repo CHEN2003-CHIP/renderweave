@@ -55,6 +55,26 @@ fn executes_offset_and_color_uniforms_through_typed_ir() {
 }
 
 #[test]
+fn es300_named_fragment_output_and_reflect_execute_through_typed_ir() {
+    let program = link(
+        "precision highp float; attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }",
+        r#"
+        #version 300 es
+        precision highp float;
+        out vec4 pc_fragColor;
+        void main() {
+            vec3 reflected = reflect(vec3(1.0, -1.0, 0.0), vec3(0.0, 1.0, 0.0));
+            pc_fragColor = vec4(reflected, 1.0);
+        }
+        "#,
+    );
+    assert_eq!(
+        program.execute_fragment([0.0; 4]).unwrap(),
+        Some([1.0, 1.0, 0.0, 1.0])
+    );
+}
+
+#[test]
 fn matrix_vector_product_is_column_major() {
     let mut program = link(
         r#"

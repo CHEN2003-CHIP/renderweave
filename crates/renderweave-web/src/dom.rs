@@ -73,8 +73,14 @@ impl ScriptedWebDocument {
             path: path.to_owned(),
             source,
         })?;
+        // Module URLs resolve against an absolute directory. Keeping `..`
+        // segments in the file-relative base leaks them into virtual inline
+        // module names and makes their later relative imports disappear.
+        let base_dir = path
+            .parent()
+            .map(|directory| fs::canonicalize(directory).unwrap_or_else(|_| directory.to_owned()));
         let ffmpeg = default_ffmpeg();
-        Self::new_with_base(&source, options, path.parent(), &ffmpeg)
+        Self::new_with_base(&source, options, base_dir.as_deref(), &ffmpeg)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -2702,6 +2708,35 @@ impl ScriptedWebDocument {
             )?;
             let state = Rc::clone(&web);
             globals.set(
+                "__rw_webgl_tex_storage_2d",
+                Function::new(
+                    context.clone(),
+                    move |handle: i64,
+                          id: u32,
+                          target: u32,
+                          levels: i32,
+                          internal_format: u32,
+                          width: i32,
+                          height: i32|
+                          -> bool {
+                        state
+                            .borrow()
+                            .canvas_surface(handle)
+                            .is_some_and(|surface| {
+                                surface.webgl_tex_storage_2d(
+                                    id,
+                                    target,
+                                    levels,
+                                    internal_format,
+                                    width,
+                                    height,
+                                )
+                            })
+                    },
+                )?,
+            )?;
+            let state = Rc::clone(&web);
+            globals.set(
                 "__rw_webgl_tex_sub_image_2d",
                 Function::new(
                     context.clone(),
@@ -3138,6 +3173,11 @@ impl ScriptedWebDocument {
                 path: path.clone(),
                 source,
             })?;
+            // External module URLs resolve from the real importing file. A
+            // relative CLI input otherwise leaves both the entry name and its
+            // base directory relative, so the entry gets joined to its own
+            // parent a second time.
+            let path = fs::canonicalize(&path).unwrap_or(path);
             let base = path.parent().unwrap_or_else(|| Path::new(".")).to_owned();
             (path.to_string_lossy().into_owned(), base, source)
         } else {
@@ -3197,7 +3237,29 @@ impl ScriptedWebDocument {
 
     /// Non-fatal compatibility gaps encountered while executing document scripts.
     pub fn diagnostics(&self) -> Vec<String> {
-        self.diagnostics.borrow().clone()
+        let mut diagnostics = self.diagnostics.borrow().clone();
+        if let Ok(serde_json::Value::Array(messages)) =
+            self.script.eval_json("__rw_console_messages")
+        {
+            diagnostics.extend(messages.into_iter().map(|message| {
+                format!(
+                    "console: {}",
+                    message.as_str().unwrap_or("unknown console message")
+                )
+            }));
+        }
+        if let Ok(serde_json::Value::Array(messages)) = self
+            .script
+            .eval_json("globalThis.__rw_webgl_failures || []")
+        {
+            diagnostics.extend(messages.into_iter().map(|message| {
+                format!(
+                    "webgl: {}",
+                    message.as_str().unwrap_or("unknown WebGL failure")
+                )
+            }));
+        }
+        diagnostics
     }
 
     pub(crate) fn runtime_audio_nodes(&self) -> Vec<(i64, String)> {
@@ -3256,7 +3318,63 @@ impl ScriptedWebDocument {
         self.execute(&format!(
             "if (typeof globalThis.__rw_set_time === 'function') globalThis.__rw_set_time({time_seconds:.9})"
         ))?;
+        self.dispatch_seek_and_settle(time_seconds)?;
         self.render_at_time(time_seconds)
+    }
+
+    fn dispatch_seek_and_settle(&self, time_seconds: f64) -> Result<(), WebRenderError> {
+        // HyperFrames compositions use `hf-seek` for explicit-time drawing of
+        // WebGL and other asynchronous content. The listener registers its
+        // frame work with `waitUntil`, which may settle through Promise jobs or
+        // the virtual timer queue (Three.js compileAsync uses setTimeout).
+        self.execute(&format!(
+            r#"
+            globalThis.__rw_seek_state = {{ pending: 0, rejected: null }};
+            globalThis.dispatchEvent(new CustomEvent("hf-seek", {{
+                detail: {{
+                    time: {time_seconds:.9},
+                    waitUntil(value) {{
+                        if (!value || typeof value.then !== "function") return;
+                        const state = globalThis.__rw_seek_state;
+                        state.pending += 1;
+                        Promise.resolve(value).then(
+                            () => {{ state.pending -= 1; }},
+                            error => {{
+                                state.pending -= 1;
+                                if (state.rejected === null) state.rejected = String((error && error.stack) || error);
+                            }},
+                        );
+                    }},
+                }},
+            }}));
+            "#
+        ))?;
+        for _ in 0..4096 {
+            let state = self.script.eval_json(
+                "({pending: __rw_seek_state.pending, rejected: __rw_seek_state.rejected})",
+            )?;
+            if state.get("rejected").is_some_and(|value| !value.is_null()) {
+                self.execute(
+                    "if (__rw_seek_state.rejected !== null) throw new Error('hf-seek waitUntil rejected: ' + __rw_seek_state.rejected)",
+                )?;
+                unreachable!("the rejected seek promise must throw");
+            }
+            if state.get("pending").and_then(serde_json::Value::as_u64) == Some(0) {
+                return Ok(());
+            }
+            let now = self
+                .script
+                .eval_json("performance.now()")?
+                .as_f64()
+                .unwrap_or(0.0);
+            let target = now.max(0.0).ceil() as u64;
+            let target = target.saturating_add(17);
+            self.advance_to_ms(target)?;
+        }
+        self.execute(
+            "throw new Error('hf-seek waitUntil did not settle within 4096 virtual timer turns')",
+        )?;
+        unreachable!("an unsettled seek promise must throw")
     }
 }
 

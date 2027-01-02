@@ -375,6 +375,25 @@ struct WebGlTextureLevel {
     pixels: Vec<u8>,
 }
 
+fn f16_to_f32(bits: u16) -> f32 {
+    let sign = if bits & 0x8000 == 0 { 1.0 } else { -1.0 };
+    let exponent = (bits >> 10) & 0x1f;
+    let fraction = f32::from(bits & 0x03ff);
+    match exponent {
+        0 if fraction == 0.0 => sign * 0.0,
+        0 => sign * fraction * 2.0_f32.powi(-24),
+        0x1f if fraction == 0.0 => sign * f32::INFINITY,
+        0x1f => f32::NAN,
+        _ => sign * (1.0 + fraction / 1024.0) * 2.0_f32.powi(i32::from(exponent) - 15),
+    }
+}
+
+fn trace_glsl_draw_failure(message: &str) {
+    if std::env::var_os("RW_GLSL_FAIL_TRACE").is_some() {
+        eprintln!("GLSL draw failure: {message}");
+    }
+}
+
 #[derive(Clone, Debug)]
 struct WebGlFramebuffer {
     color: Option<WebGlFramebufferColor>,
@@ -1464,12 +1483,20 @@ impl CanvasSurface {
         if target != TEXTURE_2D && !cube_face {
             return false;
         }
-        if level < 0
-            || border != 0
-            || internal_format != 0x1908
-            || format != 0x1908
-            || kind != 0x1401
-        {
+        const RGBA: u32 = 0x1908;
+        const RGBA8: u32 = 0x8058;
+        const RGBA16F: u32 = 0x881A;
+        const RGBA32F: u32 = 0x8814;
+        const UNSIGNED_BYTE: u32 = 0x1401;
+        const HALF_FLOAT: u32 = 0x140B;
+        const FLOAT: u32 = 0x1406;
+        let bytes_per_channel = match (internal_format, format, kind) {
+            (RGBA | RGBA8, RGBA, UNSIGNED_BYTE) => 1,
+            (RGBA16F, RGBA, HALF_FLOAT) => 2,
+            (RGBA32F, RGBA, FLOAT) => 4,
+            _ => return false,
+        };
+        if level < 0 || border != 0 {
             return false;
         }
         let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
@@ -1480,22 +1507,44 @@ impl CanvasSurface {
         if width == 0 || height == 0 || width > 4096 || height > 4096 {
             return false;
         }
-        let Some(expected) = width
+        let Some(pixel_count) = width
             .checked_mul(height)
-            .and_then(|pixels| pixels.checked_mul(4))
-            .and_then(|bytes| usize::try_from(bytes).ok())
+            .and_then(|pixels| usize::try_from(pixels).ok())
         else {
+            return false;
+        };
+        let Some(expected) = pixel_count.checked_mul(4) else {
             return false;
         };
         if expected > 64 * 1024 * 1024 {
             return false;
         }
-        let pixels = if pixels.is_empty() {
+        let encoded = if pixels.is_empty() {
             vec![0; expected]
-        } else if pixels.len() == expected {
-            pixels
         } else {
-            return false;
+            let Some(input_bytes) = pixel_count
+                .checked_mul(4)
+                .and_then(|components| components.checked_mul(bytes_per_channel))
+            else {
+                return false;
+            };
+            if pixels.len() != input_bytes {
+                return false;
+            }
+            if bytes_per_channel == 1 {
+                pixels
+            } else {
+                let mut encoded = Vec::with_capacity(expected);
+                for component in pixels.chunks_exact(4) {
+                    let value = if bytes_per_channel == 2 {
+                        f16_to_f32(u16::from_le_bytes([component[0], component[1]]))
+                    } else {
+                        f32::from_le_bytes([component[0], component[1], component[2], component[3]])
+                    };
+                    encoded.push((value.clamp(0.0, 1.0) * 255.0).round() as u8);
+                }
+                encoded
+            }
         };
         let mut inner = self.lock();
         let Some(texture) = inner.webgl.textures.get_mut(&id) else {
@@ -1509,7 +1558,59 @@ impl CanvasSurface {
                 internal_format,
                 format,
                 kind,
-                pixels,
+                pixels: encoded,
+            },
+        );
+        true
+    }
+
+    /// Allocates immutable WebGL2 texture storage. The current software color
+    /// surface stores target contents as RGBA8; higher-precision formats retain
+    /// their declared metadata so render-target creation can proceed while the
+    /// numeric precision gap remains observable.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn webgl_tex_storage_2d(
+        &self,
+        id: u32,
+        target: u32,
+        levels: i32,
+        internal_format: u32,
+        width: i32,
+        height: i32,
+    ) -> bool {
+        const TEXTURE_2D: u32 = 0x0DE1;
+        if target != TEXTURE_2D || levels <= 0 {
+            return false;
+        }
+        let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
+            return false;
+        };
+        if width == 0 || height == 0 || width > 4096 || height > 4096 {
+            return false;
+        }
+        let Some(bytes) = width
+            .checked_mul(height)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .and_then(|bytes| usize::try_from(bytes).ok())
+        else {
+            return false;
+        };
+        if bytes > 64 * 1024 * 1024 {
+            return false;
+        }
+        let mut inner = self.lock();
+        let Some(texture) = inner.webgl.textures.get_mut(&id) else {
+            return false;
+        };
+        texture.levels.insert(
+            (TEXTURE_2D, 0),
+            WebGlTextureLevel {
+                width,
+                height,
+                internal_format,
+                format: 0x1908,
+                kind: 0x1401,
+                pixels: vec![0; bytes],
             },
         );
         true
@@ -1791,6 +1892,7 @@ impl CanvasSurface {
     #[allow(clippy::too_many_lines, clippy::cast_precision_loss)]
     pub(crate) fn webgl_glsl_draw(&self, program_id: u32, arguments: &[i64]) -> bool {
         if arguments.len() != 6 {
+            trace_glsl_draw_failure("invalid argument vector");
             return false;
         }
         let Ok(mode) = u32::try_from(arguments[0]) else {
@@ -1809,6 +1911,7 @@ impl CanvasSurface {
             return false;
         };
         let Ok(index_buffer_id) = u32::try_from(arguments[5]) else {
+            trace_glsl_draw_failure("invalid index buffer identifier");
             return false;
         };
         let mut inner = self.lock();
@@ -1816,6 +1919,7 @@ impl CanvasSurface {
             (inner.width, inner.height)
         } else {
             let Some(dimensions) = framebuffer_color_dimensions(&inner.webgl) else {
+                trace_glsl_draw_failure("framebuffer has no color dimensions");
                 return false;
             };
             dimensions
@@ -1833,14 +1937,19 @@ impl CanvasSurface {
             }
         } else {
             if mode != 0x0004 || count < 3 {
+                trace_glsl_draw_failure("unsupported indexed primitive");
                 return false;
             }
             let element_size = match index_type {
                 0x1401 => 1,
                 0x1403 => 2,
-                _ => return false,
+                _ => {
+                    trace_glsl_draw_failure("unsupported index type");
+                    return false;
+                }
             };
             let Some(indices) = inner.webgl.buffers.get(&index_buffer_id) else {
+                trace_glsl_draw_failure("index buffer does not exist");
                 return false;
             };
             if count
@@ -1848,6 +1957,7 @@ impl CanvasSurface {
                 .and_then(|bytes| index_offset.checked_add(bytes))
                 .is_none_or(|end| end > indices.len())
             {
+                trace_glsl_draw_failure("index range exceeds buffer");
                 return false;
             }
             let mut result = Vec::with_capacity(count);
@@ -1881,6 +1991,7 @@ impl CanvasSurface {
                 ..
             } = &mut *inner;
             let Some(program) = state.programs.get(&program_id) else {
+                trace_glsl_draw_failure(&format!("program {program_id} does not exist"));
                 return false;
             };
             let mut vertices = Vec::with_capacity(vertex_indices.len());
@@ -1888,10 +1999,18 @@ impl CanvasSurface {
                 let mut attributes = HashMap::new();
                 for attribute in program.attributes() {
                     let Some(slot) = state.attributes.get(attribute.location as usize) else {
+                        trace_glsl_draw_failure(&format!(
+                            "attribute {} has invalid location {}",
+                            attribute.name, attribute.location
+                        ));
                         return false;
                     };
                     let expected = attribute.kind.component_count();
                     let Some(values) = read_webgl_attribute(slot, state, vertex, expected) else {
+                        trace_glsl_draw_failure(&format!(
+                            "attribute {} could not read vertex {} (location {})",
+                            attribute.name, vertex, attribute.location
+                        ));
                         return false;
                     };
                     attributes.insert(attribute.name.clone(), values);
@@ -1899,14 +2018,15 @@ impl CanvasSurface {
                 let output = match program.execute_vertex_output(&attributes) {
                     Ok(output) => output,
                     Err(error) => {
-                        if std::env::var_os("RW_GLSL_TRACE").is_some() {
-                            eprintln!("GLSL vertex execution failed: {error}");
-                        }
+                        trace_glsl_draw_failure(&format!("vertex execution failed: {error}"));
                         return false;
                     }
                 };
                 let clip = output.clip_position;
                 if !clip.iter().all(|value| value.is_finite()) || clip[3].abs() < f32::EPSILON {
+                    trace_glsl_draw_failure(&format!(
+                        "vertex {vertex} produced invalid clip position {clip:?}"
+                    ));
                     return false;
                 }
                 vertices.push(GlslVertex {
@@ -1936,9 +2056,7 @@ impl CanvasSurface {
             ) {
                 Ok(writes) => writes,
                 Err(error) => {
-                    if std::env::var_os("RW_GLSL_TRACE").is_some() {
-                        eprintln!("GLSL fragment execution failed: {error}");
-                    }
+                    trace_glsl_draw_failure(&format!("fragment collection failed: {error}"));
                     return false;
                 }
             }
