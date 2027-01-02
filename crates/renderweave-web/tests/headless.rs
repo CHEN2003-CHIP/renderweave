@@ -104,6 +104,39 @@ fn inline_svg_fill_current_color_uses_inherited_color() {
 }
 
 #[test]
+fn filtered_svg_background_restores_tiled_procedural_grain() {
+    let html = r#"<!doctype html><html><head><style>
+      html, body { margin: 0; width: 64px; height: 64px; overflow: hidden; background: #f5f0e0; }
+      .grain {
+        position: absolute; inset: -16px; width: 96px; height: 96px; opacity: 0.15;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cfilter id='grain' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 -0.37'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)'/%3E%3C/svg%3E");
+      }
+    </style></head><body><div class="grain"></div></body></html>"#;
+    let options = WebRenderOptions {
+        width: 64,
+        height: 64,
+    };
+    let first = render_static_html(html, options).unwrap();
+    let second = render_static_html(html, options).unwrap();
+    assert_eq!(first.pixels(), second.pixels());
+    let blue = first
+        .pixels()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|pixel| f64::from(pixel[2]))
+        .collect::<Vec<_>>();
+    let pixel_count = f64::from(u32::try_from(blue.len()).unwrap());
+    let mean = blue.iter().sum::<f64>() / pixel_count;
+    let variance = blue.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / pixel_count;
+    assert!(
+        variance.sqrt() > 0.1,
+        "the filtered SVG background must retain visible tiled turbulence, got blue standard deviation {}",
+        variance.sqrt()
+    );
+}
+
+#[test]
 fn composition_initializes_timeline_registry_before_author_scripts() {
     let html = r#"<!doctype html><html><body>
       <main data-composition-id="probe"></main>

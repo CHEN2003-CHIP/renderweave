@@ -79,6 +79,9 @@ default-features = false
 [dependencies.peniko]
 version = "0.6.0"
 
+[dependencies.resvg]
+version = "=0.50.0"
+
 [dependencies.skrifa]
 version = "0.49"
 features = ["std"]

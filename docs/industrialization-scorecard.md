@@ -30,11 +30,23 @@ Linux, Windows and macOS binary artifacts.
 
 The current estimate is **about 90% (credible range 88%–91%)** under the four equally
 weighted dimensions requested for this project: capability coverage 94%, output quality
-83%, measured performance/token benefit 85%, and engineering maturity 98% (weighted
-average 90.0%). The old
+84%, measured performance/token benefit 85%, and engineering maturity 98% (weighted
+average 90.25%). The old
 roadmap-proximity index of “about 99%” is retired because it mixed completion of planned
 internal slices with readiness to replace real HyperFrames projects. Later historical
 entries that mention 99% preserve what was reported at that time.
+
+CSS SVG backgrounds with concrete intrinsic dimensions and filters now rasterize through
+the pinned resvg 0.50 implementation before the normal CSS raster tiling path. This
+restores Warm Grain's procedural `feTurbulence` instead of drawing a flat cream background.
+At 0.8 seconds the top background band's blue-channel spatial standard deviation is
+0.487041 versus 0.490459 for HyperFrames, across all eight 256px horizontal tiles. Seven
+official timestamps score 34.0590-36.8696 dB whole-frame PSNR. The noise amplitude and
+distribution match the reference, while the deterministic pattern is not pixel-identical.
+Headless regressions pass 82/82 and the new test requires tiled noise plus deterministic
+pixels. Output quality rises from 83 to 84; capability remains 94, performance/token stay
+85 and engineering stays 98, for an equal-weight 90.25%, reported as about 90%. See
+[procedural grain](results/hyperframes-warm-grain-turbulence.md).
 
 The Chrome backend now has an explicit capture/segment-encode overlap mode. In three
 alternating 1080p/180-frame runs it reduced median wall time from 12,787.120 to

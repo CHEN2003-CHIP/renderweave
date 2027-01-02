@@ -31,6 +31,93 @@ use style::{
 /// untrusted one-pixel repeat sizes from creating unbounded work while still covering
 /// full-HD 20px dot grids (96 * 54 = 5,184 tiles) and similar production patterns.
 const MAX_GRADIENT_TILES: u64 = 8_192;
+#[cfg(feature = "svg")]
+const MAX_FILTERED_SVG_DIMENSION: u32 = 4096;
+#[cfg(feature = "svg")]
+const MAX_FILTERED_SVG_PIXELS: u64 = 4 * 1024 * 1024;
+#[cfg(feature = "svg")]
+const MAX_FILTERED_SVG_CACHE_ENTRIES: usize = 32;
+
+/// Whether this SVG tree contains a filter that the CPU scene cannot apply itself.
+#[cfg(feature = "svg")]
+fn svg_has_filters(group: &resvg::usvg::Group) -> bool {
+    !group.filters().is_empty()
+        || group.children().iter().any(|node| match node {
+            resvg::usvg::Node::Group(group) => svg_has_filters(group),
+            resvg::usvg::Node::Text(text) => svg_has_filters(text.flattened()),
+            resvg::usvg::Node::Path(_) | resvg::usvg::Node::Image(_) => false,
+        })
+}
+
+/// Rasterizes a filtered SVG image once with resvg, which implements SVG filter effects
+/// natively. The cache holds only weak tree identities, so documents remain collectable.
+#[cfg(feature = "svg")]
+fn filtered_svg_brush(
+    tree: &std::sync::Arc<resvg::usvg::Tree>,
+    quality: peniko::ImageQuality,
+) -> Option<peniko::ImageBrush> {
+    use std::sync::{Arc, Mutex, OnceLock, Weak};
+
+    type Cache = Vec<(Weak<resvg::usvg::Tree>, peniko::ImageQuality, peniko::ImageBrush)>;
+    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
+    {
+        let mut entries = cache.lock().ok()?;
+        entries.retain(|(weak, _, _)| weak.strong_count() > 0);
+        for (weak, cached_quality, brush) in entries.iter() {
+            if *cached_quality != quality {
+                continue;
+            }
+            if let Some(strong) = weak.upgrade()
+                && Arc::ptr_eq(&strong, tree)
+            {
+                return Some(brush.clone());
+            }
+        }
+    }
+
+    let size = tree.size().to_int_size();
+    if size.width() == 0 || size.height() == 0 {
+        return None;
+    }
+    let pixels = u64::from(size.width()).checked_mul(u64::from(size.height()))?;
+    if size.width() > MAX_FILTERED_SVG_DIMENSION
+        || size.height() > MAX_FILTERED_SVG_DIMENSION
+        || pixels > MAX_FILTERED_SVG_PIXELS
+    {
+        return None;
+    }
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height())?;
+    resvg::render(
+        tree,
+        resvg::tiny_skia::Transform::identity(),
+        &mut pixmap.as_mut(),
+    );
+    let width = pixmap.width();
+    let height = pixmap.height();
+    let brush = peniko::ImageBrush {
+        image: peniko::ImageData {
+            // resvg and peniko both store premultiplied alpha for this path.
+            data: peniko::Blob::new(Arc::new(pixmap.take())),
+            format: peniko::ImageFormat::Rgba8,
+            width,
+            height,
+            alpha_type: peniko::ImageAlphaType::AlphaPremultiplied,
+        },
+        sampler: peniko::ImageSampler {
+            x_extend: peniko::Extend::Repeat,
+            y_extend: peniko::Extend::Repeat,
+            quality,
+            alpha: 1.0,
+        },
+    };
+    let mut entries = cache.lock().ok()?;
+    entries.push((Arc::downgrade(tree), quality, brush.clone()));
+    if entries.len() > MAX_FILTERED_SVG_CACHE_ENTRIES {
+        entries.remove(0);
+    }
+    Some(brush)
+}
 
 #[cfg(feature = "tracing")]
 use tracing::warn;
@@ -461,6 +548,18 @@ impl ElementCx<'_, '_> {
             return;
         }
 
+        if svg_has_filters(svg.tree.root())
+            && let Some(brush) = filtered_svg_brush(
+                &svg.tree,
+                to_image_quality(self.style.clone_image_rendering()),
+            )
+        {
+            let width = f64::from(brush.image.width);
+            let height = f64::from(brush.image.height);
+            self.draw_raster_brush_layer(scene, layer, &brush, width, height);
+            return;
+        }
+
         let (origin_rect, base_transform) = if self.layer_is_fixed(layer) {
             self.fixed_positioning_area()
         } else {
@@ -527,18 +626,28 @@ impl ElementCx<'_, '_> {
         let ImageData::Raster(image_data) = &bg_image.image else {
             return;
         };
-
         let image_rendering = self.style.clone_image_rendering();
         let quality = to_image_quality(image_rendering);
+        let image_width = f64::from(image_data.width);
+        let image_height = f64::from(image_data.height);
+        let brush = to_peniko_image(image_data, quality);
+        self.draw_raster_brush_layer(scene, layer, &brush, image_width, image_height);
+    }
+
+    fn draw_raster_brush_layer(
+        &self,
+        scene: &mut impl PaintScene,
+        layer: &ImageLayerStyles,
+        brush: &peniko::ImageBrush,
+        image_width: f64,
+        image_height: f64,
+    ) {
 
         let (origin_rect, base_transform) = if self.layer_is_fixed(layer) {
             self.fixed_positioning_area()
         } else {
             (self.box_rect(layer.origin), self.transform)
         };
-
-        let image_width = image_data.width as f64;
-        let image_height = image_data.height as f64;
 
         let (bg_pos, bg_size) = compute_layer_position_and_size(
             layer,
@@ -592,7 +701,7 @@ impl ElementCx<'_, '_> {
                 scene.fill(
                     peniko::Fill::NonZero,
                     transform,
-                    to_peniko_image(image_data, quality).as_ref(),
+                    brush.as_ref(),
                     None,
                     &tile_rect,
                     AntiAliasing::Enabled,

@@ -56,6 +56,12 @@ def compare(render: Path, reference: Path) -> dict[str, object]:
         regions[name] = {
             "mean_absolute_channel_difference": float(np.mean(region_difference)),
             "rgb_psnr_db": 10.0 * math.log10(255.0**2 / region_mse) if region_mse else None,
+            "render_rgb_standard_deviation": [
+                round(float(value), 6) for value in left[y0:y1, x0:x1].std(axis=(0, 1))
+            ],
+            "reference_rgb_standard_deviation": [
+                round(float(value), 6) for value in right[y0:y1, x0:x1].std(axis=(0, 1))
+            ],
         }
     metrics["regions"] = regions
     return metrics
@@ -70,7 +76,9 @@ def main() -> None:
     parser.add_argument("--video", required=True)
     parser.add_argument("--reference-root", required=True)
     parser.add_argument("--output-dir", default="target/external-acceptance/warm-grain")
-    parser.add_argument("--result", default="docs/results/hyperframes-warm-grain-acceptance.json")
+    parser.add_argument(
+        "--result", default="docs/results/hyperframes-warm-grain-turbulence.json"
+    )
     arguments = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     paths = {
@@ -89,6 +97,10 @@ def main() -> None:
 
     output = (root / arguments.output_dir).resolve()
     project = output / "project"
+    if paths["video"].is_relative_to(output):
+        raise RuntimeError(
+            "--video must be outside --output-dir so preparing a fresh project cannot remove its input"
+        )
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True)
@@ -164,7 +176,14 @@ def main() -> None:
         comparisons[str(timestamp)] = compare(output / f"renderweave-time{timestamp}.png", reference)
 
     minimum_psnr = min(item["rgb_psnr_db"] for item in comparisons.values())
-    accepted = minimum_psnr >= 24.0
+    grain_std = comparisons["0.8"]["regions"]["grain_background"][
+        "render_rgb_standard_deviation"
+    ]
+    reference_grain_std = comparisons["0.8"]["regions"]["grain_background"][
+        "reference_rgb_standard_deviation"
+    ]
+    grain_observed = grain_std[2] >= 0.1 and reference_grain_std[2] > 0.1
+    accepted = minimum_psnr >= 24.0 and grain_observed
     font_root = root / "assets/fonts"
     report = {
         "schema": "renderweave.hyperframes-warm-grain-acceptance.v1",
@@ -214,6 +233,13 @@ def main() -> None:
         },
         "comparisons": comparisons,
         "minimum_rgb_psnr_db": minimum_psnr,
+        "procedural_grain": {
+            "observed": grain_observed,
+            "probe_time": 0.8,
+            "render_blue_standard_deviation": grain_std[2],
+            "reference_blue_standard_deviation": reference_grain_std[2],
+            "pattern_note": "The native renderer restores deterministic feTurbulence tiling and amplitude; exact noise-pattern identity with Chrome is not claimed.",
+        },
         "acceptance_threshold_db": 24.0,
         "outcome": "accepted" if accepted else "not_accepted",
         "verified": [
@@ -222,10 +248,11 @@ def main() -> None:
             "GSAP percentage positioning, back-out easing, scale, opacity and camera framing",
             "47% circle, 62% pill, Editing Skills rounded rectangle and inherited currentColor SVG icon",
             "exact RGB metrics after compositing HyperFrames straight RGBA over its reported cream background",
+            "procedural feTurbulence grain is visible across the tiled cream background with Chrome-like amplitude",
         ],
         "open_gaps": [
-            "two official registry projects remain",
-            "the native SVG background path does not yet synthesize the subtle feTurbulence grain; the flat cream background still scores above 53 dB by itself",
+            "filtered SVG backgrounds without concrete intrinsic width and height retain the vector fallback; arbitrary SVG filters are not claimed equivalent",
+            "the procedural noise distribution and amplitude match the reference, but the deterministic noise pattern is not pixel-identical to Chrome",
             "this acceptance renders exact-time PNG previews and does not mux the A-roll audio into an MP4",
         ],
     }
