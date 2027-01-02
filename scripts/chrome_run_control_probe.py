@@ -59,8 +59,10 @@ def command(
     progress: Path,
     cancel: Path,
     workers: int,
+    separate_browsers: bool,
+    capture_mode: str,
 ) -> list[str]:
-    return [
+    command = [
         str(RWEAWE),
         "render-web",
         "--backend",
@@ -92,6 +94,11 @@ def command(
         "--cancel-file",
         str(cancel),
     ]
+    if separate_browsers:
+        command.append("--chrome-separate-browsers")
+    if capture_mode != "auto":
+        command.extend(["--chrome-capture-mode", capture_mode])
+    return command
 
 
 def run_normal(args: list[str], output: Path) -> tuple[float, dict[str, object]]:
@@ -116,14 +123,27 @@ def run_normal(args: list[str], output: Path) -> tuple[float, dict[str, object]]
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--separate-browsers", action="store_true")
+    parser.add_argument(
+        "--capture-mode", choices=("auto", "begin-frame", "screenshot"), default="auto"
+    )
     args = parser.parse_args()
     if args.workers <= 0:
         parser.error("--workers must be positive")
-    report_path = ROOT / (
-        "docs/results/chrome-run-control-1080.json"
-        if args.workers == 1
-        else f"docs/results/chrome-run-control-1080-{args.workers}w.json"
-    )
+    if args.workers == 1:
+        report_name = "docs/results/chrome-run-control-1080.json"
+    else:
+        if args.separate_browsers:
+            isolation = "separate"
+        elif args.capture_mode == "screenshot":
+            isolation = "shared"
+        else:
+            isolation = "auto"
+        mode_suffix = "" if args.capture_mode == "auto" else f"-{args.capture_mode}"
+        report_name = (
+            f"docs/results/chrome-run-control-1080-{args.workers}w-{isolation}{mode_suffix}.json"
+        )
+    report_path = ROOT / report_name
     if not RWEAWE.is_file():
         raise RuntimeError("build target/release/rweave.exe first")
     if ARTIFACTS.exists():
@@ -137,7 +157,16 @@ def main() -> None:
 
     started = time.perf_counter()
     process = subprocess.Popen(
-        command(chrome, first_output, cache, progress, cancel, args.workers),
+        command(
+            chrome,
+            first_output,
+            cache,
+            progress,
+            cancel,
+            args.workers,
+            args.separate_browsers,
+            args.capture_mode,
+        ),
         cwd=ROOT,
         text=True,
         encoding="utf-8",
@@ -185,7 +214,17 @@ def main() -> None:
 
     resumed_output = ARTIFACTS / "resumed.mp4"
     resume_wall_ms, resume_receipt = run_normal(
-        command(chrome, resumed_output, cache, progress, cancel, args.workers), resumed_output
+        command(
+            chrome,
+            resumed_output,
+            cache,
+            progress,
+            cancel,
+            args.workers,
+            args.separate_browsers,
+            args.capture_mode,
+        ),
+        resumed_output,
     )
     completed_progress = read_json(progress)
     if not completed_progress or completed_progress.get("state") != "completed":
@@ -197,7 +236,17 @@ def main() -> None:
 
     cache_output = ARTIFACTS / "cache-only.mp4"
     cache_wall_ms, cache_receipt = run_normal(
-        command(chrome, cache_output, cache, progress, cancel, args.workers), cache_output
+        command(
+            chrome,
+            cache_output,
+            cache,
+            progress,
+            cancel,
+            args.workers,
+            args.separate_browsers,
+            args.capture_mode,
+        ),
+        cache_output,
     )
     if cache_receipt.get("cache_hits") != FRAMES or cache_receipt.get("cache_misses") != 0:
         raise RuntimeError(f"cache-only run did not reuse every frame: {cache_receipt}")
@@ -228,6 +277,10 @@ def main() -> None:
             "fps": FPS,
             "frames": FRAMES,
             "workers": args.workers,
+            "renderweave_browser_processes": (
+                "shared" if resume_receipt.get("shared_browser_pool") else "separate"
+            ),
+            "renderweave_capture_mode": args.capture_mode,
             "cancel_at_frames_threshold": CANCEL_AT,
         },
         "inputs": {

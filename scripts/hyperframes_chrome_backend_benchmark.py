@@ -151,19 +151,31 @@ def main() -> None:
     parser.add_argument("--frames", type=int, default=3)
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--separate-browsers", action="store_true")
+    parser.add_argument(
+        "--capture-mode", choices=("auto", "begin-frame", "screenshot"), default="auto"
+    )
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     if args.frames <= 0 or args.rounds <= 0 or args.workers <= 0:
         parser.error("--frames, --rounds and --workers must be positive")
     FRAMES = args.frames
     ROUNDS = args.rounds
-    default_name = (
-        "docs/results/hyperframes-chrome-backend-1080.json"
-        if FRAMES == 3 and args.workers == 1
-        else f"docs/results/hyperframes-chrome-backend-1080-{FRAMES}f"
-        + ("" if args.workers == 1 else f"-{args.workers}w")
-        + ".json"
-    )
+    if FRAMES == 3 and args.workers == 1:
+        default_name = "docs/results/hyperframes-chrome-backend-1080.json"
+    elif args.workers == 1:
+        default_name = f"docs/results/hyperframes-chrome-backend-1080-{FRAMES}f.json"
+    else:
+        if args.separate_browsers or args.capture_mode == "begin-frame":
+            isolation = "separate"
+        elif args.capture_mode == "screenshot":
+            isolation = "shared"
+        else:
+            isolation = "auto"
+        mode_suffix = "" if args.capture_mode == "auto" else f"-{args.capture_mode}"
+        default_name = (
+            f"docs/results/hyperframes-chrome-backend-1080-{FRAMES}f-{args.workers}w-{isolation}{mode_suffix}.json"
+        )
     report_path = args.report or ROOT / default_name
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     bundle = PROJECT / "assets/vendor/three-path-tracer.min.js"
@@ -217,6 +229,10 @@ def main() -> None:
         "--crf",
         "18",
     ]
+    if args.separate_browsers:
+        rweave_command.append("--chrome-separate-browsers")
+    if args.capture_mode != "auto":
+        rweave_command.extend(["--chrome-capture-mode", args.capture_mode])
 
     runs: list[Run] = []
     for round_index in range(ROUNDS):
@@ -267,6 +283,11 @@ def main() -> None:
             arm_report["internal_rendered_ms_runs"] = internal
         arms[arm] = arm_report
 
+    first_receipt = arms["renderweave"]["internal_receipts"][0]
+    actual_isolation = (
+        "shared" if first_receipt.get("shared_browser_pool") else "separate"
+    )
+
     rw_wall = float(arms["renderweave"]["wall_ms_median"])
     hf_wall = float(arms["hyperframes"]["wall_ms_median"])
     report = {
@@ -279,6 +300,8 @@ def main() -> None:
             "fps": FPS,
             "frames": FRAMES,
             "workers": args.workers,
+            "renderweave_browser_processes": actual_isolation,
+            "renderweave_capture_mode": args.capture_mode,
             "rounds_per_arm": ROUNDS,
             "order": "alternating each round",
             "no_model_calls": True,

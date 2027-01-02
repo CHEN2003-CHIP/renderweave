@@ -70,6 +70,13 @@ enum WebBackend {
     Chrome,
 }
 
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum ChromeCaptureModeArg {
+    Auto,
+    BeginFrame,
+    Screenshot,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Inspect local encoder availability without failing on a missing dependency.
@@ -210,6 +217,12 @@ enum Command {
         /// Chrome or compatible Chromium executable; defaults to a standard installation.
         #[arg(long)]
         chrome: Option<PathBuf>,
+        /// Launch one browser process per worker instead of sharing one browser across pages.
+        #[arg(long)]
+        chrome_separate_browsers: bool,
+        /// Override Chrome frame capture protocol for controlled compatibility/benchmark runs.
+        #[arg(long, value_enum, default_value = "auto")]
+        chrome_capture_mode: ChromeCaptureModeArg,
     },
     /// Stream native frames to `FFmpeg` and publish an H.264 MP4.
     Encode {
@@ -354,6 +367,8 @@ fn run(cli: Cli) -> Result<(), String> {
                         "chrome_backend": true,
                         "persistent_worker": true,
                         "bounded_worker_pool": true,
+                        "shared_screenshot_worker_pool": true,
+                        "shared_begin_frame_worker_pool": false,
                         "begin_frame_capture": true,
                         "progress_and_cancellation": true,
                         "verified_png_checkpoints": true,
@@ -609,6 +624,8 @@ fn run(cli: Cli) -> Result<(), String> {
             cancel_file,
             backend,
             chrome,
+            chrome_separate_browsers,
+            chrome_capture_mode,
         } => {
             if progress_file.as_ref().is_some_and(|path| path == &input)
                 || cancel_file.as_ref().is_some_and(|path| path == &input)
@@ -675,6 +692,8 @@ fn run(cli: Cli) -> Result<(), String> {
                     }
                     let options = ChromeOptions {
                         executable: chrome,
+                        shared_worker_browser: !chrome_separate_browsers,
+                        capture_mode: chrome_capture_mode_value(chrome_capture_mode),
                         ..ChromeOptions::default()
                     };
                     let report = encode_chrome_video(
@@ -703,6 +722,8 @@ fn run(cli: Cli) -> Result<(), String> {
                         "fps": fps,
                         "workers": report.workers,
                         "workers_launched": report.workers_launched,
+                        "browser_processes_launched": report.browser_processes_launched,
+                        "shared_browser_pool": report.shared_browser_pool,
                         "worker_startups_ms": report.worker_startups_ms,
                         "bytes": report.encode.bytes,
                         "elapsed_ms": report.total_ms,
@@ -907,6 +928,14 @@ fn capture_mode_name(mode: renderweave_chrome::ChromeCaptureMode) -> &'static st
         renderweave_chrome::ChromeCaptureMode::BeginFrame => "begin_frame",
         renderweave_chrome::ChromeCaptureMode::Screenshot => "screenshot",
         renderweave_chrome::ChromeCaptureMode::Auto => "auto",
+    }
+}
+
+fn chrome_capture_mode_value(mode: ChromeCaptureModeArg) -> renderweave_chrome::ChromeCaptureMode {
+    match mode {
+        ChromeCaptureModeArg::Auto => renderweave_chrome::ChromeCaptureMode::Auto,
+        ChromeCaptureModeArg::BeginFrame => renderweave_chrome::ChromeCaptureMode::BeginFrame,
+        ChromeCaptureModeArg::Screenshot => renderweave_chrome::ChromeCaptureMode::Screenshot,
     }
 }
 

@@ -1,5 +1,9 @@
 # Chrome 有界 Worker 池与浏览器诊断
 
+> 本页记录独立浏览器 worker 池阶段。后续候选已加入单浏览器多页面截图池，并对
+> beginFrame 自动保持进程隔离；当前实现与对照见
+> [共享浏览器池报告](chrome-shared-browser-pool.md)。本页数值保留为该提交的历史证据。
+
 2027-01-02，Chrome 后端新增 `--workers N` 和 `rweave doctor --chrome`。固定 1080p
 `path-traced-3d` 的 release 三轮数据表明：2 worker 是本次 GPU 场景的收益拐点，
 4 worker 不再提速且显著增加内存。原始证据见

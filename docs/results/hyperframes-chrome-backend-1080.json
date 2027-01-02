@@ -1,6 +1,6 @@
 {
   "schema": "renderweave.hyperframes-chrome-backend-benchmark.v1",
-  "created_unix_seconds": 1798865366,
+  "created_unix_seconds": 1798866357,
   "status": "experimental-short-task-gate",
   "scope": {
     "width": 1920,
@@ -8,6 +8,8 @@
     "fps": 30,
     "frames": 3,
     "workers": 1,
+    "renderweave_browser_processes": "separate",
+    "renderweave_capture_mode": "auto",
     "rounds_per_arm": 3,
     "order": "alternating each round",
     "no_model_calls": true
@@ -16,7 +18,7 @@
     "upstream_commit": "b458ab34d1acc6dd497383ac9dd2ccfca9172247",
     "project_entry_sha256": "ef6748477b5073c4bbaaca21082139f5d87b43052cff7c819362a501cf02f3ca",
     "three_path_tracer_bundle_sha256": "a247cb7f88eff8b1d423a2892e5ca27c7d03d83939fe0ca6fa9a11c7f9f21fc9",
-    "rweave_binary_sha256": "54e06a9454ba4436a69a4ffe3a437193539fd14d843eb7f425b5c18d9fe86072"
+    "rweave_binary_sha256": "ab7ffb9647f4ab73e7f6c9772f034ebfbac023c80d8c66379b640e6adac8a3b5"
   },
   "environment": {
     "platform": "nt",
@@ -31,17 +33,17 @@
   "arms": {
     "renderweave": {
       "wall_ms_runs": [
-        1523.985,
-        1655.682,
-        1511.167
+        2229.142,
+        1578.862,
+        1534.346
       ],
-      "wall_ms_median": 1523.985,
+      "wall_ms_median": 1578.862,
       "sampled_peak_process_tree_rss_mib_runs": [
-        321.926,
-        326.152,
-        329.484
+        325.242,
+        321.887,
+        313.969
       ],
-      "sampled_peak_process_tree_rss_mib_median": 326.152,
+      "sampled_peak_process_tree_rss_mib_median": 321.887,
       "output_bytes_runs": [
         42779,
         42779,
@@ -51,111 +53,117 @@
       "internal_receipts": [
         {
           "backend": "chrome",
+          "browser_processes_launched": 1,
           "bytes": 42779,
           "cache_hits": 0,
           "cache_misses": 3,
           "capture_mode": "begin_frame",
-          "capture_ms": 453,
-          "capture_wall_ms": 1073,
-          "checkpoint_key": "92bb0b9d124d0ec11e6525e4b66cf01c5b3e79d041ce74163e7048ab88d63a37",
-          "checkpoint_key_ms": 167,
+          "capture_ms": 680,
+          "capture_wall_ms": 1678,
+          "checkpoint_key": "24cec2698d13bb5db9b7b6798c5fb4b0ddb195e9e60ed9fee86d9820a8705292",
+          "checkpoint_key_ms": 259,
           "checkpoint_repairs": 0,
-          "chrome_startup_ms": 557,
+          "chrome_startup_ms": 905,
           "decode_ms": 0,
           "diagnostics": [],
-          "elapsed_ms": 1405,
-          "encode_phase_ms": 165,
-          "encoder_elapsed_ms": 165,
-          "first_frame_capture_ms": 366,
+          "elapsed_ms": 2109,
+          "encode_phase_ms": 170,
+          "encoder_elapsed_ms": 170,
+          "first_frame_capture_ms": 595,
           "fps": 30,
           "frames": 3,
           "height": 1080,
           "input": "E:\\桌面\\ForGithub\\target\\upstream-hyperframes-b458ab3\\registry\\examples\\path-traced-3d\\index.html",
           "largest_screenshot_png_bytes": 531690,
-          "max_screenshot_ms": 106,
-          "max_seek_ms": 259,
+          "max_screenshot_ms": 174,
+          "max_seek_ms": 419,
           "output": "E:\\桌面\\ForGithub\\target\\external-acceptance\\chrome-backend-benchmark\\renderweave-round-0.mp4",
-          "screenshot_ms": 188,
-          "seek_ms": 264,
+          "screenshot_ms": 253,
+          "seek_ms": 424,
+          "shared_browser_pool": false,
           "spooled_png_bytes": 1594085,
           "total_screenshot_png_bytes": 1594085,
           "width": 1920,
           "worker_startups_ms": [
-            557
+            905
           ],
           "workers": 1,
           "workers_launched": 1
         },
         {
           "backend": "chrome",
+          "browser_processes_launched": 1,
           "bytes": 42779,
           "cache_hits": 0,
           "cache_misses": 3,
           "capture_mode": "begin_frame",
-          "capture_ms": 492,
-          "capture_wall_ms": 1182,
-          "checkpoint_key": "250896c492a952c2892d9199a50751a149a1407e826be3216d4bedde21277f72",
-          "checkpoint_key_ms": 172,
+          "capture_ms": 455,
+          "capture_wall_ms": 1097,
+          "checkpoint_key": "a04f2b817ca502f97288dd0f02573563e5c543381dd086f3b02b21ab768426d4",
+          "checkpoint_key_ms": 166,
           "checkpoint_repairs": 0,
-          "chrome_startup_ms": 630,
+          "chrome_startup_ms": 576,
           "decode_ms": 0,
           "diagnostics": [],
-          "elapsed_ms": 1506,
-          "encode_phase_ms": 151,
-          "encoder_elapsed_ms": 151,
-          "first_frame_capture_ms": 409,
+          "elapsed_ms": 1437,
+          "encode_phase_ms": 172,
+          "encoder_elapsed_ms": 172,
+          "first_frame_capture_ms": 363,
           "fps": 30,
           "frames": 3,
           "height": 1080,
           "input": "E:\\桌面\\ForGithub\\target\\upstream-hyperframes-b458ab3\\registry\\examples\\path-traced-3d\\index.html",
           "largest_screenshot_png_bytes": 531690,
-          "max_screenshot_ms": 134,
-          "max_seek_ms": 274,
+          "max_screenshot_ms": 113,
+          "max_seek_ms": 249,
           "output": "E:\\桌面\\ForGithub\\target\\external-acceptance\\chrome-backend-benchmark\\renderweave-round-1.mp4",
-          "screenshot_ms": 211,
-          "seek_ms": 280,
+          "screenshot_ms": 198,
+          "seek_ms": 254,
+          "shared_browser_pool": false,
           "spooled_png_bytes": 1594085,
           "total_screenshot_png_bytes": 1594085,
           "width": 1920,
           "worker_startups_ms": [
-            630
+            576
           ],
           "workers": 1,
           "workers_launched": 1
         },
         {
           "backend": "chrome",
+          "browser_processes_launched": 1,
           "bytes": 42779,
           "cache_hits": 0,
           "cache_misses": 3,
           "capture_mode": "begin_frame",
-          "capture_ms": 465,
-          "capture_wall_ms": 1074,
-          "checkpoint_key": "250896c492a952c2892d9199a50751a149a1407e826be3216d4bedde21277f72",
-          "checkpoint_key_ms": 161,
+          "capture_ms": 475,
+          "capture_wall_ms": 1060,
+          "checkpoint_key": "a04f2b817ca502f97288dd0f02573563e5c543381dd086f3b02b21ab768426d4",
+          "checkpoint_key_ms": 195,
           "checkpoint_repairs": 0,
-          "chrome_startup_ms": 546,
+          "chrome_startup_ms": 525,
           "decode_ms": 0,
           "diagnostics": [],
-          "elapsed_ms": 1402,
-          "encode_phase_ms": 165,
-          "encoder_elapsed_ms": 165,
-          "first_frame_capture_ms": 376,
+          "elapsed_ms": 1408,
+          "encode_phase_ms": 152,
+          "encoder_elapsed_ms": 152,
+          "first_frame_capture_ms": 382,
           "fps": 30,
           "frames": 3,
           "height": 1080,
           "input": "E:\\桌面\\ForGithub\\target\\upstream-hyperframes-b458ab3\\registry\\examples\\path-traced-3d\\index.html",
           "largest_screenshot_png_bytes": 531690,
-          "max_screenshot_ms": 107,
-          "max_seek_ms": 269,
+          "max_screenshot_ms": 124,
+          "max_seek_ms": 258,
           "output": "E:\\桌面\\ForGithub\\target\\external-acceptance\\chrome-backend-benchmark\\renderweave-round-2.mp4",
-          "screenshot_ms": 190,
-          "seek_ms": 273,
+          "screenshot_ms": 211,
+          "seek_ms": 263,
+          "shared_browser_pool": false,
           "spooled_png_bytes": 1594085,
           "total_screenshot_png_bytes": 1594085,
           "width": 1920,
           "worker_startups_ms": [
-            546
+            525
           ],
           "workers": 1,
           "workers_launched": 1
@@ -164,17 +172,17 @@
     },
     "hyperframes": {
       "wall_ms_runs": [
-        6738.088,
-        6345.787,
-        6398.019
+        6446.98,
+        6612.293,
+        6626.776
       ],
-      "wall_ms_median": 6398.019,
+      "wall_ms_median": 6612.293,
       "sampled_peak_process_tree_rss_mib_runs": [
-        506.348,
-        503.402,
-        500.18
+        505.203,
+        499.812,
+        503.824
       ],
-      "sampled_peak_process_tree_rss_mib_median": 503.402,
+      "sampled_peak_process_tree_rss_mib_median": 503.824,
       "output_bytes_runs": [
         47885,
         47885,
@@ -182,14 +190,14 @@
       ],
       "output_bytes_median": 47885,
       "internal_rendered_ms_runs": [
-        3700.0,
-        3600.0,
-        3600.0
+        3900.0,
+        3800.0,
+        4000.0
       ]
     }
   },
-  "external_wall_ratio_hyperframes_over_renderweave": 4.1982,
-  "external_wall_reduction_percent": 76.18,
+  "external_wall_ratio_hyperframes_over_renderweave": 4.188,
+  "external_wall_reduction_percent": 76.122,
   "paired_decoded_frame_quality": [
     {
       "psnr_db": 44.91419299417798,

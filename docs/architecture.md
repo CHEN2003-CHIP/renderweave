@@ -78,10 +78,12 @@ receipt records browser identity, capture protocol, timing and diagnostics. It k
 page resident, acknowledges `hf-seek` work before capture, spools one PNG at a time and
 releases Chrome before the separate encoder phase. Versioned progress, cooperative
 cancellation, digest-checked PNG checkpoints, resume and a bounded worker pool are
-implemented. Each worker owns one persistent browser/page and disjoint frame indices;
-the main thread aggregates events and a single encoder preserves frame order. `doctor`
-reports the selected browser version and expected capture protocol. Shared multi-page
-browser ownership, automatic worker calibration, browser provisioning, cache eviction
+implemented. Screenshot workers may share one browser process through independent
+targets/sessions; begin-frame stays process-isolated because it drives a browser-level
+compositor clock. The main thread owns shared-browser lifetime, aggregates events and a
+single encoder preserves frame order. `doctor` reports the browser version, expected
+capture protocol and separate shared-screenshot/shared-begin-frame capabilities.
+Resource-aware worker/protocol calibration, browser provisioning, cache eviction
 and cross-process locks remain open;
 passing one WebGL corpus does not
 make automatic routing safe.

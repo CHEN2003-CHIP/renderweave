@@ -8,6 +8,8 @@
       "persistent_worker": true,
       "progress_and_cancellation": true,
       "segmented_checkpoint_cache": false,
+      "shared_begin_frame_worker_pool": false,
+      "shared_screenshot_worker_pool": true,
       "verified_png_checkpoints": true
     },
     "media": {

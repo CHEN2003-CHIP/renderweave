@@ -9,6 +9,14 @@ fn fixture() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/web/chrome-backend-seek.html")
 }
 
+struct CleanupDirectory(PathBuf);
+
+impl Drop for CleanupDirectory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 #[test]
 #[ignore = "requires a locally installed Chrome 159 or compatible Chromium"]
 fn persistent_page_seeks_waits_for_page_work_and_preserves_diagnostics() {
@@ -48,6 +56,7 @@ fn parallel_workers_preserve_ordered_byte_identical_output() {
     }
     let options = ChromeOptions {
         executable: std::env::var_os("RW_CHROME_EXECUTABLE").map(Into::into),
+        capture_mode: renderweave_chrome::ChromeCaptureMode::Screenshot,
         ..ChromeOptions::default()
     };
     let directory = std::env::temp_dir().join(format!(
@@ -55,6 +64,7 @@ fn parallel_workers_preserve_ordered_byte_identical_output() {
         std::process::id()
     ));
     std::fs::create_dir_all(&directory).unwrap();
+    let _cleanup = CleanupDirectory(directory.clone());
     let single = directory.join("single.mp4");
     let parallel = directory.join("parallel.mp4");
     for (workers, destination) in [(1, &single), (2, &parallel)] {
@@ -77,9 +87,10 @@ fn parallel_workers_preserve_ordered_byte_identical_output() {
         .unwrap();
         assert_eq!(report.workers, workers);
         assert_eq!(report.workers_launched, workers);
+        assert_eq!(report.browser_processes_launched, 1);
+        assert_eq!(report.shared_browser_pool, workers > 1);
     }
     let single_bytes = std::fs::read(&single).unwrap();
     let parallel_bytes = std::fs::read(&parallel).unwrap();
-    let _ = std::fs::remove_dir_all(&directory);
     assert_eq!(single_bytes, parallel_bytes);
 }

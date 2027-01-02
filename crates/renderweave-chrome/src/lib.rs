@@ -59,6 +59,8 @@ pub struct ChromeOptions {
     pub begin_frame_interval_ms: f64,
     /// Disable Chromium's process sandbox for trusted container environments.
     pub disable_sandbox: bool,
+    /// Share one Chrome process across multiple worker pages; false launches one process per worker.
+    pub shared_worker_browser: bool,
 }
 
 impl Default for ChromeOptions {
@@ -71,6 +73,7 @@ impl Default for ChromeOptions {
             capture_mode: ChromeCaptureMode::Auto,
             begin_frame_interval_ms: 1000.0 / 60.0,
             disable_sandbox: false,
+            shared_worker_browser: true,
         }
     }
 }
@@ -196,6 +199,10 @@ pub struct ChromeVideoReport {
     pub workers: u32,
     /// Number of browser processes that were actually launched for cache misses.
     pub workers_launched: u32,
+    /// Number of OS browser processes launched for the pool (`1` for a shared pool).
+    pub browser_processes_launched: u32,
+    /// Whether multiple capture pages shared one browser process.
+    pub shared_browser_pool: bool,
     /// Startup time observed for each launched browser worker.
     pub worker_startups_ms: Vec<u64>,
     /// Maximum startup time among launched browser workers, or zero when every frame was cached.
@@ -369,8 +376,7 @@ pub enum ChromeError {
 /// screenshot command is outstanding at a time, providing explicit capture
 /// backpressure and bounded memory use.
 pub struct ChromeRenderer {
-    child: Child,
-    _profile: TempProfile,
+    process: Option<OwnedProcess>,
     socket: WebSocket<MaybeTlsStream<TcpStream>>,
     session_id: String,
     next_id: u64,
@@ -385,147 +391,307 @@ pub struct ChromeRenderer {
     begin_frame_interval_ms: f64,
 }
 
+struct OwnedProcess {
+    child: Child,
+    _profile: TempProfile,
+}
+
+struct LaunchedChrome {
+    process: OwnedProcess,
+    socket: WebSocket<MaybeTlsStream<TcpStream>>,
+    logs: Arc<Mutex<VecDeque<String>>>,
+    capture_mode: ChromeCaptureMode,
+    endpoint: String,
+}
+
+fn prepare_input(input: &Path, width: u32, height: u32) -> Result<PathBuf, ChromeError> {
+    if width == 0 || height == 0 {
+        return Err(ChromeError::InvalidScreenshot(
+            "viewport dimensions must be positive".to_owned(),
+        ));
+    }
+    let input = input.canonicalize().map_err(|source| ChromeError::Input {
+        path: input.to_owned(),
+        source,
+    })?;
+    fs::metadata(&input).map_err(|source| ChromeError::Input {
+        path: input.clone(),
+        source,
+    })?;
+    Ok(input)
+}
+
+#[allow(clippy::too_many_lines)]
+fn launch_chrome(options: &ChromeOptions) -> Result<LaunchedChrome, ChromeError> {
+    let executable = selected_executable(options);
+    let capture_mode = resolve_capture_mode(options.capture_mode, &executable);
+    let profile = TempProfile::create()?;
+    let port = reserve_loopback_port()?;
+    let mut command = Command::new(&executable);
+    command
+        .args([
+            "--headless=new",
+            "--enable-gpu",
+            "--enable-webgl",
+            "--ignore-gpu-blocklist",
+            "--allow-file-access-from-files",
+            "--remote-allow-origins=*",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-background-networking",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-extensions",
+            "--disable-sync",
+            "--metrics-recording-only",
+            "--mute-audio",
+            "--hide-scrollbars",
+            "--force-device-scale-factor=1",
+            "--force-color-profile=srgb",
+        ])
+        .arg(format!("--remote-debugging-port={port}"))
+        .arg(format!("--user-data-dir={}", profile.path.display()));
+    command.args(hardware_gpu_args());
+    if options.disable_sandbox {
+        command.arg("--no-sandbox");
+    }
+    if capture_mode == ChromeCaptureMode::BeginFrame {
+        command.args([
+            "--deterministic-mode",
+            "--enable-begin-frame-control",
+            "--disable-new-content-rendering-timeout",
+            "--run-all-compositor-stages-before-draw",
+            "--disable-threaded-animation",
+            "--disable-threaded-scrolling",
+            "--disable-checker-imaging",
+            "--disable-image-animation-resync",
+            "--enable-surface-synchronization",
+        ]);
+    }
+    command
+        .args(&options.extra_args)
+        .arg("about:blank")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|source| ChromeError::Spawn {
+        executable: executable.clone(),
+        source,
+    })?;
+    let Some(stderr) = child.stderr.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(ChromeError::Startup(
+            "browser stderr pipe was unavailable".to_owned(),
+        ));
+    };
+    let logs = Arc::new(Mutex::new(VecDeque::new()));
+    let thread_logs = Arc::clone(&logs);
+    let (line_sender, line_receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if let Ok(mut ring) = thread_logs.lock() {
+                if ring.len() == LOG_RING_CAPACITY {
+                    ring.pop_front();
+                }
+                ring.push_back(line.clone());
+            }
+            let _ = line_sender.send(line);
+        }
+    });
+    let deadline = Instant::now() + Duration::from_millis(options.startup_timeout_ms);
+    let endpoint = loop {
+        if let Ok(line) = line_receiver.recv_timeout(Duration::from_millis(50))
+            && let Some(url) = line.strip_prefix("DevTools listening on ")
+        {
+            break url.trim().to_owned();
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            let recent = recent_logs(&logs);
+            return Err(ChromeError::Startup(format!(
+                "browser exited with {status}; recent output: {recent}"
+            )));
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            let recent = recent_logs(&logs);
+            return Err(ChromeError::Startup(format!(
+                "DevTools endpoint was not ready after {} ms; recent output: {recent}",
+                options.startup_timeout_ms
+            )));
+        }
+    };
+    let (socket, _) = tungstenite::connect(&endpoint).map_err(|error| {
+        let _ = child.kill();
+        let _ = child.wait();
+        ChromeError::Transport(format!("cannot connect to {endpoint}: {error}"))
+    })?;
+    Ok(LaunchedChrome {
+        process: OwnedProcess {
+            child,
+            _profile: profile,
+        },
+        socket,
+        logs,
+        capture_mode,
+        endpoint,
+    })
+}
+
+struct SharedChromeBrowser {
+    process: OwnedProcess,
+    socket: WebSocket<MaybeTlsStream<TcpStream>>,
+    next_id: u64,
+    logs: Arc<Mutex<VecDeque<String>>>,
+    capture_mode: ChromeCaptureMode,
+    endpoint: String,
+    command_timeout: Duration,
+}
+
+impl SharedChromeBrowser {
+    fn launch(options: &ChromeOptions) -> Result<Self, ChromeError> {
+        let launched = launch_chrome(options)?;
+        Ok(Self {
+            process: launched.process,
+            socket: launched.socket,
+            next_id: 1,
+            logs: launched.logs,
+            capture_mode: launched.capture_mode,
+            endpoint: launched.endpoint,
+            command_timeout: Duration::from_millis(options.command_timeout_ms),
+        })
+    }
+
+    fn call(&mut self, method: &str, params: &Value) -> Result<Value, ChromeError> {
+        let id = self.next_id;
+        self.next_id = self.next_id.saturating_add(1);
+        let text = json!({ "id": id, "method": method, "params": params }).to_string();
+        self.socket
+            .send(Message::Text(text.into()))
+            .map_err(|error| self.transport(&error.to_string()))?;
+        let started = Instant::now();
+        loop {
+            let Some(remaining) = self.command_timeout.checked_sub(started.elapsed()) else {
+                return Err(ChromeError::Timeout {
+                    method: method.to_owned(),
+                    elapsed_ms: elapsed_ms(started),
+                });
+            };
+            if let MaybeTlsStream::Plain(stream) = self.socket.get_mut() {
+                stream
+                    .set_read_timeout(Some(remaining))
+                    .map_err(|error| self.transport(&error.to_string()))?;
+            }
+            let message = match self.socket.read() {
+                Ok(message) => message,
+                Err(error) if is_timeout(&error) => {
+                    return Err(ChromeError::Timeout {
+                        method: method.to_owned(),
+                        elapsed_ms: elapsed_ms(started),
+                    });
+                }
+                Err(error) => return Err(self.transport(&error.to_string())),
+            };
+            if let Message::Text(text) = message {
+                let value: Value = serde_json::from_str(text.as_str())
+                    .map_err(|error| self.transport(&format!("invalid CDP JSON: {error}")))?;
+                if value.get("id").and_then(Value::as_u64) == Some(id) {
+                    if let Some(error) = value.get("error") {
+                        return Err(ChromeError::Protocol {
+                            method: method.to_owned(),
+                            message: error
+                                .get("message")
+                                .and_then(Value::as_str)
+                                .unwrap_or("unknown protocol error")
+                                .to_owned(),
+                        });
+                    }
+                    return Ok(value.get("result").cloned().unwrap_or(Value::Null));
+                }
+            }
+        }
+    }
+
+    fn open_page(
+        &mut self,
+        input: &Path,
+        width: u32,
+        height: u32,
+        options: &ChromeOptions,
+    ) -> Result<ChromeRenderer, ChromeError> {
+        let input = prepare_input(input, width, height)?;
+        let target = self.call("Target.createTarget", &json!({ "url": "about:blank" }))?;
+        let target_id = required_string(&target, "targetId", "Target.createTarget")?;
+        let (socket, _) = tungstenite::connect(&self.endpoint).map_err(|error| {
+            ChromeError::Transport(format!(
+                "cannot connect worker DevTools session to {}: {error}",
+                self.endpoint
+            ))
+        })?;
+        let mut renderer = ChromeRenderer {
+            process: None,
+            socket,
+            session_id: String::new(),
+            next_id: 1,
+            logs: Arc::clone(&self.logs),
+            diagnostics: VecDeque::new(),
+            width,
+            height,
+            command_timeout: Duration::from_millis(options.command_timeout_ms),
+            capture_timings: ChromeCaptureTimings::default(),
+            capture_mode: self.capture_mode,
+            begin_frame_ticks_ms: 0.0,
+            begin_frame_interval_ms: options.begin_frame_interval_ms.max(1.0),
+        };
+        let attached = renderer.call_raw(
+            "Target.attachToTarget",
+            json!({ "targetId": target_id, "flatten": true }),
+            None,
+        )?;
+        renderer.session_id = required_string(&attached, "sessionId", "Target.attachToTarget")?;
+        renderer.configure_page(&input)?;
+        Ok(renderer)
+    }
+
+    fn transport(&self, message: &str) -> ChromeError {
+        ChromeError::Transport(format!(
+            "{message}; recent browser output: {}",
+            recent_logs(&self.logs)
+        ))
+    }
+}
+
+impl Drop for SharedChromeBrowser {
+    fn drop(&mut self) {
+        let _ = self.process.child.kill();
+        let _ = self.process.child.wait();
+    }
+}
+
 impl ChromeRenderer {
     /// Launches Chrome, attaches one page and waits for the local HTML entry point to load.
-    #[allow(clippy::too_many_lines)]
     pub fn open(
         input: &Path,
         width: u32,
         height: u32,
         options: &ChromeOptions,
     ) -> Result<Self, ChromeError> {
-        if width == 0 || height == 0 {
-            return Err(ChromeError::InvalidScreenshot(
-                "viewport dimensions must be positive".to_owned(),
-            ));
-        }
-        let input = input.canonicalize().map_err(|source| ChromeError::Input {
-            path: input.to_owned(),
-            source,
-        })?;
-        fs::metadata(&input).map_err(|source| ChromeError::Input {
-            path: input.clone(),
-            source,
-        })?;
-        let executable = selected_executable(options);
-        let capture_mode = resolve_capture_mode(options.capture_mode, &executable);
-        let profile = TempProfile::create()?;
-        let port = reserve_loopback_port()?;
-        let mut command = Command::new(&executable);
-        command
-            .args([
-                "--headless=new",
-                "--enable-gpu",
-                "--enable-webgl",
-                "--ignore-gpu-blocklist",
-                "--allow-file-access-from-files",
-                "--remote-allow-origins=*",
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--disable-background-networking",
-                "--disable-background-timer-throttling",
-                "--disable-renderer-backgrounding",
-                "--disable-backgrounding-occluded-windows",
-                "--disable-extensions",
-                "--disable-sync",
-                "--metrics-recording-only",
-                "--mute-audio",
-                "--hide-scrollbars",
-                "--force-device-scale-factor=1",
-                "--force-color-profile=srgb",
-            ])
-            .arg(format!("--remote-debugging-port={port}"))
-            .arg(format!("--user-data-dir={}", profile.path.display()));
-        command.args(hardware_gpu_args());
-        if options.disable_sandbox {
-            command.arg("--no-sandbox");
-        }
-        if capture_mode == ChromeCaptureMode::BeginFrame {
-            command.args([
-                "--deterministic-mode",
-                "--enable-begin-frame-control",
-                "--disable-new-content-rendering-timeout",
-                "--run-all-compositor-stages-before-draw",
-                "--disable-threaded-animation",
-                "--disable-threaded-scrolling",
-                "--disable-checker-imaging",
-                "--disable-image-animation-resync",
-                "--enable-surface-synchronization",
-            ]);
-        }
-        command
-            .args(&options.extra_args)
-            .arg("about:blank")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
-        let mut child = command.spawn().map_err(|source| ChromeError::Spawn {
-            executable: executable.clone(),
-            source,
-        })?;
-        let Some(stderr) = child.stderr.take() else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(ChromeError::Startup(
-                "browser stderr pipe was unavailable".to_owned(),
-            ));
-        };
-        let logs = Arc::new(Mutex::new(VecDeque::new()));
-        let thread_logs = Arc::clone(&logs);
-        let (line_sender, line_receiver) = mpsc::channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                if let Ok(mut ring) = thread_logs.lock() {
-                    if ring.len() == LOG_RING_CAPACITY {
-                        ring.pop_front();
-                    }
-                    ring.push_back(line.clone());
-                }
-                let _ = line_sender.send(line);
-            }
-        });
-        let deadline = Instant::now() + Duration::from_millis(options.startup_timeout_ms);
-        let endpoint = loop {
-            if let Ok(line) = line_receiver.recv_timeout(Duration::from_millis(50))
-                && let Some(url) = line.strip_prefix("DevTools listening on ")
-            {
-                break url.trim().to_owned();
-            }
-            if let Ok(Some(status)) = child.try_wait() {
-                let recent = recent_logs(&logs);
-                return Err(ChromeError::Startup(format!(
-                    "browser exited with {status}; recent output: {recent}"
-                )));
-            }
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                let recent = recent_logs(&logs);
-                return Err(ChromeError::Startup(format!(
-                    "DevTools endpoint was not ready after {} ms; recent output: {recent}",
-                    options.startup_timeout_ms
-                )));
-            }
-        };
-        let (socket, _) = tungstenite::connect(&endpoint).map_err(|error| {
-            let _ = child.kill();
-            let _ = child.wait();
-            ChromeError::Transport(format!("cannot connect to {endpoint}: {error}"))
-        })?;
-        let command_timeout = Duration::from_millis(options.command_timeout_ms);
+        let input = prepare_input(input, width, height)?;
+        let launched = launch_chrome(options)?;
         let mut renderer = Self {
-            child,
-            _profile: profile,
-            socket,
+            process: Some(launched.process),
+            socket: launched.socket,
             session_id: String::new(),
             next_id: 1,
-            logs,
+            logs: launched.logs,
             diagnostics: VecDeque::new(),
             width,
             height,
-            command_timeout,
+            command_timeout: Duration::from_millis(options.command_timeout_ms),
             capture_timings: ChromeCaptureTimings::default(),
-            capture_mode,
+            capture_mode: launched.capture_mode,
             begin_frame_ticks_ms: 0.0,
             begin_frame_interval_ms: options.begin_frame_interval_ms.max(1.0),
         };
@@ -538,23 +704,29 @@ impl ChromeRenderer {
             None,
         )?;
         renderer.session_id = required_string(&attached, "sessionId", "Target.attachToTarget")?;
-        renderer.call("Page.enable", json!({}))?;
-        renderer.call("Runtime.enable", json!({}))?;
-        renderer.call("Log.enable", json!({}))?;
-        if capture_mode == ChromeCaptureMode::BeginFrame {
-            renderer.call("HeadlessExperimental.enable", json!({}))?;
+        renderer.configure_page(&input)?;
+        Ok(renderer)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn configure_page(&mut self, input: &Path) -> Result<(), ChromeError> {
+        self.call("Page.enable", json!({}))?;
+        self.call("Runtime.enable", json!({}))?;
+        self.call("Log.enable", json!({}))?;
+        if self.capture_mode == ChromeCaptureMode::BeginFrame {
+            self.call("HeadlessExperimental.enable", json!({}))?;
         }
-        renderer.call(
+        self.call(
             "Emulation.setDeviceMetricsOverride",
             json!({
-                "width": width,
-                "height": height,
+                "width": self.width,
+                "height": self.height,
                 "deviceScaleFactor": 1.0,
                 "mobile": false
             }),
         )?;
-        renderer.call("Page.navigate", json!({ "url": file_url(&input) }))?;
-        renderer.evaluate(
+        self.call("Page.navigate", json!({ "url": file_url(input) }))?;
+        self.evaluate(
             "load",
             r"(async () => {
                 if (document.readyState !== 'complete') {
@@ -567,18 +739,18 @@ impl ChromeRenderer {
                 return { readyState: document.readyState, title: document.title };
             })()",
         )?;
-        if capture_mode == ChromeCaptureMode::BeginFrame {
-            renderer.call(
+        if self.capture_mode == ChromeCaptureMode::BeginFrame {
+            self.call(
                 "HeadlessExperimental.beginFrame",
                 json!({
-                    "frameTimeTicks": renderer.begin_frame_ticks_ms,
-                    "interval": renderer.begin_frame_interval_ms,
+                    "frameTimeTicks": self.begin_frame_ticks_ms,
+                    "interval": self.begin_frame_interval_ms,
                     "noDisplayUpdates": true
                 }),
             )?;
-            renderer.begin_frame_ticks_ms += renderer.begin_frame_interval_ms;
+            self.begin_frame_ticks_ms += self.begin_frame_interval_ms;
         }
-        Ok(renderer)
+        Ok(())
     }
 
     /// Explicitly seeks the `HyperFrames` page, waits for its registered work and captures one frame.
@@ -742,8 +914,12 @@ impl ChromeRenderer {
     }
 
     fn call(&mut self, method: &str, params: Value) -> Result<Value, ChromeError> {
-        let session = self.session_id.clone();
-        self.call_raw(method, params, Some(&session))
+        if self.session_id.is_empty() {
+            self.call_raw(method, params, None)
+        } else {
+            let session = self.session_id.clone();
+            self.call_raw(method, params, Some(&session))
+        }
     }
 
     fn call_raw(
@@ -912,8 +1088,10 @@ impl ChromeRenderer {
 
 impl Drop for ChromeRenderer {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(process) = &mut self.process {
+            let _ = process.child.kill();
+            let _ = process.child.wait();
+        }
     }
 }
 
@@ -1019,6 +1197,8 @@ fn encode_chrome_video_run(
     let mut timings = ChromeCaptureTimings::default();
     let mut diagnostics = Vec::new();
     let mut capture_mode = resolved_capture_mode(request.options);
+    let mut browser_processes_launched = 0_u32;
+    let mut shared_browser_pool = false;
     let workers_launched = if missing.is_empty() {
         0
     } else {
@@ -1039,6 +1219,8 @@ fn encode_chrome_video_run(
         timings = pool.timings;
         diagnostics = pool.diagnostics;
         capture_mode = pool.capture_mode;
+        browser_processes_launched = pool.browser_processes_launched;
+        shared_browser_pool = pool.shared_browser_pool;
         pool.workers_launched
     };
     let startup_ms = worker_startups_ms.iter().copied().max().unwrap_or(0);
@@ -1091,6 +1273,8 @@ fn encode_chrome_video_run(
         capture_mode,
         workers: request.workers,
         workers_launched,
+        browser_processes_launched,
+        shared_browser_pool,
         worker_startups_ms,
         startup_ms,
         total_ms: elapsed_ms(started),
@@ -1117,6 +1301,8 @@ fn encode_chrome_video_run(
 
 struct WorkerPoolReport {
     workers_launched: u32,
+    browser_processes_launched: u32,
+    shared_browser_pool: bool,
     worker_startups_ms: Vec<u64>,
     timings: ChromeCaptureTimings,
     diagnostics: Vec<String>,
@@ -1158,21 +1344,45 @@ fn capture_png_workers(
 ) -> Result<WorkerPoolReport, ChromeError> {
     let requested = usize::try_from(request.workers).unwrap_or(usize::MAX);
     let worker_count = requested.min(missing.len()).max(1);
+    let shared_browser_pool = options.shared_worker_browser
+        && worker_count > 1
+        && resolved_capture_mode(options) != ChromeCaptureMode::BeginFrame;
     let stop = Arc::new(AtomicBool::new(false));
     let (sender, receiver) = mpsc::channel::<CaptureEvent>();
     let mut report = WorkerPoolReport {
         workers_launched: 0,
+        browser_processes_launched: 0,
+        shared_browser_pool,
         worker_startups_ms: Vec::with_capacity(worker_count),
         timings: ChromeCaptureTimings::default(),
         diagnostics: Vec::new(),
         capture_mode: resolved_capture_mode(options),
     };
+    let mut shared_browser = shared_browser_pool
+        .then(|| SharedChromeBrowser::launch(options))
+        .transpose()?;
+    let mut preopened = VecDeque::with_capacity(worker_count);
+    if let Some(browser) = shared_browser.as_mut() {
+        let launch_started = Instant::now();
+        for worker in 0..worker_count {
+            let page_started = Instant::now();
+            let renderer =
+                browser.open_page(request.input, request.width, request.height, options)?;
+            let startup_ms = if worker == 0 {
+                elapsed_ms(launch_started)
+            } else {
+                elapsed_ms(page_started)
+            };
+            preopened.push_back(Some((renderer, startup_ms)));
+        }
+    }
     let mut first_error = None;
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(worker_count);
         for worker in 0..worker_count {
             let sender = sender.clone();
             let stop = Arc::clone(&stop);
+            let preopened_renderer = preopened.pop_front().flatten();
             handles.push(scope.spawn(move || {
                 match capture_worker(
                     worker,
@@ -1184,6 +1394,7 @@ fn capture_png_workers(
                     checkpoints,
                     &stop,
                     &sender,
+                    preopened_renderer,
                 ) {
                     Ok(summary) => {
                         let _ = sender.send(CaptureEvent::Finished { worker, summary });
@@ -1251,6 +1462,11 @@ fn capture_png_workers(
     if let Some(error) = first_error {
         Err(error)
     } else {
+        report.browser_processes_launched = if shared_browser_pool {
+            1
+        } else {
+            report.workers_launched
+        };
         Ok(report)
     }
 }
@@ -1266,10 +1482,15 @@ fn capture_worker(
     checkpoints: Option<&ChromeCheckpointStore>,
     stop: &AtomicBool,
     sender: &mpsc::Sender<CaptureEvent>,
+    preopened: Option<(ChromeRenderer, u64)>,
 ) -> Result<Option<WorkerSummary>, ChromeError> {
-    let opened = Instant::now();
-    let mut renderer = ChromeRenderer::open(request.input, request.width, request.height, options)?;
-    let startup_ms = elapsed_ms(opened);
+    let (mut renderer, startup_ms) = if let Some(preopened) = preopened {
+        preopened
+    } else {
+        let opened = Instant::now();
+        let renderer = ChromeRenderer::open(request.input, request.width, request.height, options)?;
+        (renderer, elapsed_ms(opened))
+    };
     for index in missing.iter().copied().skip(worker).step_by(worker_count) {
         if cancel_marker_present(request.cancel_file) {
             return Err(ChromeError::Cancelled);

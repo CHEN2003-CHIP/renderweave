@@ -4,11 +4,11 @@
 
 当前阶段：`feat/highres-chrome-conformance`
 
-管理完成度估计：**约 84%（合理区间 82%–88%）**，四维为能力覆盖 **84%**、输出质量 **83%**、性能与 token **82%**、工程化成熟度 **88%**。
+管理完成度估计：**约 85%（合理区间 83%–88%）**，四维为能力覆盖 **85%**、输出质量 **83%**、性能与 token **82%**、工程化成熟度 **89%**。
 
 这里按用户指定的四个维度等权评估：能力覆盖、输出质量、性能与 token 收益、工程化成熟度。旧报告中的“约 99%”是内部路线图贴近度，已废止；它会让读者把大量固定语料成果误当成真实 HyperFrames 项目的高替换率。现行评分及证据见[工业化记分卡](industrialization-scorecard.md)。
 
-## 当前可以怎么理解约 84%
+## 当前可以怎么理解约 85%
 
 - Rust 已经拥有从脚本执行、DOM/CSS 布局、Canvas 2D、WebGL、音视频处理到 H.264/AAC 编码的完整自有主链，不再以逐帧启动 Chrome 截图作为生产路径。
 - 固定语料上已经得到可复查的性能和 token 收益：公开 `v0.1.0-rc.10` Windows 二进制在 640×360、720p、1080p 完整媒体富页面相对 HyperFrames 0.10.81 分别为 **8.26x / 降低 87.90% 墙钟**、**5.92x / 降低 83.10% 墙钟**与 **4.82x / 降低 79.25% 墙钟**；三档全部通过成片质量门槛，跨批耗时仅作观察，优化归因使用受控二进制对照。结构化 Agent 编辑的实测总 token 降幅分布在 **51.25%–90.0%**，具体数值受任务、工具调用方式、模型与数据集约束。
@@ -20,11 +20,25 @@
 - 开发分支进一步支持本地 `#` package imports 的精确映射、最长尾斜杠前缀、作用域逐级回退到全局映射，以及静态和字面量动态 import；真实 Chrome 与 Rust 的模块结果、执行顺序和 80×40 最终图像素完全一致。mapped 模块也已纳入成片依赖摘要，修改或恢复文件会相应改变/恢复缓存键。该能力尚未进入公开安装包。
 - `rweave doctor` 现输出版本化的 `renderweave.doctor.v1` 自检合同：报告二进制版本与目标平台、已编译的渲染/媒体/模块能力、FFmpeg/`libx264`/AAC 就绪度和已知不支持边界；缺依赖时仍返回可机器处理的成功 JSON。
 - 官方 HyperFrames registry 提交 `b458ab3` 的 `nyt-graph`、`decision-tree`、`product-promo`、`kinetic-type`、`swiss-grid`、`vignelli`、`warm-grain`、`play-mode` 与 `path-traced-3d` 默认画面均已有本地化通过证据。Play Mode 七帧为 **28.31–36.76 dB**，覆盖Nunito、动态内在尺寸视频、祖先缩放预过滤、BT.709/采样相位与文本drop-shadow链；项目样本覆盖为 **9/9**，不等于任意模式或任意时长均通过。
-- 最后一个 `path-traced-3d` 的纯 Rust 路径仍是已保留的负结果：派生 192×108 帧只有22.52 dB且耗时159.452秒，原始1080p超过6分钟无输出。新的 `renderweave-chrome` 以长驻 headless-shell、显式 beginFrame、硬件 ANGLE/D3D11、单帧 PNG 落盘和两阶段编码完成1080p：最终候选单worker 3帧 **1.524秒对6.398秒**，30帧 **3.167秒对7.957秒**；2 worker 30帧降到 **2.642秒**，相对同2 worker HyperFrames为 **3.23×**。采样RSS和成片体积也低于HyperFrames。完整三轮证据见[Chrome 加速后端报告](results/chrome-assisted-backend.md)和[Worker池报告](results/chrome-worker-pool.md)。
-- “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把约 84% 解读成“任意项目直接替换”。
+- 最后一个 `path-traced-3d` 的纯 Rust 路径仍是已保留的负结果：派生 192×108 帧只有22.52 dB且耗时159.452秒，原始1080p超过6分钟无输出。`renderweave-chrome` 的最终候选单worker 3帧 **1.579秒对6.612秒**，30帧 **3.127秒对8.135秒**；最快2 worker beginFrame为 **2.680秒**。显式Screenshot时2页面可共享1个Chrome，3.136秒、475MiB，比独立截图浏览器快2.78%、内存低26.86%，但比最快beginFrame慢17.02%。完整证据见[共享页面池报告](results/chrome-shared-browser-pool.md)。
+- “可上线”的边界是受支持语料和声明的浏览器子集。任意网站、完整 Chrome API、全部 HyperFrames 项目和任意字体/媒体组合仍没有等价证明，因此不能把约 85% 解读成“任意项目直接替换”。
 - Chrome 后端已支持版本化进度、协作取消、校验 PNG 检查点、损坏修复、断点恢复和有界 worker 池。60帧单worker故障注入保留14帧、恢复复用13帧并修复1帧；4 worker最终在第20帧边界停止，恢复复用19帧、重捕41帧并修复1帧。全缓存运行不启动Chrome且恢复/全缓存成片逐字节一致。
 
-## 最新阶段：有界 Chrome Worker 池与浏览器诊断
+## 最新阶段：单浏览器多页面池与捕获协议隔离
+
+浏览器进程与页面连接已解耦。共享模式只启动一个Chrome，为每个worker创建一个page target和独立浏览器WebSocket/session；页面可并行截图，进程树只有一份浏览器/GPU资源。单worker与隔离模式仍由渲染器拥有Chrome，共享模式由主线程持有进程，所有页面退出、失败或取消后统一终止。CLI回执新增`browser_processes_launched`与`shared_browser_pool`，可验证请求是否真的共享。
+
+真实Chrome实验发现beginFrame是浏览器级合成时钟，多session同时驱动会丢失截图数据。因此默认`auto`遇到beginFrame自动回退独立浏览器；共享池只用于`Page.captureScreenshot`，新增`--chrome-capture-mode auto|begin-frame|screenshot`显式选择，`--chrome-separate-browsers`可强制隔离。不会为节省内存把beginFrame静默换成截图。
+
+最终三轮1080p/30帧结果：1 worker beginFrame为3.127秒、477MiB；2 worker自动隔离为2.680秒、661MiB；4 worker为2.785秒、1,340MiB，比2 worker慢3.92%且内存翻倍。Screenshot下2页面共享一个Chrome为3.136秒、475MiB；独立双浏览器截图3.223秒、650MiB，共享快2.78%、RSS低26.86%。共享截图牺牲相对最快beginFrame约17.02%速度，换来接近单worker的内存，是明确的资源优先选项。
+
+并发故障注入覆盖共享页面池：4页面共享一个Chrome并在Screenshot下取消，最终保留17帧、一个浏览器；恢复命中16帧、重捕44帧、修复1帧，墙钟3.777秒；全缓存编码1.253秒、启动0个浏览器且成片逐字节一致。独立beginFrame的4 worker路径也完成同样恢复验证。
+
+`doctor`分别声明`shared_screenshot_worker_pool=true`与`shared_begin_frame_worker_pool=false`，继续报告版本、路径、headless-shell与预期协议，且保持`render_probe_performed=false`。
+
+能力覆盖因共享页面和显式协议从84升至85，工程化成熟度因进程/页面所有权、安全回退与并发恢复从88升至89；输出质量83、性能与token仍82，没有新增模型token实验。等权84.75%，报告约85%。下一阶段是资源感知的协议/并发/隔离自动校准、beginFrame全局多路调度研究、跨进程缓存锁与淘汰、分段缓存、浏览器固定安装和Linux/macOS矩阵。ETA保持4–8周。原始证据见[共享浏览器池报告](results/chrome-shared-browser-pool.md)。
+
+## 上一阶段：有界 Chrome Worker 池与浏览器诊断
 
 `render-web --backend chrome` 现在接受 `--workers N`。主线程先顺序校验缓存；缺失帧按编号交错分配给 N 个长驻 Chrome/页面，worker 只写自己的帧索引，主线程串行接收完成事件并更新进度。任一 worker 失败后停止调度新帧，等待在途帧和全部进程清理；取消优先传播。最终仍由一个 FFmpeg 按0…N-1顺序编码。测试确认1与2 worker的成片逐字节相同，三轮矩阵的PSNR也一致。
 

@@ -36,15 +36,15 @@ rweave render-web --backend chrome --chrome C:/path/chrome-headless-shell.exe `
 
 ## 真实故障注入
 
-1. 首次运行在进度文件报告 13 个已完成帧后写入取消标记。进程在约 1.932 秒后退出，
+1. 首次运行在进度文件报告 13 个已完成帧后写入取消标记。进程在约 1.987 秒后退出，
    最终进度为 `state=cancelled`、`frames_ready=14`，未发布 MP4，检查点目录保留
    14 个 PNG。
 2. 把第 0 帧 PNG 覆盖为垃圾字节，保留其余 13 帧和 sidecar，然后删除取消标记。
-3. 恢复运行外部墙钟 4,404 ms。回执为检查点键 169 ms、Chrome 启动 555 ms、
-   `cache_hits=13`、`cache_misses=47`、`checkpoint_repairs=1`；编码阶段 959 ms，
+3. 恢复运行外部墙钟 4,385 ms。回执为检查点键 163 ms、Chrome 启动 502 ms、
+   `cache_hits=13`、`cache_misses=47`、`checkpoint_repairs=1`；编码阶段 1,000 ms，
    完整进度为 `state=completed`、`frames_ready=60`。
-4. 立即以同一缓存再编码一次。外部墙钟 1,328 ms，回执
-   `cache_hits=60/cache_misses=0/chrome_startup_ms=0`，检查点键 165 ms、编码
+4. 立即以同一缓存再编码一次。外部墙钟 1,345 ms，回执
+   `cache_hits=60/cache_misses=0/chrome_startup_ms=0`，检查点键 170 ms、编码
    1,032 ms。目录最终包含 60 个 PNG 和 60 份摘要。
 5. 恢复成片与全缓存成片 SHA-256 都是
    `5662dacf42703771084736d9ed9a8a172a8ff31f8df8fcec065c27e72d6b9450`，两者

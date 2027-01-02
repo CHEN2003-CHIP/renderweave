@@ -9,11 +9,13 @@ The first browser-assisted delivery is implemented. `renderweave-chrome` owns a 
 profile and persistent page, seeks through the HyperFrames `hf-seek` contract, uses
 controlled begin-frame capture on compatible headless-shell binaries, spools one PNG at a
 time, releases the browser and then encodes through the common FFmpeg boundary. On the
-pinned 1080p `path-traced-3d` project, single-worker three-round medians measured 3.167 s
-versus HyperFrames 7.957 s for 30 frames, sampled process-tree RSS 479 versus 615 MiB and
-decoded output agreement at 45.17 dB PSNR. Two RenderWeave workers reduced wall time to
-2.642 s, 16.58% below one worker, while RSS rose to 659 MiB; four workers were 0.85%
-slower than two and used 1,354 MiB. The three-frame task measured 1.524 versus 6.398 s.
+pinned 1080p `path-traced-3d` project, single-worker three-round medians measured 3.127 s
+versus HyperFrames 8.135 s for 30 frames, sampled process-tree RSS 477 versus 615 MiB and
+decoded output agreement at 45.17 dB PSNR. Two isolated begin-frame workers reduced wall
+time to 2.680 s, while four workers were slower than two and used 1,340 MiB. Screenshot
+mode can share one Chrome across two pages: 3.136 s and 475 MiB versus 3.223 s and
+650 MiB for separate screenshot browsers. The three-frame task measured 1.579 versus
+6.612 s.
 The pure-Rust diagnostic remains a negative result. See
 `results/chrome-assisted-backend.md`.
 
@@ -23,9 +25,11 @@ checkpoints, corrupt-entry repair, resume and a bounded worker pool. Concurrent 
 fault injection stopped at 20 frames, reused 19 valid frames, repaired one corrupt frame
 and produced byte-identical resumed/cache-only films. `doctor` reports browser version,
 path and expected capture protocol, explicitly without claiming a GPU render probe.
-Chrome is not shipped by the installer; callers provide it explicitly. The current pool
-owns one browser per worker rather than shared multi-page browsers. Automatic worker
-calibration, cross-process cache locks, segmented caches, browser provisioning,
+Chrome is not shipped by the installer; callers provide it explicitly. Real Chrome
+multiplexing showed begin-frame uses a browser-level compositor clock, so auto mode
+isolates that path per worker; screenshot mode supports the shared multi-page pool.
+Resource-aware automatic protocol/isolation calibration, cross-process cache locks,
+segmented caches, browser provisioning,
 Linux/macOS and long-media pressure tests remain next. Rust keeps ownership of plans, dependency identity, cached
 frames, run control, observability, final encoding and Agent/MCP tools; Chrome remains an
 executable dependency selected explicitly by the caller.
